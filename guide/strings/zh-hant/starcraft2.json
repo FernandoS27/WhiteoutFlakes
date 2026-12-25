@@ -1,0 +1,20 @@
+{
+  "_lang": "繁體中文",
+
+  "title": "StarCraft II",
+  "standfirst": "StarCraft II 的模型開啟時會帶著它的材質、動畫、特效與物理。編輯模式可以修改它的任何部分，結果可以存成檔案或直接放進地圖或模組，回到遊戲中。",
+
+  "pic.a": "刀鋒女王凱莉根。",
+  "pic.a.alt": "化身刀鋒女王的凱莉根，長長的骨翼在她身後的紫色光芒中揚起。",
+  "pic.b": "狂戰士。",
+  "pic.b.alt": "身穿金紅兩色護甲的神族狂戰士，雙腕各有一把發光的紅色光刃。",
+
+  "open.m3": "模型：單位、建築、道具、投射物或肖像。",
+  "open.p2": "遊戲的每個模組與戰役都有各自的檔案。{{UI:menu.tools.storage_explorer}}會把它們全部顯示在一個樹狀結構裡，並以標記說明檔案來自哪裡。",
+
+  "look.light": "選擇{{UI:lighting.ingame}}時，模型的光照與遊戲某個地形貼圖上的相同。{{UI:menu.settings}}中的{{UI:settings.general.sc2_light}}可用來選擇地形貼圖。",
+
+  "export.p1": "{{UI:menu.file}} ▸ {{UI:menu.file.export}}會把 StarCraft II 模型寫成 glTF、FBX、OBJ 或 WEM（<code>.wem</code>），或寫成 Warcraft III 模型。",
+  "export.save": "{{UI:menu.file.save_as}}會重新寫出 StarCraft II 檔案，也就是 <code>.m3</code>。{{UI:dialog.m3save.merge_anims}}會把附加的動畫放進去。",
+  "export.commit": "{{UI:menu.file.commit}}會把模型連同它所指名的每個紋理和特效，直接放進已經存在的 StarCraft II 地圖、模組或 MPQ。"
+}

@@ -1,19 +1,18 @@
 {
   "_lang": "Deutsch",
-  "eyebrow": "Ein Spiel",
   "title": "Diablo III",
   "standfirst": "Ein Actor aus Diablo III öffnet sich mit seinem Aussehen, seinen Animationen und seinen Effekten, und eine Spielerfigur kannst du in die Gegenstände des Spiels kleiden. Das Programm liest all das aus dem installierten Spiel.",
-  "h.open": "Eine Datei öffnen",
+
+  "pic.a": "Diablo.",
+  "pic.a.alt": "Diablo, glühend wie Glut, mit einer Krone aus Hörnern und zwei Klauenarmen, die über die Schultern erhoben sind.",
+  "pic.b": "Ein Barbar in einem der Sets des Spiels.",
+  "pic.b.alt": "Ein Barbar in verzierter silberner Rüstung und einem Helm mit hohen Hörnern, mit einer wuchtigen Waffe in der Hand.",
+
   "open.p1": "Der {{UI:menu.tools.storage_explorer}} listet die Dateien des Spiels auf, und ein Doppelklick öffnet eine davon. Das Programm findet das Spiel dort, wo sein Launcher es installiert hat; in {{UI:menu.settings}} lässt sich ein anderer Ort angeben. Zwei Arten von Dateien öffnen sich als Modell:",
-  "th.files": "Dateien",
-  "th.what": "Was sie sind",
   "open.acr": "Ein Actor: ein Monster, ein Spieler, ein Gegenstand oder ein Requisit, mit seinem Aussehen, seinen Animationen und seinen Effekten.",
   "open.app": "Eine Erscheinung: das bloße Modell.",
   "open.p2": "Jede Klasse hat zwei Spieler-Actors, einen für jedes Geschlecht, zum Beispiel <code>Barbarian_Male.acr</code> und <code>Barbarian_Female.acr</code>.",
-  "h.wear": "Eine Spielerfigur einkleiden",
   "wear.p1": "{{UI:wardrobe.title}} ({{KEY:wardrobe}}), in der Gruppe {{UI:ribbon.group.look}} des Menübands, kleidet eine Spielerfigur ein. Rechts von der Ansicht öffnet sich ein Panel. Was du wählst, erscheint sofort, und die Kamera bleibt, wo sie ist.",
-  "th.control": "Bedienelement",
-  "th.does": "Was es tut",
   "wear.class.name": "Klasse und Geschlecht",
   "wear.class": "Eine andere Klasse oder ein anderes Geschlecht, im selben Tab. Eine neue Klasse beginnt ohne alles. Bei einem anderen Geschlecht bleibt das Outfit.",
   "wear.sets": "Die Sets des Spiels für diese Klasse. Ein Klick legt ein ganzes Set an. Wofür das Set kein Teil hat, bleibt, wie es ist.",
@@ -30,11 +29,9 @@
   "wear.hands": "Eine Zweihandwaffe leert die Nebenhand; ein Bogen behält aber seinen Köcher und ein Kreuzritter den Schild. Gürtel, Armschienen und Schmuck ändern an der Figur nichts und haben deshalb keinen Slot.",
   "wear.undo": "{{KEY:undo}} und {{KEY1:redo}} gehen durch die Auswahl zurück und vor. Die Ansicht zoomt auf das, was gerade gewählt wird; eine Schaltfläche im Panel schaltet das aus.",
   "wear.others": "{{UI:wardrobe.title}} gibt es nur für Spielerfiguren. Begleiter und Monster werden nicht eingekleidet.",
-  "h.export": "Exportieren",
   "export.p1": "{{UI:menu.file}} ▸ {{UI:menu.file.export}} schreibt ein Modell aus Diablo III als glTF, FBX, OBJ oder WEM (<code>.wem</code>) oder als Modell für Warcraft III oder StarCraft II.",
   "export.pieces": "Es schreibt alles, was die Figur trägt. Helm, Schultern, Waffen, Flügel und Wimpel hängen jeweils an einem eigenen Knoten, und die Farbstoffe werden in die Texturen gemalt.",
   "export.wem": "Eine <code>.wem</code> nennt die eigenen Texturen des Spiels und legt die umgefärbten als Bilder daneben.",
   "export.wings": "In glTF und FBX ist die eigene Bewegung der Flügel ein eigener Clip. In einem Modell für Warcraft III oder StarCraft II läuft sie unter jedem Clip.",
-  "h.limits": "Was es noch nicht kann",
   "limits.p1": "Haustiere und Porträtrahmen lassen sich nicht wählen: Nichts im installierten Spiel sagt, welches Modell zu welchem Namen gehört."
 }

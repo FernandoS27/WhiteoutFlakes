@@ -1,0 +1,23 @@
+{
+  "_lang": "简体中文",
+
+  "title": "Heroes of the Storm",
+  "standfirst": "Heroes of the Storm 的模型打开时带有它的材质、动画、特效和物理，编辑模式可以修改它的任何部分。它的格式与 StarCraft II 的相近，所以英雄也可以变成 StarCraft II 能载入的模型。",
+
+  "pic.a": "泰瑞尔。",
+  "pic.a.alt": "头戴兜帽、身穿青铜护甲的泰瑞尔，手持发光的剑，光之双翼完全展开。",
+  "pic.b": "缝合怪。",
+  "pic.b.alt": "缝合怪，一个由碎块缝成的巨大怪物，带着切肉刀和钩子，敞开的肚子发出绿光。",
+
+  "open.m3": "模型：英雄、坐骑、小兵、建筑或道具。",
+  "open.p2": "英雄位于 <code>units/heroes</code>，每种外观一个文件夹。泰瑞尔最初的外观是 <code>storm_hero_tyrael_base</code>，机器人外观是 <code>storm_hero_tyrael_mecha</code>。",
+
+  "look.light": "选择{{UI:lighting.ingame}}时，模型的光照与游戏某个地形纹理集上的相同。{{UI:menu.settings}}中的{{UI:settings.general.heroes_light}}用来选择地形纹理集。",
+
+  "anim.p2": "英雄的大部分动画都在这样的文件里。",
+
+  "export.p1": "{{UI:menu.file}} ▸ {{UI:menu.file.export}}把 Heroes of the Storm 模型写成 glTF、FBX、OBJ 或 WEM（<code>.wem</code>），或写成 Warcraft III 模型。",
+  "export.save": "{{UI:menu.file.save_as}}重新写出 <code>.m3</code>。{{UI:dialog.m3save.merge_anims}}会把附加的动画放进去，{{UI:dialog.m3save.convert_sc2}}则让 StarCraft II 能够载入它。",
+
+  "limits.p1": "这个游戏没有可以提交模型的地图或模组。请把模型变成 StarCraft II 模型，再提交那个模型。"
+}

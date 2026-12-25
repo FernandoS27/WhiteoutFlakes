@@ -1,0 +1,20 @@
+{
+  "_lang": "Deutsch",
+
+  "title": "StarCraft II",
+  "standfirst": "Ein StarCraft-II-Modell öffnet sich mit seinen Materialien, seinen Animationen, seinen Effekten und seiner Physik. Der Bearbeitungsmodus ändert jeden Teil davon, und das Ergebnis geht als Datei oder direkt in eine Karte oder Mod zurück ins Spiel.",
+
+  "pic.a": "Kerrigan, die Königin der Klingen.",
+  "pic.a.alt": "Kerrigan als Königin der Klingen, mit langen Knochenflügeln, die sich in violettem Schein hinter ihr erheben.",
+  "pic.b": "Ein Berserker.",
+  "pic.b.alt": "Ein Berserker der Protoss in gold-roter Rüstung, mit einer leuchtend roten Klinge an jedem Handgelenk.",
+
+  "open.m3": "Ein Modell: eine Einheit, ein Gebäude, ein Requisit, ein Geschoss oder ein Porträt.",
+  "open.p2": "Jede Mod und jede Kampagne des Spiels hat ihre eigenen Dateien. Der {{UI:menu.tools.storage_explorer}} zeigt sie alle in einem Baum, mit einer Markierung, die sagt, woher eine Datei stammt.",
+
+  "look.light": "Mit {{UI:lighting.ingame}} wird das Modell beleuchtet wie auf einem der Tilesets des Spiels. {{UI:settings.general.sc2_light}} in {{UI:menu.settings}} wählt das Tileset.",
+
+  "export.p1": "{{UI:menu.file}} ▸ {{UI:menu.file.export}} schreibt ein Modell aus StarCraft II als glTF, FBX, OBJ oder WEM (<code>.wem</code>) oder als Modell für Warcraft III.",
+  "export.save": "{{UI:menu.file.save_as}} schreibt wieder eine StarCraft-II-Datei, eine <code>.m3</code>. {{UI:dialog.m3save.merge_anims}} nimmt die angehängten Animationen darin auf.",
+  "export.commit": "{{UI:menu.file.commit}} legt das Modell direkt in eine Karte, eine Mod oder ein MPQ für StarCraft II, die es schon gibt, mit jeder Textur und jedem Effekt, die es benennt."
+}

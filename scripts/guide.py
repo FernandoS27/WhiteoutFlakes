@@ -13,7 +13,8 @@ Reads   guide/guide.json                   the chapters, in order, and the langu
         guide/shell.html                   what every page shares
         guide/pages/<chapter>.html         a chapter's structure: markup and tokens
         guide/strings/<lang>/<chapter>.json    its prose, one file a language
-        guide/shots.json                   every picture, as a `--ui-shot`
+        guide/shots.json                   every picture, as a `--ui-shot`, or as a frame of a `model`
+                                           alone (a `turn`), which needs that game installed
         guide/clips.json                   a tutorial's stills and clips, as parts of recordings
         guide/guide.css
         resources/lang/<lang>.ini          the interface's own words
@@ -36,6 +37,10 @@ write them and `check` only asks that `img/` holds exactly the ones the pages us
 A clip is two pictures: `<name>.webp`, a still of where it ends, and
 `<name>-play.webp`, the animation. A page links the first to the second, so
 the clip plays when it is asked to and a reader with no script still reaches it.
+
+`shots` runs the viewer named by `--exe` with that viewer's own settings, so take
+the pictures with a private copy of it. The games' pictures were taken with
+Exposure=1.6 under [Display] and Grid=0 under [Viewport].
 """
 
 from __future__ import annotations
@@ -59,6 +64,7 @@ HOTKEYS = ROOT / "tools" / "editor" / "ui"
 HOTKEY_ENUM = ROOT / "tools" / "editor" / "edit" / "hotkey.h"
 
 QUALITY = 82  # as the Mill guide's: a fifth of the PNG, and 11 px text still reads
+FRAME = (1120, 700)  # a model's picture: a card's 16:10, at twice the width a page gives one of a pair
 
 T_TOKEN = re.compile(r"\{\{T:([\w.\-]+)\}\}")
 UI_TOKEN = re.compile(r"\{\{(UIT?):([\w.\-]+)\}\}")
@@ -853,6 +859,8 @@ def _capture(name: str, shot: dict, exe: Path, roots: dict[str, str], work: Path
             raise GuideError(f"{name}: {text} names a root this machine was not given (--root NAME=path)")
         return text
 
+    if "turn" in shot:
+        return _frame(name, shot, path(shot["model"]), exe, work)
     png, rects = work / f"{name}.png", work / f"{name}.json"
     argv = [str(exe), *(path(m) for m in ([shot["model"]] if "model" in shot else []) + shot.get("models", [])),
             "--ui-shot", str(png), "--ui-shot-rects", str(rects), "--ui-shot-panel", shot["panel"],
@@ -877,6 +885,29 @@ def _capture(name: str, shot: dict, exe: Path, roots: dict[str, str], work: Path
         raise GuideError(f"{name}: the viewer took no picture of {shot['panel']}: {' | '.join(tail)}")
 
 
+def _frame(name: str, shot: dict, model: str, exe: Path, work: Path) -> None:
+    """One frame of a model alone: `turn` is the camera's yaw, pitch and distance, `after` the
+    milliseconds it plays first, `outfit` what the wardrobe puts on it."""
+    yaw, pitch, distance = (str(v) for v in shot["turn"])
+    folder, png = work / f"{name}.frames", work / f"{name}.png"
+    folder.mkdir(parents=True, exist_ok=True)
+    for stale in [png, *folder.glob("*.png")]:
+        stale.unlink(missing_ok=True)
+    argv = [str(exe), model, "--export-anim", "0", "30", str(folder), "--export-duration", "34",
+            "--export-orbit", "0", "--export-orbit-start", yaw, "--export-orbit-pitch", pitch,
+            "--export-orbit-dist", distance, "--res", *(str(v) for v in FRAME)]
+    if shot.get("after"):
+        argv += ["--export-preroll", str(shot["after"])]
+    if "outfit" in shot:
+        argv += ["--outfit", shot["outfit"]]
+    run = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300)
+    frames = sorted(folder.glob("*.png"))
+    if run.returncode or not frames:
+        tail = (run.stderr or run.stdout).strip().splitlines()[-3:]
+        raise GuideError(f"{name}: the viewer drew no frame of {model}: {' | '.join(tail)}")
+    frames[-1].replace(png)
+
+
 def cmd_shots(sources: Sources, names: list[str], exe: Path, roots: dict[str, str], work: Path) -> int:
     from PIL import Image, ImageDraw, ImageFont  # only here: build and check run without Pillow
 
@@ -895,14 +926,14 @@ def cmd_shots(sources: Sources, names: list[str], exe: Path, roots: dict[str, st
 
     # Always retaken: a cut-out of an old capture is an old picture.
     for name in sorted({capture_of(n) for n in wanted}):
-        print(f"  shot  {name}  ({shots[name]['panel']})")
+        print(f"  shot  {name}  ({shots[name].get('panel') or shots[name]['model']})")
         _capture(name, shots[name], exe, roots, work)
 
     font = ImageFont.load_default(size=17)
     for name in sorted(wanted):
         shot = shots[name]
         source = capture_of(name)
-        rects = json.loads((work / f"{source}.json").read_text(encoding="utf-8"))
+        rects = {} if "turn" in shots[source] else json.loads((work / f"{source}.json").read_text(encoding="utf-8"))
         image = Image.open(work / f"{source}.png").convert("RGB")
         ox = oy = 0.0
         if "crop" in shot:

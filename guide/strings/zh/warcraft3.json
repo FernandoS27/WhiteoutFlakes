@@ -1,0 +1,29 @@
+{
+  "_lang": "简体中文",
+
+  "title": "Warcraft III",
+  "standfirst": "Warcraft III 的模型打开时带有它的动画、特效和队伍颜色，无论它是经典版、Reforged 版还是 Definitive Edition。编辑模式可以修改它的任何部分，结果可以存成文件或直接放进地图，回到游戏中。",
+
+  "pic.a": "伊利丹，来自 Reforged 的文件。",
+  "pic.a.alt": "恶魔形态的伊利丹，双翼残破，双手各持一把绿色的双刃战刃。",
+  "pic.b": "萨尔，来自 Definitive Edition 的文件。",
+  "pic.b.alt": "身穿黑金护甲的萨尔，手持战锤，骑着一头白狼。",
+
+  "open.mdx": "模型：单位、建筑、道具、投射物或肖像。<code>.mdl</code> 是以文本写成的同一个模型。",
+  "open.pkb": "PopcornFX 特效，即 Warcraft III Reforged 所用的那种。可以单独打开，打开即播放。",
+  "open.p2": "许多模型在游戏中最多有三份：经典版、Reforged 版和 Definitive Edition。{{UI:menu.tools.storage_explorer}}只把这样的模型列出一次，并标明哪些版本有它。<a href=\"storage-explorer.html\">它的章节</a>说明如何打开其中的每一份。",
+
+  "look.light": "{{UI:lighting.ingame}}是地图中的光照。{{UI:lighting.glue}}是肖像和载入画面的光照。{{UI:lighting.dynamic}}是随一天的时间移动的太阳。",
+  "look.hd": "按 Reforged 的方式绘制所有模型，经典版模型也不例外。",
+  "look.art": "读取哪个版本的文件。{{UI:menu.view.art_tier_auto}}会读取与模型绘制方式相符的那些。",
+  "look.tileset": "模型在游戏中所处的地形。树木和悬崖的纹理取自这里。",
+  "look.p2": "{{UI:menu.view.reforged}}、{{UI:menu.view.art_tier}}和{{UI:menu.view.tileset}}都在{{UI:toolbar.wc3}}按钮之下。前两项会重新载入文件，所以在编辑模型时会变灰。",
+
+  "edit.p2": "一个模型可以为每个版本各带一套材质。<a href=\"profiles.html\">配置</a>可以添加、更改和移除它们。",
+
+  "export.p1": "{{UI:menu.file}} ▸ {{UI:menu.file.export}}把 Warcraft III 模型写成 glTF、FBX、OBJ 或 WEM（<code>.wem</code>），或写成 StarCraft II 模型。",
+  "export.save": "{{UI:menu.file.save_as}}重新写出 Warcraft III 文件，<code>.mdx</code> 或 <code>.mdl</code>。",
+  "export.commit": "{{UI:menu.file.commit}}把模型连同它引用的每个纹理和特效，直接放进一个已经存在的 Warcraft III 地图或 MPQ。",
+
+  "limits.p1": "Warcraft III 本身没有物理。在<a href=\"physics.html\">物理</a>中模拟的内容会烘焙到动画里，再进入游戏。"
+}

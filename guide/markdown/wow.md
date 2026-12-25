@@ -2,9 +2,17 @@
 
 # World of Warcraft
 
-A game
+Supported Games
 
 A World of Warcraft character can be dressed in everything the game has: every race, body and class, every piece of armour, weapon, enchant look and set. The program reads all of it from the installed game. It shows these models and exports them, and does not edit them.
+
+![The Lich King in dark armour and a spiked crown, with the sword Frostmourne raised in a blue glow.](../../resources/guide/img/game-wow-lichking.webp)
+
+The Lich King.
+
+![Ragnaros, a giant of fire rising out of molten rock, with his hammer in one hand.](../../resources/guide/img/game-wow-ragnaros.webp)
+
+Ragnaros.
 
 <a id="open"></a>
 ## Opening a file
@@ -18,7 +26,7 @@ A World of Warcraft character can be dressed in everything the game has: every r
 
 A creature that comes in several skins has them in *Skin*, in the ribbon's *Look* group.
 
-<a id="wear"></a>
+<a id="wardrobe"></a>
 ## Dressing a character
 
 *Wardrobe* (<kbd>I</kbd>), in the same group, dresses a character. It opens a panel on each side of the view. A choice shows at once, and the camera stays where it is. The first time, the program reads the game's list of items, which takes a few seconds.
@@ -49,16 +57,25 @@ A creature that comes in several skins has them in *Skin*, in the ribbon's *Look
 
 <kbd>Ctrl</kbd>+<kbd>Z</kbd> and <kbd>Ctrl</kbd>+<kbd>Y</kbd> step back and forward through the choices. The view zooms to what is being chosen; a button in each panel turns that off.
 
+<a id="animations"></a>
+## Animations
+
+A model that has animations opens playing the one it stands in. *Animation*, on the ribbon, lists them all, and picking one plays it.
+
 <a id="export"></a>
 ## Exporting
 
 *File* ▸ *Export* writes a World of Warcraft model as glTF, FBX, OBJ or WEM (`.wem`), or as a Warcraft III or StarCraft II model.
 
-It writes everything the character wears: the pieces on its skeleton, the weapons where they hang, and the clothes painted on the skin. What swings by physics in the game, such as a loose chain, moves only with the body there.
+- It writes everything the character wears: the pieces on its skeleton, the weapons where they hang, and the clothes painted on the skin.
+- What swings by physics in the game, such as a loose chain, moves only with the body in the exported file.
+- *Export for 3D Printing* writes the pose on screen as one closed solid.
 
 <a id="limits"></a>
 ## What it does not do yet
 
 The game draws a few enchant looks with its shaders alone. They can be chosen, but nothing of them shows.
 
-*Edit Model* is greyed for a World of Warcraft model, and its tooltip says why.
+*Edit Model* is greyed for this game's models, and its tooltip says why.
+
+[Supported Games: every game at a glance](games.md)

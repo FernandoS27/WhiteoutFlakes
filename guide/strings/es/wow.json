@@ -1,20 +1,19 @@
 {
   "_lang": "Español",
-  "eyebrow": "Un juego",
   "title": "World of Warcraft",
   "standfirst": "A un personaje de World of Warcraft se le puede vestir con todo lo que tiene el juego: todas las razas, cuerpos y clases, y todas las piezas de armadura, armas, aspectos de encantamiento y conjuntos. El programa lo lee todo del juego instalado. Muestra estos modelos y los exporta, pero no los edita.",
-  "h.open": "Abrir un archivo",
+
+  "pic.a": "El Rey Exánime.",
+  "pic.a.alt": "El Rey Exánime con armadura oscura y corona de púas, con la espada Agonía de Escarcha alzada en un resplandor azul.",
+  "pic.b": "Ragnaros.",
+  "pic.b.alt": "Ragnaros, un gigante de fuego que surge de la roca fundida, con su martillo en una mano.",
+
   "open.p1": "El {{UI:menu.tools.storage_explorer}} muestra los archivos de datos del juego, y un doble clic abre uno de los archivos que contienen. El programa encuentra el juego donde lo instaló su lanzador; {{UI:menu.settings}} puede hacer que lo busque en otro sitio. Se abren dos clases de archivo:",
-  "th.files": "Archivos",
-  "th.what": "Qué son",
   "open.m2": "Un personaje, una criatura, un objeto o un elemento de decorado. Los personajes están en <code>character</code>, por raza. Si una raza tiene un archivo cuyo nombre acaba en <code>_hd</code>, ese es el que el juego dibuja hoy.",
   "open.wmo": "Un edificio u otro objeto grande, con lo que hay dentro.",
   "open.p2": "Una criatura con varias pieles las tiene en {{UI:toolbar.skin}}, en el grupo {{UI:ribbon.group.look}} de la cinta de opciones.",
-  "h.wear": "Vestir a un personaje",
   "wear.p1": "{{UI:wardrobe.title}} ({{KEY:wardrobe}}), en el mismo grupo, viste a un personaje. Abre un panel a cada lado de la vista. Lo que se elige se ve al momento, y la cámara se queda donde está. La primera vez, el programa lee la lista de objetos del juego, y eso tarda unos segundos.",
   "wear.p2": "{{UI:wow_wardrobe.body}}, a la izquierda, es el cuerpo del personaje:",
-  "th.control": "Control",
-  "th.does": "Qué hace",
   "wear.race.name": "Raza, cuerpo y clase",
   "wear.race": "Otra, en la misma pestaña. El atuendo se queda puesto. La clase dice también con qué objetos empiezan las listas de la derecha.",
   "wear.form": "Las otras formas que tiene un personaje: la humana de un huargen, la mortal de un dracthyr, los animales de un druida. Un animal tiene aspectos propios: los que el juego da a la raza del personaje. El atuendo se conserva, y al elegir una pieza a la derecha se vuelve a ver al personaje.",
@@ -35,10 +34,8 @@
   "wear.sheathe": "Dónde cuelgan las armas mientras {{UI:wardrobe.sheathe}} está activado. Un sitio que ninguna de ellas tiene aparece en gris.",
   "wear.sets": "Los conjuntos del juego, por expansión. Un clic en uno muestra sus versiones y sus piezas, y {{UI:wardrobe.set.wear}} se lo pone.",
   "wear.undo": "{{KEY:undo}} y {{KEY1:redo}} retroceden y avanzan por lo elegido. La vista se acerca a lo que se está eligiendo; un botón en cada panel lo desactiva.",
-  "h.export": "Exportar",
   "export.p1": "{{UI:menu.file}} ▸ {{UI:menu.file.export}} escribe un modelo de World of Warcraft como glTF, FBX, OBJ o WEM (<code>.wem</code>), o como un modelo de Warcraft III o de StarCraft II.",
-  "export.p2": "Escribe todo lo que lleva el personaje: las piezas en su esqueleto, las armas donde cuelgan y la ropa pintada sobre la piel. Lo que en el juego se balancea por física, como una cadena suelta, ahí solo se mueve con el cuerpo.",
-  "h.limits": "Lo que todavía no hace",
-  "limits.p1": "El juego dibuja unos pocos aspectos de encantamiento solo con sus sombreadores. Se pueden elegir, pero no se ve nada de ellos.",
-  "limits.p2": "{{UI:ribbon.edit}} aparece en gris para un modelo de World of Warcraft, y su descripción emergente dice por qué."
+  "export.worn": "Escribe todo lo que lleva el personaje: las piezas en su esqueleto, las armas donde cuelgan y la ropa pintada sobre la piel.",
+  "export.swing": "Lo que en el juego se balancea por física, como una cadena suelta, en el archivo exportado solo se mueve con el cuerpo.",
+  "limits.p1": "El juego dibuja unos pocos aspectos de encantamiento solo con sus sombreadores. Se pueden elegir, pero no se ve nada de ellos."
 }

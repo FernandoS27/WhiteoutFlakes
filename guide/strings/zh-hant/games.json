@@ -1,0 +1,34 @@
+{
+  "_lang": "繁體中文",
+
+  "eyebrow": "逐個遊戲",
+  "title": "支援的遊戲",
+  "standfirst": "程式可以直接從八款已安裝的遊戲中開啟模型。每個遊戲的頁面會說明可以開啟哪些檔案、它的模型有哪些設定，以及可以匯出成什麼。",
+
+  "wc3.title": "Warcraft III",
+  "wc3.text": "Classic、Reforged 與 Definitive Edition 的模型和特效，可以編輯，再放回地圖。",
+
+  "sc2.title": "StarCraft II",
+  "sc2.text": "帶有材質、特效與物理的模型，可以編輯，再放回地圖或模組。",
+
+  "heroes.title": "Heroes of the Storm",
+  "heroes.text": "各種外觀的英雄，可以編輯，也可以變成 StarCraft II 能載入的模型。",
+
+  "wow.title": "World of Warcraft",
+  "wow.text": "每個種族與職業的角色，可以穿上遊戲中的一切；還有遊戲中的生物與建築。",
+
+  "d2r.title": "Diablo II Resurrected",
+  "d2r.text": "由部件組合而成的角色與怪物，以及穿上遊戲物品的玩家角色。",
+
+  "d3.title": "Diablo III",
+  "d3.text": "帶有特效的怪物，以及穿上遊戲套裝、染料與翅膀的玩家角色。",
+
+  "d4.title": "Diablo IV",
+  "d4.text": "帶有特效的怪物，以及穿上遊戲物品與顏料的玩家和坐騎。",
+
+  "ow.title": "Overwatch",
+  "ow.text": "帶著武器、動畫與會動的布料的英雄。",
+
+  "meta.edit": "可顯示、編輯與匯出",
+  "meta.view": "可顯示與匯出"
+}

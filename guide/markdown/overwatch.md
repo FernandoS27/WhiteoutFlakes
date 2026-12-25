@@ -2,9 +2,17 @@
 
 # Overwatch
 
-A game
+Supported Games
 
 An Overwatch hero or model opens from the installed game with its textures, its animations, what it carries and its moving cloth. The program shows these models and exports them, and does not edit them.
+
+![Tracer in orange leggings, balanced on one foot and aiming both pistols.](../../resources/guide/img/game-ow-tracer.webp)
+
+Tracer.
+
+![Genji in white armour with a visor, one arm drawn back to throw.](../../resources/guide/img/game-ow-genji.webp)
+
+Genji.
 
 <a id="open"></a>
 ## Opening a file
@@ -21,6 +29,11 @@ The first time the install opens, the program reads which textures and animation
 
 The installed game holds names for its heroes only. *Smart* sorts its models by the hero, skin or map that uses them, and a listfile can give any file a name. [The Storage Explorer](storage-explorer.md#names) says how.
 
+<a id="parts"></a>
+## Parts
+
+*Parts*, in the ribbon's *Look* group, opens a popup that shows and hides parts of the model. *Carried* lists what it carries. *Parts of the model* lists the parts of its own mesh, when it has more than one. They have no names, so they are numbered. Some take each other's place, such as the hair under a hat and the hair without one, and those a model does not start with are hidden. The button is there only for a model that has something to list.
+
 <a id="animations"></a>
 ## Animations
 
@@ -30,25 +43,22 @@ A clip listed under *Partial* moves only a part of the body. A clip listed under
 
 What a hero carries plays along with the hero's clip. An object that only some clips use, such as an emote's prop, shows in those clips alone. Coats, capes and other cloth swing with the movement.
 
-<a id="parts"></a>
-## Parts
-
-*Parts*, in the ribbon's *Look* group, opens a popup that shows and hides parts of the model. *Carried* lists what it carries. *Parts of the model* lists the parts of its own mesh, when it has more than one. They have no names, so they are numbered. Some take each other's place, such as the hair under a hat and the hair without one, and those a model does not start with are hidden. The button is there only for a model that has something to list.
-
 <a id="export"></a>
 ## Exporting
 
 *File* ▸ *Export* writes an Overwatch model as glTF, FBX, OBJ or WEM (`.wem`): the parts that are shown, the skeleton, and every clip, sampled 30 times a second. The game ships no bone names, so each bone is named by its number, in hexadecimal.
 
-In the exported clips the cloth follows the body. To have it swing there too, turn on the option that bakes physics into the clips. A `.wem` always has it.
-
-The materials are written as PBR: the colour map, the normal map, and one map that packs occlusion, roughness and metalness. A `.wem` names the game's own maps instead. Glass becomes a plain tint, and the wet layer over the eyes is left out.
-
-A model is written at the size the program draws it, where 60 centimetres stand for one metre of the game. Scale it by 1.667 to get its real size.
+- In the exported clips the cloth follows the body. To have it swing there too, turn on the option that bakes physics into the clips. A `.wem` always has it.
+- The materials are written as PBR: the colour map, the normal map, and one map that packs occlusion, roughness and metalness. A `.wem` names the game's own maps instead. Glass becomes a plain tint, and the wet layer over the eyes is left out.
+- A model is written at the size the program draws it, where 60 centimetres stand for one metre of the game. Scale it by 1.667 to get its real size.
 
 <a id="limits"></a>
 ## What it does not do yet
 
 The models are drawn with a light model of the program's own, which reads the game's textures: colour, normals, roughness, metalness, occlusion and glow. The light is that of one of the game's own maps by day, read from your installation: its sun, which stays beside the camera, and its surroundings. The game's own shaders and its effects are not drawn.
 
-*Edit Model* is greyed out for an Overwatch model, and its tooltip says why. Overwatch models do not convert to Warcraft III or StarCraft II formats yet.
+*Edit Model* is greyed for this game's models, and its tooltip says why.
+
+This game's models do not convert to Warcraft III or StarCraft II formats yet.
+
+[Supported Games: every game at a glance](games.md)

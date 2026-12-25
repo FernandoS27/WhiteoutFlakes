@@ -1,20 +1,19 @@
 {
   "_lang": "English",
-  "eyebrow": "A game",
   "title": "World of Warcraft",
   "standfirst": "A World of Warcraft character can be dressed in everything the game has: every race, body and class, every piece of armour, weapon, enchant look and set. The program reads all of it from the installed game. It shows these models and exports them, and does not edit them.",
-  "h.open": "Opening a file",
+
+  "pic.a": "The Lich King.",
+  "pic.a.alt": "The Lich King in dark armour and a spiked crown, with the sword Frostmourne raised in a blue glow.",
+  "pic.b": "Ragnaros.",
+  "pic.b.alt": "Ragnaros, a giant of fire rising out of molten rock, with his hammer in one hand.",
+
   "open.p1": "{{UI:menu.tools.storage_explorer}} lists the game's archives, and a double click opens a file out of them. The program finds the game where its launcher installed it; {{UI:menu.settings}} can point it somewhere else. Two kinds of file open:",
-  "th.files": "Files",
-  "th.what": "What they are",
   "open.m2": "A character, a creature, an item or a prop. The characters are in <code>character</code>, by race. Where a race has a file whose name ends in <code>_hd</code>, that is the one the game draws today.",
   "open.wmo": "A building or another large object, with what stands in it.",
   "open.p2": "A creature that comes in several skins has them in {{UI:toolbar.skin}}, in the ribbon's {{UI:ribbon.group.look}} group.",
-  "h.wear": "Dressing a character",
   "wear.p1": "{{UI:wardrobe.title}} ({{KEY:wardrobe}}), in the same group, dresses a character. It opens a panel on each side of the view. A choice shows at once, and the camera stays where it is. The first time, the program reads the game's list of items, which takes a few seconds.",
   "wear.p2": "{{UI:wow_wardrobe.body}}, on the left, is the character's body:",
-  "th.control": "Control",
-  "th.does": "What it does",
   "wear.race.name": "Race, body and class",
   "wear.race": "Another one, in the same tab. The outfit stays on. The class also says which items the lists on the right start with.",
   "wear.form": "The other shapes a character has: a Worgen's human one, a Dracthyr's visage, a druid's animals. An animal has looks of its own: those the game gives the character's race. The outfit is kept, and a piece picked on the right shows the character again.",
@@ -35,10 +34,8 @@
   "wear.sheathe": "Where the weapons hang while {{UI:wardrobe.sheathe}} is on. A place none of them has is greyed.",
   "wear.sets": "The game's sets, by expansion. A click on one shows its versions and its pieces, and {{UI:wardrobe.set.wear}} puts it on.",
   "wear.undo": "{{KEY:undo}} and {{KEY1:redo}} step back and forward through the choices. The view zooms to what is being chosen; a button in each panel turns that off.",
-  "h.export": "Exporting",
   "export.p1": "{{UI:menu.file}} ▸ {{UI:menu.file.export}} writes a World of Warcraft model as glTF, FBX, OBJ or WEM (<code>.wem</code>), or as a Warcraft III or StarCraft II model.",
-  "export.p2": "It writes everything the character wears: the pieces on its skeleton, the weapons where they hang, and the clothes painted on the skin. What swings by physics in the game, such as a loose chain, moves only with the body there.",
-  "h.limits": "What it does not do yet",
-  "limits.p1": "The game draws a few enchant looks with its shaders alone. They can be chosen, but nothing of them shows.",
-  "limits.p2": "{{UI:ribbon.edit}} is greyed for a World of Warcraft model, and its tooltip says why."
+  "export.worn": "It writes everything the character wears: the pieces on its skeleton, the weapons where they hang, and the clothes painted on the skin.",
+  "export.swing": "What swings by physics in the game, such as a loose chain, moves only with the body in the exported file.",
+  "limits.p1": "The game draws a few enchant looks with its shaders alone. They can be chosen, but nothing of them shows."
 }

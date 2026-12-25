@@ -1,0 +1,34 @@
+{
+  "_lang": "Italiano",
+
+  "eyebrow": "Gioco per gioco",
+  "title": "Giochi supportati",
+  "standfirst": "Il programma apre modelli direttamente da otto giochi installati. La pagina di ogni gioco dice quali file si aprono, che cosa si può impostare per i suoi modelli e in che cosa si possono esportare.",
+
+  "wc3.title": "Warcraft III",
+  "wc3.text": "Modelli ed effetti classici, Reforged e Definitive Edition, modificati e rimessi in una mappa.",
+
+  "sc2.title": "StarCraft II",
+  "sc2.text": "Modelli con i loro materiali, effetti e fisica, modificati e rimessi in una mappa o in una mod.",
+
+  "heroes.title": "Heroes of the Storm",
+  "heroes.text": "Eroi in tutti i loro aspetti, modificati o trasformati in modelli che StarCraft II carica.",
+
+  "wow.title": "World of Warcraft",
+  "wow.text": "Personaggi di ogni razza e classe, vestiti con tutto ciò che il gioco ha, con le sue creature e i suoi edifici.",
+
+  "d2r.title": "Diablo II Resurrected",
+  "d2r.text": "Personaggi e mostri assemblati dalle loro parti, e giocatori vestiti con gli oggetti del gioco.",
+
+  "d3.title": "Diablo III",
+  "d3.text": "Mostri con i loro effetti, e giocatori vestiti con i set, le tinture e le ali del gioco.",
+
+  "d4.title": "Diablo IV",
+  "d4.text": "Mostri con i loro effetti, e giocatori e cavalcature vestiti con gli oggetti e i pigmenti del gioco.",
+
+  "ow.title": "Overwatch",
+  "ow.text": "Eroi con le loro armi, le loro animazioni e il loro tessuto in movimento.",
+
+  "meta.edit": "Si mostra, si modifica e si esporta",
+  "meta.view": "Si mostra e si esporta"
+}

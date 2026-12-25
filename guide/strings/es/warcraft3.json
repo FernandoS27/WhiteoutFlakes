@@ -1,0 +1,29 @@
+{
+  "_lang": "Español",
+
+  "title": "Warcraft III",
+  "standfirst": "Un modelo de Warcraft III se abre con sus animaciones, sus efectos y su color de equipo, ya sea clásico, de Reforged o de Definitive Edition. El modo de edición cambia cualquier parte de él, y el resultado vuelve al juego como archivo o directamente dentro de un mapa.",
+
+  "pic.a": "Illidan, de los archivos de Reforged.",
+  "pic.a.alt": "Illidan en su forma de demonio, con las alas desgarradas y una guja verde de doble hoja en cada mano.",
+  "pic.b": "Thrall, de los archivos de Definitive Edition.",
+  "pic.b.alt": "Thrall con armadura negra y dorada, con su martillo en la mano y montado en un lobo blanco.",
+
+  "open.mdx": "Un modelo: una unidad, un edificio, un objeto de decorado, un proyectil o un retrato. <code>.mdl</code> es el mismo modelo escrito como texto.",
+  "open.pkb": "Efectos de PopcornFX, tal como los usa Warcraft III Reforged. Uno de ellos se abre por sí solo, en reproducción.",
+  "open.p2": "Muchos modelos están en el juego hasta tres veces: clásico, de Reforged y de Definitive Edition. El {{UI:menu.tools.storage_explorer}} muestra un modelo así una sola vez y marca qué ediciones lo tienen. <a href=\"storage-explorer.html\">Su capítulo</a> explica cómo abrir cada uno.",
+
+  "look.light": "{{UI:lighting.ingame}} es la luz de un mapa. {{UI:lighting.glue}} es la luz de los retratos y de las pantallas de carga. {{UI:lighting.dynamic}} es un sol que se mueve a lo largo del día.",
+  "look.hd": "Dibuja todos los modelos como lo hace Reforged, también los clásicos.",
+  "look.art": "De qué edición se leen los archivos. {{UI:menu.view.art_tier_auto}} lee los que corresponden a cómo se dibuja el modelo.",
+  "look.tileset": "El terreno en el que está el modelo dentro del juego. Los árboles y los acantilados toman de él sus texturas.",
+  "look.p2": "{{UI:menu.view.reforged}}, {{UI:menu.view.art_tier}} y {{UI:menu.view.tileset}} están en el botón {{UI:toolbar.wc3}}. Los dos primeros vuelven a cargar el archivo, así que aparecen en gris mientras se edita el modelo.",
+
+  "edit.p2": "Un modelo puede llevar un conjunto de materiales para cada edición. <a href=\"profiles.html\">Perfiles</a> los añade, los cambia y los quita.",
+
+  "export.p1": "{{UI:menu.file}} ▸ {{UI:menu.file.export}} escribe un modelo de Warcraft III como glTF, FBX, OBJ o WEM (<code>.wem</code>), o como un modelo de StarCraft II.",
+  "export.save": "{{UI:menu.file.save_as}} vuelve a escribir un archivo de Warcraft III, <code>.mdx</code> o <code>.mdl</code>.",
+  "export.commit": "{{UI:menu.file.commit}} pone el modelo directamente en un mapa o un MPQ de Warcraft III que ya existe, con todas las texturas y todos los efectos que nombra.",
+
+  "limits.p1": "Warcraft III no tiene física propia. Lo que se simula en <a href=\"physics.html\">Física</a> llega al juego horneado en las animaciones."
+}

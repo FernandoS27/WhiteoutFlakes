@@ -1,0 +1,502 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>StarCraft II - WhiteoutFlakes+ 指南</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes+</span>
+      <span class="sub">指南</span>
+    </a>
+    <nav aria-label="章节">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>窗口</a>
+<a class="sec" href="index.html#modes">两种模式</a>
+<a class="sec" href="index.html#file">方块与文件菜单</a>
+<a class="sec" href="index.html#menus">菜单</a>
+<a class="sec" href="index.html#ribbon">功能区</a>
+<a class="sec" href="index.html#rail">侧栏与工作区</a>
+<a class="sec" href="index.html#tabs">文档选项卡</a>
+<a class="sec" href="index.html#panels">面板、窗口与托盘</a>
+<a class="sec" href="index.html#open">打开模型</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>在视图中移动</a>
+<a class="sec" href="navigation.html#mouse">鼠标</a>
+<a class="sec" href="navigation.html#fly">飞行</a>
+<a class="sec" href="navigation.html#frame">框显</a>
+<a class="sec" href="navigation.html#cube">视图立方</a>
+<a class="sec" href="navigation.html#strip">导航按钮</a>
+<a class="sec" href="navigation.html#menu">视图栏</a>
+<a class="sec" href="navigation.html#cameras">模型摄像机</a>
+<a class="sec" href="navigation.html#trackpad">在 Mac 的触控板上</a>
+<a class="sec" href="navigation.html#hand">设置鼠标</a>
+<a class="sec" href="navigation.html#switch">切换工具与层级</a>
+</div>
+<div class="nav-group">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>编辑模式</a>
+<button class="fold" type="button" aria-label="显示或隐藏这一部分的页面" aria-expanded="false"></button>
+<a class="sec" href="edit-mode.html#workspaces">十一个工作区</a>
+<a class="sec" href="edit-mode.html#enter">进入、保存、退出</a>
+<a class="sec" href="edit-mode.html#apply">应用、撤销和重做</a>
+<a class="sec" href="edit-mode.html#select">选择</a>
+<a class="sec" href="edit-mode.html#gizmo">移动、旋转和缩放</a>
+<a class="sec" href="edit-mode.html#wheel">轮盘</a>
+<a class="sec" href="edit-mode.html#tools">先显示、后更改的工具</a>
+<a class="sec" href="edit-mode.html#keys">各工作区共用的按键</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>节点</a>
+<a class="sec" href="nodes.html#for">它的用途</a>
+<a class="sec" href="nodes.html#controls">最重要的控件</a>
+<a class="sec" href="nodes.html#setup">相关设置</a>
+<a class="sec" href="nodes.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>网格</a>
+<a class="sec" href="mesh.html#for">它的用途</a>
+<a class="sec" href="mesh.html#controls">最重要的控件</a>
+<a class="sec" href="mesh.html#setup">相关设置</a>
+<a class="sec" href="mesh.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">它的用途</a>
+<a class="sec" href="uv.html#controls">最重要的控件</a>
+<a class="sec" href="uv.html#setup">相关设置</a>
+<a class="sec" href="uv.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>法线</a>
+<a class="sec" href="normals.html#for">它的用途</a>
+<a class="sec" href="normals.html#controls">最重要的控件</a>
+<a class="sec" href="normals.html#setup">相关设置</a>
+<a class="sec" href="normals.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>蒙皮</a>
+<a class="sec" href="skin.html#for">它的用途</a>
+<a class="sec" href="skin.html#controls">最重要的控件</a>
+<a class="sec" href="skin.html#setup">相关设置</a>
+<a class="sec" href="skin.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>物理</a>
+<a class="sec" href="physics.html#for">它的用途</a>
+<a class="sec" href="physics.html#modes">四种模式</a>
+<a class="sec" href="physics.html#controls">最重要的控件</a>
+<a class="sec" href="physics.html#setup">相关设置</a>
+<a class="sec" href="physics.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>材质</a>
+<a class="sec" href="materials.html#for">它的用途</a>
+<a class="sec" href="materials.html#controls">最重要的控件</a>
+<a class="sec" href="materials.html#setup">相关设置</a>
+<a class="sec" href="materials.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>特效</a>
+<a class="sec" href="effects.html#for">它的用途</a>
+<a class="sec" href="effects.html#controls">最重要的控件</a>
+<a class="sec" href="effects.html#setup">相关设置</a>
+<a class="sec" href="effects.html#work">工作流程</a>
+<a class="sec" href="effects.html#sc2">StarCraft II 的系统与条带</a>
+<a class="sec" href="effects.html#popcornfx">M3 中的 Warcraft III PopcornFX 特效</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>动画</a>
+<a class="sec" href="animations.html#for">它的用途</a>
+<a class="sec" href="animations.html#controls">最重要的控件</a>
+<a class="sec" href="animations.html#setup">相关设置</a>
+<a class="sec" href="animations.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>配置</a>
+<a class="sec" href="profiles.html#for">它的用途</a>
+<a class="sec" href="profiles.html#controls">最重要的控件</a>
+<a class="sec" href="profiles.html#setup">相关设置</a>
+<a class="sec" href="profiles.html#work">工作流程</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>工坊</a>
+<a class="sec" href="workshop.html#for">它的用途</a>
+<a class="sec" href="workshop.html#tools">工具</a>
+<a class="sec" href="workshop.html#anim-transfer">动画迁移</a>
+<a class="sec" href="workshop.html#track-sets">轨道集</a>
+<a class="sec" href="workshop.html#pose-stages">姿势阶段</a>
+<a class="sec" href="workshop.html#anim-layers">动画层</a>
+<a class="sec" href="workshop.html#reduce-keys">精简关键帧</a>
+<a class="sec" href="workshop.html#fit-curves">拟合曲线</a>
+<a class="sec" href="workshop.html#soft-body">软体</a>
+<a class="sec" href="workshop.html#scene-rescale">场景缩放</a>
+<a class="sec" href="workshop.html#scene-merge">场景合并</a>
+<a class="sec" href="workshop.html#fracture">破碎</a>
+<a class="sec" href="workshop.html#extents">范围</a>
+<a class="sec" href="workshop.html#reduce-bones">精简骨骼</a>
+<a class="sec" href="workshop.html#portrait">头像制作</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>教程</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>从长方体到房子</a>
+<a class="sec" href="tutorial-house.html#tools">这座房子用到的东西</a>
+<a class="sec" href="tutorial-house.html#new">1. 新建模型</a>
+<a class="sec" href="tutorial-house.html#floor">2. 地板：一个长方体</a>
+<a class="sec" href="tutorial-house.html#walls">3. 墙</a>
+<a class="sec" href="tutorial-house.html#roof">4. 屋顶</a>
+<a class="sec" href="tutorial-house.html#gable">5. 内凹的山墙</a>
+<a class="sec" href="tutorial-house.html#corners">6. 倒角的转角</a>
+<a class="sec" href="tutorial-house.html#mirror">7. 用镜像做出另一端</a>
+<a class="sec" href="tutorial-house.html#slice">8. 增加用来弯曲的点</a>
+<a class="sec" href="tutorial-house.html#bend">9. 把它掰弯</a>
+<a class="sec" href="tutorial-house.html#next">10. 把它保存下来</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>房子的 UV 展开图</a>
+<a class="sec" href="tutorial-uv.html#tools">用到的东西</a>
+<a class="sec" href="tutorial-uv.html#open">1. 打开房子</a>
+<a class="sec" href="tutorial-uv.html#enter">2. 进入 UV 工作区</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. 看清展开图在哪里断开</a>
+<a class="sec" href="tutorial-uv.html#base">4. 第一条接缝：绕底座一圈</a>
+<a class="sec" href="tutorial-uv.html#loops">5. 再来三个环</a>
+<a class="sec" href="tutorial-uv.html#gable">6. 去掉一道切口：山墙</a>
+<a class="sec" href="tutorial-uv.html#roof">7. 屋顶，以及那些短边</a>
+<a class="sec" href="tutorial-uv.html#quick">8. 压平并排布：快速展开</a>
+<a class="sec" href="tutorial-uv.html#rings">9. 环形</a>
+<a class="sec" href="tutorial-uv.html#save">10. 检查并保存</a>
+<a class="sec" href="tutorial-uv.html#paint">接下来：给它上色</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>房子的材质与法线</a>
+<a class="sec" href="tutorial-materials.html#tools">用到的东西</a>
+<a class="sec" href="tutorial-materials.html#open">1. 打开房子</a>
+<a class="sec" href="tutorial-materials.html#profile">2. 一个 Reforged 配置</a>
+<a class="sec" href="tutorial-materials.html#disk">3. 把画引入进来</a>
+<a class="sec" href="tutorial-materials.html#material">4. 材质</a>
+<a class="sec" href="tutorial-materials.html#second">5. 给 Classic 的第二个材质</a>
+<a class="sec" href="tutorial-materials.html#assign">6. 给网格指定材质</a>
+<a class="sec" href="tutorial-materials.html#look">7. 再换两种方式看看它</a>
+<a class="sec" href="tutorial-materials.html#bend">8. 把它掰弯一点</a>
+<a class="sec" href="tutorial-materials.html#normals">9. 法线与切线</a>
+<a class="sec" href="tutorial-materials.html#save">10. 看看整体，然后保存</a>
+<a class="sec" href="tutorial-materials.html#next">接下来</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>法力元素</a>
+<a class="sec" href="tutorial-mana.html#tools">用到的东西</a>
+<a class="sec" href="tutorial-mana.html#open">1. 打开水元素</a>
+<a class="sec" href="tutorial-mana.html#edit">2. 进入编辑模式，转到材质</a>
+<a class="sec" href="tutorial-mana.html#frames">3. 把五十帧引入进来</a>
+<a class="sec" href="tutorial-mana.html#swap">4. 把第一帧给身体</a>
+<a class="sec" href="tutorial-mana.html#normal">5. 对法线贴图做同样的事</a>
+<a class="sec" href="tutorial-mana.html#loop">6. 让各帧播放起来</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. 法线贴图的集</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. 打开 TVAnim 编辑器</a>
+<a class="sec" href="tutorial-mana.html#global">9. 用来设关键帧的全局循环</a>
+<a class="sec" href="tutorial-mana.html#keys">10. 两个关键帧</a>
+<a class="sec" href="tutorial-mana.html#ease">11. 让它缓入缓出</a>
+<a class="sec" href="tutorial-mana.html#play">12. 播放</a>
+<a class="sec" href="tutorial-mana.html#next">13. 把它保存下来</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>兽人步兵的静止姿势</a>
+<a class="sec" href="tutorial-repose.html#tools">用到的东西</a>
+<a class="sec" href="tutorial-repose.html#open">1. 打开兽人步兵</a>
+<a class="sec" href="tutorial-repose.html#edit">2. 进入编辑模式，转到节点</a>
+<a class="sec" href="tutorial-repose.html#solve">3. 打开摆姿势，然后求解</a>
+<a class="sec" href="tutorial-repose.html#head">4. 把头抬起来</a>
+<a class="sec" href="tutorial-repose.html#turn">5. 把头转向正面</a>
+<a class="sec" href="tutorial-repose.html#hands">6. 把双手往外摆</a>
+<a class="sec" href="tutorial-repose.html#rest">7. 把它设为静止姿势</a>
+<a class="sec" href="tutorial-repose.html#preview">8. 播放</a>
+<a class="sec" href="tutorial-repose.html#save">然后保存</a>
+<a class="sec" href="tutorial-repose.html#next">接下来</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-soft">
+<a class="ch" href="tutorial-soft.html"><span class="n"></span>水元素的软体</a>
+<a class="sec" href="tutorial-soft.html#tools">用到的东西</a>
+<a class="sec" href="tutorial-soft.html#open">1. 打开水元素</a>
+<a class="sec" href="tutorial-soft.html#edit">2. 进入编辑模式，转到这个工具</a>
+<a class="sec" href="tutorial-soft.html#points">3. 选择要变软的部分</a>
+<a class="sec" href="tutorial-soft.html#lumps">4. 团块</a>
+<a class="sec" href="tutorial-soft.html#ripple">5. 波纹，用于所有动画</a>
+<a class="sec" href="tutorial-soft.html#squash">6. 挤压与拉伸，用于七个动画</a>
+<a class="sec" href="tutorial-soft.html#jiggle">7. 抖动，用于行走和攻击</a>
+<a class="sec" href="tutorial-soft.html#attack">8. 给攻击一个更强的挤压</a>
+<a class="sec" href="tutorial-soft.html#birth">9. 从水滩里诞生</a>
+<a class="sec" href="tutorial-soft.html#sway">10. 给 Stand 2 一个摇摆</a>
+<a class="sec" href="tutorial-soft.html#blob">11. 给 Stand 3 一个摇晃和一个圆团</a>
+<a class="sec" href="tutorial-soft.html#death">12. 滴落的死亡</a>
+<a class="sec" href="tutorial-soft.html#bake">13. 烘焙</a>
+<a class="sec" href="tutorial-soft.html#preview">14. 播放</a>
+<a class="sec" href="tutorial-soft.html#save">15. 保存</a>
+<a class="sec" href="tutorial-soft.html#bones">16. 看看骨骼</a>
+<a class="sec" href="tutorial-soft.html#next">接下来</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-sword">
+<a class="ch" href="tutorial-sword.html"><span class="n"></span>骑士手中的剑</a>
+<a class="sec" href="tutorial-sword.html#tools">用到的东西</a>
+<a class="sec" href="tutorial-sword.html#open">1. 打开骑士</a>
+<a class="sec" href="tutorial-sword.html#bone">2. 找到剑的骨骼</a>
+<a class="sec" href="tutorial-sword.html#link">3. 把剑链接到双手上</a>
+<a class="sec" href="tutorial-sword.html#rides">4. 看它跟着手走</a>
+<a class="sec" href="tutorial-sword.html#seat">5. 把剑柄放进拳头里</a>
+<a class="sec" href="tutorial-sword.html#copy">6. 下一个动画：复制关键帧</a>
+<a class="sec" href="tutorial-sword.html#multicopy">7. 其余所有动画：多重复制关键帧</a>
+<a class="sec" href="tutorial-sword.html#tracks">8. 让链接可以设置关键帧</a>
+<a class="sec" href="tutorial-sword.html#ready">9. Stand Ready 1 里的两只手</a>
+<a class="sec" href="tutorial-sword.html#death">10. Death 1：手松开</a>
+<a class="sec" href="tutorial-sword.html#physics">11. 示例的物理里有什么</a>
+<a class="sec" href="tutorial-sword.html#simulate">12. 模拟死亡</a>
+<a class="sec" href="tutorial-sword.html#bake">13. 烘焙</a>
+<a class="sec" href="tutorial-sword.html#keys">14. 写成关键帧的死亡</a>
+<a class="sec" href="tutorial-sword.html#save">15. 保存</a>
+<a class="sec" href="tutorial-sword.html#next">接下来</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-attack">
+<a class="ch" href="tutorial-attack.html"><span class="n"></span>骑士的攻击</a>
+<a class="sec" href="tutorial-attack.html#tools">用到的东西</a>
+<a class="sec" href="tutorial-attack.html#open">1. 打开骑士</a>
+<a class="sec" href="tutorial-attack.html#donor">2. 选择源模型</a>
+<a class="sec" href="tutorial-attack.html#transfer">3. 试看、选择、迁移</a>
+<a class="sec" href="tutorial-attack.html#main">4. 主动画</a>
+<a class="sec" href="tutorial-attack.html#layer">5. 把架势叠加上去</a>
+<a class="sec" href="tutorial-attack.html#weight">6. 权重</a>
+<a class="sec" href="tutorial-attack.html#play">7. 播放，从各个方向看</a>
+<a class="sec" href="tutorial-attack.html#bake">8. 起名并烘焙</a>
+<a class="sec" href="tutorial-attack.html#second">9. 第二个攻击</a>
+<a class="sec" href="tutorial-attack.html#reduce">10. 精简关键帧</a>
+<a class="sec" href="tutorial-attack.html#bone">11. 找到剑的骨骼</a>
+<a class="sec" href="tutorial-attack.html#hands">12. 双手，从头到尾</a>
+<a class="sec" href="tutorial-attack.html#roll">13. 转动剑身，让剑刃在前</a>
+<a class="sec" href="tutorial-attack.html#copy">14. 从哪里开始，就在哪里结束</a>
+<a class="sec" href="tutorial-attack.html#foot">15. 前脚：把它抬起来</a>
+<a class="sec" href="tutorial-attack.html#between">16. 中间的那些帧</a>
+<a class="sec" href="tutorial-attack.html#landing">17. 落地</a>
+<a class="sec" href="tutorial-attack.html#filter">18. 第二个攻击：只写旋转</a>
+<a class="sec" href="tutorial-attack.html#cut">19. 让剑身顺着劈砍的方向</a>
+<a class="sec" href="tutorial-attack.html#again">20. 再精简一次</a>
+<a class="sec" href="tutorial-attack.html#sequences">21. 序列</a>
+<a class="sec" href="tutorial-attack.html#save">22. 保存</a>
+<a class="sec" href="tutorial-attack.html#next">接下来</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-tracksets">
+<a class="ch" href="tutorial-tracksets.html"><span class="n"></span>陆战队员的轨道集</a>
+<a class="sec" href="tutorial-tracksets.html#tools">用到的东西</a>
+<a class="sec" href="tutorial-tracksets.html#open">1. 打开陆战队员</a>
+<a class="sec" href="tutorial-tracksets.html#edit">2. 进入编辑模式</a>
+<a class="sec" href="tutorial-tracksets.html#set">3. 轨道集工具，以及一个轨道集</a>
+<a class="sec" href="tutorial-tracksets.html#tracks">4. 双腿的轨道</a>
+<a class="sec" href="tutorial-tracksets.html#uses">5. 播放它的动画</a>
+<a class="sec" href="tutorial-tracksets.html#name">6. 给轨道集起名</a>
+<a class="sec" href="tutorial-tracksets.html#main">7. 动画层，以及一个主动画</a>
+<a class="sec" href="tutorial-tracksets.html#walk">8. 把行走叠加上去</a>
+<a class="sec" href="tutorial-tracksets.html#layer">9. 把轨道集交给层</a>
+<a class="sec" href="tutorial-tracksets.html#fill">10. 让行走持续到攻击的末尾</a>
+<a class="sec" href="tutorial-tracksets.html#bake">11. 起名并烘焙</a>
+<a class="sec" href="tutorial-tracksets.html#preview">12. 播放</a>
+<a class="sec" href="tutorial-tracksets.html#save">然后保存</a>
+<a class="sec" href="tutorial-tracksets.html#next">接下来</a>
+</div>
+</div>
+<div class="nav-ch" data-ch="storage-explorer">
+<a class="ch" href="storage-explorer.html"><span class="n">3</span>存储浏览器</a>
+<a class="sec" href="storage-explorer.html#open">打开存储浏览器</a>
+<a class="sec" href="storage-explorer.html#look">智能与原始</a>
+<a class="sec" href="storage-explorer.html#find">查找文件</a>
+<a class="sec" href="storage-explorer.html#names">为 Overwatch 的文件取名</a>
+</div>
+<div class="nav-group open">
+<div class="nav-ch folds" data-ch="games">
+<a class="ch" href="games.html"><span class="n">4</span>支持的游戏</a>
+<button class="fold" type="button" aria-label="显示或隐藏这一部分的页面" aria-expanded="true"></button>
+</div>
+<div class="nav-ch part" data-ch="warcraft3">
+<a class="ch" href="warcraft3.html"><span class="n"></span>Warcraft III</a>
+<a class="sec" href="warcraft3.html#open">打开文件</a>
+<a class="sec" href="warcraft3.html#look">外观和光照</a>
+<a class="sec" href="warcraft3.html#animations">动画</a>
+<a class="sec" href="warcraft3.html#editing">编辑</a>
+<a class="sec" href="warcraft3.html#export">导出</a>
+<a class="sec" href="warcraft3.html#limits">目前还不能做的事</a>
+</div>
+<div class="nav-ch part current" data-ch="starcraft2">
+<a class="ch" href="starcraft2.html"><span class="n"></span>StarCraft II</a>
+<a class="sec" href="starcraft2.html#open">打开文件</a>
+<a class="sec" href="starcraft2.html#look">外观和光照</a>
+<a class="sec" href="starcraft2.html#animations">动画</a>
+<a class="sec" href="starcraft2.html#editing">编辑</a>
+<a class="sec" href="starcraft2.html#export">导出</a>
+<a class="sec" href="starcraft2.html#limits">目前还不能做的事</a>
+</div>
+<div class="nav-ch part" data-ch="heroes">
+<a class="ch" href="heroes.html"><span class="n"></span>Heroes of the Storm</a>
+<a class="sec" href="heroes.html#open">打开文件</a>
+<a class="sec" href="heroes.html#look">外观和光照</a>
+<a class="sec" href="heroes.html#animations">动画</a>
+<a class="sec" href="heroes.html#editing">编辑</a>
+<a class="sec" href="heroes.html#export">导出</a>
+<a class="sec" href="heroes.html#limits">目前还不能做的事</a>
+</div>
+<div class="nav-ch part" data-ch="wow">
+<a class="ch" href="wow.html"><span class="n"></span>World of Warcraft</a>
+<a class="sec" href="wow.html#open">打开文件</a>
+<a class="sec" href="wow.html#wardrobe">为角色换装</a>
+<a class="sec" href="wow.html#animations">动画</a>
+<a class="sec" href="wow.html#export">导出</a>
+<a class="sec" href="wow.html#limits">目前还不能做的事</a>
+</div>
+<div class="nav-ch part" data-ch="diablo2r">
+<a class="ch" href="diablo2r.html"><span class="n"></span>Diablo II Resurrected</a>
+<a class="sec" href="diablo2r.html#open">打开文件</a>
+<a class="sec" href="diablo2r.html#wardrobe">为角色换装</a>
+<a class="sec" href="diablo2r.html#parts">部件</a>
+<a class="sec" href="diablo2r.html#animations">动画</a>
+<a class="sec" href="diablo2r.html#export">导出</a>
+<a class="sec" href="diablo2r.html#limits">目前还不能做的事</a>
+</div>
+<div class="nav-ch part" data-ch="diablo3">
+<a class="ch" href="diablo3.html"><span class="n"></span>Diablo III</a>
+<a class="sec" href="diablo3.html#open">打开文件</a>
+<a class="sec" href="diablo3.html#wardrobe">为角色换装</a>
+<a class="sec" href="diablo3.html#animations">动画</a>
+<a class="sec" href="diablo3.html#export">导出</a>
+<a class="sec" href="diablo3.html#limits">目前还不能做的事</a>
+</div>
+<div class="nav-ch part" data-ch="diablo4">
+<a class="ch" href="diablo4.html"><span class="n"></span>Diablo IV</a>
+<a class="sec" href="diablo4.html#open">打开文件</a>
+<a class="sec" href="diablo4.html#wardrobe">为角色换装</a>
+<a class="sec" href="diablo4.html#animations">动画</a>
+<a class="sec" href="diablo4.html#effects">特效</a>
+<a class="sec" href="diablo4.html#export">导出</a>
+<a class="sec" href="diablo4.html#limits">目前还不能做的事</a>
+</div>
+<div class="nav-ch part" data-ch="overwatch">
+<a class="ch" href="overwatch.html"><span class="n"></span>Overwatch</a>
+<a class="sec" href="overwatch.html#open">打开文件</a>
+<a class="sec" href="overwatch.html#parts">部件</a>
+<a class="sec" href="overwatch.html#animations">动画</a>
+<a class="sec" href="overwatch.html#export">导出</a>
+<a class="sec" href="overwatch.html#limits">目前还不能做的事</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="starcraft2">
+<p class="eyebrow">支持的游戏</p>
+<h1>StarCraft II</h1>
+<p class="standfirst">StarCraft II 的模型打开时带有它的材质、动画、特效和物理。编辑模式可以修改它的任何部分，结果可以存成文件或直接放进地图或模组，回到游戏中。</p>
+<div class="pair">
+  <figure>
+    <img src="../img/game-sc2-kerrigan.webp" width="1120" height="700" loading="lazy" alt="化身刀锋女王的凯瑞甘，长长的骨翼在她身后的紫色光芒中扬起。">
+    <figcaption>刀锋女王凯瑞甘。</figcaption>
+  </figure>
+  <figure>
+    <img src="../img/game-sc2-zealot.webp" width="1120" height="700" loading="lazy" alt="身穿金红两色护甲的星灵狂热者，双腕各有一把发光的红色光刃。">
+    <figcaption>狂热者。</figcaption>
+  </figure>
+</div>
+
+<h2 id="open">打开文件</h2>
+<p><span class="ui">存储浏览器</span>列出游戏的归档文件，双击即可从中打开一个文件。<span class="ui">打开模型</span>从文件夹中打开文件。程序会在游戏启动器安装游戏的位置找到它；<span class="ui">设置</span>可以把它指向别的位置。可以打开以下几种文件：</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>文件</th><th>是什么</th></tr></thead>
+    <tbody>
+      <tr><td><code>.m3</code></td><td>模型：单位、建筑、道具、投射物或肖像。</td></tr>
+      <tr><td><code>.dds</code>、<code>.tga</code></td><td>纹理。它显示在纹理查看器中。</td></tr>
+    </tbody>
+  </table>
+</div>
+<p>游戏的每个模组和战役都有各自的文件。<span class="ui">存储浏览器</span>把它们全部显示在一棵树里，并用标记说明文件来自哪里。</p>
+
+<h2 id="look">外观和光照</h2>
+<p>功能区的<span class="ui">外观</span>组决定模型如何绘制：</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>控件</th><th>作用</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">队伍颜色</span></td><td>模型上带有队伍颜色的部分所用的颜色。</td></tr>
+      <tr><td><span class="ui">光照</span></td><td>选择<span class="ui">游戏内</span>时，模型的光照与游戏某个地形纹理集上的相同。<span class="ui">设置</span>中的<span class="ui">StarCraft II 光照</span>用来选择地形纹理集。</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<h2 id="animations">动画</h2>
+<p>带有动画的模型打开时会播放它的站立动画。功能区中的<span class="ui">动画</span>列出全部动画，选中一个就会播放。</p>
+<p>功能区<span class="ui">播放</span>组中的<span class="ui">动画</span>打开一个窗口，里面有模型的全局循环、分层播放的轨道，以及保存着更多动画的 <code>.m3a</code> 文件。游戏为模型配备的文件会在打开模型时附加，<span class="ui">添加 .m3a</span>则再附加一个。</p>
+<p>如果模型的面部能够说话，功能区还会有一个<span class="ui">面部</span>组。<span class="ui">播放台词</span>会在面部播放一句游戏中的台词，并带有语音。</p>
+
+<h2 id="editing">编辑</h2>
+<p><span class="ui">编辑模型</span>把模型变成一个各工作区都能修改的文档。做法见<a href="edit-mode.html">编辑模式</a>。</p>
+<p>进入时，程序可以先整理模型：例如去掉不起作用的辅助骨骼，以及对任何一帧都没有影响的关键帧。<span class="ui">设置</span>中写明它会做什么，以及是否先询问。</p>
+
+<h2 id="export">导出</h2>
+<p><span class="ui">文件</span> ▸ <span class="ui">导出</span>把 StarCraft II 模型写成 glTF、FBX、OBJ 或 WEM（<code>.wem</code>），或写成 Warcraft III 模型。</p>
+<ul>
+  <li><span class="ui">另存为</span>重新写出 StarCraft II 文件，即 <code>.m3</code>。<span class="ui">合并 .m3a 动画</span>会把附加的动画放进去。</li>
+  <li><span class="ui">提交</span>把模型连同它引用的每个纹理和特效，直接放进一个已经存在的 StarCraft II 地图、模组或 MPQ。</li>
+  <li><span class="ui">导出为 M3A</span>只写出它的动画，供已有的 StarCraft II 模型使用。</li>
+  <li><span class="ui">导出为 3D 打印</span>把屏幕上的姿势写成一个封闭的实体。</li>
+</ul>
+
+<h2 id="limits">目前还不能做的事</h2>
+<p>地图和地形无法打开。</p>
+
+<p class="next"><a href="games.html">支持的游戏：所有游戏一览</a></p>
+
+</article>
+    <footer>
+      <p>图片截取自程序本身，控件的名称读取自程序自己的语言文件，因此每一页描述的都是随它一同发布的那个版本。图片中的界面是英文的。</p>
+      <p>Warcraft III、World of Warcraft、StarCraft II、Heroes of the Storm、Diablo III、Diablo II Resurrected、Diablo IV 和 Overwatch 是 Blizzard Entertainment, Inc. 的商标。WhiteoutFlakes+ 是一个独立项目，与 Blizzard 没有关联，也未获其认可，并且只读取用户已经拥有的资源。</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+</body>
+</html>

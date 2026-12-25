@@ -1,35 +1,30 @@
 {
   "_lang": "Deutsch",
-  "eyebrow": "Ein Spiel",
   "title": "Diablo IV",
   "standfirst": "Ein Actor aus Diablo IV öffnet sich mit seinem Aussehen, seinen Animationen und seinen Effekten, und einen Spieler oder ein Reittier kannst du in die Gegenstände des Spiels kleiden. Das Programm liest all das aus dem installierten Spiel. Es zeigt diese Modelle und exportiert sie, bearbeitet sie aber nicht.",
 
-  "h.open": "Eine Datei öffnen",
+  "pic.a": "Lilith.",
+  "pic.a.alt": "Lilith in einem langen dunklen Gewand, mit gewundenen Hörnern und Dämonenflügeln hinter sich.",
+  "pic.b": "Ein Paladin in einer der Monturen, die das Spiel der Klasse gibt.",
+  "pic.b.alt": "Ein Paladin in verzierter Rüstung, dunkel und golden, mit einem Feuerring hinter dem Helm.",
+
   "open.p1": "Dateien aus Diablo IV öffnen sich aus der Installation des Spiels, im {{UI:menu.tools.storage_explorer}}: Ein Doppelklick öffnet eine. {{UI:menu.file.open}} bietet sie nicht an. In {{UI:menu.settings}} legst du fest, wo das Spiel installiert ist: Wähle Diablo IV in der Liste der Spiele, dann die Zeile Diablo IV im Tab {{UI:settings.tab.io}}.",
   "open.p2": "Wenn sich die Installation öffnet, liest das Programm zuerst das Inhaltsverzeichnis des Spiels. Das dauert ein paar Sekunden und läuft als Aufgabe, die sich abbrechen lässt. Fünf Arten von Dateien lassen sich öffnen:",
-  "th.files": "Dateien",
-  "th.what": "Was sie sind",
   "open.acr": "Ein Actor: ein Monster, ein Spieler, ein NPC, ein Reittier, ein Gegenstand oder ein Requisit, mit seinem Aussehen, seinen Animationen und seinen Effekten.",
   "open.app": "Eine Erscheinung: das bloße Modell.",
   "open.ani": "Ein einzelner Animationsclip. Er öffnet sich auf seiner eigenen Erscheinung.",
   "open.prt": "Ein Partikelsystem. Es läuft am Ursprung, in einer Schleife.",
-  "open.tex": "Eine Textur. Sie erscheint im Texturbetrachter.",
   "open.light": "Die Modelle werden mit dem eigenen Lichtaufbau und Tonemapping des Spiels gezeichnet: der Sonne des Standardwetters des Spiels und dem Licht, das das Spiel auf Helden legt.",
 
-  "h.anim": "Animationen",
   "anim.p1": "Ein Actor spielt die Clips seiner Animationssets ab. Sein Clip für die Ruhehaltung spielt, wenn er sich öffnet.",
   "anim.p2": "{{UI:toolbar.d4_clip}}, in der Gruppe {{UI:ribbon.group.look}} des Menübands, öffnet ein Popup für den Clip, der gerade spielt.",
-  "th.control": "Bedienelement",
-  "th.does": "Was es tut",
   "anim.variant": "Welche Variante des laufenden Clips spielt.",
   "anim.travel": "Ob der Actor der Wurzelbewegung des Clips folgt. An: Der Actor bewegt und dreht sich mit ihr. Aus: Der Actor wird auf der Stelle gehalten.",
 
-  "h.effects": "Effekte",
   "effects.p1": "Was ein Actor zeigt, wenn er erzeugt wird, spielt, wenn er sich öffnet: Partikel, Schweife, Seile, Lichter und die Actors, die seine Effekte anhängen.",
   "effects.p2": "{{UI:toolbar.d4_effects}}, in derselben Gruppe, spielt ab, was der Actor zeigt, wenn das Spiel ihm eine Nachricht schickt: wenn er stirbt, wenn er hervorgehoben wird oder wenn er zerstört wird. Sein Popup listet jede Nachricht mit ihrer Nummer auf.",
 
-  "h.equip": "Spieler, NPCs und Reittiere",
-  "equip.p1": "{{UI:wardrobe.title}} ({{KEY:wardrobe}}), in derselben Gruppe, kleidet einen Spieler oder ein Reittier ein. Für einen Spieler öffnet sich auf jeder Seite der Ansicht ein Panel, für ein Reittier eines auf der rechten. Was du wählst, erscheint sofort; Kamera und Clip bleiben, wie sie sind.",
+  "equip.p1": "{{UI:wardrobe.title}} ({{KEY:wardrobe}}), in der Gruppe {{UI:ribbon.group.look}} des Menübands, kleidet einen Spieler oder ein Reittier ein. Für einen Spieler öffnet sich auf jeder Seite der Ansicht ein Panel, für ein Reittier eines auf der rechten. Was du wählst, erscheint sofort; Kamera und Clip bleiben, wie sie sind.",
   "equip.p2": "{{UI:d4_wardrobe.body}}, auf der linken Seite, ist der Körper eines Spielers:",
   "equip.row.class": "Klasse und Geschlecht",
   "equip.class": "Eine andere Klasse oder ein anderes Geschlecht, im selben Tab. Eine neue Klasse beginnt als eine ihrer fertigen Figuren.",
@@ -50,7 +45,6 @@
   "equip.npc": "Ein NPC aus Teilen hat stattdessen {{UI:d4_wardrobe.npc_look}}: die Erscheinungsformen, die das Spiel für ihn mitliefert. Sie sind nummeriert, weil das Spiel keine Namen für sie speichert.",
   "equip.missing": "Wenn die Spieldaten für einen Slot im gewählten Stil kein Teil haben, listet das Panel den Slot unter {{UI:d4_wardrobe.missing}} auf. Stattdessen erscheint das schlichte Körperteil, wie im Spiel.",
 
-  "h.export": "Exportieren",
   "export.p1": "{{UI:menu.file}} ▸ {{UI:menu.file.export}} schreibt ein Modell aus Diablo IV als glTF, FBX, OBJ oder WEM (<code>.wem</code>). Es schreibt, was auf dem Bildschirm zu sehen ist:",
   "export.pieces": "Die gezeigten Teile, in ihrer Ruhehaltung.",
   "export.items": "Was ein Spieler in der Hand oder auf dem Rücken trägt, und die Trophäe eines Reittiers, jedes an einem eigenen Knoten.",
@@ -63,9 +57,7 @@
   "export.no.glow": "Das Leuchten einer Körperzeichnung.",
   "export.no.motion": "Die bewegten Teile von Effektmaterialien, etwa Verschieben, Rauschen und Auflösen.",
   "export.no.layers": "Die oberen Schichten mehrschichtiger Materialien.",
-  "export.p4": "Der Bearbeitungsmodus öffnet kein Modell aus Diablo IV, und Modelle aus Diablo IV lassen sich noch nicht in Formate von Warcraft III oder StarCraft II umwandeln.",
 
-  "h.limits": "Was es noch nicht kann",
   "limits.p2": "Soundbanks, Gelände, Szenen und Welten lassen sich nicht öffnen.",
   "limits.p3": "Manche Dateien liefert das Spiel verschlüsselt aus, und sie lassen sich erst lesen, wenn das Spiel ihren Schlüssel mitliefert. Das Programm sagt das und überspringt sie."
 }

@@ -1,0 +1,29 @@
+{
+  "_lang": "日本語",
+
+  "title": "Warcraft III",
+  "standfirst": "Warcraft III のモデルは、クラシック、Reforged、Definitive Edition のどれでも、アニメーション、エフェクト、チームカラーとともに開きます。編集モードではどの部分も変更でき、その結果はファイルとして、またはマップへ直接、ゲームに戻せます。",
+
+  "pic.a": "イリダン。Reforged のファイルから。",
+  "pic.a.alt": "デーモンの姿のイリダン。翼は裂け、両手に緑色の両刃のウォーグレイブを持っている。",
+  "pic.b": "スロール。Definitive Edition のファイルから。",
+  "pic.b.alt": "黒と金の鎧を着たスロール。ハンマーを手に、白い狼に乗っている。",
+
+  "open.mdx": "モデル。ユニット、建物、小道具、飛び道具、ポートレートなどです。<code>.mdl</code> は、同じモデルをテキストで書いたものです。",
+  "open.pkb": "Warcraft III Reforged が使う PopcornFX エフェクト。単独で開き、再生されます。",
+  "open.p2": "多くのモデルは、クラシック、Reforged、Definitive Edition と、ゲーム内に最大で 3 つあります。{{UI:menu.tools.storage_explorer}}はそうしたモデルを 1 回だけ並べ、どのエディションにあるかを印で示します。それぞれの開き方は<a href=\"storage-explorer.html\">その章</a>で説明します。",
+
+  "look.light": "{{UI:lighting.ingame}}はマップの光です。{{UI:lighting.glue}}はポートレートとロード画面の光です。{{UI:lighting.dynamic}}は 1 日の間に動いていく太陽です。",
+  "look.hd": "クラシックも含め、すべてのモデルを Reforged と同じ方法で描きます。",
+  "look.art": "どのエディションのファイルを読み込むかです。{{UI:menu.view.art_tier_auto}}は、モデルの描き方に合うものを読み込みます。",
+  "look.tileset": "ゲームでモデルが立つ土地です。木や崖は、ここからテクスチャを取ります。",
+  "look.p2": "{{UI:menu.view.reforged}}、{{UI:menu.view.art_tier}}、{{UI:menu.view.tileset}}は{{UI:toolbar.wc3}}ボタンの中にあります。最初の 2 つはファイルを読み込み直すので、モデルの編集中はグレー表示になります。",
+
+  "edit.p2": "1 つのモデルに、エディションごとのマテリアル一式を持たせられます。追加、変更、削除は<a href=\"profiles.html\">プロファイル</a>で行います。",
+
+  "export.p1": "{{UI:menu.file}} ▸ {{UI:menu.file.export}}は、Warcraft III のモデルを glTF、FBX、OBJ、WEM（<code>.wem</code>）、または StarCraft II のモデルとして書き出します。",
+  "export.save": "{{UI:menu.file.save_as}}は、Warcraft III のファイル（<code>.mdx</code> または <code>.mdl</code>）として書き戻します。",
+  "export.commit": "{{UI:menu.file.commit}}は、モデルを、それが参照するすべてのテクスチャとエフェクトとともに、既存の Warcraft III のマップまたは MPQ へ直接入れます。",
+
+  "limits.p1": "Warcraft III 自体には物理がありません。<a href=\"physics.html\">物理</a>でシミュレートしたものは、アニメーションにベイクされてゲームに届きます。"
+}

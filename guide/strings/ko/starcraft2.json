@@ -1,0 +1,20 @@
+{
+  "_lang": "한국어",
+
+  "title": "StarCraft II",
+  "standfirst": "StarCraft II 모델은 머티리얼, 애니메이션, 효과, 물리와 함께 열립니다. 편집 모드에서는 모델의 어느 부분이든 바꿀 수 있고, 결과는 파일로 또는 맵이나 모드 안으로 바로 게임에 돌아갑니다.",
+
+  "pic.a": "칼날 여왕 케리건.",
+  "pic.a.alt": "칼날 여왕이 된 케리건. 보랏빛 속에서 긴 뼈 날개를 등 뒤로 치켜들고 있다.",
+  "pic.b": "광전사.",
+  "pic.b.alt": "금색과 붉은색 갑옷을 입은 프로토스 광전사. 양 손목에 붉게 빛나는 칼날이 있다.",
+
+  "open.m3": "모델. 유닛, 건물, 소품, 투사체, 초상화 등입니다.",
+  "open.p2": "게임의 모드와 캠페인은 저마다 자기 파일을 가지고 있습니다. {{UI:menu.tools.storage_explorer}}는 그 모두를 하나의 트리로 보여 주며, 파일이 어디에서 온 것인지 표시로 알려 줍니다.",
+
+  "look.light": "{{UI:lighting.ingame}}에서는 모델이 게임의 타일셋 하나 위에 있을 때와 같은 빛을 받습니다. 타일셋은 {{UI:menu.settings}}의 {{UI:settings.general.sc2_light}}에서 고릅니다.",
+
+  "export.p1": "{{UI:menu.file}} ▸ {{UI:menu.file.export}}는 StarCraft II 모델을 glTF, FBX, OBJ, WEM(<code>.wem</code>)으로, 또는 Warcraft III 모델로 씁니다.",
+  "export.save": "{{UI:menu.file.save_as}}은 StarCraft II 파일인 <code>.m3</code>로 다시 씁니다. {{UI:dialog.m3save.merge_anims}}은 연결된 애니메이션을 그 안에 넣습니다.",
+  "export.commit": "{{UI:menu.file.commit}}은 모델을, 모델이 참조하는 모든 텍스처와 효과와 함께 이미 있는 StarCraft II 맵, 모드, MPQ에 바로 넣습니다."
+}

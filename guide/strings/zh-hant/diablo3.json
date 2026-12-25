@@ -1,19 +1,18 @@
 {
   "_lang": "繁體中文",
-  "eyebrow": "遊戲",
   "title": "Diablo III",
   "standfirst": "Diablo III 的 Actor 開啟時會帶著它的外觀、動畫與特效，玩家角色還可以穿上遊戲裡的物品。這些全都由程式從已安裝的遊戲中讀取。",
-  "h.open": "開啟檔案",
+
+  "pic.a": "迪亞布羅。",
+  "pic.a.alt": "如炭火般熾熱的迪亞布羅，頭頂一圈尖角，兩條帶爪的手臂高舉過肩。",
+  "pic.b": "身穿遊戲中一組套裝的野蠻人。",
+  "pic.b.alt": "身穿華麗銀甲、頭戴高角頭盔的野蠻人，手持一把巨大的武器。",
+
   "open.p1": "{{UI:menu.tools.storage_explorer}}會列出遊戲的檔案，按兩下即可開啟。程式會在遊戲啟動器安裝遊戲的位置找到它；{{UI:menu.settings}}可以把它指到別的位置。有兩種檔案會以模型開啟：",
-  "th.files": "檔案",
-  "th.what": "是什麼",
   "open.acr": "Actor：怪物、玩家、物品或道具，連同它的外觀、動畫與特效。",
   "open.app": "外觀模型：只有模型本身。",
   "open.p2": "每個職業有兩個玩家 Actor，每種性別一個，例如 <code>Barbarian_Male.acr</code> 與 <code>Barbarian_Female.acr</code>。",
-  "h.wear": "為玩家角色換裝",
   "wear.p1": "功能區{{UI:ribbon.group.look}}群組中的{{UI:wardrobe.title}}（{{KEY:wardrobe}}）用來為玩家角色換裝。它會在檢視右側開啟一個面板。選擇會立即顯示，攝影機保持不動。",
-  "th.control": "控制項",
-  "th.does": "作用",
   "wear.class.name": "職業與性別",
   "wear.class": "在同一個分頁中換成另一個職業或性別。新職業開始時什麼都不穿。更換性別會保留穿搭。",
   "wear.sets": "遊戲中該職業的套裝。按一下即可穿上一整套。套裝中沒有對應部件的部位保持不變。",
@@ -30,11 +29,9 @@
   "wear.hands": "雙手武器會空出副手，但弓會保留箭袋，聖教軍會保留盾牌。腰帶、護腕與首飾不會改變角色的樣子，所以沒有插槽。",
   "wear.undo": "{{KEY:undo}} 與 {{KEY1:redo}} 在各次選擇之間後退與前進。檢視會拉近到正在選擇的部位；面板中有一個按鈕可以關閉這個行為。",
   "wear.others": "只有玩家角色才有{{UI:wardrobe.title}}。追隨者與怪物不能換裝。",
-  "h.export": "匯出",
   "export.p1": "{{UI:menu.file}} ▸ {{UI:menu.file.export}}會把 Diablo III 模型寫成 glTF、FBX、OBJ 或 WEM（<code>.wem</code>），或寫成 Warcraft III 或 StarCraft II 模型。",
   "export.pieces": "它會寫出角色身上的所有物品。頭盔、護肩、武器、翅膀與旗幟各自位於自己的節點上，染料會畫進紋理。",
   "export.wem": "<code>.wem</code> 會指向遊戲自己的紋理，並把重新著色的紋理以圖片形式儲存在旁邊。",
   "export.wings": "在 glTF 與 FBX 中，翅膀自身的動作是一個單獨的片段。在 Warcraft III 或 StarCraft II 模型中，它會在每個片段下播放。",
-  "h.limits": "目前還不能做的事",
   "limits.p1": "寵物與頭像邊框無法選擇：已安裝的遊戲中沒有任何資料說明哪個模型對應哪個名稱。"
 }

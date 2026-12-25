@@ -1,0 +1,23 @@
+{
+  "_lang": "Português (Brasil)",
+
+  "title": "Heroes of the Storm",
+  "standfirst": "Um modelo do Heroes of the Storm abre com os materiais, as animações, os efeitos e a física dele, e o modo de edição muda qualquer parte dele. O formato é próximo ao do StarCraft II, então um herói também pode ser transformado em um modelo que o StarCraft II carrega.",
+
+  "pic.a": "Tyrael.",
+  "pic.a.alt": "Tyrael de capuz e armadura de bronze, com uma espada brilhante na mão e as asas de luz abertas.",
+  "pic.b": "Suturino.",
+  "pic.b.alt": "Suturino, um monstro enorme e costurado, com um cutelo e um gancho, a barriga aberta brilhando em verde.",
+
+  "open.m3": "Um modelo: um herói, uma montaria, um lacaio, uma construção ou um objeto de cenário.",
+  "open.p2": "Os heróis ficam em <code>units/heroes</code>, com uma pasta para cada aparência. A primeira aparência do Tyrael é <code>storm_hero_tyrael_base</code>, e a de robô é <code>storm_hero_tyrael_mecha</code>.",
+
+  "look.light": "Com {{UI:lighting.ingame}}, o modelo é iluminado como em um dos tilesets do jogo. {{UI:settings.general.heroes_light}}, em {{UI:menu.settings}}, escolhe o tileset.",
+
+  "anim.p2": "A maior parte das animações de um herói está em arquivos assim.",
+
+  "export.p1": "{{UI:menu.file}} ▸ {{UI:menu.file.export}} grava um modelo do Heroes of the Storm como glTF, FBX, OBJ ou WEM (<code>.wem</code>), ou como um modelo do Warcraft III.",
+  "export.save": "{{UI:menu.file.save_as}} grava de novo um <code>.m3</code>. {{UI:dialog.m3save.merge_anims}} põe nele as animações anexadas, e {{UI:dialog.m3save.convert_sc2}} faz dele um que o StarCraft II carrega.",
+
+  "limits.p1": "O jogo não tem mapas nem mods onde publicar um modelo. Transforme o modelo em um do StarCraft II e publique esse."
+}

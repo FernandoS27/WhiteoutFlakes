@@ -1,35 +1,30 @@
 {
   "_lang": "简体中文",
-  "eyebrow": "游戏",
   "title": "Diablo IV",
   "standfirst": "Diablo IV 的 Actor 打开时带有它的外观、动画和特效，玩家或坐骑还可以穿上游戏中的物品。这些全都由程序从已安装的游戏中读取。程序会显示并导出这些模型，但不能编辑它们。",
 
-  "h.open": "打开文件",
+  "pic.a": "莉莉丝。",
+  "pic.a.alt": "身穿深色长袍的莉莉丝，头生弯角，背后是恶魔之翼。",
+  "pic.b": "身穿游戏为该职业提供的一套服装的圣骑士。",
+  "pic.b.alt": "身穿华丽黑金护甲的圣骑士，头盔后方有一圈火焰。",
+
   "open.p1": "Diablo IV 的文件从游戏的安装中打开：在{{UI:menu.tools.storage_explorer}}中双击即可打开一个。{{UI:menu.file.open}}不提供这些文件。{{UI:menu.settings}}设置游戏的安装位置：在它的游戏列表中选择 Diablo IV，然后找到{{UI:settings.tab.io}}选项卡中的 Diablo IV 一行。",
   "open.p2": "安装打开时，程序会先读取游戏的目录表。这需要几秒钟，并作为一个可以取消的任务运行。可以打开五种文件：",
-  "th.files": "文件",
-  "th.what": "是什么",
   "open.acr": "Actor：怪物、玩家、NPC、坐骑、物品或道具，连同它的外观、动画和特效。",
   "open.app": "外观模型：只有模型本身。",
   "open.ani": "一个动画片段。它在自己的外观模型上打开。",
   "open.prt": "粒子系统。它在原点循环播放。",
-  "open.tex": "纹理。它显示在纹理查看器中。",
   "open.light": "模型用游戏自己的灯光布置和色调映射绘制：游戏默认天气的太阳，以及游戏打在英雄身上的光。",
 
-  "h.anim": "动画",
   "anim.p1": "Actor 播放它的动画集中的片段。打开时播放它的静止姿势片段。",
   "anim.p2": "功能区{{UI:ribbon.group.look}}组中的{{UI:toolbar.d4_clip}}会为正在播放的片段打开一个弹出窗口。",
-  "th.control": "控件",
-  "th.does": "作用",
   "anim.variant": "正在播放的片段播放哪个变体。",
   "anim.travel": "Actor 是否随片段的根运动移动。勾选时，Actor 随之移动和转向。不勾选时，Actor 固定在原地。",
 
-  "h.effects": "特效",
   "effects.p1": "Actor 在被创建时显示的东西会在打开时播放：粒子、拖尾、绳索、光源，以及它的特效所附加的 Actor。",
   "effects.p2": "同一组中的{{UI:toolbar.d4_effects}}播放游戏向 Actor 发送消息时它所显示的东西：在它死亡、被高亮或被摧毁时。弹出窗口按编号列出每条消息。",
 
-  "h.equip": "玩家、NPC 和坐骑",
-  "equip.p1": "同一组中的{{UI:wardrobe.title}}（{{KEY:wardrobe}}）用来为玩家或坐骑换装。对玩家会在视图两侧各打开一个面板，对坐骑则只在右侧打开一个。选择会立即显示，相机和片段保持不变。",
+  "equip.p1": "功能区{{UI:ribbon.group.look}}组中的{{UI:wardrobe.title}}（{{KEY:wardrobe}}）用来为玩家或坐骑换装。对玩家会在视图两侧各打开一个面板，对坐骑则只在右侧打开一个。选择会立即显示，相机和片段保持不变。",
   "equip.p2": "左侧的{{UI:d4_wardrobe.body}}是玩家的身体：",
   "equip.row.class": "职业和性别",
   "equip.class": "在同一个选项卡中换成另一个职业或性别。新职业从它的一个现成角色开始。",
@@ -50,7 +45,6 @@
   "equip.npc": "由部件组成的 NPC 则有{{UI:d4_wardrobe.npc_look}}：游戏为它附带的各种外观。外观按编号列出，因为游戏没有为它们保存名称。",
   "equip.missing": "当游戏数据中没有某个槽位在所选风格下的部件时，面板会在{{UI:d4_wardrobe.missing}}下列出该槽位。取而代之显示的是朴素的身体部件，与游戏中一样。",
 
-  "h.export": "导出",
   "export.p1": "{{UI:menu.file}} ▸ {{UI:menu.file.export}}把 Diablo IV 模型写成 glTF、FBX、OBJ 或 WEM（<code>.wem</code>）。它写出屏幕上显示的内容：",
   "export.pieces": "显示的部件，处于静止姿势。",
   "export.items": "玩家手持或背在背上的物品，以及坐骑的战利品，各自位于自己的节点上。",
@@ -63,9 +57,7 @@
   "export.no.glow": "身体纹饰的发光。",
   "export.no.motion": "特效材质中会动的部分，例如滚动、噪波和溶解。",
   "export.no.layers": "分层材质的上层图层。",
-  "export.p4": "编辑模式不能打开 Diablo IV 模型，Diablo IV 模型目前也不能转换为 Warcraft III 或 StarCraft II 的格式。",
 
-  "h.limits": "目前还不能做的事",
   "limits.p2": "音效库、地形、场景和世界无法打开。",
   "limits.p3": "有些文件在游戏中是加密的，在游戏附带它们的密钥之前无法读取。程序会提示这一点并跳过它们。"
 }

@@ -1,0 +1,34 @@
+{
+  "_lang": "English",
+
+  "eyebrow": "Game by game",
+  "title": "Supported Games",
+  "standfirst": "The program opens models straight out of eight installed games. Each game's page says which files open, what can be set for its models, and what they can be exported to.",
+
+  "wc3.title": "Warcraft III",
+  "wc3.text": "Classic, Reforged and Definitive Edition models and effects, edited and put back into a map.",
+
+  "sc2.title": "StarCraft II",
+  "sc2.text": "Models with their materials, effects and physics, edited and put back into a map or mod.",
+
+  "heroes.title": "Heroes of the Storm",
+  "heroes.text": "Heroes in all their looks, edited, or turned into models StarCraft II loads.",
+
+  "wow.title": "World of Warcraft",
+  "wow.text": "Characters of every race and class, dressed in anything the game has, with its creatures and buildings.",
+
+  "d2r.title": "Diablo II Resurrected",
+  "d2r.text": "Characters and monsters put together from their parts, and players dressed in the game's items.",
+
+  "d3.title": "Diablo III",
+  "d3.text": "Monsters with their effects, and players dressed in the game's sets, dyes and wings.",
+
+  "d4.title": "Diablo IV",
+  "d4.text": "Monsters with their effects, and players and mounts dressed in the game's items and pigments.",
+
+  "ow.title": "Overwatch",
+  "ow.text": "Heroes with their weapons, their animations and their moving cloth.",
+
+  "meta.edit": "Shown, edited and exported",
+  "meta.view": "Shown and exported"
+}

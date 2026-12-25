@@ -1,0 +1,29 @@
+{
+  "_lang": "한국어",
+
+  "title": "Warcraft III",
+  "standfirst": "Warcraft III 모델은 클래식이든 Reforged든 Definitive Edition이든 애니메이션, 효과, 팀 색상과 함께 열립니다. 편집 모드에서는 모델의 어느 부분이든 바꿀 수 있고, 결과는 파일로 또는 맵 안으로 바로 게임에 돌아갑니다.",
+
+  "pic.a": "일리단. Reforged 파일입니다.",
+  "pic.a.alt": "악마 형상의 일리단. 날개가 찢겨 있고 양손에 초록색 양날 전투검을 들고 있다.",
+  "pic.b": "스랄. Definitive Edition 파일입니다.",
+  "pic.b.alt": "검은색과 금색 갑옷을 입은 스랄. 망치를 들고 흰 늑대를 타고 있다.",
+
+  "open.mdx": "모델. 유닛, 건물, 소품, 투사체, 초상화 등입니다. <code>.mdl</code>은 같은 모델을 텍스트로 쓴 것입니다.",
+  "open.pkb": "Warcraft III Reforged가 쓰는 PopcornFX 효과. 효과 하나가 단독으로 열려 재생됩니다.",
+  "open.p2": "많은 모델이 클래식, Reforged, Definitive Edition으로 게임에 최대 세 번 들어 있습니다. {{UI:menu.tools.storage_explorer}}는 그런 모델을 한 번만 나열하고, 어느 에디션에 있는지 표시합니다. 각각을 여는 방법은 <a href=\"storage-explorer.html\">스토리지 탐색기의 장</a>에서 설명합니다.",
+
+  "look.light": "{{UI:lighting.ingame}}은 맵의 조명입니다. {{UI:lighting.glue}}는 초상화와 로딩 화면의 조명입니다. {{UI:lighting.dynamic}}은 하루 동안 움직이는 태양입니다.",
+  "look.hd": "클래식 모델까지 모든 모델을 Reforged 방식으로 그립니다.",
+  "look.art": "어느 에디션의 파일을 읽을지 정합니다. {{UI:menu.view.art_tier_auto}}는 모델을 그리는 방식에 맞는 파일을 읽습니다.",
+  "look.tileset": "게임에서 모델이 서 있는 땅입니다. 나무와 절벽은 여기에서 텍스처를 가져옵니다.",
+  "look.p2": "{{UI:menu.view.reforged}}, {{UI:menu.view.art_tier}}, {{UI:menu.view.tileset}}은 {{UI:toolbar.wc3}} 버튼 안에 있습니다. 앞의 둘은 파일을 다시 불러오므로, 모델을 편집하는 동안에는 회색으로 비활성화됩니다.",
+
+  "edit.p2": "모델 하나에 에디션마다 머티리얼 한 벌씩을 담을 수 있습니다. <a href=\"profiles.html\">프로필</a>에서 추가하고 바꾸고 없앱니다.",
+
+  "export.p1": "{{UI:menu.file}} ▸ {{UI:menu.file.export}}는 Warcraft III 모델을 glTF, FBX, OBJ, WEM(<code>.wem</code>)으로, 또는 StarCraft II 모델로 씁니다.",
+  "export.save": "{{UI:menu.file.save_as}}은 Warcraft III 파일인 <code>.mdx</code>나 <code>.mdl</code>로 다시 씁니다.",
+  "export.commit": "{{UI:menu.file.commit}}은 모델을, 모델이 참조하는 모든 텍스처와 효과와 함께 이미 있는 Warcraft III 맵이나 MPQ에 바로 넣습니다.",
+
+  "limits.p1": "Warcraft III에는 자체 물리가 없습니다. <a href=\"physics.html\">물리</a>에서 시뮬레이션한 것은 애니메이션에 구워져 게임에 들어갑니다."
+}

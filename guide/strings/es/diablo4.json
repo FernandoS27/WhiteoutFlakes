@@ -1,35 +1,30 @@
 {
   "_lang": "Español",
-  "eyebrow": "Un juego",
   "title": "Diablo IV",
   "standfirst": "Un actor de Diablo IV se abre con sus aspectos, sus animaciones y sus efectos, y a un jugador o a una montura se les puede vestir con los objetos del juego. El programa lo lee todo del juego instalado. Muestra estos modelos y los exporta, pero no los edita.",
 
-  "h.open": "Abrir un archivo",
+  "pic.a": "Lilith.",
+  "pic.a.alt": "Lilith con una larga túnica oscura, con cuernos enroscados y alas de demonio a la espalda.",
+  "pic.b": "Un paladín con uno de los atuendos que el juego da a la clase.",
+  "pic.b.alt": "Un paladín con armadura labrada, oscura y dorada, con un anillo de fuego tras el yelmo.",
+
   "open.p1": "Los archivos de Diablo IV se abren desde la instalación del juego, en el {{UI:menu.tools.storage_explorer}}: un doble clic abre uno. {{UI:menu.file.open}} no los ofrece. {{UI:menu.settings}} indica dónde está instalado el juego: elige Diablo IV en su lista de juegos y, luego, la fila Diablo IV de la pestaña {{UI:settings.tab.io}}.",
   "open.p2": "Cuando se abre la instalación, el programa lee primero la tabla de contenidos del juego. Tarda un par de segundos y se ejecuta como una tarea que se puede cancelar. Se abren cinco clases de archivo:",
-  "th.files": "Archivos",
-  "th.what": "Qué son",
   "open.acr": "Un actor: un monstruo, un jugador, un PNJ, una montura, un objeto o un elemento de decorado, con sus aspectos, sus animaciones y sus efectos.",
   "open.app": "Una apariencia: el modelo solo, sin nada más.",
   "open.ani": "Un clip de animación. Se abre sobre su propia apariencia.",
   "open.prt": "Un sistema de partículas. Se reproduce en el origen, en bucle.",
-  "open.tex": "Una textura. Se muestra en el visor de texturas.",
   "open.light": "Los modelos se dibujan con el conjunto de luces y el mapeo de tonos propios del juego: el sol del clima por defecto del juego y la luz que el juego pone sobre los héroes.",
 
-  "h.anim": "Animaciones",
   "anim.p1": "Un actor reproduce los clips de sus conjuntos de animaciones. Su clip de reposo se reproduce cuando se abre.",
   "anim.p2": "{{UI:toolbar.d4_clip}}, en el grupo {{UI:ribbon.group.look}} de la cinta de opciones, abre un menú emergente para el clip que se está reproduciendo.",
-  "th.control": "Control",
-  "th.does": "Qué hace",
   "anim.variant": "Qué variante del clip en curso se reproduce.",
   "anim.travel": "Si el actor se desplaza con el movimiento de raíz del clip. Activado, el actor se mueve y gira con él. Desactivado, el actor se mantiene en el sitio.",
 
-  "h.effects": "Efectos",
   "effects.p1": "Lo que un actor muestra al crearse se reproduce cuando se abre: partículas, estelas, cuerdas, luces y los actores que sus efectos adjuntan.",
   "effects.p2": "{{UI:toolbar.d4_effects}}, en el mismo grupo, reproduce lo que el actor muestra cuando el juego le envía un mensaje: cuando muere, cuando se resalta o cuando se destruye. Su menú emergente muestra cada mensaje por su número.",
 
-  "h.equip": "Jugadores, PNJ y monturas",
-  "equip.p1": "{{UI:wardrobe.title}} ({{KEY:wardrobe}}), en el mismo grupo, viste a un jugador o a una montura. Abre un panel a cada lado de la vista para un jugador, y uno a la derecha para una montura. Lo que se elige se ve al momento, y la cámara y el clip se quedan como están.",
+  "equip.p1": "{{UI:wardrobe.title}} ({{KEY:wardrobe}}), en el grupo {{UI:ribbon.group.look}} de la cinta de opciones, viste a un jugador o a una montura. Abre un panel a cada lado de la vista para un jugador, y uno a la derecha para una montura. Lo que se elige se ve al momento, y la cámara y el clip se quedan como están.",
   "equip.p2": "{{UI:d4_wardrobe.body}}, a la izquierda, es el cuerpo de un jugador:",
   "equip.row.class": "Clase y género",
   "equip.class": "Otra clase u otro género, en la misma pestaña. Una clase nueva empieza como uno de sus personajes ya hechos.",
@@ -50,7 +45,6 @@
   "equip.npc": "Un PNJ hecho de partes tiene en su lugar {{UI:d4_wardrobe.npc_look}}: los aspectos que el juego incluye para él. Están numerados, porque el juego no guarda nombres para ellos.",
   "equip.missing": "Cuando los datos del juego no tienen pieza para una ranura en el estilo elegido, el panel muestra la ranura bajo {{UI:d4_wardrobe.missing}}. En su lugar se ve la pieza sencilla del cuerpo, como en el juego.",
 
-  "h.export": "Exportar",
   "export.p1": "{{UI:menu.file}} ▸ {{UI:menu.file.export}} escribe un modelo de Diablo IV como glTF, FBX, OBJ o WEM (<code>.wem</code>). Escribe lo que se ve en pantalla:",
   "export.pieces": "Las piezas que se ven, en su pose de reposo.",
   "export.items": "Lo que un jugador empuña o lleva a la espalda, y el trofeo de una montura, cada uno en un nodo propio.",
@@ -63,9 +57,7 @@
   "export.no.glow": "El brillo de una marca corporal.",
   "export.no.motion": "Las partes móviles de los materiales de efecto, como el desplazamiento, el ruido y la disolución.",
   "export.no.layers": "Las capas superiores de los materiales por capas.",
-  "export.p4": "El modo de edición no abre un modelo de Diablo IV, y los modelos de Diablo IV todavía no se convierten a formatos de Warcraft III ni de StarCraft II.",
 
-  "h.limits": "Lo que todavía no hace",
   "limits.p2": "Los bancos de sonido, el terreno, las escenas y los mundos no se abren.",
   "limits.p3": "Algunos archivos vienen cifrados en el juego, y no se pueden leer hasta que el juego incluya su clave. El programa lo dice y los omite."
 }

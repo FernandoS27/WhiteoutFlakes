@@ -1,19 +1,18 @@
 {
   "_lang": "Français",
-  "eyebrow": "Un jeu",
   "title": "Diablo III",
   "standfirst": "Un acteur de Diablo III s'ouvre avec ses apparences, ses animations et ses effets, et un personnage joueur peut être vêtu des objets du jeu. Le programme lit tout cela dans le jeu installé.",
-  "h.open": "Ouvrir un fichier",
+
+  "pic.a": "Diablo.",
+  "pic.a.alt": "Diablo rougeoyant comme la braise, une couronne de cornes sur la tête et deux bras griffus levés au-dessus des épaules.",
+  "pic.b": "Un barbare vêtu de l'un des ensembles du jeu.",
+  "pic.b.alt": "Un barbare en armure d'argent ouvragée et heaume à hautes cornes, une arme massive à la main.",
+
   "open.p1": "L'{{UI:menu.tools.storage_explorer}} liste les fichiers du jeu, et un double-clic en ouvre un. Le programme trouve le jeu là où son lanceur l'a installé ; {{UI:menu.settings}} permet de le faire pointer ailleurs. Deux sortes de fichiers s'ouvrent comme modèles :",
-  "th.files": "Fichiers",
-  "th.what": "Ce qu'ils sont",
   "open.acr": "Un acteur : un monstre, un joueur, un objet ou un élément de décor, avec ses apparences, ses animations et ses effets.",
   "open.app": "Une apparence : le modèle nu.",
   "open.p2": "Chaque classe a deux acteurs de joueur, un par genre, comme <code>Barbarian_Male.acr</code> et <code>Barbarian_Female.acr</code>.",
-  "h.wear": "Habiller un personnage joueur",
   "wear.p1": "{{UI:wardrobe.title}} ({{KEY:wardrobe}}), dans le groupe {{UI:ribbon.group.look}} du ruban, habille un personnage joueur. Un panneau s'ouvre à droite de la vue. Un choix se voit aussitôt, et la caméra reste où elle est.",
-  "th.control": "Contrôle",
-  "th.does": "Ce qu'il fait",
   "wear.class.name": "Classe et genre",
   "wear.class": "Une autre classe ou un autre genre, dans le même onglet. Une nouvelle classe commence sans rien sur elle. Un autre genre garde la tenue.",
   "wear.sets": "Les ensembles du jeu pour cette classe. Un clic met un ensemble entier. Ce pour quoi l'ensemble n'a pas de pièce reste tel quel.",
@@ -30,11 +29,9 @@
   "wear.hands": "Une arme à deux mains vide la main secondaire, mais un arc garde son carquois et un croisé garde son bouclier. Les ceintures, les brassards et les bijoux ne changent rien sur le personnage : ils n'ont donc pas d'emplacement.",
   "wear.undo": "{{KEY:undo}} et {{KEY1:redo}} reculent et avancent dans les choix. La vue zoome sur ce que l'on choisit ; un bouton du panneau le désactive.",
   "wear.others": "{{UI:wardrobe.title}} n'existe que pour les personnages joueurs. Les compagnons et les monstres ne s'habillent pas.",
-  "h.export": "Exporter",
   "export.p1": "{{UI:menu.file}} ▸ {{UI:menu.file.export}} écrit un modèle Diablo III en glTF, FBX, OBJ ou WEM (<code>.wem</code>), ou en modèle Warcraft III ou StarCraft II.",
   "export.pieces": "Il écrit tout ce que porte le personnage. Le heaume, les épaulières, les armes, les ailes et le fanion pendent chacun à leur propre nœud, et les teintures sont peintes dans les textures.",
   "export.wem": "Un <code>.wem</code> désigne les textures propres au jeu, et garde celles qui sont recolorées en images à côté de lui.",
   "export.wings": "En glTF et en FBX, le mouvement propre des ailes est un clip à part. Dans un modèle Warcraft III ou StarCraft II, il est joué sous chaque clip.",
-  "h.limits": "Ce qu'il ne fait pas encore",
   "limits.p1": "Les familiers et les cadres de portrait ne peuvent pas être choisis : rien dans le jeu installé ne dit quel modèle va avec quel nom."
 }

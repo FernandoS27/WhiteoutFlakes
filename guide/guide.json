@@ -8,10 +8,7 @@
                "profiles", "workshop"]},
     {"id": "tutorials", "open": true, "parts": ["tutorial-house", "tutorial-uv", "tutorial-materials", "tutorial-mana", "tutorial-repose", "tutorial-soft", "tutorial-sword", "tutorial-attack", "tutorial-tracksets"]},
     "storage-explorer",
-    "wow",
-    "diablo2r",
-    "diablo3",
-    "diablo4",
-    "overwatch"
+    {"id": "games",
+     "parts": ["warcraft3", "starcraft2", "heroes", "wow", "diablo2r", "diablo3", "diablo4", "overwatch"]}
   ]
 }

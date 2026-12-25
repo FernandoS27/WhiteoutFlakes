@@ -2,12 +2,20 @@
 
 # Diablo II Resurrected
 
-A game
+Supported Games
 
 A Diablo II Resurrected character opens whole, as the game puts it together: the parts it is built from, the variant of each that it wears, what it carries, and the animations its states play. The program reads all of it from the installed game. It shows these models, and does not edit them yet.
 
+![Diablo, a red horned demon with long spikes on his back and his claws spread.](../../resources/guide/img/game-d2r-diablo.webp)
+
+Diablo.
+
+![A Sorceress in violet armour and a horned golden mask, holding an orb.](../../resources/guide/img/game-d2r-sorceress.webp)
+
+A Sorceress in one of the game's item sets.
+
 <a id="open"></a>
-## Opening a character
+## Opening a file
 
 *Storage Explorer* lists the game's archives, and a double click opens a file out of them. The program finds the game where its launcher installed it; *Settings* can point it somewhere else. Four kinds of file open:
 
@@ -21,7 +29,7 @@ A Diablo II Resurrected character opens whole, as the game puts it together: the
 A unit opens in the first variant of each part, the one the game draws when nothing else is asked for, and plays `Neutral`: the character standing at ease.
 
 <a id="wardrobe"></a>
-## Dressing a player character
+## Dressing a character
 
 *Wardrobe* (<kbd>I</kbd>), in the ribbon's *Look* group, dresses a player character. It opens a panel on the right of the view. A choice shows at once, and the camera stays where it is.
 
@@ -46,7 +54,7 @@ An item is held as the game holds it, by the bone the game names for that place.
 <kbd>Ctrl</kbd>+<kbd>Z</kbd> and <kbd>Ctrl</kbd>+<kbd>Y</kbd> step back and forward through the choices. The view zooms to what is being chosen; a button in the panel turns that off.
 
 <a id="parts"></a>
-## Monsters and other units
+## Parts
 
 The game builds a character out of parts on one skeleton: a head, a torso, legs and arms, and for some units more, up to sixteen. Each part comes in variants. A player's are `lit`, `med` and `hvy`, for light, medium and heavy armour; a monster's carry the codes of the game's first release. The weapons, the shield and the helm hang from bones of their own, as the game hangs them.
 
@@ -76,13 +84,15 @@ Under the states the list has two groups, each name starting with its group's. *
 
 *File* ▸ *Export* writes a Diablo II Resurrected model as glTF, FBX, OBJ or WEM (`.wem`), or as a Warcraft III or StarCraft II model.
 
-It writes everything the character wears, with the colours painted into the textures.
-
-A `.wem` names the game's own textures, and keeps the recoloured ones as pictures beside it.
+- It writes everything the character wears, with the colours painted into the textures.
+- A `.wem` names the game's own textures, and keeps the recoloured ones as pictures beside it.
+- *Export for 3D Printing* writes the pose on screen as one closed solid.
 
 <a id="limits"></a>
 ## What it does not do yet
 
 The materials are drawn with a plain light model that reads the game's own maps: colour, normals, roughness, metalness and glow. The game's own shader, with its light and its effects, comes next. The models' particle effects play, Tyrael's wings among them, and so do the effects a skill or a death sets off. Their lights light the models, and their marks lie on the ground.
 
-*Edit Model* is greyed for a Diablo II Resurrected model, and its tooltip says why.
+*Edit Model* is greyed for this game's models, and its tooltip says why.
+
+[Supported Games: every game at a glance](games.md)

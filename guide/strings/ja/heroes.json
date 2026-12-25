@@ -1,0 +1,23 @@
+{
+  "_lang": "日本語",
+
+  "title": "Heroes of the Storm",
+  "standfirst": "Heroes of the Storm のモデルは、マテリアル、アニメーション、エフェクト、物理とともに開き、編集モードではどの部分も変更できます。形式が StarCraft II に近いので、ヒーローを StarCraft II が読み込めるモデルにすることもできます。",
+
+  "pic.a": "ティラエル。",
+  "pic.a.alt": "フードと青銅の鎧をまとったティラエル。光る剣を持ち、光の翼を大きく広げている。",
+  "pic.b": "スティッチズ。",
+  "pic.b.alt": "スティッチズ。継ぎはぎの巨大な怪物で、肉切り包丁とフックを持ち、開いた腹が緑に光っている。",
+
+  "open.m3": "モデル。ヒーロー、マウント、ミニオン、建物、小道具などです。",
+  "open.p2": "ヒーローは <code>units/heroes</code> にあり、外見ごとにフォルダーがあります。ティラエルの最初の外見は <code>storm_hero_tyrael_base</code>、ロボットの外見は <code>storm_hero_tyrael_mecha</code> です。",
+
+  "look.light": "{{UI:lighting.ingame}}では、モデルはゲームのタイルセットの 1 つに置かれたときと同じ光を受けます。タイルセットは、{{UI:menu.settings}}の{{UI:settings.general.heroes_light}}で選びます。",
+
+  "anim.p2": "ヒーローのアニメーションの大半は、こうしたファイルに入っています。",
+
+  "export.p1": "{{UI:menu.file}} ▸ {{UI:menu.file.export}}は、Heroes of the Storm のモデルを glTF、FBX、OBJ、WEM（<code>.wem</code>）、または Warcraft III のモデルとして書き出します。",
+  "export.save": "{{UI:menu.file.save_as}}は <code>.m3</code> として書き戻します。{{UI:dialog.m3save.merge_anims}}を使うと添付したアニメーションもその中に入り、{{UI:dialog.m3save.convert_sc2}}を使うと StarCraft II が読み込めるものになります。",
+
+  "limits.p1": "このゲームには、モデルをコミットできるマップや Mod がありません。StarCraft II のモデルにしてから、それをコミットしてください。"
+}

@@ -2,9 +2,17 @@
 
 # Diablo IV
 
-A game
+Supported Games
 
 A Diablo IV actor opens with its looks, its animations and its effects, and a player or a mount can be dressed in the game's items. The program reads all of it from the installed game. It shows these models and exports them, and does not edit them.
+
+![Lilith in a long dark robe, with curled horns and a demon's wings behind her.](../../resources/guide/img/game-d4-lilith.webp)
+
+Lilith.
+
+![A Paladin in ornate dark and gold armour, with a ring of fire behind the helm.](../../resources/guide/img/game-d4-paladin.webp)
+
+A Paladin in one of the outfits the game gives the class.
 
 <a id="open"></a>
 ## Opening a file
@@ -23,29 +31,10 @@ When the install opens, the program first reads the game's table of contents. Th
 
 The models are drawn with the game's own lighting rig and tone map: the sun of the game's default weather, and the light the game puts on heroes.
 
-<a id="animations"></a>
-## Animations
+<a id="wardrobe"></a>
+## Dressing a character
 
-An actor plays the clips of its animation sets. Its rest clip plays when it opens.
-
-*Clip*, in the ribbon's *Look* group, opens a popup for the clip that is playing.
-
-| Control | What it does |
-|---|---|
-| *Variant* | Which variant of the playing clip plays. |
-| *Travel* | Whether the actor travels with the clip's root motion. On, the actor moves and turns with it. Off, the actor is held in place. |
-
-<a id="effects"></a>
-## Effects
-
-What an actor shows when it is created plays when it opens: particles, trails, ropes, lights, and the actors its effects attach.
-
-*Effects*, in the same group, plays what the actor shows when the game sends it a message: when it dies, when it is highlighted, or when it is destroyed. Its popup lists each message by number.
-
-<a id="equip"></a>
-## Players, NPCs and mounts
-
-*Wardrobe* (<kbd>I</kbd>), in the same group, dresses a player or a mount. It opens a panel on each side of the view for a player, and one on the right for a mount. A choice shows at once, and the camera and the clip stay as they are.
+*Wardrobe* (<kbd>I</kbd>), in the ribbon's *Look* group, dresses a player or a mount. It opens a panel on each side of the view for a player, and one on the right for a mount. A choice shows at once, and the camera and the clip stay as they are.
 
 *Body*, on the left, is a player's body:
 
@@ -78,6 +67,25 @@ An NPC built of parts has *Look* instead: the looks the game ships for it. They 
 
 When the game's data has no piece for a slot in the chosen style, the panel lists the slot under *The game's data has no piece for*. The plain body piece shows instead, as in the game.
 
+<a id="animations"></a>
+## Animations
+
+An actor plays the clips of its animation sets. Its rest clip plays when it opens.
+
+*Clip*, in the ribbon's *Look* group, opens a popup for the clip that is playing.
+
+| Control | What it does |
+|---|---|
+| *Variant* | Which variant of the playing clip plays. |
+| *Travel* | Whether the actor travels with the clip's root motion. On, the actor moves and turns with it. Off, the actor is held in place. |
+
+<a id="effects"></a>
+## Effects
+
+What an actor shows when it is created plays when it opens: particles, trails, ropes, lights, and the actors its effects attach.
+
+*Effects*, in the same group, plays what the actor shows when the game sends it a message: when it dies, when it is highlighted, or when it is destroyed. Its popup lists each message by number.
+
 <a id="export"></a>
 ## Exporting
 
@@ -98,11 +106,15 @@ These are not exported:
 - The moving parts of effect materials, such as scrolling, noise and dissolve.
 - The upper layers of layered materials.
 
-Edit Mode does not open a Diablo IV model, and Diablo IV models do not convert to Warcraft III or StarCraft II formats yet.
-
 <a id="limits"></a>
 ## What it does not do yet
 
 Sound banks, terrain, scenes and worlds do not open.
 
 Some files ship encrypted, and cannot be read until the game ships their key. The program says so and skips them.
+
+*Edit Model* is greyed for this game's models, and its tooltip says why.
+
+This game's models do not convert to Warcraft III or StarCraft II formats yet.
+
+[Supported Games: every game at a glance](games.md)

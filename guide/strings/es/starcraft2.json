@@ -1,0 +1,20 @@
+{
+  "_lang": "Español",
+
+  "title": "StarCraft II",
+  "standfirst": "Un modelo de StarCraft II se abre con sus materiales, sus animaciones, sus efectos y su física. El modo de edición cambia cualquier parte de él, y el resultado vuelve al juego como archivo o directamente dentro de un mapa o un mod.",
+
+  "pic.a": "Kerrigan, la Reina de Espadas.",
+  "pic.a.alt": "Kerrigan como Reina de Espadas, con largas alas de hueso alzadas tras ella en un resplandor violeta.",
+  "pic.b": "Un fanático.",
+  "pic.b.alt": "Un fanático protoss con armadura dorada y roja y una hoja roja resplandeciente en cada muñeca.",
+
+  "open.m3": "Un modelo: una unidad, un edificio, un objeto de decorado, un proyectil o un retrato.",
+  "open.p2": "Cada mod y cada campaña del juego guarda sus propios archivos. El {{UI:menu.tools.storage_explorer}} los muestra todos en un solo árbol, con una marca que dice de cuál procede cada archivo.",
+
+  "look.light": "Con {{UI:lighting.ingame}}, el modelo se ilumina como en uno de los tilesets del juego. {{UI:settings.general.sc2_light}}, en {{UI:menu.settings}}, elige el tileset.",
+
+  "export.p1": "{{UI:menu.file}} ▸ {{UI:menu.file.export}} escribe un modelo de StarCraft II como glTF, FBX, OBJ o WEM (<code>.wem</code>), o como un modelo de Warcraft III.",
+  "export.save": "{{UI:menu.file.save_as}} vuelve a escribir un archivo de StarCraft II, un <code>.m3</code>. {{UI:dialog.m3save.merge_anims}} mete en él las animaciones adjuntas.",
+  "export.commit": "{{UI:menu.file.commit}} pone el modelo directamente en un mapa, un mod o un MPQ de StarCraft II que ya existe, con todas las texturas y todos los efectos que nombra."
+}

@@ -1,0 +1,23 @@
+{
+  "_lang": "한국어",
+
+  "title": "Heroes of the Storm",
+  "standfirst": "Heroes of the Storm 모델은 머티리얼, 애니메이션, 효과, 물리와 함께 열리며, 편집 모드에서는 모델의 어느 부분이든 바꿀 수 있습니다. 형식이 StarCraft II와 가까워서, 영웅을 StarCraft II가 불러오는 모델로 바꿀 수도 있습니다.",
+
+  "pic.a": "티리엘.",
+  "pic.a.alt": "두건을 쓰고 청동 갑옷을 입은 티리엘. 빛나는 검을 들고 빛의 날개를 활짝 펴고 있다.",
+  "pic.b": "누더기.",
+  "pic.b.alt": "누더기. 조각을 꿰매 만든 거대한 괴물로, 식칼과 갈고리를 들고 있으며 벌어진 배가 초록색으로 빛난다.",
+
+  "open.m3": "모델. 영웅, 탈것, 돌격병, 건물, 소품 등입니다.",
+  "open.p2": "영웅은 <code>units/heroes</code>에 있으며 외형마다 폴더가 하나씩 있습니다. 티리엘의 첫 외형은 <code>storm_hero_tyrael_base</code>이고, 로봇 외형은 <code>storm_hero_tyrael_mecha</code>입니다.",
+
+  "look.light": "{{UI:lighting.ingame}}에서는 모델이 게임의 타일셋 하나 위에 있을 때와 같은 빛을 받습니다. 타일셋은 {{UI:menu.settings}}의 {{UI:settings.general.heroes_light}}에서 고릅니다.",
+
+  "anim.p2": "영웅의 애니메이션은 대부분 이런 파일에 들어 있습니다.",
+
+  "export.p1": "{{UI:menu.file}} ▸ {{UI:menu.file.export}}는 Heroes of the Storm 모델을 glTF, FBX, OBJ, WEM(<code>.wem</code>)으로, 또는 Warcraft III 모델로 씁니다.",
+  "export.save": "{{UI:menu.file.save_as}}은 <code>.m3</code>로 다시 씁니다. {{UI:dialog.m3save.merge_anims}}은 연결된 애니메이션을 그 안에 넣고, {{UI:dialog.m3save.convert_sc2}}은 StarCraft II가 불러오는 파일로 만듭니다.",
+
+  "limits.p1": "이 게임에는 모델을 커밋할 맵이나 모드가 없습니다. 모델을 StarCraft II 모델로 바꾼 다음 그것을 커밋하세요."
+}

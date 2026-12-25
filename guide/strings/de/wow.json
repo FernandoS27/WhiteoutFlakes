@@ -1,20 +1,19 @@
 {
   "_lang": "Deutsch",
-  "eyebrow": "Ein Spiel",
   "title": "World of Warcraft",
   "standfirst": "Eine Figur aus World of Warcraft kannst du in alles kleiden, was das Spiel hat: jedes Volk, jeder Körper und jede Klasse, dazu alle Rüstungsteile, Waffen, Verzauberungsoptiken und Sets. Das Programm liest all das aus dem installierten Spiel. Es zeigt diese Modelle und exportiert sie, bearbeitet sie aber nicht.",
-  "h.open": "Eine Datei öffnen",
+
+  "pic.a": "Der Lichkönig.",
+  "pic.a.alt": "Der Lichkönig in dunkler Rüstung und gezackter Krone, das Schwert Frostgram in blauem Schein erhoben.",
+  "pic.b": "Ragnaros.",
+  "pic.b.alt": "Ragnaros, ein Riese aus Feuer, der sich aus geschmolzenem Gestein erhebt, mit seinem Hammer in einer Hand.",
+
   "open.p1": "Der {{UI:menu.tools.storage_explorer}} listet die Archive des Spiels auf, und ein Doppelklick öffnet eine Datei daraus. Das Programm findet das Spiel dort, wo sein Launcher es installiert hat; in {{UI:menu.settings}} lässt sich ein anderer Ort angeben. Zwei Arten von Dateien lassen sich öffnen:",
-  "th.files": "Dateien",
-  "th.what": "Was sie sind",
   "open.m2": "Eine Figur, eine Kreatur, ein Gegenstand oder ein Requisit. Die Figuren liegen in <code>character</code>, nach Volk geordnet. Hat ein Volk eine Datei, deren Name auf <code>_hd</code> endet, dann ist sie die, die das Spiel heute zeichnet.",
   "open.wmo": "Ein Gebäude oder ein anderes großes Objekt, mit allem, was darin steht.",
   "open.p2": "Eine Kreatur mit mehreren Skins hat sie unter {{UI:toolbar.skin}}, in der Gruppe {{UI:ribbon.group.look}} des Menübands.",
-  "h.wear": "Eine Figur einkleiden",
   "wear.p1": "{{UI:wardrobe.title}} ({{KEY:wardrobe}}), in derselben Gruppe, kleidet eine Figur ein. Auf jeder Seite der Ansicht öffnet sich ein Panel. Was du wählst, erscheint sofort, und die Kamera bleibt, wo sie ist. Beim ersten Mal liest das Programm die Gegenstandsliste des Spiels, das dauert ein paar Sekunden.",
   "wear.p2": "{{UI:wow_wardrobe.body}}, auf der linken Seite, ist der Körper der Figur:",
-  "th.control": "Bedienelement",
-  "th.does": "Was es tut",
   "wear.race.name": "Volk, Körper und Klasse",
   "wear.race": "Eine andere Wahl, im selben Tab. Das Outfit bleibt an. Die Klasse bestimmt auch, mit welchen Gegenständen die Listen rechts beginnen.",
   "wear.form": "Die anderen Gestalten einer Figur: die menschliche eines Worgen, die sterbliche eines Dracthyr, die Tiere eines Druiden. Ein Tier hat sein eigenes Aussehen zur Wahl: das, was das Spiel dem Volk der Figur gibt. Das Outfit bleibt erhalten, und wer rechts ein Teil wählt, sieht wieder die Figur.",
@@ -35,10 +34,8 @@
   "wear.sheathe": "Wo die Waffen hängen, solange {{UI:wardrobe.sheathe}} an ist. Ein Platz, den keine von ihnen hat, ist ausgegraut.",
   "wear.sets": "Die Sets des Spiels, nach Erweiterung. Ein Klick zeigt die Varianten und die Teile eines Sets, und {{UI:wardrobe.set.wear}} legt es an.",
   "wear.undo": "{{KEY:undo}} und {{KEY1:redo}} gehen durch die Auswahl zurück und vor. Die Ansicht zoomt auf das, was gerade gewählt wird; eine Schaltfläche in jedem Panel schaltet das aus.",
-  "h.export": "Exportieren",
   "export.p1": "{{UI:menu.file}} ▸ {{UI:menu.file.export}} schreibt ein Modell aus World of Warcraft als glTF, FBX, OBJ oder WEM (<code>.wem</code>) oder als Modell für Warcraft III oder StarCraft II.",
-  "export.p2": "Geschrieben wird alles, was die Figur trägt: die Teile an ihrem Skelett, die Waffen, wo sie hängen, und die Kleidung, die auf die Haut gemalt ist. Was im Spiel durch Physik schwingt, etwa eine lose Kette, bewegt sich dort nur mit dem Körper.",
-  "h.limits": "Was es noch nicht kann",
-  "limits.p1": "Einige wenige Verzauberungsoptiken zeichnet das Spiel allein mit seinen Shadern. Sie lassen sich wählen, aber von ihnen ist nichts zu sehen.",
-  "limits.p2": "{{UI:ribbon.edit}} ist für ein Modell aus World of Warcraft ausgegraut, und sein Tooltip sagt, warum."
+  "export.worn": "Geschrieben wird alles, was die Figur trägt: die Teile an ihrem Skelett, die Waffen, wo sie hängen, und die Kleidung, die auf die Haut gemalt ist.",
+  "export.swing": "Was im Spiel durch Physik schwingt, etwa eine lose Kette, bewegt sich in der exportierten Datei nur mit dem Körper.",
+  "limits.p1": "Einige wenige Verzauberungsoptiken zeichnet das Spiel allein mit seinen Shadern. Sie lassen sich wählen, aber von ihnen ist nichts zu sehen."
 }

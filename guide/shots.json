@@ -212,5 +212,22 @@
   "workshop-fracture": {"panel": "edit-workshop-fracture-blast", "model": "$SAMPLES/SimpleHousePainted.wem", "height": 1100},
   "workshop-extents": {"panel": "edit-workshop-extents", "model": "$CORPUS/Conversions/kaelthas.mdx"},
   "workshop-reduce-bones": {"panel": "edit-workshop-reduce-bones", "model": "$CORPUS/Conversions/kaelthas.mdx"},
-  "workshop-portrait": {"panel": "edit-workshop-portrait-new", "model": "$CORPUS/Conversions/kaelthas.mdx"}
+  "workshop-portrait": {"panel": "edit-workshop-portrait-new", "model": "$CORPUS/Conversions/kaelthas.mdx"},
+
+  "game-wc3-illidan": {"model": "war3.w3mod:_hd.w3mod:units\\nightelf\\evilillidan\\illidanevil.mdx", "turn": [60, 6, 355], "after": 1500},
+  "game-wc3-thrall": {"model": "war3.w3mod:_de.w3mod:units\\orc\\thrall\\thrall.mdx", "turn": [38, 8, 345], "after": 1500},
+  "game-sc2-kerrigan": {"model": "mods/liberty.sc2mod/base.sc2assets/assets/units/zerg/kerriganinfested/kerriganinfested.m3", "turn": [65, 4, 258]},
+  "game-sc2-zealot": {"model": "mods/liberty.sc2mod/base.sc2assets/assets/units/protoss/zealot/zealot.m3", "turn": [50, 4, 232], "after": 1500},
+  "game-heroes-tyrael": {"model": "mods/heroes.stormmod/base.stormassets/assets/units/heroes/storm_hero_tyrael_base/storm_hero_tyrael_base.m3", "turn": [40, 3, 450], "after": 1500},
+  "game-heroes-stitches": {"model": "mods/heroes.stormmod/base.stormassets/assets/units/heroes/storm_hero_stitches_base/storm_hero_stitches_base.m3", "turn": [50, 3, 640], "after": 1500},
+  "game-wow-lichking": {"model": "creature/arthaslichking/arthaslichking.m2", "turn": [45, 3, 415], "after": 1500},
+  "game-wow-ragnaros": {"model": "creature/ragnaros/ragnaros.m2", "turn": [50, 5, 7700], "after": 1500},
+  "game-d2r-diablo": {"model": "data:data\\hd\\character\\enemy\\diablo.json", "turn": [50, 5, 430], "after": 1500},
+  "game-d2r-sorceress": {"model": "data:data\\hd\\character\\player\\sorceress.json", "turn": [55, 5, 150], "after": 1500, "outfit": "set:Tal Rasha's Wrappings"},
+  "game-d3-diablo": {"model": "Base\\Actor\\Diablo.acr", "turn": [55, 5, 410], "after": 1500},
+  "game-d3-barbarian": {"model": "Base\\Actor\\Barbarian_Male.acr", "turn": [50, 5, 245], "after": 1500, "outfit": "set:Immortal King's Call"},
+  "game-d4-lilith": {"model": "base:meta\\Actor\\Lilith_p1_Boss.acr", "turn": [50, 2, 505], "after": 1500},
+  "game-d4-paladin": {"model": "base:meta\\Actor\\paladinM.acr", "turn": [50, 5, 218], "after": 1500, "outfit": "tier:5"},
+  "game-ow-tracer": {"model": "contentmanifestfiles\\windows-rdev\\02e0000000000003.stu", "turn": [50, 5, 138], "after": 1500},
+  "game-ow-genji": {"model": "contentmanifestfiles\\windows-rdev\\02e0000000000029.stu", "turn": [60, 5, 180], "after": 1500}
 }

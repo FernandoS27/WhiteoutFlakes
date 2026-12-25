@@ -1,0 +1,502 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>StarCraft II - WhiteoutFlakes+-Handbuch</title>
+<link rel="stylesheet" href="../guide.css">
+<script>
+(function () {
+  var theme = /[?&]theme=(dark|light)(&|$)/.exec(location.search);
+  if (!theme) { return; }
+  document.documentElement.setAttribute('data-theme', theme[1]);
+  document.addEventListener('DOMContentLoaded', function () {
+    [].forEach.call(document.querySelectorAll('a[href]'), function (link) {
+      var page = /^([\w\-]+\.html)(#.*)?$/.exec(link.getAttribute('href'));
+      if (page) { link.setAttribute('href', page[1] + '?theme=' + theme[1] + (page[2] || '')); }
+    });
+  });
+})();
+</script>
+</head>
+<body>
+<div class="shell">
+  <aside class="rail">
+    <a class="mark" href="index.html">
+      <svg viewBox="0 0 34 34" aria-hidden="true">
+        <path d="M17 2 30 9.5v15L17 32 4 24.5v-15z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M17 8v18M9.2 12.5l15.6 9M24.8 12.5l-15.6 9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <span class="name">WhiteoutFlakes+</span>
+      <span class="sub">Handbuch</span>
+    </a>
+    <nav aria-label="Kapitel">
+<div class="nav-ch" data-ch="index">
+<a class="ch" href="index.html"><span class="n">0</span>Das Fenster</a>
+<a class="sec" href="index.html#modes">Zwei Modi</a>
+<a class="sec" href="index.html#file">Die Kachel und das Menü Datei</a>
+<a class="sec" href="index.html#menus">Die Menüs</a>
+<a class="sec" href="index.html#ribbon">Das Menüband</a>
+<a class="sec" href="index.html#rail">Die Seitenleiste und die Arbeitsbereiche</a>
+<a class="sec" href="index.html#tabs">Dokument-Tabs</a>
+<a class="sec" href="index.html#panels">Panels, Fenster und die Ablage</a>
+<a class="sec" href="index.html#open">Ein Modell öffnen</a>
+</div>
+<div class="nav-ch" data-ch="navigation">
+<a class="ch" href="navigation.html"><span class="n">1</span>In der Ansicht navigieren</a>
+<a class="sec" href="navigation.html#mouse">Die Maus</a>
+<a class="sec" href="navigation.html#fly">Fliegen</a>
+<a class="sec" href="navigation.html#frame">Einpassen</a>
+<a class="sec" href="navigation.html#cube">Der Ansichtswürfel</a>
+<a class="sec" href="navigation.html#strip">Die Navigationsschaltflächen</a>
+<a class="sec" href="navigation.html#menu">Die Ansichtsleiste</a>
+<a class="sec" href="navigation.html#cameras">Modellkameras</a>
+<a class="sec" href="navigation.html#trackpad">Auf dem Trackpad eines Mac</a>
+<a class="sec" href="navigation.html#hand">Die Maus einrichten</a>
+<a class="sec" href="navigation.html#switch">Werkzeug und Ebene wechseln</a>
+</div>
+<div class="nav-group">
+<div class="nav-ch folds" data-ch="edit-mode">
+<a class="ch" href="edit-mode.html"><span class="n">2</span>Bearbeitungsmodus</a>
+<button class="fold" type="button" aria-label="Die Seiten dieses Abschnitts ein- oder ausblenden" aria-expanded="false"></button>
+<a class="sec" href="edit-mode.html#workspaces">Die elf Arbeitsbereiche</a>
+<a class="sec" href="edit-mode.html#enter">Einsteigen, speichern, aussteigen</a>
+<a class="sec" href="edit-mode.html#apply">Übernehmen, Rückgängig und Wiederholen</a>
+<a class="sec" href="edit-mode.html#select">Auswählen</a>
+<a class="sec" href="edit-mode.html#gizmo">Verschieben, Drehen und Skalieren</a>
+<a class="sec" href="edit-mode.html#wheel">Das Rad</a>
+<a class="sec" href="edit-mode.html#tools">Werkzeuge, die erst zeigen und dann ändern</a>
+<a class="sec" href="edit-mode.html#keys">Tasten, die die Arbeitsbereiche teilen</a>
+</div>
+<div class="nav-ch part" data-ch="nodes">
+<a class="ch" href="nodes.html"><span class="n"></span>Knoten</a>
+<a class="sec" href="nodes.html#for">Wofür er da ist</a>
+<a class="sec" href="nodes.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="nodes.html#setup">Einrichten</a>
+<a class="sec" href="nodes.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="mesh">
+<a class="ch" href="mesh.html"><span class="n"></span>Mesh</a>
+<a class="sec" href="mesh.html#for">Wofür er da ist</a>
+<a class="sec" href="mesh.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="mesh.html#setup">Einrichten</a>
+<a class="sec" href="mesh.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="uv">
+<a class="ch" href="uv.html"><span class="n"></span>UV</a>
+<a class="sec" href="uv.html#for">Wofür er da ist</a>
+<a class="sec" href="uv.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="uv.html#setup">Einrichten</a>
+<a class="sec" href="uv.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="normals">
+<a class="ch" href="normals.html"><span class="n"></span>Normalen</a>
+<a class="sec" href="normals.html#for">Wofür er da ist</a>
+<a class="sec" href="normals.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="normals.html#setup">Einrichten</a>
+<a class="sec" href="normals.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="skin">
+<a class="ch" href="skin.html"><span class="n"></span>Skin</a>
+<a class="sec" href="skin.html#for">Wofür er da ist</a>
+<a class="sec" href="skin.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="skin.html#setup">Einrichten</a>
+<a class="sec" href="skin.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="physics">
+<a class="ch" href="physics.html"><span class="n"></span>Physik</a>
+<a class="sec" href="physics.html#for">Wofür er da ist</a>
+<a class="sec" href="physics.html#modes">Vier Modi</a>
+<a class="sec" href="physics.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="physics.html#setup">Einrichten</a>
+<a class="sec" href="physics.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="materials">
+<a class="ch" href="materials.html"><span class="n"></span>Materialien</a>
+<a class="sec" href="materials.html#for">Wofür er da ist</a>
+<a class="sec" href="materials.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="materials.html#setup">Einrichten</a>
+<a class="sec" href="materials.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="effects">
+<a class="ch" href="effects.html"><span class="n"></span>Effekte</a>
+<a class="sec" href="effects.html#for">Wofür er da ist</a>
+<a class="sec" href="effects.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="effects.html#setup">Einrichten</a>
+<a class="sec" href="effects.html#work">So läuft die Arbeit</a>
+<a class="sec" href="effects.html#sc2">Die Systeme und Bänder von StarCraft II</a>
+<a class="sec" href="effects.html#popcornfx">Die PopcornFX-Effekte von Warcraft III in einem M3</a>
+</div>
+<div class="nav-ch part" data-ch="animations">
+<a class="ch" href="animations.html"><span class="n"></span>Animationen</a>
+<a class="sec" href="animations.html#for">Wofür er da ist</a>
+<a class="sec" href="animations.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="animations.html#setup">Einrichten</a>
+<a class="sec" href="animations.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="profiles">
+<a class="ch" href="profiles.html"><span class="n"></span>Profile</a>
+<a class="sec" href="profiles.html#for">Wofür er da ist</a>
+<a class="sec" href="profiles.html#controls">Die wichtigsten Bedienelemente</a>
+<a class="sec" href="profiles.html#setup">Einrichten</a>
+<a class="sec" href="profiles.html#work">So läuft die Arbeit</a>
+</div>
+<div class="nav-ch part" data-ch="workshop">
+<a class="ch" href="workshop.html"><span class="n"></span>Werkstatt</a>
+<a class="sec" href="workshop.html#for">Wofür er da ist</a>
+<a class="sec" href="workshop.html#tools">Die Werkzeuge</a>
+<a class="sec" href="workshop.html#anim-transfer">Animationsübertragung</a>
+<a class="sec" href="workshop.html#track-sets">Spursets</a>
+<a class="sec" href="workshop.html#pose-stages">Posenstufen</a>
+<a class="sec" href="workshop.html#anim-layers">Animationsebenen</a>
+<a class="sec" href="workshop.html#reduce-keys">Keys reduzieren</a>
+<a class="sec" href="workshop.html#fit-curves">Kurven anpassen</a>
+<a class="sec" href="workshop.html#soft-body">Weichkörper</a>
+<a class="sec" href="workshop.html#scene-rescale">Szene skalieren</a>
+<a class="sec" href="workshop.html#scene-merge">Szene zusammenführen</a>
+<a class="sec" href="workshop.html#fracture">Zerbrechen</a>
+<a class="sec" href="workshop.html#extents">Ausdehnung</a>
+<a class="sec" href="workshop.html#reduce-bones">Knochen reduzieren</a>
+<a class="sec" href="workshop.html#portrait">Porträt gestalten</a>
+</div>
+</div>
+<div class="nav-group stay open">
+<div class="nav-ch" data-ch="tutorials">
+<a class="ch" href="tutorials.html"><span class="n">▸</span>Tutorials</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-house">
+<a class="ch" href="tutorial-house.html"><span class="n"></span>Ein Haus aus einem Quader</a>
+<a class="sec" href="tutorial-house.html#tools">Was das Haus verwendet</a>
+<a class="sec" href="tutorial-house.html#new">1. Ein neues Modell</a>
+<a class="sec" href="tutorial-house.html#floor">2. Der Boden: ein Quader</a>
+<a class="sec" href="tutorial-house.html#walls">3. Die Wände</a>
+<a class="sec" href="tutorial-house.html#roof">4. Das Dach</a>
+<a class="sec" href="tutorial-house.html#gable">5. Ein zurückgesetzter Giebel</a>
+<a class="sec" href="tutorial-house.html#corners">6. Abgefaste Ecken</a>
+<a class="sec" href="tutorial-house.html#mirror">7. Das andere Ende, per Spiegelung</a>
+<a class="sec" href="tutorial-house.html#slice">8. Mehr Punkte zum Biegen</a>
+<a class="sec" href="tutorial-house.html#bend">9. Verbiegen</a>
+<a class="sec" href="tutorial-house.html#next">10. Behalten</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-uv">
+<a class="ch" href="tutorial-uv.html"><span class="n"></span>Eine UV-Karte für das Haus</a>
+<a class="sec" href="tutorial-uv.html#tools">Was dabei verwendet wird</a>
+<a class="sec" href="tutorial-uv.html#open">1. Das Haus öffnen</a>
+<a class="sec" href="tutorial-uv.html#enter">2. In den Arbeitsbereich UV</a>
+<a class="sec" href="tutorial-uv.html#shaded">3. Sehen, wo die UV-Karte bricht</a>
+<a class="sec" href="tutorial-uv.html#base">4. Die erste Naht: rund um den Sockel</a>
+<a class="sec" href="tutorial-uv.html#loops">5. Drei weitere Schleifen</a>
+<a class="sec" href="tutorial-uv.html#gable">6. Einen Schnitt herausnehmen: der Giebel</a>
+<a class="sec" href="tutorial-uv.html#roof">7. Das Dach und die kurzen Kanten</a>
+<a class="sec" href="tutorial-uv.html#quick">8. Abflachen und packen: Schnell abwickeln</a>
+<a class="sec" href="tutorial-uv.html#rings">9. Ringe</a>
+<a class="sec" href="tutorial-uv.html#save">10. Prüfen und speichern</a>
+<a class="sec" href="tutorial-uv.html#paint">Wie es weitergeht: bemalen</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-materials">
+<a class="ch" href="tutorial-materials.html"><span class="n"></span>Materialien und Normalen für das Haus</a>
+<a class="sec" href="tutorial-materials.html#tools">Was dabei verwendet wird</a>
+<a class="sec" href="tutorial-materials.html#open">1. Das Haus öffnen</a>
+<a class="sec" href="tutorial-materials.html#profile">2. Ein Profil für Reforged</a>
+<a class="sec" href="tutorial-materials.html#disk">3. Die Bemalung hereinholen</a>
+<a class="sec" href="tutorial-materials.html#material">4. Das Material</a>
+<a class="sec" href="tutorial-materials.html#second">5. Ein zweites Material, für Classic</a>
+<a class="sec" href="tutorial-materials.html#assign">6. Dem Mesh sein Material geben</a>
+<a class="sec" href="tutorial-materials.html#look">7. Auf zwei weitere Arten ansehen</a>
+<a class="sec" href="tutorial-materials.html#bend">8. Ein wenig verbiegen</a>
+<a class="sec" href="tutorial-materials.html#normals">9. Normalen und Tangenten</a>
+<a class="sec" href="tutorial-materials.html#save">10. Im Ganzen ansehen und speichern</a>
+<a class="sec" href="tutorial-materials.html#next">Wie es weitergeht</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-mana">
+<a class="ch" href="tutorial-mana.html"><span class="n"></span>Ein Mana-Elementar</a>
+<a class="sec" href="tutorial-mana.html#tools">Was dabei verwendet wird</a>
+<a class="sec" href="tutorial-mana.html#open">1. Den Wasserelementar öffnen</a>
+<a class="sec" href="tutorial-mana.html#edit">2. In den Bearbeitungsmodus und zu Materialien</a>
+<a class="sec" href="tutorial-mana.html#frames">3. Die fünfzig Frames hereinholen</a>
+<a class="sec" href="tutorial-mana.html#swap">4. Dem Körper den ersten Frame geben</a>
+<a class="sec" href="tutorial-mana.html#normal">5. Dasselbe für die Normal-Map</a>
+<a class="sec" href="tutorial-mana.html#loop">6. Die Frames abspielen lassen</a>
+<a class="sec" href="tutorial-mana.html#loopn">7. Das Set der Normal-Map</a>
+<a class="sec" href="tutorial-mana.html#tvanim">8. Den TVAnim-Editor öffnen</a>
+<a class="sec" href="tutorial-mana.html#global">9. Eine globale Schleife, auf der gekeyt wird</a>
+<a class="sec" href="tutorial-mana.html#keys">10. Zwei Keys</a>
+<a class="sec" href="tutorial-mana.html#ease">11. Weich hinein und hinaus</a>
+<a class="sec" href="tutorial-mana.html#play">12. Abspielen</a>
+<a class="sec" href="tutorial-mana.html#next">13. Behalten</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-repose">
+<a class="ch" href="tutorial-repose.html"><span class="n"></span>Eine Ruhehaltung für den Grunzer</a>
+<a class="sec" href="tutorial-repose.html#tools">Was dabei verwendet wird</a>
+<a class="sec" href="tutorial-repose.html#open">1. Den Grunzer öffnen</a>
+<a class="sec" href="tutorial-repose.html#edit">2. In den Bearbeitungsmodus und zu Knoten</a>
+<a class="sec" href="tutorial-repose.html#solve">3. Posieren einschalten und berechnen</a>
+<a class="sec" href="tutorial-repose.html#head">4. Den Kopf heben</a>
+<a class="sec" href="tutorial-repose.html#turn">5. Den Kopf nach vorn drehen</a>
+<a class="sec" href="tutorial-repose.html#hands">6. Die Hände nach außen holen</a>
+<a class="sec" href="tutorial-repose.html#rest">7. Zur Ruhehaltung machen</a>
+<a class="sec" href="tutorial-repose.html#preview">8. Abspielen</a>
+<a class="sec" href="tutorial-repose.html#save">Dann speichern</a>
+<a class="sec" href="tutorial-repose.html#next">Wie es weitergeht</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-soft">
+<a class="ch" href="tutorial-soft.html"><span class="n"></span>Ein Weichkörper für den Wasserelementar</a>
+<a class="sec" href="tutorial-soft.html#tools">Was dabei verwendet wird</a>
+<a class="sec" href="tutorial-soft.html#open">1. Den Wasserelementar öffnen</a>
+<a class="sec" href="tutorial-soft.html#edit">2. In den Bearbeitungsmodus und zum Werkzeug</a>
+<a class="sec" href="tutorial-soft.html#points">3. Wählen, was weich wird</a>
+<a class="sec" href="tutorial-soft.html#lumps">4. Die Klumpen</a>
+<a class="sec" href="tutorial-soft.html#ripple">5. Eine Welle, in jeder Animation</a>
+<a class="sec" href="tutorial-soft.html#squash">6. Stauchen und Strecken, in sieben Animationen</a>
+<a class="sec" href="tutorial-soft.html#jiggle">7. Ein Wackeln, für die Gehanimation und den Angriff</a>
+<a class="sec" href="tutorial-soft.html#attack">8. Ein stärkeres Stauchen für den Angriff</a>
+<a class="sec" href="tutorial-soft.html#birth">9. Eine Geburt aus einer Pfütze</a>
+<a class="sec" href="tutorial-soft.html#sway">10. Ein Schwanken für Stand 2</a>
+<a class="sec" href="tutorial-soft.html#blob">11. Ein Schwabbeln und ein Verklumpen für Stand 3</a>
+<a class="sec" href="tutorial-soft.html#death">12. Ein Tod, der tropft</a>
+<a class="sec" href="tutorial-soft.html#bake">13. Backen</a>
+<a class="sec" href="tutorial-soft.html#preview">14. Abspielen</a>
+<a class="sec" href="tutorial-soft.html#save">15. Speichern</a>
+<a class="sec" href="tutorial-soft.html#bones">16. Die Knochen ansehen</a>
+<a class="sec" href="tutorial-soft.html#next">Wie es weitergeht</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-sword">
+<a class="ch" href="tutorial-sword.html"><span class="n"></span>Ein Schwert in der Hand des Ritters</a>
+<a class="sec" href="tutorial-sword.html#tools">Was dabei verwendet wird</a>
+<a class="sec" href="tutorial-sword.html#open">1. Den Ritter öffnen</a>
+<a class="sec" href="tutorial-sword.html#bone">2. Den Knochen des Schwerts finden</a>
+<a class="sec" href="tutorial-sword.html#link">3. Das Schwert mit den Händen verknüpfen</a>
+<a class="sec" href="tutorial-sword.html#rides">4. Sehen, wie es mit der Hand mitgeht</a>
+<a class="sec" href="tutorial-sword.html#seat">5. Den Griff in die Faust setzen</a>
+<a class="sec" href="tutorial-sword.html#copy">6. Die nächste Animation: Key kopieren</a>
+<a class="sec" href="tutorial-sword.html#multicopy">7. Alle anderen: Keys mehrfach kopieren</a>
+<a class="sec" href="tutorial-sword.html#tracks">8. Die Verknüpfung fürs Keyen freigeben</a>
+<a class="sec" href="tutorial-sword.html#ready">9. Zwei Hände in Stand Ready 1</a>
+<a class="sec" href="tutorial-sword.html#death">10. Death 1: Die Hand lässt los</a>
+<a class="sec" href="tutorial-sword.html#physics">11. Was die Physik der Beispieldatei enthält</a>
+<a class="sec" href="tutorial-sword.html#simulate">12. Den Tod simulieren</a>
+<a class="sec" href="tutorial-sword.html#bake">13. Backen</a>
+<a class="sec" href="tutorial-sword.html#keys">14. Der Tod, als Keys</a>
+<a class="sec" href="tutorial-sword.html#save">15. Speichern</a>
+<a class="sec" href="tutorial-sword.html#next">Wie es weitergeht</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-attack">
+<a class="ch" href="tutorial-attack.html"><span class="n"></span>Ein Angriff für den Ritter</a>
+<a class="sec" href="tutorial-attack.html#tools">Was dabei verwendet wird</a>
+<a class="sec" href="tutorial-attack.html#open">1. Den Ritter öffnen</a>
+<a class="sec" href="tutorial-attack.html#donor">2. Den Spender wählen</a>
+<a class="sec" href="tutorial-attack.html#transfer">3. Ausprobieren, wählen, übertragen</a>
+<a class="sec" href="tutorial-attack.html#main">4. Eine Hauptanimation</a>
+<a class="sec" href="tutorial-attack.html#layer">5. Die Kampfstellung darüberlegen</a>
+<a class="sec" href="tutorial-attack.html#weight">6. Das Gewicht</a>
+<a class="sec" href="tutorial-attack.html#play">7. Abspielen, von allen Seiten</a>
+<a class="sec" href="tutorial-attack.html#bake">8. Benennen und backen</a>
+<a class="sec" href="tutorial-attack.html#second">9. Der zweite Angriff</a>
+<a class="sec" href="tutorial-attack.html#reduce">10. Keys reduzieren</a>
+<a class="sec" href="tutorial-attack.html#bone">11. Den Knochen des Schwerts finden</a>
+<a class="sec" href="tutorial-attack.html#hands">12. Beide Hände, von Anfang bis Ende</a>
+<a class="sec" href="tutorial-attack.html#roll">13. Die Klinge so drehen, dass ihre Schneide vorangeht</a>
+<a class="sec" href="tutorial-attack.html#copy">14. Enden, wo es begann</a>
+<a class="sec" href="tutorial-attack.html#foot">15. Der vordere Fuß: anheben</a>
+<a class="sec" href="tutorial-attack.html#between">16. Die Frames dazwischen</a>
+<a class="sec" href="tutorial-attack.html#landing">17. Die Landung</a>
+<a class="sec" href="tutorial-attack.html#filter">18. Der zweite Angriff: allein die Rotation</a>
+<a class="sec" href="tutorial-attack.html#cut">19. Die Klinge in den Hieb legen</a>
+<a class="sec" href="tutorial-attack.html#again">20. Noch einmal reduzieren</a>
+<a class="sec" href="tutorial-attack.html#sequences">21. Sequenzen</a>
+<a class="sec" href="tutorial-attack.html#save">22. Speichern</a>
+<a class="sec" href="tutorial-attack.html#next">Wie es weitergeht</a>
+</div>
+<div class="nav-ch part" data-ch="tutorial-tracksets">
+<a class="ch" href="tutorial-tracksets.html"><span class="n"></span>Ein Spurset für den Marine</a>
+<a class="sec" href="tutorial-tracksets.html#tools">Was dabei verwendet wird</a>
+<a class="sec" href="tutorial-tracksets.html#open">1. Den Marine öffnen</a>
+<a class="sec" href="tutorial-tracksets.html#edit">2. In den Bearbeitungsmodus</a>
+<a class="sec" href="tutorial-tracksets.html#set">3. Das Werkzeug Spursets, und ein Set</a>
+<a class="sec" href="tutorial-tracksets.html#tracks">4. Die Spuren der Beine</a>
+<a class="sec" href="tutorial-tracksets.html#uses">5. Die Animationen, die es abspielen</a>
+<a class="sec" href="tutorial-tracksets.html#name">6. Das Set benennen</a>
+<a class="sec" href="tutorial-tracksets.html#main">7. Animationsebenen, und eine Hauptanimation</a>
+<a class="sec" href="tutorial-tracksets.html#walk">8. Die Gehanimation darüberlegen</a>
+<a class="sec" href="tutorial-tracksets.html#layer">9. Der Ebene das Set geben</a>
+<a class="sec" href="tutorial-tracksets.html#fill">10. Die Gehanimation bis zum Ende des Angriffs laufen lassen</a>
+<a class="sec" href="tutorial-tracksets.html#bake">11. Benennen und backen</a>
+<a class="sec" href="tutorial-tracksets.html#preview">12. Abspielen</a>
+<a class="sec" href="tutorial-tracksets.html#save">Dann speichern</a>
+<a class="sec" href="tutorial-tracksets.html#next">Wie es weitergeht</a>
+</div>
+</div>
+<div class="nav-ch" data-ch="storage-explorer">
+<a class="ch" href="storage-explorer.html"><span class="n">3</span>Der Speicher-Explorer</a>
+<a class="sec" href="storage-explorer.html#open">Öffnen</a>
+<a class="sec" href="storage-explorer.html#look">Sortiert und Original</a>
+<a class="sec" href="storage-explorer.html#find">Eine Datei finden</a>
+<a class="sec" href="storage-explorer.html#names">Namen für die Dateien von Overwatch</a>
+</div>
+<div class="nav-group open">
+<div class="nav-ch folds" data-ch="games">
+<a class="ch" href="games.html"><span class="n">4</span>Unterstützte Spiele</a>
+<button class="fold" type="button" aria-label="Die Seiten dieses Abschnitts ein- oder ausblenden" aria-expanded="true"></button>
+</div>
+<div class="nav-ch part" data-ch="warcraft3">
+<a class="ch" href="warcraft3.html"><span class="n"></span>Warcraft III</a>
+<a class="sec" href="warcraft3.html#open">Eine Datei öffnen</a>
+<a class="sec" href="warcraft3.html#look">Aussehen und Licht</a>
+<a class="sec" href="warcraft3.html#animations">Animationen</a>
+<a class="sec" href="warcraft3.html#editing">Bearbeiten</a>
+<a class="sec" href="warcraft3.html#export">Exportieren</a>
+<a class="sec" href="warcraft3.html#limits">Was es noch nicht kann</a>
+</div>
+<div class="nav-ch part current" data-ch="starcraft2">
+<a class="ch" href="starcraft2.html"><span class="n"></span>StarCraft II</a>
+<a class="sec" href="starcraft2.html#open">Eine Datei öffnen</a>
+<a class="sec" href="starcraft2.html#look">Aussehen und Licht</a>
+<a class="sec" href="starcraft2.html#animations">Animationen</a>
+<a class="sec" href="starcraft2.html#editing">Bearbeiten</a>
+<a class="sec" href="starcraft2.html#export">Exportieren</a>
+<a class="sec" href="starcraft2.html#limits">Was es noch nicht kann</a>
+</div>
+<div class="nav-ch part" data-ch="heroes">
+<a class="ch" href="heroes.html"><span class="n"></span>Heroes of the Storm</a>
+<a class="sec" href="heroes.html#open">Eine Datei öffnen</a>
+<a class="sec" href="heroes.html#look">Aussehen und Licht</a>
+<a class="sec" href="heroes.html#animations">Animationen</a>
+<a class="sec" href="heroes.html#editing">Bearbeiten</a>
+<a class="sec" href="heroes.html#export">Exportieren</a>
+<a class="sec" href="heroes.html#limits">Was es noch nicht kann</a>
+</div>
+<div class="nav-ch part" data-ch="wow">
+<a class="ch" href="wow.html"><span class="n"></span>World of Warcraft</a>
+<a class="sec" href="wow.html#open">Eine Datei öffnen</a>
+<a class="sec" href="wow.html#wardrobe">Eine Figur einkleiden</a>
+<a class="sec" href="wow.html#animations">Animationen</a>
+<a class="sec" href="wow.html#export">Exportieren</a>
+<a class="sec" href="wow.html#limits">Was es noch nicht kann</a>
+</div>
+<div class="nav-ch part" data-ch="diablo2r">
+<a class="ch" href="diablo2r.html"><span class="n"></span>Diablo II Resurrected</a>
+<a class="sec" href="diablo2r.html#open">Eine Datei öffnen</a>
+<a class="sec" href="diablo2r.html#wardrobe">Eine Figur einkleiden</a>
+<a class="sec" href="diablo2r.html#parts">Teile</a>
+<a class="sec" href="diablo2r.html#animations">Animationen</a>
+<a class="sec" href="diablo2r.html#export">Exportieren</a>
+<a class="sec" href="diablo2r.html#limits">Was es noch nicht kann</a>
+</div>
+<div class="nav-ch part" data-ch="diablo3">
+<a class="ch" href="diablo3.html"><span class="n"></span>Diablo III</a>
+<a class="sec" href="diablo3.html#open">Eine Datei öffnen</a>
+<a class="sec" href="diablo3.html#wardrobe">Eine Figur einkleiden</a>
+<a class="sec" href="diablo3.html#animations">Animationen</a>
+<a class="sec" href="diablo3.html#export">Exportieren</a>
+<a class="sec" href="diablo3.html#limits">Was es noch nicht kann</a>
+</div>
+<div class="nav-ch part" data-ch="diablo4">
+<a class="ch" href="diablo4.html"><span class="n"></span>Diablo IV</a>
+<a class="sec" href="diablo4.html#open">Eine Datei öffnen</a>
+<a class="sec" href="diablo4.html#wardrobe">Eine Figur einkleiden</a>
+<a class="sec" href="diablo4.html#animations">Animationen</a>
+<a class="sec" href="diablo4.html#effects">Effekte</a>
+<a class="sec" href="diablo4.html#export">Exportieren</a>
+<a class="sec" href="diablo4.html#limits">Was es noch nicht kann</a>
+</div>
+<div class="nav-ch part" data-ch="overwatch">
+<a class="ch" href="overwatch.html"><span class="n"></span>Overwatch</a>
+<a class="sec" href="overwatch.html#open">Eine Datei öffnen</a>
+<a class="sec" href="overwatch.html#parts">Teile</a>
+<a class="sec" href="overwatch.html#animations">Animationen</a>
+<a class="sec" href="overwatch.html#export">Exportieren</a>
+<a class="sec" href="overwatch.html#limits">Was es noch nicht kann</a>
+</div>
+</div>
+    </nav>
+  </aside>
+  <main>
+<article class="chapter" id="starcraft2">
+<p class="eyebrow">Unterstützte Spiele</p>
+<h1>StarCraft II</h1>
+<p class="standfirst">Ein StarCraft-II-Modell öffnet sich mit seinen Materialien, seinen Animationen, seinen Effekten und seiner Physik. Der Bearbeitungsmodus ändert jeden Teil davon, und das Ergebnis geht als Datei oder direkt in eine Karte oder Mod zurück ins Spiel.</p>
+<div class="pair">
+  <figure>
+    <img src="../img/game-sc2-kerrigan.webp" width="1120" height="700" loading="lazy" alt="Kerrigan als Königin der Klingen, mit langen Knochenflügeln, die sich in violettem Schein hinter ihr erheben.">
+    <figcaption>Kerrigan, die Königin der Klingen.</figcaption>
+  </figure>
+  <figure>
+    <img src="../img/game-sc2-zealot.webp" width="1120" height="700" loading="lazy" alt="Ein Berserker der Protoss in gold-roter Rüstung, mit einer leuchtend roten Klinge an jedem Handgelenk.">
+    <figcaption>Ein Berserker.</figcaption>
+  </figure>
+</div>
+
+<h2 id="open">Eine Datei öffnen</h2>
+<p>Der <span class="ui">Speicher-Explorer</span> listet die Archive des Spiels auf, und ein Doppelklick öffnet eine Datei daraus. <span class="ui">Modell öffnen</span> öffnet eine aus einem Ordner. Das Programm findet das Spiel dort, wo sein Launcher es installiert hat; in <span class="ui">Einstellungen</span> lässt sich ein anderer Ort angeben. Diese Arten von Dateien lassen sich öffnen:</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Dateien</th><th>Was sie sind</th></tr></thead>
+    <tbody>
+      <tr><td><code>.m3</code></td><td>Ein Modell: eine Einheit, ein Gebäude, ein Requisit, ein Geschoss oder ein Porträt.</td></tr>
+      <tr><td><code>.dds</code>, <code>.tga</code></td><td>Eine Textur. Sie erscheint im Texturbetrachter.</td></tr>
+    </tbody>
+  </table>
+</div>
+<p>Jede Mod und jede Kampagne des Spiels hat ihre eigenen Dateien. Der <span class="ui">Speicher-Explorer</span> zeigt sie alle in einem Baum, mit einer Markierung, die sagt, woher eine Datei stammt.</p>
+
+<h2 id="look">Aussehen und Licht</h2>
+<p>Die Gruppe <span class="ui">Aussehen</span> des Menübands legt fest, wie das Modell gezeichnet wird:</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Bedienelement</th><th>Was es tut</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Team</span></td><td>Die Farbe der Teile, die die Teamfarbe tragen.</td></tr>
+      <tr><td><span class="ui">Beleuchtung</span></td><td>Mit <span class="ui">Im Spiel</span> wird das Modell beleuchtet wie auf einem der Tilesets des Spiels. <span class="ui">StarCraft-II-Licht</span> in <span class="ui">Einstellungen</span> wählt das Tileset.</td></tr>
+    </tbody>
+  </table>
+</div>
+
+<h2 id="animations">Animationen</h2>
+<p>Ein Modell mit Animationen öffnet sich und spielt die, in der es steht. <span class="ui">Animation</span> im Menüband listet alle auf, und eine Auswahl spielt sie ab.</p>
+<p><span class="ui">Anims</span>, in der Gruppe <span class="ui">Wiedergabe</span> des Menübands, öffnet ein Fenster für die globalen Schleifen des Modells, seine geschichteten Spuren und seine <code>.m3a</code>-Dateien, die weitere Animationen enthalten. Die Dateien, die das Spiel einem Modell mitgibt, werden beim Öffnen angehängt, und <span class="ui">.m3a hinzufügen</span> hängt eine weitere an.</p>
+<p>Kann das Gesicht eines Modells sprechen, hat das Menüband außerdem eine Gruppe <span class="ui">Gesicht</span>. <span class="ui">Zeile abspielen</span> spielt darauf eine Zeile des Spiels ab, mit ihrer Stimme.</p>
+
+<h2 id="editing">Bearbeiten</h2>
+<p><span class="ui">Modell bearbeiten</span> macht aus dem Modell ein Dokument, das jeder Arbeitsbereich ändern kann. <a href="edit-mode.html">Bearbeitungsmodus</a> sagt, wie.</p>
+<p>Auf dem Weg dorthin kann das Programm das Modell aufräumen: Es kann zum Beispiel Hilfsknochen entfernen, die nichts tun, und Keys, die in keinem Bild einen Unterschied machen. In <span class="ui">Einstellungen</span> steht, was es tut und ob es vorher fragt.</p>
+
+<h2 id="export">Exportieren</h2>
+<p><span class="ui">Datei</span> ▸ <span class="ui">Exportieren</span> schreibt ein Modell aus StarCraft II als glTF, FBX, OBJ oder WEM (<code>.wem</code>) oder als Modell für Warcraft III.</p>
+<ul>
+  <li><span class="ui">Speichern unter</span> schreibt wieder eine StarCraft-II-Datei, eine <code>.m3</code>. <span class="ui">.m3a-Animationen zusammenfuehren</span> nimmt die angehängten Animationen darin auf.</li>
+  <li><span class="ui">Veröffentlichen</span> legt das Modell direkt in eine Karte, eine Mod oder ein MPQ für StarCraft II, die es schon gibt, mit jeder Textur und jedem Effekt, die es benennt.</li>
+  <li><span class="ui">Als M3A exportieren</span> schreibt nur seine Animationen, für ein StarCraft-II-Modell, das es schon gibt.</li>
+  <li><span class="ui">Für den 3D-Druck exportieren</span> schreibt die Pose auf dem Bildschirm als einen geschlossenen Körper.</li>
+</ul>
+
+<h2 id="limits">Was es noch nicht kann</h2>
+<p>Karten und Gelände lassen sich nicht öffnen.</p>
+
+<p class="next"><a href="games.html">Unterstützte Spiele: alle Spiele auf einen Blick</a></p>
+
+</article>
+    <footer>
+      <p>Die Bilder stammen aus dem Programm, und die Namen seiner Bedienelemente werden aus seinen eigenen Katalogen gelesen; eine Seite beschreibt also den Build, mit dem sie ausgeliefert wurde. Die Bilder zeigen die Oberfläche auf Englisch.</p>
+      <p>Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm, Diablo III, Diablo II Resurrected, Diablo IV und Overwatch sind Marken von Blizzard Entertainment, Inc. WhiteoutFlakes+ ist ein unabhängiges Projekt, das weder mit Blizzard verbunden ist noch von Blizzard unterstützt wird, und liest nur Spieldaten, die der Nutzer bereits besitzt.</p>
+    </footer>
+  </main>
+</div>
+
+<script>
+(function () {
+  document.addEventListener('click', function (event) {
+    var fold = event.target.closest ? event.target.closest('button.fold') : null;
+    if (!fold) { return; }
+    var open = fold.closest('.nav-group').classList.toggle('open');
+    fold.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+  var rail = document.querySelector('.rail');
+  var row = document.querySelector('.nav-ch.current');
+  if (rail && row && rail.scrollHeight > rail.clientHeight) {
+    var top = row.getBoundingClientRect().top - rail.getBoundingClientRect().top;
+    if (top < 0 || top > rail.clientHeight - 80) { rail.scrollTop += top - rail.clientHeight / 3; }
+  }
+})();
+</script>
+</body>
+</html>

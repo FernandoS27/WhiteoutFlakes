@@ -4,7 +4,7 @@
 
 Chapter 0
 
-WhiteoutFlakes+ draws models from Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm, Diablo III and Diablo II Resurrected as their games draw them, and edits the ones it can write back. This chapter names the parts of its window. Every later chapter uses these names.
+WhiteoutFlakes+ draws models from Warcraft III, World of Warcraft, StarCraft II, Heroes of the Storm, Diablo III, Diablo II Resurrected, Diablo IV and Overwatch as their games draw them, and edits the ones it can write back. This chapter names the parts of its window. Every later chapter uses these names.
 
 ![The WhiteoutFlakes+ window with a Warcraft III hero standing on a grid, three document tabs above it, and eight numbered marks on the parts the list below names.](resources/guide/img/window-preview.webp)
 
@@ -37,7 +37,7 @@ Edit Mode, on the *Nodes* workspace.
 5. **The strip under the view.** Each workspace puts its own there: here the numbers of the transform, in Animations the timeline.
 6. **The status line** now says which game the model is edited as.
 
-*Edit Model* is live for a Warcraft III model, and for a document that carries a Warcraft III or a Generic profile. For any other model it is greyed, and its tooltip says why. The only way back out of Edit Mode is *Close Editor* in the File menu, which asks before it throws unsaved edits away.
+*Edit Model* is live for a Warcraft III, StarCraft II or Heroes of the Storm model, and for a document that carries a profile of one of these games or a Generic one. For any other model it is greyed, and its tooltip says why. The only way back out of Edit Mode is *Close Editor* in the File menu, which asks before it throws unsaved edits away.
 
 <a id="file"></a>
 ## The tile and the File menu
@@ -181,9 +181,9 @@ The windows a workspace opens have the same title bar: Minimize, Maximize, which
 
 | Files | What they are |
 |---|---|
-| `.mdx` `.mdl` | Warcraft III models, classic and Reforged. |
+| `.mdx` `.mdl` | Warcraft III models, classic and Reforged. [Its chapter](guide/markdown/warcraft3.md) says how to choose between the game's editions. |
 | `.m2` `.wmo` | World of Warcraft models and world map objects. [Its chapter](guide/markdown/wow.md) says how to dress a character. |
-| `.m3` | StarCraft II and Heroes of the Storm models. Their animation files (`.m3a`) are attached from the ribbon once the model is open. |
+| `.m3` | StarCraft II and Heroes of the Storm models. The chapters on [StarCraft II](guide/markdown/starcraft2.md) and [Heroes of the Storm](guide/markdown/heroes.md) say where their animation files (`.m3a`) come in. |
 | `.acr` `.app` | Diablo III actors and appearances. [Its chapter](guide/markdown/diablo3.md) says how to dress a character. |
 | `.json` `.model` | Diablo II Resurrected units, which are whole characters, and the single models they are built from. [Its chapter](guide/markdown/diablo2r.md) says how they open. |
 | `.pkb` `.pkfx` | PopcornFX effects, as Warcraft III Reforged uses them. One opens by itself, playing. |

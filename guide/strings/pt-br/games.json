@@ -1,0 +1,34 @@
+{
+  "_lang": "Português (Brasil)",
+
+  "eyebrow": "Jogo a jogo",
+  "title": "Jogos compatíveis",
+  "standfirst": "O programa abre modelos direto de oito jogos instalados. A página de cada jogo diz quais arquivos abrem, o que pode ser ajustado nos modelos dele e para que eles podem ser exportados.",
+
+  "wc3.title": "Warcraft III",
+  "wc3.text": "Modelos e efeitos clássicos, Reforged e Definitive Edition, editados e devolvidos a um mapa.",
+
+  "sc2.title": "StarCraft II",
+  "sc2.text": "Modelos com materiais, efeitos e física, editados e devolvidos a um mapa ou mod.",
+
+  "heroes.title": "Heroes of the Storm",
+  "heroes.text": "Heróis em todas as aparências, editados ou transformados em modelos que o StarCraft II carrega.",
+
+  "wow.title": "World of Warcraft",
+  "wow.text": "Personagens de todas as raças e classes, vestidos com tudo o que o jogo tem, com as criaturas e construções dele.",
+
+  "d2r.title": "Diablo II Resurrected",
+  "d2r.text": "Personagens e monstros montados a partir das partes deles, e jogadores vestidos com os itens do jogo.",
+
+  "d3.title": "Diablo III",
+  "d3.text": "Monstros com seus efeitos, e jogadores vestidos com os conjuntos, tinturas e asas do jogo.",
+
+  "d4.title": "Diablo IV",
+  "d4.text": "Monstros com seus efeitos, e jogadores e montarias vestidos com os itens e pigmentos do jogo.",
+
+  "ow.title": "Overwatch",
+  "ow.text": "Heróis com suas armas, suas animações e seu tecido em movimento.",
+
+  "meta.edit": "Mostra, edita e exporta",
+  "meta.view": "Mostra e exporta"
+}

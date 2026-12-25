@@ -1,20 +1,19 @@
 {
   "_lang": "简体中文",
-  "eyebrow": "游戏",
   "title": "World of Warcraft",
   "standfirst": "World of Warcraft 的角色可以穿上游戏中的一切：每个种族、体型和职业，每件护甲、武器、附魔外观和套装。这些全都由程序从已安装的游戏中读取。程序会显示并导出这些模型，但不能编辑它们。",
-  "h.open": "打开文件",
+
+  "pic.a": "巫妖王。",
+  "pic.a.alt": "身穿黑甲、头戴尖刺王冠的巫妖王，举起泛着蓝光的霜之哀伤。",
+  "pic.b": "拉格纳罗斯。",
+  "pic.b.alt": "拉格纳罗斯，从熔岩中升起的火焰巨人，一手握着战锤。",
+
   "open.p1": "{{UI:menu.tools.storage_explorer}}列出游戏的归档文件，双击即可从中打开一个文件。程序会在游戏启动器安装游戏的位置找到它；{{UI:menu.settings}}可以把它指向别的位置。可以打开两种文件：",
-  "th.files": "文件",
-  "th.what": "是什么",
   "open.m2": "角色、生物、物品或道具。角色按种族放在 <code>character</code> 中。如果某个种族有文件名以 <code>_hd</code> 结尾的文件，它就是游戏现在绘制的那一个。",
   "open.wmo": "建筑或其他大型物体，连同其中摆放的东西。",
   "open.p2": "有多种皮肤的生物会把它们列在功能区{{UI:ribbon.group.look}}组的{{UI:toolbar.skin}}中。",
-  "h.wear": "为角色换装",
   "wear.p1": "同一组中的{{UI:wardrobe.title}}（{{KEY:wardrobe}}）用来为角色换装。它会在视图两侧各打开一个面板。选择会立即显示，相机保持不动。第一次使用时，程序会读取游戏的物品列表，需要几秒钟。",
   "wear.p2": "左侧的{{UI:wow_wardrobe.body}}是角色的身体：",
-  "th.control": "控件",
-  "th.does": "作用",
   "wear.race.name": "种族、体型和职业",
   "wear.race": "在同一个选项卡中换成另一个。穿搭会保留。职业还决定右侧的列表从哪些物品开始。",
   "wear.form": "角色的其他形态：狼人的人类形态、龙希尔的凡人形态、德鲁伊的动物。每种动物都有自己的外观，即游戏给予角色所属种族的那些。穿搭会保留；在右侧选择一件物品，就会重新显示角色本身。",
@@ -35,10 +34,8 @@
   "wear.sheathe": "勾选{{UI:wardrobe.sheathe}}时武器挂在哪里。手上的武器都没有的位置会变灰。",
   "wear.sets": "游戏的套装，按资料片排列。单击一套会显示它的各个版本和部件，{{UI:wardrobe.set.wear}}会把它穿上。",
   "wear.undo": "{{KEY:undo}} 和 {{KEY1:redo}} 在各次选择之间后退和前进。视图会拉近到正在选择的部位；每个面板中都有一个按钮可以关闭这一行为。",
-  "h.export": "导出",
   "export.p1": "{{UI:menu.file}} ▸ {{UI:menu.file.export}}把 World of Warcraft 模型写成 glTF、FBX、OBJ 或 WEM（<code>.wem</code>），或写成 Warcraft III 或 StarCraft II 模型。",
-  "export.p2": "角色穿戴的一切都会写出：附在骨架上的部件、挂在原处的武器，以及画在皮肤上的衣服。在游戏中靠物理摆动的东西，例如松垂的链条，在导出的文件中只随身体移动。",
-  "h.limits": "目前还不能做的事",
-  "limits.p1": "有少数附魔外观，游戏只用自己的着色器来绘制。它们可以选择，但不会显示任何效果。",
-  "limits.p2": "对 World of Warcraft 模型，{{UI:ribbon.edit}}会变灰，它的工具提示会说明原因。"
+  "export.worn": "角色穿戴的一切都会写出：附在骨架上的部件、挂在原处的武器，以及画在皮肤上的衣服。",
+  "export.swing": "在游戏中靠物理摆动的东西，例如松垂的链条，在导出的文件中只随身体移动。",
+  "limits.p1": "有少数附魔外观，游戏只用自己的着色器来绘制。它们可以选择，但不会显示任何效果。"
 }

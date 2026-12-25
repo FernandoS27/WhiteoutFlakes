@@ -1,0 +1,20 @@
+{
+  "_lang": "日本語",
+
+  "title": "StarCraft II",
+  "standfirst": "StarCraft II のモデルは、マテリアル、アニメーション、エフェクト、物理とともに開きます。編集モードではどの部分も変更でき、その結果はファイルとして、またはマップや Mod へ直接、ゲームに戻せます。",
+
+  "pic.a": "刃の女王ケリガン。",
+  "pic.a.alt": "刃の女王となったケリガン。紫の光の中、背中に長い骨の翼を掲げている。",
+  "pic.b": "ジーロット。",
+  "pic.b.alt": "金と赤の鎧を着たプロトスのジーロット。両手首に赤く光る刃がある。",
+
+  "open.m3": "モデル。ユニット、建物、小道具、飛び道具、ポートレートなどです。",
+  "open.p2": "ゲームの Mod とキャンペーンは、それぞれ独自のファイルを持っています。{{UI:menu.tools.storage_explorer}}はそのすべてを 1 つのツリーに表示し、ファイルがどれのものかを印で示します。",
+
+  "look.light": "{{UI:lighting.ingame}}では、モデルはゲームのタイルセットの 1 つに置かれたときと同じ光を受けます。タイルセットは、{{UI:menu.settings}}の{{UI:settings.general.sc2_light}}で選びます。",
+
+  "export.p1": "{{UI:menu.file}} ▸ {{UI:menu.file.export}}は、StarCraft II のモデルを glTF、FBX、OBJ、WEM（<code>.wem</code>）、または Warcraft III のモデルとして書き出します。",
+  "export.save": "{{UI:menu.file.save_as}}は、StarCraft II のファイル（<code>.m3</code>）として書き戻します。{{UI:dialog.m3save.merge_anims}}を使うと、添付したアニメーションもその中に入ります。",
+  "export.commit": "{{UI:menu.file.commit}}は、モデルを、それが参照するすべてのテクスチャとエフェクトとともに、既存の StarCraft II のマップ、Mod、MPQ へ直接入れます。"
+}

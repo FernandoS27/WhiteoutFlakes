@@ -1,0 +1,34 @@
+{
+  "_lang": "Deutsch",
+
+  "eyebrow": "Spiel für Spiel",
+  "title": "Unterstützte Spiele",
+  "standfirst": "Das Programm öffnet Modelle direkt aus acht installierten Spielen. Die Seite jedes Spiels sagt, welche Dateien sich öffnen lassen, was sich für seine Modelle einstellen lässt und wohin sie sich exportieren lassen.",
+
+  "wc3.title": "Warcraft III",
+  "wc3.text": "Modelle und Effekte aus Classic, Reforged und Definitive Edition, bearbeitet und zurück in eine Karte gebracht.",
+
+  "sc2.title": "StarCraft II",
+  "sc2.text": "Modelle mit ihren Materialien, Effekten und ihrer Physik, bearbeitet und zurück in eine Karte oder Mod gebracht.",
+
+  "heroes.title": "Heroes of the Storm",
+  "heroes.text": "Helden in jedem Aussehen, bearbeitet oder in Modelle verwandelt, die StarCraft II lädt.",
+
+  "wow.title": "World of Warcraft",
+  "wow.text": "Figuren jedes Volkes und jeder Klasse, in alles gekleidet, was das Spiel hat, dazu seine Kreaturen und Gebäude.",
+
+  "d2r.title": "Diablo II Resurrected",
+  "d2r.text": "Figuren und Monster, aus ihren Teilen zusammengesetzt, und Spieler in den Gegenständen des Spiels.",
+
+  "d3.title": "Diablo III",
+  "d3.text": "Monster mit ihren Effekten und Spieler in den Sets, Farben und Flügeln des Spiels.",
+
+  "d4.title": "Diablo IV",
+  "d4.text": "Monster mit ihren Effekten, dazu Spieler und Reittiere in den Gegenständen und Pigmenten des Spiels.",
+
+  "ow.title": "Overwatch",
+  "ow.text": "Helden mit ihren Waffen, ihren Animationen und ihrem bewegten Stoff.",
+
+  "meta.edit": "Anzeigen, bearbeiten und exportieren",
+  "meta.view": "Anzeigen und exportieren"
+}

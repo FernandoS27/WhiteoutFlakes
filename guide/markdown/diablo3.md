@@ -2,9 +2,17 @@
 
 # Diablo III
 
-A game
+Supported Games
 
 A Diablo III actor opens with its looks, its animations and its effects, and a player character can be dressed in the game's items. The program reads all of it from the installed game.
+
+![Diablo glowing like embers, with a crown of horns and two clawed arms raised above the shoulders.](../../resources/guide/img/game-d3-diablo.webp)
+
+Diablo.
+
+![A Barbarian in ornate silver armour and a helm with tall horns, holding a massive weapon.](../../resources/guide/img/game-d3-barbarian.webp)
+
+A Barbarian in one of the game's item sets.
 
 <a id="open"></a>
 ## Opening a file
@@ -19,7 +27,7 @@ A Diablo III actor opens with its looks, its animations and its effects, and a p
 Each class has two player actors, one for each gender, such as `Barbarian_Male.acr` and `Barbarian_Female.acr`.
 
 <a id="wardrobe"></a>
-## Dressing a player character
+## Dressing a character
 
 *Wardrobe* (<kbd>I</kbd>), in the ribbon's *Look* group, dresses a player character. It opens a panel on the right of the view. A choice shows at once, and the camera stays where it is.
 
@@ -44,18 +52,26 @@ A two-handed weapon empties the off hand, but a bow keeps its quiver and a Crusa
 
 *Wardrobe* is there for player characters alone. Followers and monsters are not dressed.
 
+<a id="animations"></a>
+## Animations
+
+A model that has animations opens playing the one it stands in. *Animation*, on the ribbon, lists them all, and picking one plays it.
+
 <a id="export"></a>
 ## Exporting
 
 *File* ▸ *Export* writes a Diablo III model as glTF, FBX, OBJ or WEM (`.wem`), or as a Warcraft III or StarCraft II model.
 
-It writes everything the character wears. The helm, the shoulders, the weapons, the wings and the pennant each hang on a node of their own, and the dyes are painted into the textures.
-
-A `.wem` names the game's own textures, and keeps the recoloured ones as pictures beside it.
-
-In glTF and FBX the wings' own movement is a clip of its own. In a Warcraft III or StarCraft II model it runs under every clip.
+- It writes everything the character wears. The helm, the shoulders, the weapons, the wings and the pennant each hang on a node of their own, and the dyes are painted into the textures.
+- A `.wem` names the game's own textures, and keeps the recoloured ones as pictures beside it.
+- In glTF and FBX the wings' own movement is a clip of its own. In a Warcraft III or StarCraft II model it runs under every clip.
+- *Export for 3D Printing* writes the pose on screen as one closed solid.
 
 <a id="limits"></a>
 ## What it does not do yet
 
 Pets and portrait frames cannot be chosen: nothing in the installed game says which model belongs to which name.
+
+*Edit Model* is greyed for this game's models, and its tooltip says why.
+
+[Supported Games: every game at a glance](games.md)

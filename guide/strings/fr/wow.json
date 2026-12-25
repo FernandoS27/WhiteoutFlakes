@@ -1,20 +1,19 @@
 {
   "_lang": "Français",
-  "eyebrow": "Un jeu",
   "title": "World of Warcraft",
   "standfirst": "Un personnage de World of Warcraft peut porter tout ce que le jeu possède : toutes les races, tous les corps et toutes les classes, chaque pièce d'armure, arme, apparence d'enchantement et ensemble. Le programme lit tout cela dans le jeu installé. Il affiche ces modèles et les exporte, mais ne les modifie pas.",
-  "h.open": "Ouvrir un fichier",
+
+  "pic.a": "Le roi-liche.",
+  "pic.a.alt": "Le roi-liche en armure sombre et couronne à pointes, l'épée Deuillegivre levée dans une lueur bleue.",
+  "pic.b": "Ragnaros.",
+  "pic.b.alt": "Ragnaros, un géant de feu qui surgit de la roche en fusion, son marteau dans une main.",
+
   "open.p1": "L'{{UI:menu.tools.storage_explorer}} liste les archives du jeu, et un double-clic ouvre un fichier qu'elles contiennent. Le programme trouve le jeu là où son lanceur l'a installé ; {{UI:menu.settings}} permet de le faire pointer ailleurs. Deux sortes de fichiers s'ouvrent :",
-  "th.files": "Fichiers",
-  "th.what": "Ce qu'ils sont",
   "open.m2": "Un personnage, une créature, un objet ou un élément de décor. Les personnages sont dans <code>character</code>, par race. Quand une race a un fichier dont le nom finit par <code>_hd</code>, c'est celui que le jeu dessine aujourd'hui.",
   "open.wmo": "Un bâtiment ou un autre grand objet, avec ce qui s'y trouve.",
   "open.p2": "Une créature qui existe en plusieurs peaux les propose dans {{UI:toolbar.skin}}, dans le groupe {{UI:ribbon.group.look}} du ruban.",
-  "h.wear": "Habiller un personnage",
   "wear.p1": "{{UI:wardrobe.title}} ({{KEY:wardrobe}}), dans le même groupe, habille un personnage. Un panneau s'ouvre de chaque côté de la vue. Un choix se voit aussitôt, et la caméra reste où elle est. La première fois, le programme lit la liste des objets du jeu, ce qui prend quelques secondes.",
   "wear.p2": "{{UI:wow_wardrobe.body}}, à gauche, est le corps du personnage :",
-  "th.control": "Contrôle",
-  "th.does": "Ce qu'il fait",
   "wear.race.name": "Race, corps et classe",
   "wear.race": "Un autre choix, dans le même onglet. La tenue reste. La classe dit aussi par quels objets commencent les listes de droite.",
   "wear.form": "Les autres formes d'un personnage : la forme humaine d'un worgen, la forme mortelle d'un dracthyr, les animaux d'un druide. Un animal a ses propres apparences : celles que le jeu donne à la race du personnage. La tenue est conservée, et choisir une pièce à droite montre de nouveau le personnage.",
@@ -35,10 +34,8 @@
   "wear.sheathe": "Où pendent les armes tant que {{UI:wardrobe.sheathe}} est actif. Une place qu'aucune d'elles n'a est grisée.",
   "wear.sets": "Les ensembles du jeu, par extension. Un clic sur l'un d'eux montre ses versions et ses pièces, et {{UI:wardrobe.set.wear}} le met.",
   "wear.undo": "{{KEY:undo}} et {{KEY1:redo}} reculent et avancent dans les choix. La vue zoome sur ce que l'on choisit ; un bouton dans chaque panneau le désactive.",
-  "h.export": "Exporter",
   "export.p1": "{{UI:menu.file}} ▸ {{UI:menu.file.export}} écrit un modèle World of Warcraft en glTF, FBX, OBJ ou WEM (<code>.wem</code>), ou en modèle Warcraft III ou StarCraft II.",
-  "export.p2": "Il écrit tout ce que porte le personnage : les pièces sur son squelette, les armes là où elles pendent et les vêtements peints sur la peau. Ce qui se balance par la physique dans le jeu, comme une chaîne libre, n'y bouge qu'avec le corps.",
-  "h.limits": "Ce qu'il ne fait pas encore",
-  "limits.p1": "Le jeu dessine quelques apparences d'enchantement avec ses seuls shaders. On peut les choisir, mais rien d'elles ne se voit.",
-  "limits.p2": "{{UI:ribbon.edit}} est grisé pour un modèle World of Warcraft, et son infobulle dit pourquoi."
+  "export.worn": "Il écrit tout ce que porte le personnage : les pièces sur son squelette, les armes là où elles pendent et les vêtements peints sur la peau.",
+  "export.swing": "Ce qui se balance par la physique dans le jeu, comme une chaîne libre, ne bouge qu'avec le corps dans le fichier exporté.",
+  "limits.p1": "Le jeu dessine quelques apparences d'enchantement avec ses seuls shaders. On peut les choisir, mais rien d'elles ne se voit."
 }

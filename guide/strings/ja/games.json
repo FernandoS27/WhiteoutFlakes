@@ -1,0 +1,34 @@
+{
+  "_lang": "日本語",
+
+  "eyebrow": "ゲームごとに",
+  "title": "対応ゲーム",
+  "standfirst": "プログラムは、インストールされている 8 つのゲームからモデルを直接開きます。各ゲームのページでは、どのファイルを開けるか、モデルに何を設定できるか、何に書き出せるかを説明します。",
+
+  "wc3.title": "Warcraft III",
+  "wc3.text": "クラシック、Reforged、Definitive Edition のモデルとエフェクト。編集してマップに戻せます。",
+
+  "sc2.title": "StarCraft II",
+  "sc2.text": "マテリアル、エフェクト、物理を備えたモデル。編集してマップや Mod に戻せます。",
+
+  "heroes.title": "Heroes of the Storm",
+  "heroes.text": "あらゆる外見のヒーロー。編集することも、StarCraft II が読み込めるモデルにすることもできます。",
+
+  "wow.title": "World of Warcraft",
+  "wow.text": "あらゆる種族とクラスのキャラクター。ゲームにあるすべてを着せられます。クリーチャーや建物も開けます。",
+
+  "d2r.title": "Diablo II Resurrected",
+  "d2r.text": "パーツから組み立てられたキャラクターとモンスター、ゲームのアイテムを着たプレイヤー。",
+
+  "d3.title": "Diablo III",
+  "d3.text": "エフェクト付きのモンスターと、ゲームのセット、染料、翼を身に着けたプレイヤー。",
+
+  "d4.title": "Diablo IV",
+  "d4.text": "エフェクト付きのモンスターと、ゲームのアイテムや顔料で着飾ったプレイヤーとマウント。",
+
+  "ow.title": "Overwatch",
+  "ow.text": "武器、アニメーション、動く布を備えたヒーロー。",
+
+  "meta.edit": "表示、編集、書き出し",
+  "meta.view": "表示、書き出し"
+}
