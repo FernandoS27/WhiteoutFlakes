@@ -477,6 +477,7 @@ bool DocumentLoader::LoadModelInto(Document& doc, const fs::path& path, bool ope
         // too, and that is the retarget EDIT_MODE_DESIGN.md §1.1 forbids.
         // Resolved the same way SpawnWemDocument resolves it, so the two agree.
         doc.state.interchangeDocument = document;
+        *doc.state.references = document->document.references;
         doc.state.interchangeProfile =
             pendingWemProfile_ == ::whiteout::models::wem::ProfileId::Count
                 ? io::DefaultWemProfile(document->document)

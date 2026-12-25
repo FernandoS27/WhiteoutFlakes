@@ -57,4 +57,18 @@ void ClickSelect(std::vector<Key>& selection, Key& anchor, const std::type_ident
     anchor = clicked;
 }
 
+// One place of the list shows @p after where it showed @p before: selected, it
+// stays so, as the other. False when it was not selected.
+template <typename Key>
+bool SwapSelected(std::vector<Key>& selection, Key& anchor, const std::type_identity_t<Key>& before,
+                  const std::type_identity_t<Key>& after) {
+    if (before == after || std::find(selection.begin(), selection.end(), before) == selection.end())
+        return false;
+    std::erase(selection, after);
+    std::replace(selection.begin(), selection.end(), before, after);
+    if (anchor == before)
+        anchor = after;
+    return true;
+}
+
 } // namespace whiteout::flakes::tools

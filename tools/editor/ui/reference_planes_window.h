@@ -14,12 +14,13 @@
 
 #include <string>
 
+namespace whiteout::models::wem {
+struct ReferencePlane; // reference_planes.h
+}
+
 namespace whiteout::flakes {
 
 struct UiContext;
-namespace edit {
-struct ReferencePlane;
-}
 
 class ReferencePlanesWindow {
 public:
@@ -32,13 +33,15 @@ public:
     void Build();
 
 private:
+    using ReferencePlane = ::whiteout::models::wem::ReferencePlane;
+
     /// Each returns whether it changed the plane.
     bool BuildList();
     void BuildPreview(f32 side);
-    bool BuildPicture(edit::ReferencePlane& plane);
-    bool BuildRegion(edit::ReferencePlane& plane, i32 width, i32 height, u64 texture);
-    bool BuildPlace(edit::ReferencePlane& plane);
-    bool BuildLook(edit::ReferencePlane& plane);
+    bool BuildPicture(ReferencePlane& plane);
+    bool BuildRegion(ReferencePlane& plane, i32 width, i32 height, u64 texture);
+    bool BuildPlace(ReferencePlane& plane);
+    bool BuildLook(ReferencePlane& plane);
     /// A plane added for @p view, on the selected plane's picture.
     void Add(u8 view);
     /// How far behind the origin a plane must stand, seen from @p view, to

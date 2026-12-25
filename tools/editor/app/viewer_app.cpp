@@ -83,7 +83,7 @@ struct ViewerApp::Impl {
           features(service, tasks, documents, playback, loader),
           exports(service, documents, playback, edit),
           capture(service, window, documents, playback),
-          references(service),
+          references(service, documents),
           cameraInput(service, playback),
           explorer(service, session,
                    [this](const tools::ActivatedFile& f) { loader.OpenStorageDocument(f.path, f.isEffect, f.provider, f.heroes, f.title); }) {}

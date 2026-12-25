@@ -62,7 +62,8 @@ bool ReadsNothing(const EditStep& edit) {
     // Live Symmetry turned on or off alone.
     if (const auto* geometry = std::get_if<MeshGeometryEdit>(&edit.kind))
         return geometry->changes.empty();
-    return std::holds_alternative<PoseLibraryEdit>(edit.kind) || std::holds_alternative<NodeGroupEdit>(edit.kind);
+    return std::holds_alternative<PoseLibraryEdit>(edit.kind) || std::holds_alternative<NodeGroupEdit>(edit.kind) ||
+           std::holds_alternative<ReferenceEdit>(edit.kind);
 }
 
 bool PhysicsDrawsNothing(const EditStep& edit) {
@@ -122,6 +123,7 @@ bool RenumbersNodes(const EditStep& edit) {
                           [](const ProfileMaskEdit&) { return false; },
                           [](const EffectValueEdit&) { return false; },
                           [](const NodeGroupEdit&) { return false; },
+                          [](const ReferenceEdit&) { return false; },
                       },
                       edit.kind);
 }
@@ -179,6 +181,7 @@ bool RenumbersMaterials(const EditStep& edit) {
                           [](const ProfileMaskEdit&) { return false; },
                           [](const EffectValueEdit&) { return false; },
                           [](const NodeGroupEdit&) { return false; },
+                          [](const ReferenceEdit&) { return false; },
                       },
                       edit.kind);
 }
@@ -232,6 +235,7 @@ bool RenumbersClips(const EditStep& edit) {
                           [](const ProfileMaskEdit&) { return false; },
                           [](const EffectValueEdit&) { return false; },
                           [](const NodeGroupEdit&) { return false; },
+                          [](const ReferenceEdit&) { return false; },
                       },
                       edit.kind);
 }
@@ -284,6 +288,7 @@ bool RenumbersMeshes(const EditStep& edit) {
                           [](const ProfileMaskEdit&) { return false; },
                           [](const EffectValueEdit&) { return false; },
                           [](const NodeGroupEdit&) { return false; },
+                          [](const ReferenceEdit&) { return false; },
                       },
                       edit.kind);
 }
@@ -358,6 +363,7 @@ std::vector<u32> SkinMeshesOf(const EditStep& edit) {
                           [](const ProfileMaskEdit&) { return std::vector<u32>{}; },
                           [](const EffectValueEdit&) { return std::vector<u32>{}; },
                           [](const NodeGroupEdit&) { return std::vector<u32>{}; },
+                          [](const ReferenceEdit&) { return std::vector<u32>{}; },
                       },
                       edit.kind);
 }
@@ -423,6 +429,7 @@ std::vector<u32> ReshapesMeshes(const EditStep& edit) {
                           [](const ProfileMaskEdit&) { return std::vector<u32>{}; },
                           [](const EffectValueEdit&) { return std::vector<u32>{}; },
                           [](const NodeGroupEdit&) { return std::vector<u32>{}; },
+                          [](const ReferenceEdit&) { return std::vector<u32>{}; },
                       },
                       edit.kind);
 }
@@ -636,6 +643,7 @@ StepTouch Summarize(const EditStep& step, const wem::Document& document, u32 mod
                     if (e.before.members[n] != e.after.members[n])
                         AddUnique(touch.nodes, static_cast<u32>(n));
             },
+            [&](const ReferenceEdit&) { touch.kind = "reference planes"; },
         },
         step.kind);
     std::sort(touch.clips.begin(), touch.clips.end());

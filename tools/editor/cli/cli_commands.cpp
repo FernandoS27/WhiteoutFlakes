@@ -134,7 +134,9 @@ void ApplySettings(ViewerApp& app, renderer::RenderService& renderer, const CliO
         ini::IniMap file;
         file.Load(SettingsIniPath());
         edit::LoadViewport(file, app.Views());
-        edit::LoadReferencePlanes(file, app.References().Planes(), app.References().Object());
+        app.References().SetOld(edit::LoadOldReferencePlanes(file));
+        if (interactive && edit::DeprecateOldReferencePlanes(file))
+            file.Save(SettingsIniPath());
     }
     app.Playback().SetLoopNonLooping(loopPolicy);
     app.Loader().SetForceHd(forceHdPolicy);

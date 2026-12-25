@@ -386,6 +386,9 @@ private:
     void Parts(const NodeGroupEdit& e) {
         (*this)(e.before, e.after);
     }
+    void Parts(const ReferenceEdit& e) {
+        (*this)(e.before, e.after);
+    }
     void Parts(const RebindEdit& e) {
         (*this)(e.before, e.after, e.clipsBefore, e.clipsAfter, e.extents);
     }

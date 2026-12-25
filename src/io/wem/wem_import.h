@@ -97,7 +97,8 @@ std::shared_ptr<WemDocument> ParseWemDocument(std::span<const ::whiteout::u8> da
                                               std::string name, std::string* why = nullptr);
 
 /// @brief The same, reading the file itself. Convenience for hosts that have a
-///        path rather than bytes.
+///        path rather than bytes. Its reference pictures come back whole,
+///        where the bytes alone name some from a folder they do not know.
 std::shared_ptr<WemDocument> ParseWemFile(const std::filesystem::path& path,
                                           std::string* why = nullptr);
 

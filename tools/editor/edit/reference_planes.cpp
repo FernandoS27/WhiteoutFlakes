@@ -16,7 +16,7 @@ namespace {
 constexpr const char* kViewKeys[] = {"refplane.view.front", "refplane.view.back", "refplane.view.left",
                                      "refplane.view.right", "refplane.view.top",  "refplane.view.bottom"};
 static_assert(std::size(kViewKeys) == static_cast<usize>(ReferenceView::Count));
-/// How a view is written in the settings file.
+/// How the settings file names a view.
 constexpr const char* kViewNames[] = {"Front", "Back", "Left", "Right", "Top", "Bottom"};
 constexpr const char* kDrawNames[] = {"Behind", "Scene", "Over"};
 static_assert(std::size(kDrawNames) == static_cast<usize>(ReferenceDraw::Count));
@@ -31,16 +31,6 @@ f32 Dot(const Vector3f& a, const Vector3f& b) {
 
 std::string Key(usize plane, const char* field) {
     return std::string(kSection) + ini::ToString(plane) + "." + field;
-}
-
-std::string Floats(const f32* values, usize count) {
-    std::string out;
-    for (usize i = 0; i < count; ++i) {
-        if (i)
-            out += ',';
-        out += ini::FloatToString(values[i], 4);
-    }
-    return out;
 }
 
 /// @p count comma-separated numbers into @p out, all or none.
@@ -96,8 +86,8 @@ Vector2f Unit(const Vector2f& v) {
 Vector2f ObjectSpan(const ReferenceObject& object, const Vector3f& axis) {
     f32 lo = 0.0f, hi = 0.0f;
     for (int c = 0; c < 8; ++c) {
-        const Vector3f corner{(c & 1 ? 0.5f : -0.5f) * object.size[0], (c & 2 ? 0.5f : -0.5f) * object.size[1],
-                              c & 4 ? object.size[2] : 0.0f};
+        const Vector3f corner{(c & 1 ? 0.5f : -0.5f) * object.size.x, (c & 2 ? 0.5f : -0.5f) * object.size.y,
+                              c & 4 ? object.size.z : 0.0f};
         const f32 at = Dot(CoordinateSystem::ConvertPoint(CoordSpace::Blizzard, CoordinateSystem::Default(), corner), axis);
         lo = c ? std::min(lo, at) : at;
         hi = c ? std::max(hi, at) : at;
@@ -115,6 +105,7 @@ const char* ReferenceViewKey(ReferenceView view) {
 ReferencePlane DefaultPlane(ReferenceView view) {
     ReferencePlane plane;
     plane.view = view;
+    plane.relative = true;
     const bool plan = view == ReferenceView::Top || view == ReferenceView::Bottom;
     plane.anchor = plan ? ReferenceAnchor::Centre : ReferenceAnchor::Bottom;
     return plane;
@@ -306,10 +297,10 @@ void ProportionObject(ReferenceObject& object, const std::vector<ReferencePlane>
             const f32 wide = (plane.turns & 1u) ? plane.boxH : plane.boxW;
             const f32 high = (plane.turns & 1u) ? plane.boxW : plane.boxH;
             if (known[across] && !known[upward]) {
-                object.size[upward] = object.size[across] * high / wide;
+                object.size.data[upward] = object.size.data[across] * high / wide;
                 known[upward] = true;
             } else if (known[upward] && !known[across]) {
-                object.size[across] = object.size[upward] * wide / high;
+                object.size.data[across] = object.size.data[upward] * wide / high;
                 known[across] = true;
             }
         }
@@ -343,7 +334,7 @@ void StartFitting(ReferencePlane& plane, ReferenceObject& object, const std::vec
         const f32 extent[2] = {plane.width * boxWide / regionWide, plane.height * boxHigh / regionHigh};
         for (int k = 0; k < 2; ++k)
             if (!known[axes[k]])
-                object.size[axes[k]] = std::max(extent[k], 1.0e-3f);
+                object.size.data[axes[k]] = std::max(extent[k], 1.0e-3f);
     }
     // The size typed last leads while another plane still sees it; else one
     // the others give, else one of this view's.
@@ -372,10 +363,12 @@ ReferencePictureAxes PictureAxesOf(const ReferencePlane& plane, i32 imageWidth, 
     return axes;
 }
 
-void LoadReferencePlanes(const ini::IniMap& file, std::vector<ReferencePlane>& planes, ReferenceObject& object) {
+ReferenceSetup LoadOldReferencePlanes(const ini::IniMap& file) {
+    ReferenceSetup setup;
+    ReferenceObject& object = setup.object;
     if (f32 size[3]; ReadFloats(file, std::string(kSection) + "Object", size, 3))
         for (int i = 0; i < 3; ++i)
-            object.size[i] = std::max(size[i], 1.0e-3f);
+            object.size.data[i] = std::max(size[i], 1.0e-3f);
     if (const std::string* value = file.Get(std::string(kSection) + "ObjectProportional"))
         ini::ParseBool(*value, object.proportional);
     if (const std::string* value = file.Get(std::string(kSection) + "ObjectKeep"))
@@ -384,13 +377,16 @@ void LoadReferencePlanes(const ini::IniMap& file, std::vector<ReferencePlane>& p
     i32 count = 0;
     const std::string* text = file.Get(std::string(kSection) + "Count");
     if (!text || !ini::ParseInt(*text, count))
-        return;
-    planes.clear();
+        return setup;
     for (i32 i = 0; i < std::clamp(count, 0, kMostPlanes); ++i) {
         const usize at = static_cast<usize>(i);
+        // One with no picture draws nothing, and is what is left of a section
+        // taken out of the file.
+        const std::string* image = file.Get(Key(at, "Image"));
+        if (!image || image->empty())
+            continue;
         ReferencePlane plane;
-        if (const std::string* image = file.Get(Key(at, "Image")))
-            plane.image = *image;
+        plane.image = *image;
         if (const std::string* view = file.Get(Key(at, "View")))
             for (usize v = 0; v < std::size(kViewNames); ++v)
                 if (*view == kViewNames[v])
@@ -441,7 +437,7 @@ void LoadReferencePlanes(const ini::IniMap& file, std::vector<ReferencePlane>& p
         plane.gridStep = std::max(plane.gridStep, 1.0e-3f);
         if (const auto major = readInt("GridMajor", 0, 1000))
             plane.gridMajor = static_cast<u32>(*major);
-        ReadFloats(file, Key(at, "GridColor"), plane.gridColor, 4);
+        ReadFloats(file, Key(at, "GridColor"), plane.gridColor.data.data(), 4);
         if (f32 box[4]; ReadFloats(file, Key(at, "Box"), box, 4)) {
             plane.boxX = box[0];
             plane.boxY = box[1];
@@ -449,42 +445,25 @@ void LoadReferencePlanes(const ini::IniMap& file, std::vector<ReferencePlane>& p
             plane.boxH = box[3];
         }
         readBool("FitBox", plane.fitBox);
-        planes.push_back(std::move(plane));
+        setup.planes.push_back(std::move(plane));
     }
+    setup.stated = !setup.planes.empty();
+    return setup;
 }
 
-void SaveReferencePlanes(ini::IniMap& file, const std::vector<ReferencePlane>& planes, const ReferenceObject& object) {
-    file.RemovePrefix(kSection);
-    file.Set(std::string(kSection) + "Count", ini::ToString(static_cast<i32>(planes.size())));
-    file.Set(std::string(kSection) + "Object", Floats(object.size, 3));
-    file.Set(std::string(kSection) + "ObjectProportional", object.proportional ? "1" : "0");
-    file.Set(std::string(kSection) + "ObjectKeep", ini::ToString(static_cast<i32>(object.keep)));
-    for (usize i = 0; i < planes.size(); ++i) {
-        const ReferencePlane& plane = planes[i];
-        file.Set(Key(i, "Image"), plane.image);
-        file.Set(Key(i, "View"), kViewNames[std::min(static_cast<usize>(plane.view), std::size(kViewNames) - 1)]);
-        file.Set(Key(i, "Shown"), plane.shown ? "1" : "0");
-        const f32 crop[4] = {plane.cropX, plane.cropY, plane.cropW, plane.cropH};
-        file.Set(Key(i, "Region"), Floats(crop, 4));
-        const f32 size[2] = {plane.width, plane.height};
-        file.Set(Key(i, "Size"), Floats(size, 2));
-        file.Set(Key(i, "KeepAspect"), plane.keepAspect ? "1" : "0");
-        file.Set(Key(i, "Turns"), ini::ToString(static_cast<i32>(plane.turns & 3u)));
-        file.Set(Key(i, "Mirror"), plane.mirror ? "1" : "0");
-        file.Set(Key(i, "Anchor"), ini::ToString(static_cast<i32>(plane.anchor)));
-        const f32 offset[2] = {plane.right, plane.up};
-        file.Set(Key(i, "Offset"), Floats(offset, 2));
-        file.Set(Key(i, "Distance"), Floats(&plane.distance, 1));
-        file.Set(Key(i, "Opacity"), Floats(&plane.opacity, 1));
-        file.Set(Key(i, "Draw"), kDrawNames[std::min(static_cast<usize>(plane.draw), std::size(kDrawNames) - 1)]);
-        file.Set(Key(i, "Grid"), plane.grid ? "1" : "0");
-        file.Set(Key(i, "GridStep"), Floats(&plane.gridStep, 1));
-        file.Set(Key(i, "GridMajor"), ini::ToString(static_cast<i32>(plane.gridMajor)));
-        file.Set(Key(i, "GridColor"), Floats(plane.gridColor, 4));
-        const f32 box[4] = {plane.boxX, plane.boxY, plane.boxW, plane.boxH};
-        file.Set(Key(i, "Box"), Floats(box, 4));
-        file.Set(Key(i, "FitBox"), plane.fitBox ? "1" : "0");
+bool DeprecateOldReferencePlanes(ini::IniMap& file) {
+    const std::string key = std::string(kSection) + "Deprecated";
+    const std::string* count = file.Get(std::string(kSection) + "Count");
+    if (!count || file.Get(key))
+        return false;
+    // What every settings file held that never had a plane.
+    if (*count == "0") {
+        file.RemovePrefix(kSection);
+        return true;
     }
+    file.Set(key, "Reference planes are saved in each .wem now. A model without its own still opens with these; "
+                  "delete the [ReferencePlanes] sections to stop that.");
+    return true;
 }
 
 } // namespace whiteout::flakes::edit

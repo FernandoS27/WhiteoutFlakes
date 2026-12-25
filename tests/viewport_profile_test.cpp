@@ -801,89 +801,6 @@ TEST_CASE("a turned or mirrored plane shows its region turned, and a sideways on
     CHECK(Near(mirrored.uv[2], {0.0f, 0.0f}));
 }
 
-TEST_CASE("the reference planes survive the settings file", "[refplane]") {
-    std::vector<edit::ReferencePlane> planes = {edit::DefaultPlane(edit::ReferenceView::Front),
-                                                edit::DefaultPlane(edit::ReferenceView::Top)};
-    planes[0].image = "E:/Sheets/ship sheet.png";
-    planes[0].cropX = 12.0f;
-    planes[0].cropY = 34.0f;
-    planes[0].cropW = 560.0f;
-    planes[0].cropH = 480.0f;
-    planes[0].width = 123.5f;
-    planes[0].height = 105.75f;
-    planes[0].grid = true;
-    planes[0].gridStep = 2.5f;
-    planes[0].gridMajor = 4;
-    planes[0].draw = edit::ReferenceDraw::Over;
-    planes[1].image = planes[0].image;
-    planes[1].turns = 2;
-    planes[1].mirror = true;
-    planes[1].shown = false;
-    planes[1].anchor = edit::ReferenceAnchor::TopRight;
-    planes[1].right = -7.0f;
-    planes[1].up = 3.25f;
-    planes[1].distance = 40.0f;
-    planes[1].opacity = 0.35f;
-    planes[1].boxX = 20.0f;
-    planes[1].boxY = 30.0f;
-    planes[1].boxW = 400.0f;
-    planes[1].boxH = 250.0f;
-    planes[1].fitBox = true;
-    edit::ReferenceObject object;
-    object.size[0] = 150.0f;
-    object.size[1] = 90.5f;
-    object.size[2] = 42.25f;
-    object.proportional = false;
-    object.keep = 2;
-
-    ini::IniMap file;
-    file.Set("ReferencePlanes.9.Image", "a plane no longer there");
-    edit::SaveReferencePlanes(file, planes, object);
-    CHECK(!file.Get("ReferencePlanes.9.Image"));
-    std::vector<edit::ReferencePlane> loaded;
-    edit::ReferenceObject loadedObject;
-    edit::LoadReferencePlanes(file, loaded, loadedObject);
-    REQUIRE(loaded.size() == 2);
-    for (int i = 0; i < 3; ++i)
-        CHECK(std::abs(loadedObject.size[i] - object.size[i]) < 1.0e-3f);
-    CHECK(loadedObject.proportional == object.proportional);
-    CHECK(loadedObject.keep == object.keep);
-    for (usize i = 0; i < 2; ++i) {
-        INFO(i);
-        const edit::ReferencePlane& a = planes[i];
-        const edit::ReferencePlane& b = loaded[i];
-        CHECK(b.image == a.image);
-        CHECK(b.view == a.view);
-        CHECK(b.shown == a.shown);
-        CHECK(b.cropX == a.cropX);
-        CHECK(b.cropY == a.cropY);
-        CHECK(b.cropW == a.cropW);
-        CHECK(b.cropH == a.cropH);
-        CHECK(std::abs(b.width - a.width) < 1.0e-3f);
-        CHECK(std::abs(b.height - a.height) < 1.0e-3f);
-        CHECK(b.turns == a.turns);
-        CHECK(b.mirror == a.mirror);
-        CHECK(b.anchor == a.anchor);
-        CHECK(b.right == a.right);
-        CHECK(b.up == a.up);
-        CHECK(b.distance == a.distance);
-        CHECK(std::abs(b.opacity - a.opacity) < 1.0e-4f);
-        CHECK(b.draw == a.draw);
-        CHECK(b.grid == a.grid);
-        CHECK(b.gridStep == a.gridStep);
-        CHECK(b.gridMajor == a.gridMajor);
-        CHECK(b.boxX == a.boxX);
-        CHECK(b.boxY == a.boxY);
-        CHECK(b.boxW == a.boxW);
-        CHECK(b.boxH == a.boxH);
-        CHECK(b.fitBox == a.fitBox);
-    }
-    // A file that never had any leaves the list as it is.
-    ini::IniMap empty;
-    edit::LoadReferencePlanes(empty, loaded, loadedObject);
-    CHECK(loaded.size() == 2);
-}
-
 TEST_CASE("the model's origin and axes fall on the picture where the plane lays them", "[refplane]") {
     edit::ReferencePlane plane = edit::DefaultPlane(edit::ReferenceView::Front);
     plane.cropX = 100.0f;
@@ -908,9 +825,9 @@ TEST_CASE("the model's origin and axes fall on the picture where the plane lays 
 
 TEST_CASE("a plane sized by its object box lays the box on the object's size", "[refplane]") {
     edit::ReferenceObject object;
-    object.size[0] = 300.0f; // length, X
-    object.size[1] = 100.0f; // width, Y
-    object.size[2] = 300.0f; // height, Z
+    object.size.data[0] = 300.0f; // length, X
+    object.size.data[1] = 100.0f; // width, Y
+    object.size.data[2] = 300.0f; // height, Z
 
     // Front: the box spans the width across and the height up, on the ground.
     edit::ReferencePlane front = edit::DefaultPlane(edit::ReferenceView::Front);
@@ -940,8 +857,8 @@ TEST_CASE("a plane sized by its object box lays the box on the object's size", "
     side.boxW = 800.0f;
     side.boxH = 300.0f;
     side.fitBox = true;
-    object.size[0] = 400.0f;
-    object.size[2] = 150.0f;
+    object.size.data[0] = 400.0f;
+    object.size.data[2] = 150.0f;
     edit::FitToObject(side, object, 1000, 500);
     CHECK(std::abs(side.width - 500.0f) < 1.0e-3f);
     CHECK(std::abs(side.height - 250.0f) < 1.0e-3f);
@@ -966,16 +883,16 @@ TEST_CASE("the object's other sizes follow the boxes' shapes from the one typed"
     side.boxH = 300.0f; // up: Z
     side.fitBox = true;
     edit::ReferenceObject object;
-    object.size[0] = 300.0f;
+    object.size.data[0] = 300.0f;
     object.keep = 0;
     edit::ProportionObject(object, {top, side});
-    CHECK(std::abs(object.size[1] - 100.0f) < 1.0e-3f);
-    CHECK(std::abs(object.size[2] - 150.0f) < 1.0e-3f);
+    CHECK(std::abs(object.size.data[1] - 100.0f) < 1.0e-3f);
+    CHECK(std::abs(object.size.data[2] - 150.0f) < 1.0e-3f);
     // Typed freely, they stay.
     object.proportional = false;
-    object.size[1] = 7.0f;
+    object.size.data[1] = 7.0f;
     edit::ProportionObject(object, {top, side});
-    CHECK(object.size[1] == 7.0f);
+    CHECK(object.size.data[1] == 7.0f);
 }
 
 TEST_CASE("a plane sized by its box keeps its place, then the next view comes to match it", "[refplane]") {
@@ -992,8 +909,8 @@ TEST_CASE("a plane sized by its box keeps its place, then the next view comes to
     CHECK(planes[0].boxW == 1000.0f);
     CHECK(planes[0].boxH == 500.0f);
     // Nothing else sizes the object yet: the front's width and height are its.
-    CHECK(object.size[1] == 100.0f);
-    CHECK(object.size[2] == 50.0f);
+    CHECK(object.size.data[1] == 100.0f);
+    CHECK(object.size.data[2] == 50.0f);
     CHECK(object.keep == 2);
 
     // The side sees the height the front gave: it is held, and the side scales to it.
@@ -1002,7 +919,7 @@ TEST_CASE("a plane sized by its box keeps its place, then the next view comes to
     edit::ProportionObject(object, planes);
     for (edit::ReferencePlane& plane : planes)
         edit::FitToObject(plane, object, 1000, 500);
-    CHECK(std::abs(object.size[0] - 100.0f) < 1.0e-3f);
+    CHECK(std::abs(object.size.data[0] - 100.0f) < 1.0e-3f);
     CHECK(std::abs(planes[1].height - 50.0f) < 1.0e-3f);
     CHECK(std::abs(planes[1].width - 100.0f) < 1.0e-3f);
     CHECK(std::abs(planes[0].height - 50.0f) < 1.0e-3f);

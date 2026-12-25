@@ -96,7 +96,8 @@ forbid tools/editor/edit/edit_document.h  externals/WhiteoutLib/include/whiteout
 # 343: edit/host/off_frame_host.cpp: the bake of the pose stages off the frame, cut from edit/host/edit_document.cpp (INTEGRATION_FIX_PLAN.md, F1).
 # 346: edit/mesh_pick.cpp and edit/mesh_stats.cpp: the pick tree and the counts as values derived from the session; edit/held_memory.cpp: what an undo step holds, measured over every kind of edit, for the undo limit in bytes (PERFORMANCE_FIX_DESIGN.md).
 # 348: edit/edit_session_live.cpp, the open gesture out of edit/edit_session.cpp; and edit/element_answers.cpp, what a selection is asked over and over, out of edit/element_edits.cpp: both were over their line ceilings.
-reach tools/editor/edit/edit_session.h    348
+# 349: app/reference_images.cpp: the reference planes are the document's, which the session holds, no longer the viewer's.
+reach tools/editor/edit/edit_session.h    349
 # 37: M1's shot scenarios, harness/shots/*.cpp: ViewerUI's members, which include ui/viewer_ui.h and what their scenarios name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.2).
 # 47: M3's key files, ui/*_keys.cpp: ViewerUI's members, which include ui/viewer_ui.h and what their sections name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.3).
 # 53: M5's files cut along the panels' sections (ui/physics_inspector_*, node_*_form, material_forms_*, curve_window_*, soft_effect_forms), which include what their methods name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.5).
@@ -133,7 +134,8 @@ reach tools/editor/edit/edit_step.h        54
 # 229: the Wardrobe of Preview, ui/workspaces/preview/d4_body_panel, inventory_panel, wardrobe_kit.cpp and mcp/tools_wardrobe.cpp, and the shots of it (specs/D4_WARDROBE_MODE_DESIGN.md).
 # 230: the wardrobe of Diablo II Resurrected's players, features/d2r_wardrobe.cpp (specs/D2R_WARDROBE_MODE_DESIGN.md).
 # 232: World of Warcraft's wardrobe, features/wow_wardrobe.cpp, and its body panel, ui/workspaces/preview/wow_body_panel.cpp (specs/WOW_WARDROBE_MODE_DESIGN.md).
-reach tools/editor/documents/document.h   232
+# 233: app/reference_images.cpp: the reference planes of the active tab, no longer the viewer's.
+reach tools/editor/documents/document.h   233
 # 89: the Soft Body's panel, view and strip (ui/soft_*.cpp).
 # 90: the test ground and aim marker, ui/workspaces/workshop/pose_stages/game_stage_preview_overlay.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S7.4-S7.5).
 # 91: the Workshop's Reduce Bones panel, ui/workspaces/workshop/reduce_bones/bone_reduce_editor.cpp (BONE_REDUCTION_RESEARCH.md §10).

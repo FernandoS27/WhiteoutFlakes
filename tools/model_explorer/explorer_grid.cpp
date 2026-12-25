@@ -1,6 +1,7 @@
 // The grid view: one folder of the storage as a wall of live pictures.
 
 #include "explorer_draw.h"
+#include "explorer_selection.h"
 #include "explorer_text.h"
 #include "imgui_dp.h"
 #include "imgui_palette.h"
@@ -49,7 +50,7 @@ struct StorageExplorer::GridShape {
 std::vector<u32> StorageExplorer::GridFiles() const {
     std::vector<u32> files;
     for (const u32 item : browser_.CurrentRows().items)
-        files.push_back(browser_.View().FileOf(item));
+        files.push_back(cards_.FileOf(browser_.View(), item));
     return files;
 }
 
@@ -192,7 +193,7 @@ void StorageExplorer::BuildCell(std::size_t index, const GridShape& shape) {
         return;
     }
     at -= rows.folders.size();
-    const u32 item = rows.items[at], file = view.FileOf(item);
+    const u32 item = rows.items[at], file = cards_.FileOf(view, item);
     const StorageFileKind kind = KindOfFile(file);
     const u32 variants = view.VariantCount(item);
     ImGui::PushID(static_cast<int>(item));
@@ -235,7 +236,7 @@ void StorageExplorer::BuildCell(std::size_t index, const GridShape& shape) {
             tex = pool_->Acquire(path, IsEffectKind(kind), frameCounter_, static_cast<int>(cell));
         }
     }
-    const std::string_view name = list.Name(file);
+    const std::string_view name = list.Name(view.FileOf(item));
     std::string tip;
     if (tex != gfx::TextureHandle::Invalid) {
         ImVec2 q0 = p0, q1 = p1;
@@ -277,7 +278,7 @@ void StorageExplorer::BuildCell(std::size_t index, const GridShape& shape) {
 
     const std::string_view title = view.Title(item), note = view.Note(item);
     bool cut = DrawLabel(dl, ImVec2(p0.x, textY), cell, ink, title.empty() ? name : title, true);
-    if (shape.lines > 1) {
+    if (shape.lines > 1 && variants <= 1) {
         // Under the game's own name the file's, else the mark that tells it from
         // another of the same name.
         std::string second(title.empty() ? note : name);
@@ -295,8 +296,68 @@ void StorageExplorer::BuildCell(std::size_t index, const GridShape& shape) {
     }
     if (onBadge)
         ImGui::SetItemTooltip("%s", Tx(Say::Variants, static_cast<int>(variants)).c_str());
+    if (variants > 1)
+        BuildCardSwitch(item, ImVec2(p0.x, textY + line), cell);
     ImGui::PopID();
     ImGui::PopID();
+}
+
+// The line under a card that stands for several files: which one it shows, with
+// an arrow to the one before and the one after. The name opens the list of all.
+void StorageExplorer::BuildCardSwitch(u32 item, const ImVec2& at, float width) {
+    const io::StorageView& view = browser_.View();
+    const u32 count = view.VariantCount(item), shown = cards_.VariantOf(view, item);
+    const auto nameOf = [&](u32 v) {
+        const io::StorageView::Variant& variant = view.variants[view.variantStart[item] + v];
+        // One called what the card is says nothing: then its file does.
+        const std::string_view title = view.Text(variant.title);
+        return title.empty() || title == view.Title(item) ? browser_.List()->Name(variant.file) : title;
+    };
+    const float line = ImGui::GetTextLineHeight(), round = line * 0.25f;
+    const ImU32 ink = ImGui::GetColorU32(ImGuiCol_Text), dim = ImGui::GetColorU32(ImGuiCol_TextDisabled);
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->AddRectFilled(at, ImVec2(at.x + width, at.y + line), ImGui::GetColorU32(ImGuiCol_FrameBg), round);
+    const auto part = [&](const char* id, float x, float wide) {
+        ImGui::SetCursorScreenPos(ImVec2(at.x + x, at.y));
+        const bool pressed = ImGui::InvisibleButton(id, ImVec2(wide, line));
+        if (ImGui::IsItemHovered())
+            dl->AddRectFilled(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(),
+                              ImGui::GetColorU32(ImGuiCol_FrameBgHovered), round);
+        return pressed;
+    };
+    const auto arrow = [&](const char* id, float x, ImGuiDir dir, u32 to) {
+        const bool pressed = part(id, x, line);
+        constexpr float kSmall = 0.7f; // which RenderArrow centres in as much less height
+        ImGui::RenderArrow(dl, ImVec2(at.x + x, at.y + line * 0.5f * (1.0f - kSmall)),
+                           ImGui::IsItemHovered() ? ink : dim, dir, kSmall);
+        ImGui::SetItemTooltip("%s", std::string(nameOf(to)).c_str());
+        if (pressed)
+            TurnCard(item, to);
+    };
+    if (part("##which", line, (std::max)(1.0f, width - line * 2.0f))) {
+        variantsOf_ = item;
+        variantsRequested_ = true;
+    }
+    const std::string name(nameOf(shown));
+    ImGui::SetItemTooltip("%s\n%s", name.c_str(), Tx(Say::Variants, static_cast<int>(count)).c_str());
+    DrawLabel(dl, ImVec2(at.x + line, at.y), width - line * 2.0f, ink, name, true);
+    arrow("##before", 0.0f, ImGuiDir_Left, (shown + count - 1) % count);
+    arrow("##after", width - line, ImGuiDir_Right, (shown + 1) % count);
+}
+
+void StorageExplorer::TurnCard(u32 item, u32 variant) {
+    const u32 before = cards_.FileOf(browser_.View(), item);
+    cards_.Turn(browser_.View(), item, variant);
+    const u32 file = cards_.FileOf(browser_.View(), item);
+    if (!multiSelect_) {
+        SelectOnly(file);
+        return;
+    }
+    // Among several, a selected card stays selected, as what it shows now.
+    if (!SwapSelected(selection_, anchor_, before, file))
+        return;
+    selected_ = {selection_.begin(), selection_.end()};
+    ShowInPreview(file);
 }
 
 void StorageExplorer::BuildVariantsPopup(u32 item) {
@@ -309,7 +370,7 @@ void StorageExplorer::BuildVariantsPopup(u32 item) {
     }
     const io::StorageList& list = *browser_.List();
     const io::StorageView& view = browser_.View();
-    const u32 first = view.variantStart[item];
+    const u32 first = view.variantStart[item], shown = cards_.VariantOf(view, item);
     // A file name every variant has says nothing about any of them.
     const std::string_view shared = list.Name(view.FileOf(item));
     bool names = false;
@@ -323,13 +384,13 @@ void StorageExplorer::BuildVariantsPopup(u32 item) {
             const std::string_view name = list.Name(variant.file);
             const std::string_view title = variant.title != 0 ? view.Text(variant.title) : name;
             ImGui::PushID(i);
-            const bool pressed = ImGui::Selectable("##v", IsSelected(variant.file),
+            const bool pressed = ImGui::Selectable("##v", static_cast<u32>(i) == shown,
                                                    ImGuiSelectableFlags_AllowDoubleClick |
                                                        ImGuiSelectableFlags_NoAutoClosePopups,
                                                    ImVec2(ui::Dp(names ? 380.0f : 200.0f), 0.0f));
             const ImVec2 p = ImGui::GetItemRectMin();
             if (ImGui::IsItemClicked() || ReachedByKey())
-                SelectOnly(variant.file);
+                TurnCard(item, static_cast<u32>(i));
             if (PressedByKey(pressed) ||
                 (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)))
                 Activate({variant.file});

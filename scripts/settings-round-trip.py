@@ -56,7 +56,6 @@ OFF = {
     "IO.Product": "sc2",
     "Input.Mouse": "left",
     "Input.ViewDrag": "look",
-    "ReferencePlanes.Object": "90.0000,80.0000,70.0000",
     "StorageExplorer.View": "tree",
     "StorageExplorer.Game": "sc2",
     "Viewer.InterfaceTheme": "light",
@@ -86,31 +85,6 @@ AT_DEFAULT = {
     "Export.ClipCount": "0",
     # The Effects workspace's view has the one row; another is no view of it.
     "Viewport.effects.View": "0",
-}
-
-# Keys the file holds only once there is something to write them for: one
-# reference plane (`ReferencePlanes.Count` comes off its 0), each value off a
-# new plane's.
-ADDED = {
-    "ReferencePlanes.0.Anchor": "3",
-    "ReferencePlanes.0.Box": "0.1000,0.2000,0.5000,0.6000",
-    "ReferencePlanes.0.Distance": "12.5000",
-    "ReferencePlanes.0.Draw": "Over",
-    "ReferencePlanes.0.FitBox": "1",
-    "ReferencePlanes.0.Grid": "1",
-    "ReferencePlanes.0.GridColor": "0.2500,0.5500,0.8500,0.6000",
-    "ReferencePlanes.0.GridMajor": "4",
-    "ReferencePlanes.0.GridStep": "25.0000",
-    "ReferencePlanes.0.Image": "sheet.png",
-    "ReferencePlanes.0.KeepAspect": "0",
-    "ReferencePlanes.0.Mirror": "1",
-    "ReferencePlanes.0.Offset": "5.0000,-6.0000",
-    "ReferencePlanes.0.Opacity": "0.4000",
-    "ReferencePlanes.0.Region": "1.0000,2.0000,30.0000,40.0000",
-    "ReferencePlanes.0.Shown": "0",
-    "ReferencePlanes.0.Size": "120.0000,140.0000",
-    "ReferencePlanes.0.Turns": "2",
-    "ReferencePlanes.0.View": "Left",
 }
 
 # Every command gets a binding it does not have by default.
@@ -211,7 +185,6 @@ def main():
         new_keys = [k for k in defaults if k not in offset]
     else:
         offset = {k: off(k, v) for k, v in defaults.items()}
-        offset.update(ADDED)
         for name in hotkey_names():
             offset["Hotkeys." + name] = HOTKEY_BINDING
         write_ini(off_path, offset)

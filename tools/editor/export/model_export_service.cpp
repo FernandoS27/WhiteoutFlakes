@@ -893,10 +893,14 @@ ExportOutcome ModelExportService::ExportWem(const std::filesystem::path& outPath
     // the actor instead would go through the `toMdx` it was drawn from: one
     // profile, and none of the names.
     if (const wem::Document* document = HeldDocument()) {
+        const DocumentState& state = documents_.ActiveState();
         std::optional<wem::Document> named;
-        if (!faceActor.empty()) {
+        if (!faceActor.empty() || !state.edit) {
             named = *document;
-            NameFaceFxActor(*named, faceActor, /*add=*/false);
+            if (!faceActor.empty())
+                NameFaceFxActor(*named, faceActor, /*add=*/false);
+            if (!state.edit)
+                named->references = *state.references;
             document = &*named;
         }
         ExportOutcome outcome;
@@ -908,7 +912,7 @@ ExportOutcome ModelExportService::ExportWem(const std::filesystem::path& outPath
         for (const wem::ProfileId profile : document->profiles)
             profiles += std::string(profiles.empty() ? "" : ", ") + wem::Profile(profile).displayName;
         outcome.summary.push_back(Format("Saved WEM (%s%s): %s",
-                                         documents_.ActiveState().edit ? "edit buffer: " : "",
+                                         state.edit ? "edit buffer: " : "",
                                          profiles.c_str(), io::PathToUtf8(outPath).c_str()));
         return outcome;
     }
@@ -940,6 +944,7 @@ ExportOutcome ModelExportService::ExportWem(const std::filesystem::path& outPath
     }
     if (!faceActor.empty())
         NameFaceFxActor(*exported.document, faceActor, /*add=*/false);
+    exported.document->references = *documents_.ActiveState().references;
     // A lossy conversion that succeeded and one that failed are different
     // states, and this is the one the user can act on — a particle emitter the
     // format does not carry, a look that did not resolve.

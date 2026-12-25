@@ -9,7 +9,7 @@
   "look.p1": "Two buttons at the top say how the files are sorted. {{UI:storage.look.raw}} shows the folders as the game stores them. {{UI:storage.look.smart}} shows the same files sorted by what they are. Each game remembers which of the two it was left on.",
   "th.game": "Game",
   "th.smart": "What {{UI:storage.look.smart}} shows",
-  "look.wc3": "The classic, Reforged and Definitive files in one tree. A file that several of them have is listed once, and a mark says which have it.",
+  "look.wc3": "The classic, Reforged and Definitive files in one tree. A file that several of them have is listed once, and a mark says which have it. In {{UI:storage.view.grid}}, the arrows under a picture switch between them, and a double click opens the one shown.",
   "look.sc2": "The folders of all mods and campaigns in one tree. A mark beside a file says which of them it is from. The Warcraft III files in StarCraft II have a folder of their own, <code>war3.mod</code>.",
   "look.diablo": "Monsters by family and items by type, then objects, scenery and effects, under the names in the game's own texts. Several files that show the same model are one row, which opens to list them all.",
   "look.ow": "Heroes with their skins, maps with everything that stands in them, souvenirs and weapon charms. What none of these use is under {{UI:storage.smart.not_named}}.",

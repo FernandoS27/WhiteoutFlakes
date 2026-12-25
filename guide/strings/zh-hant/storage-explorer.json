@@ -9,7 +9,7 @@
   "look.p1": "頂端的兩個按鈕決定檔案如何排列。{{UI:storage.look.raw}}依遊戲儲存的樣子顯示資料夾。{{UI:storage.look.smart}}把同樣的檔案依用途分類。每款遊戲都會記住上次使用的是哪一個。",
   "th.game": "遊戲",
   "th.smart": "{{UI:storage.look.smart}}顯示的內容",
-  "look.wc3": "經典、Reforged 和 Definitive 的檔案合併在一個樹狀結構裡。同時存在於其中幾種的檔案只列出一次，並以標記說明有哪幾種。",
+  "look.wc3": "經典、Reforged 和 Definitive 的檔案合併在一個樹狀結構裡。同時存在於其中幾種的檔案只列出一次，並以標記說明有哪幾種。在{{UI:storage.view.grid}}中，圖片下方的箭頭可在它們之間切換，按兩下則開啟目前顯示的那一個。",
   "look.sc2": "所有模組和戰役的資料夾合併在一個樹狀結構裡。檔案旁邊的標記說明它來自哪裡。StarCraft II 中的 Warcraft III 檔案有自己的資料夾 <code>war3.mod</code>。",
   "look.diablo": "怪物依族類、物品依類型排列，接著是物件、場景和特效，名稱取自遊戲自己的文字。顯示同一個模型的多個檔案合為一列，展開後可以看到全部檔案。",
   "look.ow": "英雄及其造型、地圖及其中的一切、紀念品和武器吊飾。沒有被這些用到的檔案在{{UI:storage.smart.not_named}}裡。",

@@ -7,6 +7,7 @@
 #include "imgui_palette.h"
 #include "imgui_window_chrome.h"
 #include "imgui_zoom_wheel.h"
+#include "io/wem/reference_paths.h"
 #include "localization.h"
 #include "number_fields.h"
 #include "renderer/model/model_instance.h"
@@ -214,8 +215,8 @@ bool ModelCorners(renderer::model::Actor* actor, Vector3f out[8]) {
 /// The object's box corners, centred over the origin on the ground.
 void ObjectCorners(const edit::ReferenceObject& object, Vector3f out[8]) {
     for (int c = 0; c < 8; ++c) {
-        const Vector3f corner{(c & 1 ? 0.5f : -0.5f) * object.size[0], (c & 2 ? 0.5f : -0.5f) * object.size[1],
-                              c & 4 ? object.size[2] : 0.0f};
+        const Vector3f corner{(c & 1 ? 0.5f : -0.5f) * object.size.x, (c & 2 ? 0.5f : -0.5f) * object.size.y,
+                              c & 4 ? object.size.z : 0.0f};
         out[c] = CoordinateSystem::ConvertPoint(renderer::CoordSpace::Blizzard, CoordinateSystem::Default(), corner);
     }
 }
@@ -223,6 +224,9 @@ void ObjectCorners(const edit::ReferenceObject& object, Vector3f out[8]) {
 } // namespace
 
 void ReferencePlanesWindow::Build() {
+    // A drag or a number being typed is one undo step, over once nothing is held.
+    if (!ImGui::IsAnyItemActive())
+        ctx_.app.References().EndChange();
     if (ctx_.referencesRequested) {
         ctx_.referencesRequested = false;
         open_ = true;
@@ -239,9 +243,16 @@ void ReferencePlanesWindow::Build() {
     }
 
     ReferenceImages& references = ctx_.app.References();
+    const edit::ReferenceSetup before = references.Setup();
+    // Another tab's list may be shorter.
+    selected_ = std::clamp(selected_, 0, std::max(static_cast<i32>(before.planes.size()) - 1, 0));
     bool changed = BuildList();
     ImGui::SameLine();
     if (ImGui::BeginChild("##plane", ImVec2(0.0f, 0.0f))) {
+        if (!references.Kept())
+            form_kit::Note("refplane.note.unsaved");
+        if (references.HasOld())
+            form_kit::Note("refplane.note.settings");
         std::vector<ReferencePlane>& planes = references.Planes();
         if (selected_ >= 0 && selected_ < static_cast<i32>(planes.size())) {
             ReferencePlane& plane = planes[static_cast<usize>(selected_)];
@@ -258,7 +269,7 @@ void ReferencePlanesWindow::Build() {
         // plane sized by its box, before the view or the file reads them.
         edit::ProportionObject(references.Object(), references.Planes());
         references.Refit();
-        ctx_.MarkSettingsDirty();
+        references.Changed(before);
     }
     ImGui::End();
 }
@@ -498,6 +509,7 @@ void ReferencePlanesWindow::Add(u8 view) {
     if (selected_ >= 0 && selected_ < static_cast<i32>(planes.size())) {
         const ReferencePlane& from = planes[static_cast<usize>(selected_)];
         plane.image = from.image;
+        plane.relative = from.relative;
         plane.opacity = from.opacity;
         plane.draw = from.draw;
     }
@@ -541,6 +553,17 @@ bool ReferencePlanesWindow::BuildPicture(ReferencePlane& plane) {
             references.Reload(plane.image);
         Tip("refplane.reload.tip");
         ImGui::EndDisabled();
+    }
+    changed |= ImGui::Checkbox(form_kit::Id("refplane.relative").c_str(), &plane.relative);
+    Tip("refplane.relative.tip");
+    // What the file will say, once there is a file to say it from.
+    if (const std::filesystem::path folder = references.SaveFolder();
+        plane.relative && !plane.image.empty() && !folder.empty()) {
+        const std::string saved = i18n::Formatted("refplane.saved_as", io::SavedReferenceImage(plane, folder).c_str());
+        ImGui::SameLine();
+        ImGui::TextDisabled("%s", saved.c_str());
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("%s", saved.c_str());
     }
     if (plane.image.empty())
         return changed;
@@ -1005,7 +1028,7 @@ bool ReferencePlanesWindow::BuildPlace(ReferencePlane& plane) {
         for (u8 i = 0; i < 3; ++i) {
             Row(kSizes[i], "refplane.object.tip");
             ImGui::PushID(i);
-            if (Units("##object", object.size[i], 0.01f, 1.0e6f)) {
+            if (Units("##object", object.size.data[i], 0.01f, 1.0e6f)) {
                 object.keep = i;
                 changed = true;
             }
@@ -1136,7 +1159,7 @@ bool ReferencePlanesWindow::BuildLook(ReferencePlane& plane) {
         changed = true;
     }
     Row("refplane.grid_color");
-    changed |= ui::ColorEdit4("##colour", plane.gridColor, ImGuiColorEditFlags_AlphaBar);
+    changed |= ui::ColorEdit4("##colour", plane.gridColor.data.data(), ImGuiColorEditFlags_AlphaBar);
     ImGui::EndDisabled();
     EndForm();
     return changed;

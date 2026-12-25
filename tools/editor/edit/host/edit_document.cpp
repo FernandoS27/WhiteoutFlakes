@@ -671,6 +671,8 @@ bool EditService::OpenBuffer(Document& doc, EntryMade made) {
     // Named the document's default, as Make Active names it, so a saved `.wem`
     // opens as what was being edited. Always within one game: nothing converts.
     buffer->defaultProfile = profile;
+    // The planes laid round the model in Preview go on with it.
+    buffer->references = *state.references;
     // Before the session journals anything. Most were conformed on the task
     // that made them.
     edit::ConformBinds(*buffer);

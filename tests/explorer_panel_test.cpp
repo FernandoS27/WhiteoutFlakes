@@ -6,6 +6,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "explorer_cards.h"
 #include "explorer_outline.h"
 #include "explorer_text.h"
 #include "io/smart/smart_view.h"
@@ -25,12 +26,12 @@ using namespace whiteout::flakes::tools;
 namespace {
 
 StorageListPtr ListOf(const std::vector<std::pair<std::string, u64>>& files, const char* build = "1.0",
-                      const StorageList* before = nullptr) {
+                      const StorageList* before = nullptr, ProductId product = ProductId::Sc2) {
     StorageListBuilder builder;
     for (const auto& [path, key] : files)
         builder.Add(path, path, BrowseTypeOfFile(path), true, key);
     StorageInfo info;
-    info.product = ProductId::Sc2;
+    info.product = product;
     info.kind = StorageKind::Casc;
     info.root = "C:/made/up";
     info.build = build;
@@ -132,4 +133,58 @@ TEST_CASE("Only what an update brought", "[explorer]") {
     browser.SetFilter({});
     browser.ShowChangedOnly(false);
     CHECK_FALSE(browser.Narrowed());
+}
+
+TEST_CASE("A card shows the version it was turned to", "[explorer]") {
+    const std::string man = "units\\human\\footman\\footman.mdx", portrait = "units\\human\\footman\\footman_portrait.mdx";
+    const StorageListPtr one = ListOf({{man, 1}, {portrait, 2}, {"_hd.w3mod\\" + man, 3}, {"_de.w3mod\\" + man, 4}},
+                                      "1.0", nullptr, ProductId::Wc3);
+    const StorageViewPtr view = SmartViewByName(*one, SmartWords());
+    const auto itemOf = [](const StorageList& list, const StorageView& in, const std::string& path) {
+        for (u32 item = 0; item < in.ItemCount(list); ++item)
+            if (list.PathOf(in.FileOf(item)) == path)
+                return item;
+        return kNoIndex;
+    };
+    ExplorerCards cards;
+    const u32 card = itemOf(*one, *view, man), other = itemOf(*one, *view, portrait);
+    REQUIRE(card != kNoIndex);
+    REQUIRE(other != kNoIndex);
+    REQUIRE(view->VariantCount(card) == 3);
+    REQUIRE(view->VariantCount(other) == 0);
+    const auto shows = [&](const StorageList& list, const StorageView& in, const std::string& path) {
+        return list.PathOf(cards.FileOf(in, itemOf(list, in, path)));
+    };
+    CHECK(shows(*one, *view, man) == man);
+    cards.Turn(*view, card, 1);
+    CHECK(shows(*one, *view, man) == "_hd.w3mod\\" + man);
+    CHECK(shows(*one, *view, portrait) == portrait);
+    cards.TurnTo(*view, card, one->Find("_de.w3mod\\" + man));
+    CHECK(shows(*one, *view, man) == "_de.w3mod\\" + man);
+    CHECK(cards.VariantOf(*view, card) == 2);
+    cards.TurnTo(*view, card, one->Find(portrait)); // not one of its own
+    CHECK(cards.VariantOf(*view, card) == 2);
+
+    // The game was updated: other numbers, and one version fewer before it.
+    const StorageListPtr two = ListOf({{"abilities\\a.mdx", 9}, {man, 1}, {portrait, 2}, {"_de.w3mod\\" + man, 4}}, "1.1",
+                                      one.get(), ProductId::Wc3);
+    const StorageViewPtr next = SmartViewByName(*two, SmartWords());
+    cards.Renumber([&](u32 file) { return two->FindSame(*one, file); });
+    CHECK(shows(*two, *next, man) == "_de.w3mod\\" + man);
+    // Then that version is gone, and the card is as at first.
+    const StorageListPtr three = ListOf({{man, 1}, {"_hd.w3mod\\" + man, 3}}, "1.2", two.get(), ProductId::Wc3);
+    const StorageViewPtr last = SmartViewByName(*three, SmartWords());
+    cards.Renumber([&](u32 file) { return three->FindSame(*two, file); });
+    CHECK(shows(*three, *last, man) == man);
+}
+
+TEST_CASE("One file under two names is two versions of a card", "[explorer]") {
+    StorageView view;
+    view.itemFile = {7};
+    view.variantStart = {0, 3};
+    view.variants = {{7, 0}, {8, 0}, {8, 0}};
+    ExplorerCards cards;
+    cards.Turn(view, 0, 2);
+    CHECK(cards.VariantOf(view, 0) == 2);
+    CHECK(cards.FileOf(view, 0) == 8);
 }

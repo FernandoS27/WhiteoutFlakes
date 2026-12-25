@@ -1305,7 +1305,7 @@ bool EditSession::Commit(Kind edit) {
     return Commit(EditStep(std::move(edit)));
 }
 
-static_assert(std::variant_size_v<EditStep::Kinds> == 45, "a kind added to EditStep needs its Commit line below");
+static_assert(std::variant_size_v<EditStep::Kinds> == 46, "a kind added to EditStep needs its Commit line below");
 template bool EditSession::Commit<NodeRestEdit>(NodeRestEdit);
 template bool EditSession::Commit<NodePropsEdit>(NodePropsEdit);
 template bool EditSession::Commit<NodeAddEdit>(NodeAddEdit);
@@ -1351,5 +1351,6 @@ template bool EditSession::Commit<ProfileMaskEdit>(ProfileMaskEdit);
 template bool EditSession::Commit<EffectValueEdit>(EffectValueEdit);
 template bool EditSession::Commit<PoseLibraryEdit>(PoseLibraryEdit);
 template bool EditSession::Commit<NodeGroupEdit>(NodeGroupEdit);
+template bool EditSession::Commit<ReferenceEdit>(ReferenceEdit);
 
 } // namespace whiteout::flakes::edit

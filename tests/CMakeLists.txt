@@ -248,6 +248,9 @@ wdx_add_edit_test(node_commands_test node_commands_test.cpp)
 # them, a group's display written through its members' view sets, and a group
 # step, which nothing outside the editor reads, asking for no rebuild.
 wdx_add_edit_test(node_group_test node_group_test.cpp)
+# The reference planes in the .wem: their undo step, their pictures' paths from
+# its folder, and the settings file's planes from before.
+wdx_add_edit_test(reference_save_test reference_save_test.cpp)
 # G-W5 — Copy and Mirror: the componentwise reflection against the matrix one
 # (C1), §4.2's model-space payload table, the 79-byte names (C2), and the undo
 # to byte-identical reflection. G-W6 — the copies' animation, held to the host
@@ -900,7 +903,7 @@ wdx_add_edit_test(ghost_outline_test ghost_outline_test.cpp)
 wdx_add_test(uv_gizmo_test uv_gizmo_test.cpp
              "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/ui/uv_gizmo.cpp")
 foreach(_edit_test edit_session_test viewport_profile_test node_edit_test node_create_test node_remove_test
-                   node_commands_test node_group_test node_copy_test node_clipboard_test key_clipboard_test node_spread_test material_spread_test facefx_edit_test
+                   node_commands_test node_group_test reference_save_test node_copy_test node_clipboard_test key_clipboard_test node_spread_test material_spread_test facefx_edit_test
                    node_link_test node_pick_test node_shapes_test node_emphasis_test bone_display_test shape_handles_test
                    gizmo_math_test gizmo_handle_test
                    edit_space_test material_edits_test texture_sets_test material_preview_test profile_edits_test

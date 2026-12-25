@@ -1226,8 +1226,11 @@ void ViewportMenu::BuildReferences(const Frame& frame) {
                                                  file.empty() ? T("refplane.no_image") : file.c_str());
         ImGui::PushID(static_cast<int>(i));
         if (ImGui::MenuItem(text.c_str(), nullptr, plane.shown, on)) {
+            ReferenceImages& references = ctx_.app.References();
+            const edit::ReferenceSetup before = references.Setup();
             plane.shown = !plane.shown;
-            ctx_.MarkSettingsDirty();
+            references.Changed(before);
+            references.EndChange();
         }
         ImGui::PopID();
     }

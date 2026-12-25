@@ -89,3 +89,25 @@ TEST_CASE("a Shift+click with nowhere to run from is a plain click", "[explorer]
     CHECK(list.selection == Keys{"e"});
     CHECK(list.anchor == "e");
 }
+
+TEST_CASE("a card turned to another file stays selected, in its place", "[explorer]") {
+    List list;
+    list.Click("a");
+    list.Click("c", kCtrl);
+    list.Click("e", kCtrl);
+    list.Click("c", kCtrl); // out
+    list.Click("c", kCtrl); // and last clicked
+    CHECK(SwapSelected(list.selection, list.anchor, "c", "C"));
+    CHECK(list.selection == Keys{"a", "e", "C"});
+    CHECK(list.anchor == "C");
+    CHECK(SwapSelected(list.selection, list.anchor, "a", "A"));
+    CHECK(list.selection == Keys{"A", "e", "C"});
+    CHECK(list.anchor == "C");
+    // One that is not selected is not selected by it.
+    CHECK_FALSE(SwapSelected(list.selection, list.anchor, "b", "B"));
+    CHECK_FALSE(SwapSelected(list.selection, list.anchor, "e", "e"));
+    CHECK(list.selection == Keys{"A", "e", "C"});
+    // Both were selected (the tree lists every version): it is there once.
+    CHECK(SwapSelected(list.selection, list.anchor, "A", "C"));
+    CHECK(list.selection == Keys{"C", "e"});
+}

@@ -2,6 +2,7 @@
 #include "io/wem/interchange_import.h"
 
 #include "io/mdx_model_adapter.h"
+#include "io/wem/reference_paths.h"
 #include "io/worker_pool.h"
 #include "whiteout/flakes/util/path_utf8.h"
 
@@ -118,6 +119,7 @@ std::shared_ptr<WemDocument> ParseWemDocument(std::span<const ::whiteout::u8> da
     // looks is this one line.
     if (out->document.unknownChunks.empty() && !parser.unknownChunks().empty())
         out->document.unknownChunks = parser.unknownChunks();
+    SanitizeReferences(out->document.references);
     return out;
 }
 
@@ -132,7 +134,10 @@ std::shared_ptr<WemDocument> ParseWemFile(const std::filesystem::path& path, std
             *why = "the file is empty";
         return nullptr;
     }
-    return ParseWemDocument(bytes, PathToUtf8(path.filename()), why);
+    std::shared_ptr<WemDocument> document = ParseWemDocument(bytes, PathToUtf8(path.filename()), why);
+    if (document)
+        ResolveReferenceImages(document->document.references, path.parent_path());
+    return document;
 }
 
 // ---- glTF -------------------------------------------------------------------

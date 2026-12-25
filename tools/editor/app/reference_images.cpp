@@ -1,5 +1,8 @@
 #include "app/reference_images.h"
 
+#include "documents/document_manager.h"
+#include "edit/edit_session.h"
+#include "edit/reference_edit.h"
 #include "gfx/gfx.h"
 #include "renderer/camera.h"
 #include "renderer/model/model_source_utils.h"
@@ -48,9 +51,49 @@ std::string LowerExtension(const std::filesystem::path& file) {
     return ext;
 }
 
+/// The planes of @p state's tab: its buffer's, or its own.
+edit::ReferenceSetup& SetupOf(DocumentState& state) {
+    return state.edit ? state.edit->Document().references : *state.references;
+}
+
 } // namespace
 
-ReferenceImages::ReferenceImages(renderer::RenderService& service) : service_(service) {}
+ReferenceImages::ReferenceImages(renderer::RenderService& service, DocumentManager& documents)
+    : service_(service), documents_(documents) {}
+
+edit::ReferenceSetup& ReferenceImages::Setup() {
+    return SetupOf(documents_.ActiveState());
+}
+
+bool ReferenceImages::Kept() const {
+    return documents_.ActiveState().edit != nullptr;
+}
+
+std::filesystem::path ReferenceImages::SaveFolder() const {
+    const DocumentState& state = documents_.ActiveState();
+    return state.edit ? state.edit->SavePath().parent_path() : std::filesystem::path();
+}
+
+void ReferenceImages::Changed(const edit::ReferenceSetup& before) {
+    Setup().stated = true;
+    edit::EditSession* session = documents_.ActiveState().edit.get();
+    if (!session || session->HostToken() == this)
+        return;
+    edit::EditSession::HostGesture gesture;
+    gesture.apply = [before](edit::EditSession& s) {
+        s.Commit(edit::ReferenceEdit{before, s.Document().references});
+    };
+    gesture.cancel = [before](edit::EditSession& s) { s.Document().references = before; };
+    gesture.token = this;
+    session->BeginHostGesture(std::move(gesture));
+}
+
+void ReferenceImages::EndChange() {
+    // Any tab's: a key may have switched them under the drag.
+    for (i32 i = 0; i < documents_.Count(); ++i)
+        if (edit::EditSession* session = documents_.At(i)->state.edit.get(); session && session->HostToken() == this)
+            session->ApplyHost();
+}
 
 const ReferenceImages::Picture& ReferenceImages::Load(const std::string& path) {
     for (const std::unique_ptr<Picture>& picture : pictures_)
@@ -77,8 +120,12 @@ void ReferenceImages::Read(Picture& picture) {
     picture.error.clear();
     picture.width = picture.height = 0;
     const std::filesystem::path file = io::FsPathFromUtf8(picture.path);
-    std::ifstream in(file, std::ios::binary);
-    if (!in) {
+    // A path from a folder nobody knows, in a `.wem` out of a storage, is not
+    // one from the viewer's.
+    std::ifstream in;
+    if (file.is_absolute())
+        in.open(file, std::ios::binary);
+    if (!in.is_open()) {
         picture.error = "refplane.error.open";
         return;
     }
@@ -133,22 +180,36 @@ void ReferenceImages::Drop(Picture& picture) {
 }
 
 void ReferenceImages::Refit() {
-    for (edit::ReferencePlane& plane : planes_) {
+    edit::ReferenceSetup& setup = Setup();
+    for (edit::ReferencePlane& plane : setup.planes) {
         if (!plane.fitBox || plane.image.empty())
             continue;
         const Picture& picture = Load(plane.image);
         if (picture.width > 0 && picture.height > 0)
-            edit::FitToObject(plane, object_, picture.width, picture.height);
+            edit::FitToObject(plane, setup.object, picture.width, picture.height);
     }
 }
 
 void ReferenceImages::Publish(renderer::SceneId scene, bool shown) {
-    // What no plane names any more, once nothing can still be drawing it.
+    edit::ReferenceSetup& setup = Setup();
+    // No edit of the user's: nothing to undo, nor to save the model for.
+    if (!setup.stated && old_.stated)
+        setup = old_;
+
+    // What no tab's plane names any more, once nothing can still be drawing
+    // it; one of a tab behind stays, to be there when it comes back.
+    const auto named = [&](const std::string& path) {
+        const auto names = [&](const edit::ReferencePlane& plane) { return plane.image == path; };
+        if (std::ranges::any_of(setup.planes, names))
+            return true;
+        for (i32 i = 0; i < documents_.Count(); ++i)
+            if (std::ranges::any_of(SetupOf(documents_.At(i)->state).planes, names))
+                return true;
+        return false;
+    };
     bool stale = false;
     for (const std::unique_ptr<Picture>& picture : pictures_) {
-        const bool named = std::any_of(planes_.begin(), planes_.end(),
-                                       [&](const edit::ReferencePlane& plane) { return plane.image == picture->path; });
-        picture->unnamed = named ? 0 : picture->unnamed + 1;
+        picture->unnamed = named(picture->path) ? 0 : picture->unnamed + 1;
         stale = stale || picture->unnamed >= 2;
     }
     if (stale) {
@@ -172,7 +233,7 @@ void ReferenceImages::Publish(renderer::SceneId scene, bool shown) {
     const renderer::Camera& camera = target.Camera();
     const Vector3f eye = camera.GetSource();
     const Vector3f forward = camera.GetTarget() - eye;
-    for (const edit::ReferencePlane& plane : planes_) {
+    for (const edit::ReferencePlane& plane : setup.planes) {
         if (!plane.shown || plane.image.empty())
             continue;
         const Picture& picture = Load(plane.image);
@@ -193,7 +254,7 @@ void ReferenceImages::Publish(renderer::SceneId scene, bool shown) {
                       : plane.draw == edit::ReferenceDraw::Scene ? renderer::OverlayDepth::Front
                                                                  : renderer::OverlayDepth::Behind;
         if (plane.grid) {
-            image.gridColor = {plane.gridColor[0], plane.gridColor[1], plane.gridColor[2], plane.gridColor[3]};
+            image.gridColor = {plane.gridColor.x, plane.gridColor.y, plane.gridColor.z, plane.gridColor.w};
             image.gridMajor = plane.gridMajor;
         }
         target.Overlay().AddImage(image);

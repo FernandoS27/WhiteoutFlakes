@@ -30,6 +30,7 @@
 #include "edit/skin_edits.h"
 #include "edit/pose_library.h"
 #include "edit/pose_stage_edits.h"
+#include "edit/reference_edit.h"
 #include "edit/repose_edits.h"
 #include "edit/track_set_edits.h"
 #include "edit/uv_edit.h"
@@ -64,7 +65,7 @@ struct EditStep {
                      RigEdit, LodExportEdit, MeshGeometryEdit, RebindEdit, UvSetEdit, UvEdit,
                      AnimTransferEdit, TrackSetEdit, StageEdit, PhysicsEdit, SceneImageEdit, ScenePlaceEdit,
                      PortraitCameraEdit, ProfileMaskEdit, EffectValueEdit, DisplayEdit, PoseLibraryEdit,
-                     NodeGroupEdit>;
+                     NodeGroupEdit, ReferenceEdit>;
 
     EditStep() = default;
     template <class Kind>
@@ -109,7 +110,7 @@ bool RenumbersClips(const EditStep& edit);
 bool DrawsNothing(const EditStep& edit);
 
 /// Whether nothing outside the editor reads what @p edit wrote: not the actor,
-/// its cameras or an export -- a saved pose, a node group. Such a step draws
+/// its cameras or an export -- a saved pose, a node group, a reference plane. Such a step draws
 /// nothing either, and keeps an actor built before it built.
 bool ReadsNothing(const EditStep& edit);
 

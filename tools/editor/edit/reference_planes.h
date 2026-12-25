@@ -6,15 +6,18 @@
 // a concept sheet's front, side and top views. Several planes may name one
 // file, each its own region of it.
 //
-// The setup is the viewer's, not a document's: one list for every tab, saved
-// in the settings file under `[ReferencePlanes]`, and drawn wherever the
-// workspace offers the Show row (`ViewRow::References`). Device-free, so the
-// window, the viewport and a test place a plane alike.
+// The setup is the document's (`wem::ReferenceSetup`), saved in its `.wem` and
+// written to no game's file. Before that it was the viewer's, one list for every
+// tab under `[ReferencePlanes]` of the settings file: that section is read still,
+// for a model that states no planes of its own, and never written again.
+// Drawn wherever the workspace offers the Show row (`ViewRow::References`).
+// Device-free, so the window, the viewport and a test place a plane alike.
 // ============================================================================
 
 #include "whiteout/flakes/types.h"
 
-#include <string>
+#include <whiteout/models/wem/reference_planes.h>
+
 #include <vector>
 
 namespace whiteout::flakes::ini {
@@ -23,88 +26,23 @@ struct IniMap; // ini_file.h
 
 namespace whiteout::flakes::edit {
 
-/// The side of the model a plane is seen from, as the view cube names it:
-/// the camera the cube's face puts up looks straight at the plane.
-enum class ReferenceView : u8 { Front, Back, Left, Right, Top, Bottom, Count };
-/// Its catalog key.
+namespace wem = ::whiteout::models::wem;
+
+using wem::ReferenceAnchor;
+using wem::ReferenceDraw;
+using wem::ReferenceObject;
+using wem::ReferencePlane;
+using wem::ReferenceSetup;
+/// As the view cube names it: the camera the cube's face puts up looks straight
+/// at the plane.
+using wem::ReferenceView;
+
+/// A view's catalog key.
 const char* ReferenceViewKey(ReferenceView view);
 
-/// The point of the measured region that lands on the plane's spot: its
-/// corners, the middles of its edges and its centre, top row first.
-enum class ReferenceAnchor : u8 {
-    TopLeft,
-    Top,
-    TopRight,
-    Left,
-    Centre,
-    Right,
-    BottomLeft,
-    Bottom,
-    BottomRight,
-    Count
-};
-
-/// How a plane meets the model: under it wherever it stands, as a surface
-/// that hides what is behind it, or over it to trace through.
-enum class ReferenceDraw : u8 { Behind, Scene, Over, Count };
-
-struct ReferencePlane {
-    /// A picture on disk, UTF-8.
-    std::string image;
-    ReferenceView view = ReferenceView::Front;
-    bool shown = true;
-    /// The region measured and shown, in the picture's pixels from its
-    /// top-left: the whole picture while its size is 0.
-    f32 cropX = 0.0f;
-    f32 cropY = 0.0f;
-    f32 cropW = 0.0f;
-    f32 cropH = 0.0f;
-    /// The region's size in model units, as it is seen: after the turns.
-    f32 width = 100.0f;
-    f32 height = 100.0f;
-    /// Width and height held to the region's shape.
-    bool keepAspect = true;
-    /// Quarter turns clockwise, then mirrored left to right.
-    u8 turns = 0;
-    bool mirror = false;
-    ReferenceAnchor anchor = ReferenceAnchor::Bottom;
-    /// Where the anchor lands: this far along the view's right and up from
-    /// the origin...
-    f32 right = 0.0f;
-    f32 up = 0.0f;
-    /// ...and this far behind it, seen from the view.
-    f32 distance = 0.0f;
-    f32 opacity = 0.8f;
-    ReferenceDraw draw = ReferenceDraw::Behind;
-    bool grid = false;
-    /// A line every `gridStep` units, on the origin's lines; a stronger one
-    /// every `gridMajor` of them (0: none).
-    f32 gridStep = 10.0f;
-    u32 gridMajor = 5;
-    f32 gridColor[4] = {0.15f, 0.45f, 0.95f, 0.7f};
-    /// The object's own extent in the picture, in its pixels (none while its
-    /// size is 0): with `fitBox`, it lands on the object's size, and the
-    /// plane's size and spot follow (`FitToObject`).
-    f32 boxX = 0.0f;
-    f32 boxY = 0.0f;
-    f32 boxW = 0.0f;
-    f32 boxH = 0.0f;
-    bool fitBox = false;
-};
-
-/// The object the sheet draws, as every plane sized by its box takes it: its
-/// length, width and height along the document's X, Y and Z, centred over the
-/// origin and standing on the ground. Shared, so the views match.
-struct ReferenceObject {
-    f32 size[3] = {100.0f, 100.0f, 100.0f};
-    /// The two sizes not typed last follow the boxes' shapes.
-    bool proportional = true;
-    /// The one typed last: 0 X, 1 Y, 2 Z.
-    u8 keep = 0;
-};
-
 /// A plane as the window adds one for @p view: its spot under the model's
-/// feet, or under its centre seen from above or below.
+/// feet, or under its centre seen from above or below. Its picture is named from
+/// the `.wem`'s folder.
 ReferencePlane DefaultPlane(ReferenceView view);
 
 /// A view's axes in the renderer's space: what is right and up on screen
@@ -184,7 +122,11 @@ struct ReferencePictureAxes {
 };
 ReferencePictureAxes PictureAxesOf(const ReferencePlane& plane, i32 imageWidth, i32 imageHeight);
 
-void LoadReferencePlanes(const ini::IniMap& file, std::vector<ReferencePlane>& planes, ReferenceObject& object);
-void SaveReferencePlanes(ini::IniMap& file, const std::vector<ReferencePlane>& planes, const ReferenceObject& object);
+/// The planes the settings file still holds, stated where it has any.
+ReferenceSetup LoadOldReferencePlanes(const ini::IniMap& file);
+/// Marks that section as no longer the place, for whoever reads the file, and
+/// takes out one that holds no planes; true when it changed @p file. Planes
+/// stay until the user takes them out.
+bool DeprecateOldReferencePlanes(ini::IniMap& file);
 
 } // namespace whiteout::flakes::edit

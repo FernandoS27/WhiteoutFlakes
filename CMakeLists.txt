@@ -1855,6 +1855,7 @@ add_library(WhiteoutFlakesLib STATIC
     src/io/wem/wem_import.cpp
     src/io/wem/wem_export.cpp
     src/io/wem/interchange_import.cpp
+    src/io/wem/reference_paths.cpp
     src/io/wem/adapter_wem_export.cpp
     src/public_api/renderer_api.cpp
 )
@@ -3328,6 +3329,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/edit/edit_defaults.cpp
     tools/editor/edit/viewport_profile.cpp
     tools/editor/edit/reference_planes.cpp
+    tools/editor/edit/reference_edit.cpp
     # The UI: the frame and its panels, and the widgets they share.
     tools/editor/ui/viewer_ui.cpp
     tools/editor/ui/viewer_frame.cpp

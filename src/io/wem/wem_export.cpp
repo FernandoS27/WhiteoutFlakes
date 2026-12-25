@@ -1,5 +1,6 @@
 #include "io/wem/wem_export.h"
 
+#include "io/wem/reference_paths.h"
 #include "io/wem/wem_import.h"
 #include "io/wem/wem_profiles.h"
 
@@ -1450,8 +1451,14 @@ u32 RenumberRelinkedChannels(wem::Document& document) {
 
 bool WriteWemDocument(const wem::Document& document, const std::filesystem::path& path,
                       wem::Diagnostics* diagnostics, std::string* error) {
+    // Its reference pictures named from the folder it goes to.
+    std::optional<wem::Document> related;
+    if (std::ranges::any_of(document.references.planes, &wem::ReferencePlane::relative)) {
+        related = document;
+        RelateReferenceImages(related->references, path.parent_path());
+    }
     wem::Writer writer;
-    const bool ok = writer.write(PathToUtf8(path), document);
+    const bool ok = writer.write(PathToUtf8(path), related ? *related : document);
     if (diagnostics)
         diagnostics->append(writer.diagnostics());
     if (!ok && error)

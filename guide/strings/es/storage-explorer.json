@@ -9,7 +9,7 @@
   "look.p1": "Dos botones en la parte superior indican cómo se ordenan los archivos. {{UI:storage.look.raw}} muestra las carpetas tal como las guarda el juego. {{UI:storage.look.smart}} muestra los mismos archivos ordenados por lo que son. Cada juego recuerda en cuál de los dos se quedó.",
   "th.game": "Juego",
   "th.smart": "Qué muestra {{UI:storage.look.smart}}",
-  "look.wc3": "Los archivos clásicos, de Reforged y de Definitive en un solo árbol. Un archivo que está en varios aparece una vez, y una marca dice en cuáles.",
+  "look.wc3": "Los archivos clásicos, de Reforged y de Definitive en un solo árbol. Un archivo que está en varios aparece una vez, y una marca dice en cuáles. En la {{UI:storage.view.grid}}, las flechas bajo la imagen pasan de uno a otro, y un doble clic abre el que se ve.",
   "look.sc2": "Las carpetas de todos los mods y campañas en un solo árbol. Una marca junto al archivo dice de cuál procede. Los archivos de Warcraft III que hay en StarCraft II tienen su propia carpeta, <code>war3.mod</code>.",
   "look.diablo": "Los monstruos por familia y los objetos por tipo; después, los elementos del mundo, los escenarios y los efectos, con los nombres de los textos del propio juego. Varios archivos que muestran el mismo modelo son una sola fila, que se despliega para verlos todos.",
   "look.ow": "Los héroes con sus aspectos, los mapas con todo lo que hay en ellos, los recuerdos y los amuletos de arma. Lo que nada de esto usa está en {{UI:storage.smart.not_named}}.",

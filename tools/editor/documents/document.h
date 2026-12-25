@@ -27,6 +27,7 @@
 
 namespace whiteout::models::wem {
 struct BakeRun;
+struct ReferenceSetup;
 } // namespace whiteout::models::wem
 
 namespace whiteout::flakes::renderer {
@@ -173,6 +174,10 @@ struct DocumentState {
     std::unique_ptr<D4WardrobeState> d4Wardrobe;
     /// What a World of Warcraft character in this tab looks like and wears.
     std::unique_ptr<WowWardrobeState> wowWardrobe;
+    /// The reference planes of a tab with no edit session, whose document holds
+    /// them otherwise (`ReferenceImages::Setup`): the opened `.wem`'s, or those
+    /// laid round a game's file, which a session and a saved `.wem` take over.
+    std::unique_ptr<::whiteout::models::wem::ReferenceSetup> references;
 
     // ---- Edit Mode (EDIT_MODE_DESIGN.md) ----
     ViewerMode mode = ViewerMode::Preview;

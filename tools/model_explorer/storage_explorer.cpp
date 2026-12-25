@@ -171,6 +171,7 @@ void StorageExplorer::Adopt(io::StorageContents contents) {
                                                          return (folder.flags & io::StorageFolder::kPlaceholders) != 0;
                                                      });
     if (first) {
+        cards_.Clear();
         SettleOn(contents.list->info);
     } else if (before && before != contents.list) {
         // The same files under other numbers.
@@ -193,6 +194,7 @@ void StorageExplorer::Adopt(io::StorageContents contents) {
         std::erase(waiting_, kNone);
         selected_ = {selection_.begin(), selection_.end()};
         anchor_ = again(anchor_);
+        cards_.Renumber(again);
         contextFile_ = contextFolder_ = variantsOf_ = kNone;
         ShowInPreview(shown != kNone || selection_.empty() ? shown : selection_.back());
     }
@@ -513,6 +515,7 @@ void StorageExplorer::Reveal(u32 file) {
         return;
     const u32 folder = browser_.View().FolderOfItem(item);
     browser_.GoTo(folder);
+    cards_.TurnTo(browser_.View(), item, file);
     outline_.OpenTo(browser_, folder);
     treeScrollTo_ = OutlineRow{item, item, 0, OutlineRow::Kind::Item};
 }

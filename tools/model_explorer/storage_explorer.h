@@ -14,6 +14,7 @@
 //
 // See STORAGE_EXPLORER_DESIGN.md.
 
+#include "explorer_cards.h"
 #include "explorer_outline.h"
 #include "explorer_state.h" // ExplorerView, ExplorerState
 #include "io/smart/smart_words.h"
@@ -459,6 +460,7 @@ private:
     void BuildGrid();      // one folder of cells
     struct GridShape;
     void BuildCell(std::size_t cell, const GridShape& shape);
+    void BuildCardSwitch(u32 item, const ImVec2& at, float width);
     void BuildVariantsPopup(u32 item);
     void BuildTree();                              // outline + preview panes
     void BuildTreePane(float width, float height); // the outline half
@@ -515,6 +517,8 @@ private:
     bool IsSelected(u32 file) const {
         return selected_.count(file) != 0;
     }
+    // The card of @p item shows another of its variants.
+    void TurnCard(u32 item, u32 variant);
     // The preview follows @p file, or nothing.
     void ShowInPreview(u32 file);
     std::vector<u32> GridFiles() const;
@@ -576,6 +580,7 @@ private:
     std::vector<u32> selection_;
     std::unordered_set<u32> selected_;
     u32 anchor_ = kNone; // the last file clicked
+    ExplorerCards cards_;
     // The one the preview shows, what the provider reads it by, and its kind.
     u32 shown_ = kNone;
     std::string shownPath_;

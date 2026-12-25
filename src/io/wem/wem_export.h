@@ -474,7 +474,8 @@ struct M3ExportResult {
 M3ExportResult ConvertWemToM3(const wem::Document& document, const M3ExportOptions& options = {});
 
 /// @brief Write @p document to @p path. Returns false and fills @p error on
-///        failure; the writer's own diagnostics land in @p diagnostics.
+///        failure; the writer's own diagnostics land in @p diagnostics. A
+///        reference picture kept relative is named from @p path's folder.
 bool WriteWemDocument(const wem::Document& document, const std::filesystem::path& path,
                       wem::Diagnostics* diagnostics = nullptr, std::string* error = nullptr);
 
