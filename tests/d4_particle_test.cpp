@@ -23,6 +23,7 @@
 #include "io/d4/d4_particle_adapter.h"
 #include "io/file_content_provider.h"
 #include "renderer/particle/d4/d4_emitter.h"
+#include "renderer/particle/d4/d4_material_anim.h"
 #include "renderer/particle/output/particle_draw.h"
 #include "renderer/particle/output/particle_geometry.h"
 #include "renderer/profiles/diablo4/d4_material_block.h"
@@ -367,6 +368,46 @@ TEST_CASE("A Diablo IV burst spawns its particles", "[d4][particle][install]") {
     CHECK(em.Particles().size() == 15);
     em.Update(1.0f / 30.0f, 1.0f);
     CHECK(em.Particles().size() <= 15);
+}
+
+TEST_CASE("A Diablo IV item's shells scroll and follow their curves", "[d4][particle][install]") {
+    FileContentProvider probe;
+    const std::string root = probe.GamePath(ProductId::D4);
+    if (root.empty())
+        SKIP("no Diablo IV install found");
+    FileContentProvider reader;
+    reader.SetGame(ProductId::D4);
+    reader.SetInstallPath(root);
+    D4AssetCache cache(&reader);
+    const sno::d4::Game* game = cache.Game();
+    REQUIRE(game != nullptr);
+    const auto animOf = [&](const char* name) {
+        const sno::TocEntry* toc = game->find(sno::SnoGroup::Material, name);
+        REQUIRE(toc != nullptr);
+        const auto material = game->material(toc->snoId);
+        REQUIRE(material);
+        return flakes::io::BuildD4MaterialAnim(*material, [](i32) { return std::nullopt; });
+    };
+    // Confession Beacon's smoke: its noise runs up V at 0.4 a second.
+    const auto smoke = animOf("offHandFocus_stor063_flames_shell");
+    REQUIRE(smoke);
+    CHECK(smoke->looped);
+    pd4::EvalCtx c;
+    c.looped = smoke->looped;
+    c.period = smoke->duration;
+    pd4::MaterialAnim run(smoke, 1, &c);
+    REQUIRE(run.Motion()->TextureAt(97));
+    const f32 from = run.Motion()->TextureAt(97)->rows[5];
+    c.time = 1.0f;
+    run.Step(1.0f, 1.0f, &c);
+    run.Evaluate(c);
+    CHECK_THAT(run.Motion()->TextureAt(97)->rows[5] - from, WithinAbs(0.2 * 0.4, 1e-4));
+
+    // Its motion blur's strength is a curve over ten seconds, not the 6 stored.
+    const auto blur = animOf("ofHandFocus_stor063_fxShell_motionBlur");
+    REQUIRE(blur);
+    CHECK(blur->duration == 10.0f);
+    CHECK(blur->values.size() == 3);
 }
 
 TEST_CASE("A Diablo IV vector field moves its particles", "[d4][particle][install]") {

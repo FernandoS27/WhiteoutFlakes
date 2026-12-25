@@ -62,6 +62,7 @@ struct EmitMesh;
 }
 namespace whiteout::flakes::renderer::particle::d4 {
 struct EmitterDesc;
+struct MaterialAnimDesc;
 struct RopeDesc;
 struct TrailDesc;
 } // namespace whiteout::flakes::renderer::particle::d4
@@ -149,6 +150,9 @@ public:
         std::string shader; ///< The medium shader's name, which names the family
         i32 shaderId = -1;  ///< That shader: its map's, or the base state's swap
         std::shared_ptr<const sno::d4::Material> material;
+        /// What moves of it on a mesh, a trail or a rope; null when nothing does.
+        std::shared_ptr<const renderer::particle::d4::MaterialAnimDesc> anim;
+        bool animRead = false;
         /// The passes after the first that no ShaderFX asks for, in pass order:
         /// the game draws each in its own layer. A mesh's, a trail's or a
         /// rope's (no particle system's shader has one), those the module has
@@ -514,7 +518,9 @@ private:
     /// @p outfit's body on @p actor. Once every other texture is listed.
     void SetPersona(const sno::d4::Actor& actor, const D4PlayerDesc& outfit);
     /// Materials() index of @p materialId, read and its block built on first use.
-    i32 MaterialIndex(const sno::d4::Game& game, i32 materialId, IContentProvider* provider);
+    /// @p particle: a particle system's, whose particles animate its textures
+    /// themselves; any other has MaterialEntry::anim read.
+    i32 MaterialIndex(const sno::d4::Game& game, i32 materialId, IContentProvider* provider, bool particle = false);
     /// Read @p entry's shader and build its block.
     void BuildBlock(const sno::d4::Game& game, MaterialEntry& entry, IContentProvider* provider);
     /// @p out's block: @p entry's material under pass @p out.pass of @p shader.

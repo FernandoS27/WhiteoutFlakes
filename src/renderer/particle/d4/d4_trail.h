@@ -11,6 +11,7 @@
 
 #include "renderer/particle/base/particle_emitter.h"
 #include "renderer/particle/d4/d4_emitter.h"
+#include "renderer/particle/d4/d4_material_anim.h"
 
 #include <array>
 #include <memory>
@@ -45,6 +46,8 @@ struct TrailDesc {
     Path headLag; ///< unk_e8edd27
     Path sineOverLength, sineOverTime;
     ParticleMaterialDesc material;
+    /// What moves of that material; null when nothing does.
+    std::shared_ptr<const MaterialAnimDesc> materialAnim;
 };
 
 class Trail final : public ParticleEmitter {
@@ -169,6 +172,7 @@ private:
     f32 random_ = 0.0f;                                       // +308
     f32 sineFreq_ = 0.0f, sineSpeed_ = 0.0f, sinePhase_ = 0.0f; // +312, +316, +320
     EvalCtx ctx_;                                             // +476
+    MaterialAnim anim_;                                       // +88, +96
 
     // The path randoms (+324..+432), in Trail_InitSystem's order.
     f32 rColorT_ = 0, rColorL_ = 0, rAlpha_ = 0, rAlphaL_ = 0, rAlpha2T_ = 0, rAlpha2L_ = 0, rDistortL_ = 0;

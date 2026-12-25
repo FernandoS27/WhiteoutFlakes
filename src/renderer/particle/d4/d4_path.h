@@ -87,9 +87,11 @@ bool ScalarOut(const Scalar& s, const EvalCtx& c, f32& out);
 
 /// The evaluators with the random given: `InterpPathFloat_Evaluate`
 /// (0x1417EBC40's tail), the vec3 one (0x1417EA490), the colour one
-/// (0x1417E8DA0, bytes in 8.8 fixed point) and the int one (0x1417EC8F0).
+/// (0x1417E8DA0, bytes in 8.8 fixed point), the int one (0x1417EC8F0) and the
+/// vec4 one (0x1417ED510: one random and the first scalar for all four).
 f32 EvalFloat(const Path& p, f32 r, const EvalCtx& c);
 Vector3f EvalVec3(const Path& p, const Vector3f& r, const EvalCtx& c);
+Vector4f EvalVec4(const Path& p, f32 r, const EvalCtx& c);
 std::array<u8, 4> EvalColor(const Path& p, f32 r, const EvalCtx& c);
 i32 EvalInt(const Path& p, f32 r, const EvalCtx& c);
 
@@ -103,6 +105,7 @@ void EvalLanes3(const Path& p, const EvalCtx& c, Vector3f& lo, Vector3f& hi);
 /// the definition has no such path.
 f32 DrawFloat(const Path& p, i32 k, u32 seed, const EvalCtx& c, f32 def);
 Vector3f DrawVec3(const Path& p, i32 k, u32 seed, const EvalCtx& c, const Vector3f& def);
+Vector4f DrawVec4(const Path& p, i32 k, u32 seed, const EvalCtx& c, const Vector4f& def);
 std::array<u8, 4> DrawColor(const Path& p, i32 k, u32 seed, const EvalCtx& c);
 i32 DrawInt(const Path& p, i32 k, u32 seed, const EvalCtx& c, i32 def);
 

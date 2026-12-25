@@ -207,6 +207,7 @@ bool D4ParticleShading::Draw(gfx::IGFXCommandList* cmd, const particle::EmitterD
             handles[b] = owner->render.textures->Get(m->textures[b]);
     if (auto* c = static_cast<D4MaterialData*>(gfxDev->MapBuffer(materialCb_))) {
         *c = m->block.data;
+        MoveD4Maps(*c, m->block.uvSlots, dl.d4Motion);
         for (auto& row : c->binding)
             for (i32& b : row)
                 if (b >= 0 && handles[static_cast<u32>(b)] == gfx::TextureHandle::Invalid)

@@ -952,6 +952,7 @@ bool D4GameGBuffer::Prepare(const render_detail::DrawItem& item, bool forward, S
         s.tree = surf->gameSkin;
     s.look = &table->AppearanceOf(*surf);
     s.persona = table->Persona();
+    s.motion = table->MotionOf(*surf);
     s.actorStencil = table->ActorStencil();
     s.druidForm = table->DruidForm();
     s.effect = table->EffectValues();
@@ -1170,10 +1171,12 @@ bool D4GameGBuffer::DrawNative(const Surface& s, const char** why) {
     FillD4GameActor(actor, *s.look, s.druidForm, s.effect, s.effectFade.z);
     if (s.persona)
         s.persona->Fill(actor);
+    D4CbMatTex matTex = m.rows.matTex;
+    MoveD4GameMaterial(m, s.motion, common, matTex, actor);
     D4CbOther other{};
     FillD4GameOther(other, f.view.view, frame_.time);
     if (!Write(*dev, cbCommon_, common) || !Write(*dev, cbAppearance_, appearance) ||
-        !Write(*dev, cbActor_, actor) || !Write(*dev, cbOther_, other) || !Write(*dev, cbMatTex_, m.rows.matTex))
+        !Write(*dev, cbActor_, actor) || !Write(*dev, cbOther_, other) || !Write(*dev, cbMatTex_, matTex))
         return false;
 
     auto* cmd = dev->GetImmediateContext();
@@ -1251,6 +1254,7 @@ bool D4GameGBuffer::DrawModule(const Surface& s, const char** why, bool* miss) {
         s.persona->Fill(draw.actor);
     FillD4GameOther(draw.other, f.view.view, frame_.time);
     draw.matTex = m.rows.matTex;
+    MoveD4GameMaterial(m, s.motion, draw.common, draw.matTex, draw.actor);
     if (tree) {
         FillTreeInstance(draw.instance, f.world);
         // [my call] The pigment map's projection (gOther 66, 67, 69), as the

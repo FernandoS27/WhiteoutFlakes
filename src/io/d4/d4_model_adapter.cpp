@@ -104,6 +104,17 @@ const d4::IndexBuffer* IndexBufferOf(const d4::Chunk& chunk, const d4::SubObject
                : nullptr;
 }
 
+// A flipbook's frames are in its texture's meta, read here as the Game's own
+// files are.
+std::function<std::optional<D4TextureFrames>(i32)> FramesOf(const d4::Game& game, IContentProvider* provider) {
+    return [&game, provider](i32 texture) -> std::optional<D4TextureFrames> {
+        const sno::TocEntry* toc = provider ? game.find(texture) : nullptr;
+        const auto meta = toc ? d4::Game::path(sno::SnoGroup::Texture, toc->name) : std::nullopt;
+        const auto bytes = meta ? provider->ReadFile(*meta) : std::nullopt;
+        return bytes ? ReadD4TextureFrames(game.reader(), *bytes) : std::nullopt;
+    };
+}
+
 } // namespace
 
 std::vector<VertexAttribute> DescribeD4Vertex() {
@@ -547,10 +558,18 @@ void D4ModelAdapter::BuildGeosets(const d4::Game& game, i32 variant, IContentPro
     }
 }
 
-i32 D4ModelAdapter::MaterialIndex(const d4::Game& game, i32 materialId, IContentProvider* provider) {
+i32 D4ModelAdapter::MaterialIndex(const d4::Game& game, i32 materialId, IContentProvider* provider, bool particle) {
+    const auto animate = [&](MaterialEntry& entry) {
+        if (particle || entry.animRead || !entry.material)
+            return;
+        entry.animRead = true;
+        entry.anim = BuildD4MaterialAnim(*entry.material, FramesOf(game, provider));
+    };
     for (usize m = 0; m < materials_.size(); ++m)
-        if (materials_[m].snoId == materialId)
+        if (materials_[m].snoId == materialId) {
+            animate(materials_[m]);
             return static_cast<i32>(m);
+        }
     std::vector<std::string> issues;
     MaterialEntry entry;
     entry.snoId = materialId;
@@ -563,6 +582,7 @@ i32 D4ModelAdapter::MaterialIndex(const d4::Game& game, i32 materialId, IContent
     }
     for (const std::string& issue : issues)
         std::fprintf(stderr, "[d4] material '%s': %s\n", entry.name.c_str(), issue.c_str());
+    animate(entry);
     BuildBlock(game, entry, provider);
     materials_.push_back(std::move(entry));
     return static_cast<i32>(materials_.size() - 1);
@@ -589,7 +609,7 @@ i32 D4ModelAdapter::AddParticleSystem(const d4::Game& game, i32 snoId, IContentP
     if (const sno::TocEntry* toc = game.find(snoId))
         p.name = toc->name;
     if (system->material >= 0)
-        p.material = MaterialIndex(game, system->material, provider);
+        p.material = MaterialIndex(game, system->material, provider, true);
     std::optional<d4::Physics> physics;
     if (system->physics > 0) {
         std::vector<std::string> physicsIssues;
@@ -611,16 +631,10 @@ i32 D4ModelAdapter::AddParticleSystem(const d4::Game& game, i32 snoId, IContentP
     }
     if (p.material >= 0) {
         const MaterialEntry& m = materials_[static_cast<usize>(p.material)];
-        // A flipbook's frames are in its texture's meta, read here as the
-        // Game's own files are.
-        const auto frames = [&](i32 texture) -> std::optional<D4TextureFrames> {
-            const sno::TocEntry* toc = provider ? game.find(texture) : nullptr;
-            const auto meta = toc ? d4::Game::path(sno::SnoGroup::Texture, toc->name) : std::nullopt;
-            const auto bytes = meta ? provider->ReadFile(*meta) : std::nullopt;
-            return bytes ? ReadD4TextureFrames(game.reader(), *bytes) : std::nullopt;
-        };
-        if (m.material)
-            AddD4TexAnims(*desc, *m.material, frames);
+        if (m.material) {
+            AddD4TexAnims(*desc, *m.material, FramesOf(game, provider));
+            desc->materialValues = BuildD4MaterialValues(*m.material);
+        }
         desc->uvSlot = renderer::profiles::diablo4::D4MapSlot(m.block.family, 0);
     }
     p.desc = std::move(desc);
@@ -677,6 +691,8 @@ void D4ModelAdapter::BuildEffects(const d4::Game& game, const d4::Actor& actor, 
                 t.material = MaterialIndex(game, trail->material, provider);
             auto desc = BuildD4TrailDesc(*trail);
             desc->name = t.name;
+            if (t.material >= 0)
+                desc->materialAnim = materials_[static_cast<usize>(t.material)].anim;
             t.desc = std::move(desc);
             trails_.push_back(std::move(t));
         }
@@ -698,6 +714,8 @@ void D4ModelAdapter::BuildEffects(const d4::Game& game, const d4::Actor& actor, 
                 physics = game.physics(rope->physics, &issues);
             auto desc = BuildD4RopeDesc(*rope, physics ? &*physics : nullptr);
             desc->name = r.name;
+            if (r.material >= 0)
+                desc->materialAnim = materials_[static_cast<usize>(r.material)].anim;
             r.desc = std::move(desc);
             ropes_.push_back(std::move(r));
         }

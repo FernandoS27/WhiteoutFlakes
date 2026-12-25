@@ -34,6 +34,10 @@
 #include <utility>
 #include <vector>
 
+namespace whiteout::flakes::renderer::particle::d4 {
+struct MaterialMotion;
+}
+
 namespace whiteout::flakes::renderer::core {
 class ISurfaceTable;
 }
@@ -113,6 +117,7 @@ public:
         std::span<const gfx::TextureHandle> depthVsTextures;
         const D4ActorAppearance* look = nullptr;
         const D4Persona* persona = nullptr; ///< D4SurfaceTable::Persona
+        const particle::d4::MaterialMotion* motion = nullptr; ///< D4SurfaceTable::MotionOf
         u8 actorStencil = 0;
         u8 druidForm = 0;
         /// The actor's effect values and fade (D4SurfaceTable::EffectValues,

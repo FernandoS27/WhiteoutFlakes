@@ -155,8 +155,7 @@ GameUvSets MakeGameUvSets(std::span<const TexAnim> textures, std::span<const i32
                 const bool frames = t.kind == TexAnimKind::FrameByFrame || t.kind == TexAnimKind::FrameByFrameCurve;
                 if (t.bound && g.set[k] >= 0 && frames && !t.frames.empty()) {
                     g.flipbook[f] = static_cast<i32>(k);
-                    g.flipbookRows[f] = {t.frames[0].u1, t.frames[0].v1, static_cast<f32>(t.frames.size()),
-                                         t.playbackMode == 2 ? 1.0f : 0.0f};
+                    g.flipbookRows[f] = FlipbookRow(t);
                 }
                 break;
             }
@@ -237,6 +236,7 @@ f32 Emitter::CameraOffsetLength(const Particle& p) const {
 
 EmitterDrawHeader Emitter::DrawHeader() const {
     EmitterDrawHeader h;
+    h.d4Motion = values_.Motion();
     h.priorityPlane = desc_->material.d4Plane;
     h.output = desc_->Meshes() ? ParticleOutput::ChildModel : ParticleOutput::Billboard;
     h.material = &desc_->material;

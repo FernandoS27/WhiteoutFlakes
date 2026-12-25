@@ -9,6 +9,7 @@
 
 #include "renderer/particle/base/particle_emitter.h"
 #include "renderer/particle/d4/d4_emitter_desc.h"
+#include "renderer/particle/d4/d4_material_anim.h"
 
 #include <array>
 #include <memory>
@@ -114,48 +115,6 @@ struct NoiseState {
     Vector3f target{0, 0, 0}, prev{0, 0, 0};
 };
 
-/// A scroll's state, `sub_140D55F20`'s block to +48 (Translation and
-/// TranslationCurve).
-struct ScrollState {
-    f32 clock = 0.0f;                    // +0
-    f32 u = 0.0f, uSpeed = 0.0f;         // +4, +8
-    f32 uScale = 1.0f;                   // +12: the U scale scalar's
-    f32 uRandom = 0.0f;                  // +16: the U curve's draw
-    f32 v = 0.0f, vSpeed = 0.0f;         // +20, +24
-    f32 vScale = 1.0f;                   // +28
-    f32 vRandom = 0.0f;                  // +32
-    f32 uSpeedBase = 0.0f;               // +36
-    f32 vSpeedBase = 0.0f;               // +40
-    f32 turn = 0.0f, turnSpeed = 0.0f;   // +44, +48
-};
-
-/// A texture's animation state, `sub_140D55F20`'s block from +56; the
-/// comments are the frame kinds' offsets there.
-struct TexAnimState {
-    f32 prev = 0.0f;  // +0
-    f32 frame = 0.0f; // +4: the frame; the curve's time
-    i32 frameInt = 0; // +8: the frame drawn
-    f32 limit = 0.0f; // +12: frames - 0.0001; the curve's duration
-    f32 rate = 0.0f;  // +16
-    f32 delay = 0.0f; // +20; the curve's frame count
-    f32 start = 0.0f; // +24
-    u32 seed = 0;     // +88: the curve's
-    ScrollState scroll;
-};
-
-/// `sub_140D55F20`: a texture's state at birth off @p seed, the system
-/// stream's word. @p global stands for the game's process-wide stream, which
-/// a layer with its own random seed draws from; that layer's start also reads
-/// the game's start time, taken as 0. @p c is the particle's texture context
-/// (P+192) the scroll's scalars read; null skips them, as the game does.
-void TexAnimInit(const TexAnim& t, u32 seed, MwcRng& global, TexAnimState& s, const EvalCtx* c = nullptr);
-/// `sub_140D56710`: one step of @p dt. @p age and @p life are what an
-/// over-life layer follows (ctx+4, ctx+8). @p clock is what a scroll with flag
-/// 4 measures its step against; a billboard passes 0. Bit 0 when the frames
-/// ended or wrapped.
-u32 TexAnimStep(const TexAnim& t, TexAnimState& s, f32 dt, f32 age, f32 life, const EvalCtx* c = nullptr,
-                f32 clock = 0.0f);
-
 /// One texture's quad UVs, `sub_140FEA910` off `TexAnim_Evaluate` and then
 /// `sub_140FEA830`'s flips: the corners in the game's order, (hi, hi),
 /// (lo, hi), (hi, lo), (lo, lo), then the centre. A turned scroll leaves them
@@ -258,8 +217,6 @@ D4GameDecal MakeDecal(const DecalRecord& d);
 /// of one a layer scales. @p crossFade: the program blends it into the next
 /// frame, so both must fit.
 Vector2f DecalTrim(const TexAnim& t, const TexAnimState& s, bool crossFade);
-/// `TexAnim_Evaluate`'s transform as a decal's UV rows take it.
-std::array<f32, 6> TexAnimRows(const TexAnim& t, const TexAnimState& s, const EvalCtx* c);
 
 /// `sub_140FEC5E0`'s choice: the vertex program turns the quad by the
 /// vertex's own quaternion (cb4[23].y), not the camera's.
@@ -655,6 +612,8 @@ private:
     std::array<i32, kProgramSlots.size()> mapTex_{-1, -1, -1, -1, -1, -1};
     // The textures' places in the game's record, by the material's permutation.
     GameUvSets gameSets_;
+    // The material's animated values, over the system's time (`sub_140FEC5E0`).
+    MaterialAnim values_;
     std::vector<Particle> particles_;
     u32 baseSeed_ = 0;
     bool restart_ = false;

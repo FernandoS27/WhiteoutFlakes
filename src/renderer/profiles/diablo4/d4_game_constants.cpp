@@ -213,6 +213,8 @@ D4GameMaterialRows BuildD4GameMaterialRows(const sno::d4::Material& material, co
     for (size_t j = 0; j < pass.vectors.size() && 36 + j < 70; ++j)
         out.common[36 + j] = sno::d4::valueFor(material, pass, pass.vectors[j].name).value_or(Vector4f{});
     out.common[70].w = 1.0f;
+    // DrawItem_TexAnimFrames_q's row for a slot with no flipbook.
+    out.common[72] = out.common[73] = {1.0f, 1.0f, 1.0f, 0.0f};
     // [inferred] xmmword_142933100 is 1/255 (§10.1 open item 10).
     out.common[71].w = pass.state.alphaTest ? static_cast<f32>(pass.state.alphaRef) / 255.0f : 0.0f;
 

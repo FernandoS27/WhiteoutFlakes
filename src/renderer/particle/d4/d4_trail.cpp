@@ -191,6 +191,7 @@ void Trail::InitSystem() {
     sineSpeed_ = draw(d.sineSpeed);
     random_ = rng_.NextUnit();
     sinePhase_ = 0.0f;
+    anim_ = MaterialAnim(d.materialAnim, seed_, nullptr); // `Trail_Create`'s, with no context
 }
 
 void Trail::ResetParticles() {
@@ -256,6 +257,10 @@ void Trail::Update(f32 elapsed, f32 /*emissionScaler*/) {
         dead_ = true;
         return;
     }
+    // `Trail_Update` steps them with no context; the draw reads the trail's
+    // (`Trail_Submit`).
+    anim_.Step(dt, clock_ + dt, nullptr);
+    anim_.Evaluate(ctx_);
     Step(dt);
 }
 
@@ -655,6 +660,7 @@ EmitterDrawHeader Trail::DrawHeader() const {
     h.output = ParticleOutput::Billboard;
     h.material = &desc_->material;
     h.d4Rope = {length_, travel_}; // Trail_SetDrawConstants_q's param 124
+    h.d4Motion = anim_.Motion();
     return h;
 }
 

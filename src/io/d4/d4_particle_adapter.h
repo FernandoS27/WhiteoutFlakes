@@ -81,4 +81,12 @@ std::optional<D4TextureFrames> ReadD4TextureFrames(const sno::SnoReader& reader,
 void AddD4TexAnims(renderer::particle::d4::EmitterDesc& desc, const sno::d4::Material& material,
                    const std::function<std::optional<D4TextureFrames>(i32)>& frames);
 
+/// What moves of @p material (every texture's first layer, the animated
+/// values); null when nothing does. @p frames as above, for the flipbooks.
+std::shared_ptr<const renderer::particle::d4::MaterialAnimDesc>
+BuildD4MaterialAnim(const sno::d4::Material& material,
+                    const std::function<std::optional<D4TextureFrames>(i32)>& frames);
+/// Its animated values alone: a particle system's.
+std::shared_ptr<const renderer::particle::d4::MaterialAnimDesc> BuildD4MaterialValues(const sno::d4::Material& material);
+
 } // namespace whiteout::flakes::io

@@ -2053,6 +2053,7 @@ if(WDX_ENABLE_D4)
         src/renderer/particle/d4/d4_emit_surface.cpp
         src/renderer/particle/d4/d4_emitter.cpp
         src/renderer/particle/d4/d4_facing.cpp
+        src/renderer/particle/d4/d4_material_anim.cpp
         src/renderer/particle/d4/d4_motion.cpp
         src/renderer/particle/d4/d4_path.cpp
         src/renderer/particle/d4/d4_quad_build.cpp

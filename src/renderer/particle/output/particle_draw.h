@@ -24,6 +24,10 @@ namespace whiteout::flakes::renderer::sc2 {
 struct M3WorldVertex;
 }
 
+namespace whiteout::flakes::renderer::particle::d4 {
+struct MaterialMotion;
+}
+
 namespace whiteout::flakes::renderer::particle {
 
 /// Which of Diablo IV's own records a draw's vertices are; a Decal's
@@ -53,6 +57,9 @@ struct EmitterDrawList {
     D4GameRecord d4Game = D4GameRecord::None;
     /// A Diablo IV trail or rope: CBOther row 25 (its length, the V offset).
     Vector2f d4Rope{0.0f, 0.0f};
+    /// A Diablo IV material's moving parts this frame, its emitter's own; null
+    /// for a material at rest.
+    const d4::MaterialMotion* d4Motion = nullptr;
 };
 
 // One frame's geometry for `CMultiTexParticle` emitters (refraction and

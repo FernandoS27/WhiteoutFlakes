@@ -112,8 +112,7 @@ const Scalar* AxisScalar(const Path& p, i32 axis) {
     return &p.scalars[0];
 }
 
-f32 EvalComponent(const Path& p, i32 comp, f32 r, const EvalCtx& c, bool vec3) {
-    const Scalar* sc = AxisScalar(p, comp);
+f32 EvalComponent(const Path& p, i32 comp, const Scalar* sc, f32 r, const EvalCtx& c, bool vec3) {
     if (p.flags & 8u) {
         const PathNode& n = p.nodes[0];
         return (Comp(n.max, comp) - Comp(n.min, comp)) * r + Comp(n.min, comp);
@@ -454,13 +453,21 @@ bool ScalarOut(const Scalar& s, const EvalCtx& c, f32& out) {
 }
 
 f32 EvalFloat(const Path& p, f32 r, const EvalCtx& c) {
-    return p.nodes.empty() ? 0.0f : EvalComponent(p, 0, r, c, false);
+    return p.nodes.empty() ? 0.0f : EvalComponent(p, 0, AxisScalar(p, 0), r, c, false);
 }
 
 Vector3f EvalVec3(const Path& p, const Vector3f& r, const EvalCtx& c) {
     if (p.nodes.empty())
         return {0, 0, 0};
-    return {EvalComponent(p, 0, r.x, c, true), EvalComponent(p, 1, r.y, c, true), EvalComponent(p, 2, r.z, c, true)};
+    const auto axis = [&](i32 i, f32 u) { return EvalComponent(p, i, AxisScalar(p, i), u, c, true); };
+    return {axis(0, r.x), axis(1, r.y), axis(2, r.z)};
+}
+
+Vector4f EvalVec4(const Path& p, f32 r, const EvalCtx& c) {
+    if (p.nodes.empty())
+        return {0, 0, 0, 0};
+    const auto lane = [&](i32 i) { return EvalComponent(p, i, AxisScalar(p, 0), r, c, false); };
+    return {lane(0), lane(1), lane(2), lane(3)};
 }
 
 std::array<u8, 4> EvalColor(const Path& p, f32 r, const EvalCtx& c) {
@@ -627,6 +634,13 @@ Vector3f DrawVec3(const Path& p, i32 k, u32 seed, const EvalCtx& c, const Vector
         r.z = DrawDistributed(rng, p.distribution);
     }
     return EvalVec3(p, r, c);
+}
+
+Vector4f DrawVec4(const Path& p, i32 k, u32 seed, const EvalCtx& c, const Vector4f& def) {
+    if (p.nodes.empty())
+        return def;
+    MwcRng rng = MwcRng::ForChannel(k, seed);
+    return EvalVec4(p, DrawFor(p, rng), c);
 }
 
 std::array<u8, 4> DrawColor(const Path& p, i32 k, u32 seed, const EvalCtx& c) {

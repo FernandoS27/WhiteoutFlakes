@@ -235,6 +235,7 @@ void Rope::Begin() {
     rTanSW_ = dd3(d.tangentSourceWorld);
     rTanDW_ = dd3(d.tangentDestWorld);
     random_ = rng_.NextUnit();
+    anim_ = MaterialAnim(d.materialAnim, seed_, &ctx_);
     k_ = 0;
     n_ = 0;
     awake_ = false;
@@ -367,6 +368,9 @@ bool Rope::Tick(f32 dt, bool init) {
     const RopeDesc& d = *desc_;
     if (!init)
         age_ = age_ + dt;
+    // Under flag 4 the rope ends as its second texture's frames do.
+    if ((anim_.Step(dt, age_, &ctx_) & 1u) && (d.flags & 4u))
+        return false;
     if (inOutro_) {
         outroTime_ = outroTime_ + dt;
         if (!(outroTime_ < outroDuration_))
@@ -461,6 +465,7 @@ void Rope::Step(f32 dt, bool init) {
     ctx_.outro = inOutro_;
     ctx_.outroWeight = inOutro_ ? outroT_ : 0.0f;
     ctx_.outroT = ctx_.outroWeight;
+    anim_.Evaluate(ctx_);
     Poses L = ResolveLinks(k_, init);
 
     // The over-time values.
@@ -720,6 +725,7 @@ EmitterDrawHeader Rope::DrawHeader() const {
     h.output = ParticleOutput::Billboard;
     h.material = &desc_->material;
     h.d4Rope = {total_, 0.0f};
+    h.d4Motion = anim_.Motion();
     return h;
 }
 

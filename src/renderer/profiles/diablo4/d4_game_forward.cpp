@@ -473,6 +473,7 @@ bool D4GameForward::Draw(gfx::IGFXCommandList* cmd, const particle::EmitterDrawL
         draw.common[73] = pm->flipbookRows[1];
     }
     draw.matTex = m.rows.matTex;
+    MoveD4GameMaterial(m, dl.d4Motion, draw.common, draw.matTex, draw.actor);
     if (!decal && !Write(*dev, cbDraw_, draw))
         return false;
 
@@ -580,6 +581,7 @@ bool D4GameForward::DrawModel(gfx::IGFXCommandList* cmd, D4GameGBuffer& gbuffer,
     // [inferred] CBOther 5.xy: the view's size, the reactive distortion's aspect.
     draw.other[5] = {gameView_.width, gameView_.height, 0.0f, 0.0f};
     draw.matTex = m.rows.matTex;
+    MoveD4GameMaterial(m, s.motion, draw.common, draw.matTex, draw.actor);
     if (flags & kD4RetailReadsInstance)
         D4GameGBuffer::FillInstance(draw.instance, world, prevWorld, s.effect, s.effectFade);
     if (!Write(*dev, cbDraw_, draw))

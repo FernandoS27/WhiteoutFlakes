@@ -1,4 +1,5 @@
 #include "renderer/profiles/diablo4/d4_material_block.h"
+#include "renderer/particle/d4/d4_material_anim.h"
 
 #include "renderer/particle/output/particle_material.h"
 
@@ -743,6 +744,14 @@ D4VectorLayer D4VectorLayerOf(i32 layer) {
     return layer == 4 ? D4VectorLayer::Distortion : layer == 23 ? D4VectorLayer::MotionBlur : D4VectorLayer::None;
 }
 
+void MoveD4Maps(D4MaterialData& data, std::span<const i32, kD4MapCount + 1> uvSlots,
+                const particle::d4::MaterialMotion* motion) {
+    for (u32 map = 0; motion && map <= kD4MapCount; ++map)
+        if (const auto* t = uvSlots[map] >= 0 ? motion->TextureAt(uvSlots[map]) : nullptr)
+            PutMatrix(map < kD4MapCount ? &data.uv[map * 2] : data.emissiveUvPs,
+                      {Vector3f{t->rows[0], t->rows[1], t->rows[2]}, Vector3f{t->rows[3], t->rows[4], t->rows[5]}});
+}
+
 i32 D4TransparentPlane(const D4MaterialBlock& block) {
     const i32 rank = block.layer == 0 ? -2 : block.layer == 2 ? -1 : block.layer == 27 ? 1 : 0;
     return rank * (1 << 25) + block.sortPriority;
@@ -786,19 +795,21 @@ D4MaterialBlock BuildD4MaterialBlock(D4Family family, const d4::Material& materi
         return std::find(s.begin(), s.end(), slot) != s.end();
     };
     // The vertex program's transform: identity for a slot it does not list.
-    const auto vsMatrix = [&](i32 slot) {
-        const d4::MaterialTexture* t = material.texture(slot);
-        if (!perm || !t || std::find(perm->uvSlots.begin(), perm->uvSlots.end(), slot) == perm->uvSlots.end())
-            return kIdentityUv;
-        return d4::uvMatrix(*t);
+    const auto moves = [&](i32 slot) {
+        return perm && material.texture(slot) &&
+               std::find(perm->uvSlots.begin(), perm->uvSlots.end(), slot) != perm->uvSlots.end();
     };
+    const auto vsMatrix = [&](i32 slot) { return moves(slot) ? d4::uvMatrix(*material.texture(slot)) : kIdentityUv; };
 
     D4MaterialData& d = out.data;
     for (u32 map = 0; map < kD4MapCount; ++map) {
         const i32 slot = D4MapSlot(family, map);
         // A particle's UVs come with its vertex, its texture animations'.
-        PutMatrix(&d.uv[map * 2], slot >= 0 && family != D4Family::VfxParticle ? vsMatrix(slot) : kIdentityUv);
+        const bool own = slot >= 0 && family != D4Family::VfxParticle && moves(slot);
+        PutMatrix(&d.uv[map * 2], own ? vsMatrix(slot) : kIdentityUv);
+        out.uvSlots[map] = own ? slot : -1;
     }
+    out.uvSlots[kD4MapCount] = -1;
     PutMatrix(d.emissiveUvPs, kIdentityUv);
     d.boundsMin = {boundsMin.x, boundsMin.y, boundsMin.z, 0.0f};
     d.boundsMax = {boundsMax.x, boundsMax.y, boundsMax.z, 0.0f};
@@ -827,6 +838,7 @@ D4MaterialBlock BuildD4MaterialBlock(D4Family family, const d4::Material& materi
         for (u32 map : {kD4Normal, kD4Roughness, kD4Metal}) {
             d.uv[map * 2] = d.uv[kD4Albedo * 2];
             d.uv[map * 2 + 1] = d.uv[kD4Albedo * 2 + 1];
+            out.uvSlots[map] = out.uvSlots[kD4Albedo];
         }
         d.v[0] = {value("emissive multiplier", 0.0f), value("Env Roughness Lerp", 0.5f),
                   value("Env Albedo Brightness", 1.0f), value("Opaque", 0.0f)};
@@ -914,8 +926,10 @@ D4MaterialBlock BuildD4MaterialBlock(D4Family family, const d4::Material& materi
         for (u32 k = 0; k < 3; ++k) {
             d.uv[(kD4DetailRough1 + k) * 2] = d.uv[(kD4DetailNormal1 + k) * 2];
             d.uv[(kD4DetailRough1 + k) * 2 + 1] = d.uv[(kD4DetailNormal1 + k) * 2 + 1];
+            out.uvSlots[kD4DetailRough1 + k] = out.uvSlots[kD4DetailNormal1 + k];
         }
         PutMatrix(d.emissiveUvPs, vsMatrix(11));
+        out.uvSlots[kD4MapCount] = moves(11) ? 11 : -1;
         d.v[0] = {value("emissive multiplier", 0.0f), value("emissive color lerp", 0.0f),
                   value("Emissive Texture Multiplier", 1.0f), value("AO Multiplier", 1.0f)};
         d.v[1] = {value("Fresnel Power", 1.0f), value("Fresnel Slope", 1.0f), value("Fresnel Strength", 0.0f),

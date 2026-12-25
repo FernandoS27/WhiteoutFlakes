@@ -297,6 +297,7 @@ void Emitter::StartSystem() {
     rng_ = MwcRng::Seed(baseSeed_);
     seed_ = rng_.Next();
     age_ = 0.0f;
+    values_ = MaterialAnim(d.materialValues, seed_, nullptr);
     stopping_ = done_ = false;
     outroDuration_ = d.outroDuration;
     outroElapsed_ = outroFraction_ = 0.0f;
@@ -396,6 +397,7 @@ void Emitter::UpdateSystem(f32 dt) {
     sysIntensity_ = DrawFloat(d.intensity, 63, seed_, c, 0.0f);
     sysDistortion_ = DrawFloat(d.distortion, 64, seed_, c, 1.0f);
     sysExtra_ = DrawFloat(d.extra6, 65, seed_, c, 0.0f);
+    values_.Evaluate(c);
     // The system's own noise, which a particle reads under the flagsEx bits.
     if (d.flagsEx & 0x2000000u)
         noiseFreq_ = DrawFloat(d.noiseFrequency, 33, seed_, c, 1.0f);

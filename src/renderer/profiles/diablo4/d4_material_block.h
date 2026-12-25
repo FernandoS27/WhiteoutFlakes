@@ -34,6 +34,10 @@ namespace whiteout::flakes::renderer::particle {
 enum class FilterMode : u8;
 }
 
+namespace whiteout::flakes::renderer::particle::d4 {
+struct MaterialMotion;
+}
+
 namespace whiteout::flakes::renderer::profiles::diablo4 {
 
 enum class D4Family : u8 {
@@ -190,6 +194,9 @@ D4Blend D4BlendOf(const sno::d4::BlendTarget& t);
 struct D4MaterialBlock {
     D4Family family = D4Family::NotDrawn;
     D4MaterialData data{};
+    /// The slot whose transform each map's UV rows hold, then emissiveUvPs';
+    /// -1 for the identity.
+    std::array<i32, kD4MapCount + 1> uvSlots{};
     /// The texture (an SNO id) in each binding, -1 for none.
     std::array<i32, kD4Bindings> textures{};
     /// Maps the material's values need that found no binding (they read their
@@ -209,6 +216,11 @@ struct D4MaterialBlock {
     bool castsShadow = false;
     D4Blend blend;
 };
+
+/// @brief @p data's UV rows where @p motion has them, by @p uvSlots
+///        (D4MaterialBlock::uvSlots). Null @p motion leaves them at rest.
+void MoveD4Maps(D4MaterialData& data, std::span<const i32, kD4MapCount + 1> uvSlots,
+                const particle::d4::MaterialMotion* motion);
 
 /// @brief The transparent queue's plane of a draw with @p block. The game draws
 ///        layer 0 (Opaque) before layer 1 (Transparent) and layer 27

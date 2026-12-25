@@ -28,6 +28,9 @@ struct BuildGeometryInput;
 namespace d3 {
 class Emitter;
 }
+namespace d4 {
+struct MaterialMotion;
+}
 
 /// What the service reads off an emitter to route and draw its geometry.
 struct EmitterDrawHeader {
@@ -43,6 +46,8 @@ struct EmitterDrawHeader {
     model::M2ParticleSort m2Sort;
     /// Diablo IV: a trail's or rope's CBOther row 25 (@ref EmitterDrawList::d4Rope).
     Vector2f d4Rope{0.0f, 0.0f};
+    /// Diablo IV: what moves of its material (@ref EmitterDrawList::d4Motion).
+    const d4::MaterialMotion* d4Motion = nullptr;
 };
 
 class ParticleEmitter {

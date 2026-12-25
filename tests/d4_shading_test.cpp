@@ -1,11 +1,12 @@
 // Diablo IV's shading pieces that need no device and no install: the display
 // transform (core/d4_display.h), the split-sum table, the actor's dye block,
-// the solid-texture read, the draw order, the last frame's poses and the sun
-// map's fit.
+// the solid-texture read, the draw order, the last frame's poses, a material's
+// moving textures and values, and the sun map's fit.
 
 #include "renderer/core/d4_display.h"
 #include "renderer/core/draw_list.h"
 #include "renderer/core/tonemap_math.h"
+#include "renderer/particle/d4/d4_material_anim.h"
 #include "renderer/profiles/diablo4/d4_actor_appearance.h"
 #include "renderer/profiles/diablo4/d4_game_constants.h"
 #include "renderer/profiles/diablo4/d4_game_gbuffer.h"
@@ -14,6 +15,7 @@
 #include "renderer/profiles/diablo4/d4_light_rig.h"
 #include "renderer/profiles/diablo4/d4_material_block.h"
 #include "renderer/profiles/diablo4/d4_pose_history.h"
+#include "renderer/profiles/diablo4/d4_surface_table.h"
 
 #include <whiteout/sno/d4/material.h>
 #include <whiteout/sno/d4/player.h>
@@ -23,6 +25,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <memory>
 #include <utility>
 #include <vector>
 
@@ -433,6 +436,122 @@ TEST_CASE("A Diablo IV target keeps its last frame's camera and poses", "[d4-mot
     CHECK(h.Last(7) != nullptr);
     h.Begin(&other, {at(70.0f), Matrix44f::identity()}, 1.0f);
     CHECK(h.Last(7) == nullptr);
+}
+
+namespace {
+
+// Slot 97 scrolls up V at 0.4 a second under a scale of 2, from 0.25; slot 47
+// is a flipbook of 4 frames at 10 a second; value 7 ramps 0 to 1 over the
+// material's 10 seconds and 9 is a vector.
+std::shared_ptr<particle::d4::MaterialAnimDesc> MovingMaterial() {
+    namespace pd4 = particle::d4;
+    auto desc = std::make_shared<pd4::MaterialAnimDesc>();
+    desc->duration = 10.0f;
+    desc->looped = true;
+    pd4::TexAnim scroll;
+    scroll.slot = 97;
+    scroll.kind = pd4::TexAnimKind::Translation;
+    scroll.vScale = 2.0f;
+    scroll.vInitial = 0.25f;
+    scroll.vSpeedLo = 4.0f;
+    scroll.pin = 2;
+    pd4::TexAnim book;
+    book.slot = 47;
+    book.kind = pd4::TexAnimKind::FrameByFrame;
+    book.playbackMode = 2;
+    book.rateLo = 10.0f;
+    book.frames = {{0.0f, 0.0f, 0.5f, 0.5f}, {0.5f, 0.0f, 1.0f, 0.5f}, {0.0f, 0.5f, 0.5f, 1.0f}, {0.5f, 0.5f, 1.0f, 1.0f}};
+    desc->textures = {scroll, book};
+    const auto ramp = [](const Vector4f& to) {
+        pd4::Path p;
+        p.nodes = {{{0, 0, 0, 0}, {0, 0, 0, 0}, 0.0f}, {to, to, 1.0f}};
+        return p;
+    };
+    desc->values = {{7, false, ramp({1, 0, 0, 0})}, {9, true, ramp({1, 2, 3, 4})}};
+    return desc;
+}
+
+} // namespace
+
+TEST_CASE("A Diablo IV material's textures scroll and its values follow their curves", "[d4-material-anim]") {
+    using namespace renderer::profiles::diablo4;
+    D4SurfaceTable table;
+    const auto desc = MovingMaterial();
+    D4Surface s, still;
+    s.motion = table.AddAnimation(desc);
+    CHECK(table.AddAnimation(desc) == s.motion);
+    still.motion = table.AddAnimation(nullptr);
+    CHECK(table.MotionOf(still) == nullptr);
+
+    const auto v = [&] { return table.MotionOf(s)->TextureAt(97)->rows[5]; };
+    const auto value = [&] { return table.MotionOf(s)->ValueOf(7)->x; };
+    // The clock it is first drawn at is its start; the offset at rest is the
+    // layer's own, the scale not in it.
+    table.Animate(1, 100.0f);
+    CHECK(table.MotionOf(s)->TextureAt(97)->rows[4] == 2.0f);
+    CHECK_THAT(v(), WithinAbs(0.25, 1e-5));
+    CHECK(value() == 0.0f);
+    table.Animate(1, 101.0f);
+    CHECK_THAT(v(), WithinAbs(0.25 + 2.0 * 0.4, 1e-4));
+    CHECK_THAT(value(), WithinAbs(0.1, 1e-5));
+    // Paused, or drawn in a second view of the frame.
+    table.Animate(1, 101.0f);
+    CHECK_THAT(v(), WithinAbs(0.25 + 2.0 * 0.4, 1e-4));
+    // The curve loops over the material's duration; a scroll runs on.
+    table.Animate(1, 112.0f);
+    CHECK_THAT(value(), WithinAbs(0.2, 1e-4));
+    CHECK_THAT(v(), WithinAbs(0.25 + 2.0 * 0.4 * 12.0, 1e-3));
+    // A clock that ran back starts them over.
+    table.Animate(1, 50.0f);
+    CHECK_THAT(v(), WithinAbs(0.25, 1e-5));
+    CHECK(value() == 0.0f);
+}
+
+TEST_CASE("A Diablo IV material's motion lands in the rows its shader reads", "[d4-material-anim]") {
+    using namespace renderer::profiles::diablo4;
+    particle::d4::EvalCtx c;
+    c.looped = true;
+    c.period = 10.0f;
+    particle::d4::MaterialAnim run(MovingMaterial(), 1, &c);
+    c.time = 0.25f;
+    run.Step(0.25f, 0.25f, &c);
+    run.Evaluate(c);
+
+    D4GameMaterial m;
+    m.uvSlots = {12, 97};
+    m.flipbookSlots = {12, 47};
+    m.scalarValues = {5, 7};
+    m.vectorValues = {5, 9};
+    D4CbCommon common{};
+    D4CbMatTex matTex{};
+    D4CbActor actor{};
+    common[10].x = 5.0f;
+    MoveD4GameMaterial(m, nullptr, common, matTex, actor);
+    CHECK(matTex[5].y == 0.0f);
+    MoveD4GameMaterial(m, run.Motion(), common, matTex, actor);
+    // A slot or value that does not move keeps its own.
+    CHECK(matTex[0].x == 0.0f);
+    CHECK(common[10].x == 5.0f);
+    CHECK_THAT(common[10].y, WithinAbs(0.025, 1e-6));
+    CHECK_THAT(common[37].w, WithinAbs(0.1, 1e-6));
+    CHECK(matTex[4].x == 1.0f);
+    CHECK(matTex[5].y == 2.0f);
+    CHECK_THAT(matTex[5].w, WithinAbs(0.25 + 2.0 * 0.4 * 0.25, 1e-5));
+    CHECK(common[73].x == 0.5f);
+    CHECK(common[73].z == 4.0f);
+    CHECK(common[73].w == 1.0f);
+    CHECK(common[72].z == 0.0f);
+    CHECK_THAT(actor[0].z, WithinAbs(2.5, 0.51));
+    CHECK(actor[0].y == 0.0f);
+
+    // Route A's maps, by the slot each one's transform is.
+    D4MaterialData data{};
+    std::array<i32, kD4MapCount + 1> slots;
+    slots.fill(-1);
+    slots[kD4Normal] = 97;
+    MoveD4Maps(data, slots, run.Motion());
+    CHECK(data.uv[kD4Normal * 2 + 1].y == 2.0f);
+    CHECK(data.uv[kD4Albedo * 2 + 1].y == 0.0f);
 }
 
 TEST_CASE("Diablo IV's frame constants carry the temporal phase and its jitters", "[d4-motion]") {

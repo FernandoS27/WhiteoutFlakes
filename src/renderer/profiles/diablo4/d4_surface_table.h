@@ -10,6 +10,7 @@
 #include "core/surface_table.h"
 #include "core/surface_vocabulary.h"
 #include "renderer/profiles/diablo4/d4_actor_appearance.h"
+#include "renderer/particle/d4/d4_material_anim.h"
 #include "renderer/profiles/diablo4/d4_material_block.h"
 #include "renderer/profiles/diablo4/d4_persona.h"
 #include "whiteout/flakes/types.h"
@@ -34,6 +35,10 @@ struct D4GameSkin;
 struct D4Surface {
     D4Family family = D4Family::NotDrawn;
     D4MaterialData data{};
+    /// D4MaterialBlock::uvSlots.
+    std::array<i32, kD4MapCount + 1> uvSlots{};
+    /// Its material's animation (D4SurfaceTable::MotionOf); -1 for one at rest.
+    i32 motion = -1;
     /// Each binding's texture as an index into the adapter's GetTextures(); -1 for none.
     std::array<i32, kD4Bindings> textures{};
     core::BlendClass blend = core::BlendClass::Opaque;
@@ -106,6 +111,16 @@ public:
     /// What surface @p s draws with: its slot's dye, else the actor's.
     const D4ActorAppearance& AppearanceOf(const D4Surface& s) const {
         return s.dye ? *s.dye : appearance_;
+    }
+    /// Have @p desc run on this actor: its D4Surface::motion. Surfaces of one
+    /// material share it.
+    i32 AddAnimation(const std::shared_ptr<const particle::d4::MaterialAnimDesc>& desc);
+    /// Its materials' animations on to @p clock, the scene's seconds. A clock
+    /// that ran back starts them over; @p seed is the actor's.
+    void Animate(u32 seed, f32 clock);
+    /// What moves of @p s's material this frame; null for one at rest.
+    const particle::d4::MaterialMotion* MotionOf(const D4Surface& s) const {
+        return s.motion >= 0 ? animations_[static_cast<usize>(s.motion)].run.Motion() : nullptr;
     }
     void SetAppearance(const D4ActorAppearance& a) {
         appearance_ = a;
@@ -187,7 +202,14 @@ public:
     }
 
 private:
+    struct Animation {
+        std::shared_ptr<const particle::d4::MaterialAnimDesc> desc;
+        particle::d4::MaterialAnim run;
+    };
     std::vector<D4Surface> surfaces_;
+    std::vector<Animation> animations_;
+    f32 animStart_ = 0.0f;           ///< The clock their age counts from
+    std::optional<f32> animClock_;   ///< The clock they stand at; none before the first frame
     D4ActorAppearance appearance_ = D4ActorAppearance::Off();
     bool heroLights_ = false;
     std::optional<Vector3f> playerLight_;

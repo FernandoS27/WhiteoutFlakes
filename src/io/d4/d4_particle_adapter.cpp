@@ -117,8 +117,88 @@ std::optional<D4TextureFrames> ReadD4TextureFrames(const sno::SnoReader& reader,
     return out;
 }
 
-void AddD4TexAnims(pd4::EmitterDesc& desc, const d4::Material& material,
-                   const std::function<std::optional<D4TextureFrames>(i32)>& frames) {
+namespace {
+
+using FrameSource = std::function<std::optional<D4TextureFrames>(i32)>;
+
+bool IsFlipbook(const pd4::TexAnim& t) {
+    return t.kind == pd4::TexAnimKind::FrameByFrame || t.kind == pd4::TexAnimKind::FrameByFrameCurve;
+}
+
+// A texture's first animation layer, without its frames.
+pd4::TexAnim ToTexAnim(const d4::MaterialTexture& mt) {
+    pd4::TexAnim t;
+    t.slot = mt.slot;
+    t.bound = mt.texture >= 0;
+    if (!mt.animation.empty()) {
+        const d4::TexAnimLayer& l = mt.animation.front();
+        t.uScale = l.uScale;
+        t.vScale = l.vScale;
+        switch (l.kind) {
+        case d4::TexAnimKind::Scale: t.kind = pd4::TexAnimKind::Scale; break;
+        case d4::TexAnimKind::FrameByFrame: t.kind = pd4::TexAnimKind::FrameByFrame; break;
+        case d4::TexAnimKind::FrameByFrameCurve: t.kind = pd4::TexAnimKind::FrameByFrameCurve; break;
+        case d4::TexAnimKind::Translation: t.kind = pd4::TexAnimKind::Translation; break;
+        case d4::TexAnimKind::TranslationCurve: t.kind = pd4::TexAnimKind::TranslationCurve; break;
+        default: break;
+        }
+        t.animFlags = l.animFlags;
+        t.uInitial = l.uInitial;
+        t.vInitial = l.vInitial;
+        t.turnInitial = l.rotationInitial;
+        t.uSeed = l.uSeed;
+        t.vSeed = l.vSeed;
+        t.turnSeed = l.rotationSeed;
+        t.uSpeedLo = l.uRange.a;
+        t.uSpeedSpan = l.uRange.b;
+        t.vSpeedLo = l.vRange.a;
+        t.vSpeedSpan = l.vRange.b;
+        t.turnSpeedLo = l.rotationRange.a;
+        t.turnSpeedSpan = l.rotationRange.b;
+        t.uSpeedScalar = ToScalar(l.uVelocityScalar);
+        t.vSpeedScalar = ToScalar(l.vVelocityScalar);
+        t.uScaleScalar = ToScalar(l.uScaleScalar);
+        t.vScaleScalar = ToScalar(l.vScaleScalar);
+        t.pin = l.pinTranslation;
+        t.order = l.orderOperation;
+        t.pivot = {l.offset.x, l.offset.y};
+        t.pathU = ToD4Path(l.pathU);
+        t.pathV = ToD4Path(l.pathV);
+        const d4::FrameAnim& f = l.frames;
+        t.playbackMode = f.playbackMode;
+        t.rateLo = f.frameRate.a;
+        t.rateSpan = f.frameRate.b;
+        t.startMin = WholeU32(f.startFrame.a);
+        t.startSpan = WholeU32(f.startFrame.b);
+        t.randomSeed = f.randomSeed;
+        t.delayLo = f.delay.a;
+        t.delaySpan = f.delay.b;
+        t.overLife = f.overLife;
+        t.scaleUVsToFrame = l.scaleUVsToFrame;
+        t.framesOverTime = ToD4Path(l.framesOverTime);
+        t.durationLo = l.duration.a;
+        t.durationSpan = l.duration.b;
+    }
+    return t;
+}
+
+void ReadFrames(pd4::TexAnim& t, i32 texture, const FrameSource& frames) {
+    if (auto read = frames(texture)) {
+        t.width = read->width;
+        t.height = read->height;
+        t.frames = std::move(read->frames);
+    }
+}
+
+void AddValues(pd4::MaterialAnimDesc& out, const d4::Material& material) {
+    for (const d4::MaterialValue& v : material.values)
+        if (v.graph && !v.graph->nodes.empty())
+            out.values.push_back({v.snoId, v.vector, ToD4Path(*v.graph)});
+}
+
+} // namespace
+
+void AddD4TexAnims(pd4::EmitterDesc& desc, const d4::Material& material, const FrameSource& frames) {
     // sub_1407E4B20: the particle's own life under material flag 0x10, else
     // the material's duration (over the system's time scale, taken as 1).
     desc.texAnimLife = (material.flags & 0x10u) ? -1.0f : material.duration;
@@ -126,68 +206,34 @@ void AddD4TexAnims(pd4::EmitterDesc& desc, const d4::Material& material,
     for (const d4::MaterialTexture& mt : material.textures) {
         if (desc.texAnims.size() == pd4::kMaxTexAnims)
             break;
-        pd4::TexAnim t;
-        t.slot = mt.slot;
-        t.bound = mt.texture >= 0;
-        if (!mt.animation.empty()) {
-            const d4::TexAnimLayer& l = mt.animation.front();
-            t.uScale = l.uScale;
-            t.vScale = l.vScale;
-            switch (l.kind) {
-            case d4::TexAnimKind::Scale: t.kind = pd4::TexAnimKind::Scale; break;
-            case d4::TexAnimKind::FrameByFrame: t.kind = pd4::TexAnimKind::FrameByFrame; break;
-            case d4::TexAnimKind::FrameByFrameCurve: t.kind = pd4::TexAnimKind::FrameByFrameCurve; break;
-            case d4::TexAnimKind::Translation: t.kind = pd4::TexAnimKind::Translation; break;
-            case d4::TexAnimKind::TranslationCurve: t.kind = pd4::TexAnimKind::TranslationCurve; break;
-            default: break;
-            }
-            t.animFlags = l.animFlags;
-            t.uInitial = l.uInitial;
-            t.vInitial = l.vInitial;
-            t.turnInitial = l.rotationInitial;
-            t.uSeed = l.uSeed;
-            t.vSeed = l.vSeed;
-            t.turnSeed = l.rotationSeed;
-            t.uSpeedLo = l.uRange.a;
-            t.uSpeedSpan = l.uRange.b;
-            t.vSpeedLo = l.vRange.a;
-            t.vSpeedSpan = l.vRange.b;
-            t.turnSpeedLo = l.rotationRange.a;
-            t.turnSpeedSpan = l.rotationRange.b;
-            t.uSpeedScalar = ToScalar(l.uVelocityScalar);
-            t.vSpeedScalar = ToScalar(l.vVelocityScalar);
-            t.uScaleScalar = ToScalar(l.uScaleScalar);
-            t.vScaleScalar = ToScalar(l.vScaleScalar);
-            t.pin = l.pinTranslation;
-            t.order = l.orderOperation;
-            t.pivot = {l.offset.x, l.offset.y};
-            t.pathU = ToD4Path(l.pathU);
-            t.pathV = ToD4Path(l.pathV);
-            const d4::FrameAnim& f = l.frames;
-            t.playbackMode = f.playbackMode;
-            t.rateLo = f.frameRate.a;
-            t.rateSpan = f.frameRate.b;
-            t.startMin = WholeU32(f.startFrame.a);
-            t.startSpan = WholeU32(f.startFrame.b);
-            t.randomSeed = f.randomSeed;
-            t.delayLo = f.delay.a;
-            t.delaySpan = f.delay.b;
-            t.overLife = f.overLife;
-            t.scaleUVsToFrame = l.scaleUVsToFrame;
-            t.framesOverTime = ToD4Path(l.framesOverTime);
-            t.durationLo = l.duration.a;
-            t.durationSpan = l.duration.b;
-        }
-        const bool flipbook = t.kind == pd4::TexAnimKind::FrameByFrame || t.kind == pd4::TexAnimKind::FrameByFrameCurve;
-        if (mt.texture >= 0 && (flipbook || mt.slot == 1)) {
-            if (auto read = frames(mt.texture)) {
-                t.width = read->width;
-                t.height = read->height;
-                t.frames = std::move(read->frames);
-            }
-        }
+        pd4::TexAnim t = ToTexAnim(mt);
+        if (mt.texture >= 0 && (IsFlipbook(t) || mt.slot == 1))
+            ReadFrames(t, mt.texture, frames);
         desc.texAnims.push_back(std::move(t));
     }
+}
+
+std::shared_ptr<const pd4::MaterialAnimDesc> BuildD4MaterialValues(const d4::Material& material) {
+    auto out = std::make_shared<pd4::MaterialAnimDesc>();
+    AddValues(*out, material);
+    return out->values.empty() ? nullptr : out;
+}
+
+std::shared_ptr<const pd4::MaterialAnimDesc> BuildD4MaterialAnim(const d4::Material& material,
+                                                                 const FrameSource& frames) {
+    auto out = std::make_shared<pd4::MaterialAnimDesc>();
+    out->duration = material.duration;
+    out->looped = (material.flags & 0x800u) != 0;
+    AddValues(*out, material);
+    bool moves = !out->values.empty();
+    for (const d4::MaterialTexture& mt : material.textures) {
+        pd4::TexAnim t = ToTexAnim(mt);
+        if (mt.texture >= 0 && IsFlipbook(t))
+            ReadFrames(t, mt.texture, frames);
+        moves = moves || (t.kind != pd4::TexAnimKind::None && t.kind != pd4::TexAnimKind::Scale);
+        out->textures.push_back(std::move(t));
+    }
+    return moves ? out : nullptr;
 }
 
 std::shared_ptr<pd4::EmitterDesc> BuildD4EmitterDesc(const d4::ParticleSystem& ps, const d4::Physics* physics) {

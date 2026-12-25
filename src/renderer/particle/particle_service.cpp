@@ -232,6 +232,7 @@ EmitterDrawList MakeDraw(const EmitterDrawHeader& h, ModelId model, i32 id, i32 
                          const Vector3f& origin) {
     EmitterDrawList d{model, id, offset, count, h.priorityPlane, *h.material, origin, h.m2Sort};
     d.d4Rope = h.d4Rope;
+    d.d4Motion = h.d4Motion;
     return d;
 }
 

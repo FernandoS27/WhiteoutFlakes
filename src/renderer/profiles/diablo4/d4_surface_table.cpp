@@ -18,6 +18,7 @@ void FillSurface(D4Surface& s, const io::D4ModelAdapter& adapter, usize g, const
     // The particle and trail programs read the effect's record, which a mesh has not.
     s.family = D4ReadsEffectRecord(p.block.family) ? D4Family::NotDrawn : p.block.family;
     s.data = p.block.data;
+    s.uvSlots = p.block.uvSlots;
     s.textures = p.textures;
     s.shader = m.shader;
     // DrawItem_DrawMesh_q: the look entry's bit turns culling off
@@ -65,6 +66,38 @@ void OrderFromActor(std::vector<D4Surface>& surfaces) {
 
 } // namespace
 
+i32 D4SurfaceTable::AddAnimation(const std::shared_ptr<const particle::d4::MaterialAnimDesc>& desc) {
+    if (!desc)
+        return -1;
+    const auto it = std::find_if(animations_.begin(), animations_.end(), [&](const auto& a) { return a.desc == desc; });
+    if (it != animations_.end())
+        return static_cast<i32>(it - animations_.begin());
+    animations_.push_back({desc, {desc, 0, nullptr}});
+    return static_cast<i32>(animations_.size() - 1);
+}
+
+void D4SurfaceTable::Animate(u32 seed, f32 clock) {
+    const bool start = !animClock_ || clock < *animClock_;
+    if (start)
+        animStart_ = clock;
+    const f32 dt = start ? 0.0f : clock - *animClock_;
+    animClock_ = clock;
+    if (!start && dt == 0.0f)
+        return;
+    for (Animation& a : animations_) {
+        // `sub_1407C5560`: a sub-object's context, its age over its material's duration.
+        particle::d4::EvalCtx c;
+        c.looped = a.desc->looped;
+        c.time = clock - animStart_;
+        c.period = a.desc->duration;
+        if (start)
+            a.run = particle::d4::MaterialAnim(a.desc, seed, &c);
+        else
+            a.run.Step(dt, clock, &c);
+        a.run.Evaluate(c);
+    }
+}
+
 std::unique_ptr<D4SurfaceTable> BuildD4SurfaceTable(const io::D4ModelAdapter& adapter) {
     auto table = std::make_unique<D4SurfaceTable>();
     std::vector<D4Surface>& surfaces = table->Surfaces();
@@ -80,6 +113,7 @@ std::unique_ptr<D4SurfaceTable> BuildD4SurfaceTable(const io::D4ModelAdapter& ad
             own.laterBegin = static_cast<u32>(surfaces.size());
             own.laterCount = static_cast<u32>(m->later.size());
             FillSurface(own, adapter, g, *m, *m);
+            own.motion = table->AddAnimation(m->anim);
             const auto gameUnits = [](const io::D4ModelAdapter::PassEntry& p) {
                 return D4DrawsForward(p.block.family) || p.block.family == D4Family::GBufferBlend;
             };
@@ -89,6 +123,7 @@ std::unique_ptr<D4SurfaceTable> BuildD4SurfaceTable(const io::D4ModelAdapter& ad
                 later.dye = own.dye;
                 later.inGameUnits = own.inGameUnits;
                 FillSurface(later, adapter, g, *m, p);
+                later.motion = own.motion;
                 surfaces.push_back(std::move(later));
             }
         }

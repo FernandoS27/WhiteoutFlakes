@@ -138,6 +138,9 @@ struct D4GameMaterial {
     /// The permutation's UV-set slots and flipbook slots (ShaderPerm), which
     /// place a particle's textures in its record.
     std::vector<i32> uvSlots, flipbookSlots;
+    /// The MaterialValue each of the pass's scalars and vectors holds, in
+    /// their rows' order (BuildD4GameMaterialRows).
+    std::vector<i32> scalarValues, vectorValues;
     u32 targets = 0;
     /// The pixel program's by t-register, then the engine sampler ids by s-register.
     std::vector<D4GameTexture> textures;
@@ -171,6 +174,12 @@ struct D4GameMaterial {
         i32 func = 8, fail = 1, depthFail = 1, pass = 1;
     } stencil;
 };
+
+/// @brief What @p motion moves of @p m, over its rows at rest: the UV sets
+///        (CBMatTex_Upload_q), the values (DrawItem_SetMaterialConstants_q) and
+///        the flipbooks (DrawItem_TexAnimFrames_q). Null leaves them.
+void MoveD4GameMaterial(const D4GameMaterial& m, const particle::d4::MaterialMotion* motion, D4CbCommon& common,
+                        D4CbMatTex& matTex, D4CbActor& actor);
 
 struct D4TreeWind;
 

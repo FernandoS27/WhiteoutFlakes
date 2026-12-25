@@ -105,6 +105,8 @@ struct VectorFieldGrid {
     std::vector<Vector3f> samples;
 };
 
+struct MaterialAnimDesc;
+
 struct EmitterDesc {
     i32 snoId = -1;
     std::string name;
@@ -189,6 +191,9 @@ struct EmitterDesc {
     /// Empty where the material has no game program.
     std::vector<i32> uvSlots, flipbookSlots;
     ParticleMaterialDesc material;
+    /// The material's animated values, its textures' animations being each
+    /// particle's (texAnims); null when it has none.
+    std::shared_ptr<const MaterialAnimDesc> materialValues;
 
     /// The capability mask; @ref ComputeCaps fills it once the paths are in.
     u32 caps = 0;

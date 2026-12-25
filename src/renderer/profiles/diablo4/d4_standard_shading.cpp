@@ -569,6 +569,7 @@ void D4StandardShading::Draw(const render_detail::DrawItem& item, const core::Pa
             handles[b] = item.view->textures->Get(surf->textures[b]);
     if (auto* c = static_cast<D4MaterialData*>(gfxDev->MapBuffer(materialCb_))) {
         *c = surf->data;
+        MoveD4Maps(*c, surf->uvSlots, table->MotionOf(*surf));
         for (auto& row : c->binding)
             for (i32& b : row)
                 if (b >= 0 && handles[static_cast<u32>(b)] == gfx::TextureHandle::Invalid)

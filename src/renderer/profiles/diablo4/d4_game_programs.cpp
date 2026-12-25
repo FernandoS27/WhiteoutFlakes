@@ -1,4 +1,5 @@
 #include "renderer/profiles/diablo4/d4_game_programs.h"
+#include "renderer/particle/d4/d4_material_anim.h"
 #include "renderer/profiles/diablo4/d4_retail_programs.h"
 
 #include <whiteout/sno/d4/appearance.h>
@@ -400,6 +401,10 @@ std::shared_ptr<D4GameMaterial> BuildPass(const sno::d4::Game& game, const sno::
     out->targets = D4GameTargetCount(out->ps);
     out->uvSlots = perm->uvSlots;
     out->flipbookSlots = perm->flipbookSlots;
+    for (const sno::d4::UsedValue& v : pass.scalars)
+        out->scalarValues.push_back(v.value);
+    for (const sno::d4::UsedValue& v : pass.vectors)
+        out->vectorValues.push_back(v.value);
     out->rows = BuildD4GameMaterialRows(material, pass, *perm, boundsMin, boundsMax);
     FillD4GameActorData(out->rows.actor, game, pass);
     for (const i32 slot : perm->programs[1].slots)
@@ -473,6 +478,29 @@ std::shared_ptr<const D4GameMaterial> BuildD4GameMaterial(const sno::d4::Game& g
         out->depthPass =
             BuildPass(game, material, *shader, static_cast<u32>(depth), family, boundsMin, boundsMax, nullptr);
     return out;
+}
+
+void MoveD4GameMaterial(const D4GameMaterial& m, const particle::d4::MaterialMotion* motion, D4CbCommon& common,
+                        D4CbMatTex& matTex, D4CbActor& actor) {
+    if (!motion)
+        return;
+    auto* floats = reinterpret_cast<f32*>(common.data());
+    for (usize i = 0; i < m.scalarValues.size() && 40 + i < 36 * 4; ++i)
+        if (const Vector4f* v = motion->ValueOf(m.scalarValues[i]))
+            floats[40 + i] = v->x;
+    for (usize j = 0; j < m.vectorValues.size() && 36 + j < 70; ++j)
+        if (const Vector4f* v = motion->ValueOf(m.vectorValues[j]))
+            common[36 + j] = *v;
+    for (usize k = 0; k < m.uvSlots.size() && k < kD4CbMatTexRows / 4; ++k)
+        if (const auto* t = motion->TextureAt(m.uvSlots[k])) {
+            matTex[4 * k] = {t->rows[0], t->rows[1], 0.0f, t->rows[2]};
+            matTex[4 * k + 1] = {t->rows[3], t->rows[4], 0.0f, t->rows[5]};
+        }
+    for (usize f = 0; f < m.flipbookSlots.size() && f < 2; ++f)
+        if (const auto* t = motion->TextureAt(m.flipbookSlots[f])) {
+            common[72 + f] = t->flipbook;
+            (f ? actor[0].z : actor[0].y) = t->frame;
+        }
 }
 
 std::vector<D4TreeVertex> D4DecodeTreeVertices(const sno::d4::VertexBuffer& vb, u32 first, u32 count) {

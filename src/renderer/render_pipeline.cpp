@@ -62,6 +62,7 @@
 #include "renderer/profiles/diablo4/d4_game_screen_vectors.h"
 #include "renderer/profiles/diablo4/d4_pose_history.h"
 #include "renderer/profiles/diablo4/d4_standard_shading.h"
+#include "renderer/particle/base/rnd_seed.h"
 #include "renderer/profiles/diablo4/d4_surface_table.h"
 #include "renderer/profiles/diablo4/d4_weather_light.h"
 #include "renderer/profiles/diablo4/diablo4_profile.h"
@@ -5741,11 +5742,14 @@ const profiles::diablo4::D4PoseHistory& RenderPipeline::KeepD4Poses(RenderTarget
     profiles::diablo4::D4PoseHistory& history = *target.d4Poses;
     const Camera& camera = FrameCamera();
     const f32 aspect = target.height > 0 ? static_cast<f32>(target.width) / static_cast<f32>(target.height) : 1.0f;
+    const f32 clock = rs_.Scene().GetAnimationTime() * 0.001f;
     history.Begin(&rs_.Scene(), {camera.GetViewMatrix(), camera.ProjectionRH(aspect), camera.ProjectionJitter()},
-                  rs_.Scene().GetAnimationTime() * 0.001f);
+                  clock);
     for (const auto& [handle, actor] : rs_.Scene().Actors().All()) {
-        if (!core::SurfaceTableCast<profiles::diablo4::D4SurfaceTable>(actor->render.surfaceTable.get()))
+        auto* table = core::SurfaceTableCast<profiles::diablo4::D4SurfaceTable>(actor->render.surfaceTable.get());
+        if (!table)
             continue;
+        table->Animate(particle::MixSeed(static_cast<u32>(handle)), clock);
         const auto& skinning = actor->render.skinning;
         history.Keep(handle, actor->ScaledWorldTransform(),
                      {skinning.OffsetMatrices(), static_cast<usize>(skinning.NodeCount())});

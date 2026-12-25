@@ -24,7 +24,7 @@ namespace whiteout::flakes::renderer::particle::d4 {
 
 struct RopeDesc {
     std::string name;
-    /// 1 end mass, 8 looped, 0x20 knots per metre, 0x40 ground snap, 0x200 links freeze in the outro,
+    /// 1 end mass, 4 ends with its flipbook, 8 looped, 0x20 knots per metre, 0x40 ground snap, 0x200 links freeze in the outro,
     /// 0x400 traversal, 0x800 the smoothed ends blend along the rope, 0x1000 refused past the cap
     u32 flags = 0;
     i32 width = 0;          ///< knots
@@ -64,6 +64,8 @@ struct RopeDesc {
     Path noiseOverLength;
     Path tangentSource, tangentDest, tangentSourceWorld, tangentDestWorld;
     ParticleMaterialDesc material;
+    /// What moves of that material; null when nothing does.
+    std::shared_ptr<const MaterialAnimDesc> materialAnim;
 };
 
 class Rope final : public ParticleEmitter {
@@ -195,6 +197,7 @@ private:
     f32 sineWidthFreq_ = 0.0f, sineWidthSpeed_ = 0.0f, sineWidthPhase_ = 0.0f;    // +920..+928
     f32 sineOffsetFreq_ = 0.0f, sineOffsetSpeed_ = 0.0f, sineOffsetPhase_ = 0.0f; // +940..+948
     EvalCtx ctx_;                                                 // +1056
+    MaterialAnim anim_;                                           // +40, +48
 
     // The path randoms (+748..+956), in Rope_Begin's order.
     f32 rColorT_ = 0, rColorL_ = 0, rAlpha_ = 0, rAlphaL_ = 0, rAlpha2T_ = 0, rAlpha2L_ = 0;
