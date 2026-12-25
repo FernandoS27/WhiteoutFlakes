@@ -70,6 +70,7 @@ public:
 
         savedFlags_ = svc.Settings().GetDisplayFlags();
         savedBg_ = svc.Settings().BackgroundColorRaw();
+        savedD4Aa_ = svc.Settings().GetD4Antialiasing();
 
         Camera& cam = svc.SceneAt(host.scene).Camera();
         savedYaw_ = cam.GetYaw();
@@ -86,6 +87,7 @@ public:
         svc_.Settings().SetDisplayFlags(savedFlags_);
         const tools::Rgb8 bg = tools::UnpackBgr(savedBg_);
         svc_.Settings().SetBackgroundColor(bg.r, bg.g, bg.b);
+        svc_.Settings().SetD4Antialiasing(savedD4Aa_);
 
         hero_.worldTransform = savedWorld_;
         hero_.playbackSpeed = savedSpeed_;
@@ -158,6 +160,7 @@ private:
 
     DisplayFlags savedFlags_{};
     u32 savedBg_ = 0;
+    renderer::RenderSettings::D4Antialiasing savedD4Aa_{};
 
     f32 savedYaw_ = 0.0f, savedPitch_ = 0.0f, savedDistance_ = 0.0f;
     Vector3f savedTarget_{};
@@ -639,6 +642,10 @@ private:
         }
         if (out.overrideBackground && !out.transparent)
             svc.Settings().SetBackgroundColor(out.backgroundR, out.backgroundG, out.backgroundB);
+        // The two pictures a transparent frame is keyed from must differ in the
+        // background alone, and a temporal frame blends in the one before it.
+        if (out.transparent)
+            svc.Settings().SetD4Antialiasing(renderer::RenderSettings::D4Antialiasing::Off);
 
         // The export drives the clock itself, so the transport must not be able
         // to freeze or stretch it — the reason playbackSpeed is driven per frame

@@ -57,6 +57,7 @@
 #include "renderer/profiles/diablo4/d4_game_forward.h"
 #include "renderer/profiles/diablo4/d4_game_gbuffer.h"
 #include "renderer/profiles/diablo4/d4_game_lights.h"
+#include "renderer/profiles/diablo4/d4_game_programs.h"
 #include "renderer/profiles/diablo4/d4_game_ripples.h"
 #include "renderer/profiles/diablo4/d4_game_screen_vectors.h"
 #include "renderer/profiles/diablo4/d4_pose_history.h"
@@ -200,7 +201,9 @@ profiles::diablo4::D4GameForward::Frame D4ModuleFrame(const Camera& camera, i32 
                                                        f32 exposure, f32 time, u32 anisotropy,
                                                        std::span<const effects::D4WorldLight> locals,
                                                        const profiles::diablo4::D4PoseHistory& history,
-                                                       const profiles::diablo4::D4LightRig& rig) {
+                                                       const profiles::diablo4::D4LightRig& rig,
+                                                       const profiles::diablo4::D4TemporalFrame& temporal,
+                                                       gfx::TextureHandle blueNoise) {
     profiles::diablo4::D4GameForward::Frame f;
     f.view = camera.GetViewMatrix();
     f.projection = camera.ProjectionRH(height > 0 ? static_cast<f32>(width) / static_cast<f32>(height) : 1.0f);
@@ -214,6 +217,8 @@ profiles::diablo4::D4GameForward::Frame D4ModuleFrame(const Camera& camera, i32 
     f.anisotropy = anisotropy;
     f.rig = rig;
     f.locals = locals;
+    f.temporal = temporal;
+    f.blueNoise = blueNoise;
     return f;
 }
 
@@ -2277,6 +2282,7 @@ void RenderPipeline::DestroyTarget(RenderTargetId id) {
     impl_->gfx_->Destroy(t.faceColor);
     impl_->gfx_->Destroy(t.faceDepth);
     t.d2rSmaa.Release(*impl_->gfx_);
+    t.d4Taa.Release(*impl_->gfx_);
     if (t.swap != gfx::SwapChainHandle::Invalid) {
         // color / colorLinear are owned by the swap-chain — released with it.
         impl_->gfx_->DestroySwapChain(t.swap);
@@ -2317,6 +2323,7 @@ void RenderPipeline::ResizePrimaryTarget(i32 w, i32 h) {
     impl_->gfx_->Destroy(t.faceColor);
     impl_->gfx_->Destroy(t.faceDepth);
     t.d2rSmaa.Release(*impl_->gfx_);
+    t.d4Taa.Release(*impl_->gfx_);
 
     if (t.swap != gfx::SwapChainHandle::Invalid) {
         impl_->gfx_->ResizeSwapChain(t.swap, w, h);
@@ -2559,6 +2566,8 @@ void RenderPipeline::CleanupGFX() {
             impl_->d4Shading_->ReleaseGpu();
         if (impl_->d4Particles_)
             impl_->d4Particles_->ReleaseGpu();
+        if (impl_->d4Antialiasing_)
+            impl_->d4Antialiasing_->ReleaseGpu();
 #endif
 
         // Tear down CornEffects FIRST — its emitters refer to the
@@ -2610,6 +2619,7 @@ void RenderPipeline::CleanupGFX() {
             impl_->gfx_->Destroy(t.faceColor);
             impl_->gfx_->Destroy(t.faceDepth);
             t.d2rSmaa.Release(*impl_->gfx_);
+            t.d4Taa.Release(*impl_->gfx_);
         }
     }
     impl_->targets_.clear();
@@ -3040,6 +3050,31 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
         impl_->activeCamera_ = &impl_->jitterCamera_;
     } else {
         target.d2rSmaa.run = 0;
+    }
+#endif
+#if WDX_ENABLE_D4
+    // Diablo IV's temporal anti-aliasing draws the frame off its pixels' centres
+    // the same way, at the module's phase too. Not the first one: it has no last
+    // result, so it is drawn at rest, which also leaves a single picture whole.
+    impl_->frameD4Temporal_ = {};
+    if (&profile == impl_->d4Profile_.get() && dbg.antialias && !mirror &&
+        rs_.Settings().GetD4Antialiasing() != RenderSettings::D4Antialiasing::Off) {
+        RenderTarget::D4TaaState& taa = target.d4Taa;
+        if (taa.scene != &rs_.Scene() || taa.width != target.width || taa.height != target.height)
+            taa.run = 0;
+        taa.scene = &rs_.Scene();
+        if (taa.run > 0) {
+            profiles::diablo4::D4TemporalFrame& temporal = impl_->frameD4Temporal_;
+            temporal.on = true;
+            temporal.phase = taa.frame % profiles::diablo4::kD4JitterPhases;
+            temporal.jitter = profiles::diablo4::D4JitterNdc(temporal.phase, target.width, target.height);
+            impl_->frameBaseCamera_ = &FrameCamera();
+            impl_->jitterCamera_ = FrameCamera();
+            impl_->jitterCamera_.SetProjectionJitter(temporal.jitter);
+            impl_->activeCamera_ = &impl_->jitterCamera_;
+        }
+    } else {
+        target.d4Taa.run = 0;
     }
 #endif
     if (dbg.overlay.Any() || impl_->meshOverlay_) {
@@ -4554,6 +4589,8 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
     impl_->d4SceneDecals_.clear();
     if (impl_->d4Shading_)
         impl_->d4Shading_->Game().StartFrame(KeepD4Poses(target));
+    if (target.d4Poses)
+        impl_->frameD4Temporal_.prevJitter = target.d4Poses->LastCamera().jitter;
 #endif
     // A mirror's view is the scene and what lays it: the game's Reflection pass
     // keeps no local lights, distortion or fog, and its view no post.
@@ -4678,6 +4715,13 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
                 runBloomPass();
             break;
         case core::PassSlot::Antialias:
+#if WDX_ENABLE_D4
+            if (profile.Tonemap() == core::TonemapRule::D4) {
+                if (dbg.antialias)
+                    RenderD4Antialiasing(target, d4GameLit);
+                break;
+            }
+#endif
 #if WDX_ENABLE_D2R
             if (dbg.antialias && impl_->d2rAntialiasing_) {
                 WDX_CPU_ZONE("Antialias");
@@ -4982,7 +5026,8 @@ void RenderPipeline::RunTonemapPass(const RenderTarget& target, gfx::TextureHand
         cmd->BindPipeline(pso);
     if (d4RouteB) {
 #if WDX_ENABLE_D4
-        d4->GameDisplay().Present(dstFormat, StripSrgb(dstFormat) != dstFormat);
+        d4->GameDisplay().Present(dstFormat, StripSrgb(dstFormat) != dstFormat,
+                                  impl_->frameD4Temporal_.on ? profiles::diablo4::D4GameDisplay::kSharpen : 0.0f);
 #endif
     } else if (profilePso != gfx::PipelineHandle::Invalid) {
         const core::DisplayCurve curve = FrameDisplayCurve();
@@ -5157,6 +5202,7 @@ shading::IShadingModel& RenderPipeline::ActiveShadingModel() {
         impl_->d4Shading_ = std::make_unique<profiles::diablo4::D4StandardShading>(rs_);
         impl_->shadingModels_.Register(impl_->d4Shading_.get());
         impl_->d4Particles_ = std::make_unique<profiles::diablo4::D4ParticleShading>(rs_);
+        impl_->d4Antialiasing_ = std::make_unique<profiles::diablo4::D4Antialiasing>([this] { return Gfx(); });
 #endif
     }
     // This is RenderMode's whole remaining job: choosing between the two WC3
@@ -5695,7 +5741,7 @@ const profiles::diablo4::D4PoseHistory& RenderPipeline::KeepD4Poses(RenderTarget
     profiles::diablo4::D4PoseHistory& history = *target.d4Poses;
     const Camera& camera = FrameCamera();
     const f32 aspect = target.height > 0 ? static_cast<f32>(target.width) / static_cast<f32>(target.height) : 1.0f;
-    history.Begin(&rs_.Scene(), {camera.GetViewMatrix(), camera.ProjectionRH(aspect)},
+    history.Begin(&rs_.Scene(), {camera.GetViewMatrix(), camera.ProjectionRH(aspect), camera.ProjectionJitter()},
                   rs_.Scene().GetAnimationTime() * 0.001f);
     for (const auto& [handle, actor] : rs_.Scene().Actors().All()) {
         if (!core::SurfaceTableCast<profiles::diablo4::D4SurfaceTable>(actor->render.surfaceTable.get()))
@@ -5733,6 +5779,7 @@ bool RenderPipeline::RenderD4GameGBuffer(i32 width, i32 height) {
     frame.sunIntensity = rig.sunIntensity;
     frame.timeOfDay = rig.timeOfDay;
     frame.units = ActiveProfile().WorldScale();
+    frame.temporal = impl_->frameD4Temporal_;
     auto* cmd = impl_->gfx_->GetImmediateContext();
     auto& traceCtx = debug::DrawTraceRecorder::Instance().Context();
 
@@ -5748,7 +5795,8 @@ bool RenderPipeline::RenderD4GameGBuffer(i32 width, i32 height) {
         using Pass = profiles::diablo4::D4GameForward::Pass;
         const profiles::diablo4::D4GameForward::Frame moduleFrame =
             D4ModuleFrame(camera, width, height, ActiveProfile().WorldScale(), frame.exposure, frame.time,
-                          frame.anisotropy, {}, *d4->Game().History(), rig);
+                          frame.anisotropy, {}, *d4->Game().History(), rig, frame.temporal,
+                          d4->Game().BlueNoiseFor(frame.temporal));
         const auto build = [&](particle::D4Stage stage, Pass pass, std::vector<particle::EmitterDrawList>& draws,
                                const profiles::diablo4::D4GameForward::Frame& passFrame) {
             std::vector<Vertex> unused;
@@ -5874,6 +5922,47 @@ bool RenderPipeline::RenderD4GameGBuffer(i32 width, i32 height) {
     (void)width;
     (void)height;
     return false;
+#endif
+}
+
+void RenderPipeline::RenderD4Antialiasing(RenderTarget& target, bool gameLit) {
+#if WDX_ENABLE_D4
+    auto* cmd = impl_->gfx_ ? impl_->gfx_->GetImmediateContext() : nullptr;
+    if (!cmd || !impl_->d4Antialiasing_ || !impl_->d4Shading_)
+        return;
+    WDX_CPU_ZONE("D4Antialiasing");
+    WDX_GPU_ZONE(cmd, "D4Antialiasing");
+    using namespace profiles::diablo4;
+    const f32 aspect = target.height > 0 ? static_cast<f32>(target.width) / static_cast<f32>(target.height) : 1.0f;
+    const Camera& cam = FrameCamera();
+    const Camera& base = impl_->frameBaseCamera_ ? *impl_->frameBaseCamera_ : cam;
+    D4Antialiasing::Frame f;
+    f.mode = rs_.Settings().GetD4Antialiasing();
+    // The scene's depth is of the left-handed pair, the G-buffer's of the right.
+    const CameraMatrices drawn = cam.Compute(aspect), still = base.Compute(aspect);
+    f.projection = drawn.projLH;
+    f.gameProjection = drawn.projRH;
+    f.viewProj = drawn.viewLH * drawn.projLH;
+    f.viewProjUnjittered = still.viewLH * still.projLH;
+    f.jitter = impl_->frameD4Temporal_.jitter;
+    f.units = ActiveProfile().WorldScale();
+    f.sceneDepthFormat = impl_->depthStencilFormat_;
+    const D4GameGBuffer& game = impl_->d4Shading_->Game();
+    if (const auto& programs = game.LightPrograms()) {
+        f.opaqueWeight = programs->taaOpaque;
+        f.transparentWeight = programs->taaTransparent;
+    }
+    // Only what the lights' composite laid into the scene.
+    if (gameLit) {
+        f.velocity = game.Target(0);
+        f.gameDepth = game.DepthStencil();
+        f.gameDepthFormat = D4GameGBuffer::kDepthFormat;
+    }
+    if (!impl_->d4Antialiasing_->Run(*cmd, target, f))
+        target.d4Taa.run = 0;
+#else
+    (void)target;
+    (void)gameLit;
 #endif
 }
 
@@ -6475,7 +6564,8 @@ void RenderPipeline::RenderTransparentScene() {
                                             ActiveProfile().WorldScale(), FrameDisplayCurve().exposure,
                                             rs_.Scene().GetAnimationTime() * 0.001f,
                                             rs_.Settings().TextureAnisotropy(), locals,
-                                            *impl_->d4Shading_->Game().History(), D4Rig()));
+                                            *impl_->d4Shading_->Game().History(), D4Rig(), impl_->frameD4Temporal_,
+                                            impl_->d4Shading_->Game().BlueNoiseFor(impl_->frameD4Temporal_)));
     }
 #endif
 

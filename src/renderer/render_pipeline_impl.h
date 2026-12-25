@@ -42,6 +42,8 @@
 #endif
 #include "renderer/shadow/key_shadow_frame.h"
 #if WDX_ENABLE_D4
+#include "renderer/profiles/diablo4/d4_antialiasing.h"
+#include "renderer/profiles/diablo4/d4_game_constants.h"
 #include "renderer/profiles/diablo4/d4_particle_shading.h"
 #include "renderer/profiles/diablo4/d4_standard_shading.h"
 #endif
@@ -110,9 +112,10 @@ struct RenderPipeline::Impl {
     // single camera; once viewports own a camera (Phase 3) RenderViewport sets
     // it to the viewport's active camera so each viewport renders from its own.
     const Camera* activeCamera_ = nullptr;
-    // A frame that draws jittered (Diablo II Resurrected's SMAA T2x) renders
-    // from this copy of the camera, shifted; activeCamera_ points at it and
-    // frameBaseCamera_ at the camera it copied. Null on any other frame.
+    // A frame that draws jittered (Diablo II Resurrected's SMAA T2x, Diablo IV's
+    // temporal anti-aliasing) renders from this copy of the camera, shifted;
+    // activeCamera_ points at it and frameBaseCamera_ at the camera it copied.
+    // Null on any other frame.
     Camera jitterCamera_;
     const Camera* frameBaseCamera_ = nullptr;
 
@@ -203,6 +206,9 @@ struct RenderPipeline::Impl {
     std::unique_ptr<profiles::diablo4::D4StandardShading> d4Shading_;
     // A particle's own program, driven from DrawParticleEmitter as d3Particles_ is.
     std::unique_ptr<profiles::diablo4::D4ParticleShading> d4Particles_;
+    // The frame's Antialias pass, and what it has this frame drawn with.
+    std::unique_ptr<profiles::diablo4::D4Antialiasing> d4Antialiasing_;
+    profiles::diablo4::D4TemporalFrame frameD4Temporal_;
 #endif
 
     // The two WC3 frames, declared. ValidateProfile runs once when they are

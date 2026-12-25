@@ -20,6 +20,10 @@
 #if WDX_ENABLE_D3
 #include "profiles/diablo3/diablo3_profile.h"
 #endif
+#if WDX_ENABLE_D4
+#include "profiles/diablo4/d4_antialiasing.h"
+#include "profiles/diablo4/diablo4_profile.h"
+#endif
 #if WDX_ENABLE_D2R
 #include "profiles/diablo2r/d2r_antialiasing.h"
 #include "shadow/key_shadow_frame.h"
@@ -31,6 +35,7 @@ using namespace whiteout::flakes::renderer::core;
 namespace gfx = whiteout::flakes::gfx;
 namespace wfr = whiteout::flakes::renderer;
 using whiteout::flakes::renderer::RenderSettings;
+using whiteout::flakes::u32;
 using whiteout::flakes::renderer::profiles::wc3::Wc3HdProfile;
 using whiteout::flakes::renderer::profiles::wc3::Wc3SdProfile;
 
@@ -575,6 +580,57 @@ TEST_CASE("SC2 keeps its float chain and G-buffer but shades in gamma space") {
     REQUIRE_FALSE(sc2.DecodesSrgbColors());
     REQUIRE_FALSE(ShadesLinearLight(sc2));
     REQUIRE(ShadesLinearLight(hd));
+}
+#endif
+
+#if WDX_ENABLE_D4
+TEST_CASE("Diablo IV anti-aliases before the distortion, at eight places inside a pixel") {
+    // sub_140815090: after the transparents, before the distortion, the bloom
+    // and the display map; on while the setting is not Off.
+    namespace d4_ns = whiteout::flakes::renderer::profiles::diablo4;
+    using Mode = RenderSettings::D4Antialiasing;
+    RenderSettings settings;
+    d4_ns::Diablo4Profile d4(settings);
+    REQUIRE(ValidateProfile(d4).ok);
+    int at = -1, transparent = -1, distortion = -1, bloom = -1;
+    const auto passes = d4.Passes();
+    for (int i = 0; i < static_cast<int>(passes.size()); ++i) {
+        if (passes[i].slot == PassSlot::Antialias)
+            at = i;
+        if (passes[i].slot == PassSlot::TransparentScene)
+            transparent = i;
+        if (passes[i].slot == PassSlot::Distortion)
+            distortion = i;
+        if (passes[i].slot == PassSlot::Bloom)
+            bloom = i;
+    }
+    REQUIRE(at > transparent);
+    REQUIRE(at < distortion);
+    REQUIRE(at < bloom);
+    CHECK(settings.GetD4Antialiasing() == Mode::High);
+    CHECK(passes[at].Enabled());
+    settings.SetD4Antialiasing(Mode::Low);
+    CHECK(passes[at].Enabled());
+    settings.SetD4Antialiasing(Mode::Off);
+    CHECK_FALSE(passes[at].Enabled());
+
+    // Eight different places inside the pixel, around its middle.
+    whiteout::Vector2f sum{0.0f, 0.0f};
+    for (u32 i = 0; i < d4_ns::kD4JitterPhases; ++i) {
+        const whiteout::Vector2f p = d4_ns::D4JitterPixels(i);
+        CHECK((std::abs(p.x) < 0.5f && std::abs(p.y) < 0.5f));
+        for (u32 j = 0; j < i; ++j) {
+            const whiteout::Vector2f q = d4_ns::D4JitterPixels(j);
+            CHECK((p.x != q.x || p.y != q.y));
+        }
+        sum = {sum.x + p.x, sum.y + p.y};
+    }
+    CHECK(std::abs(sum.x) / d4_ns::kD4JitterPhases < 0.07f);
+    CHECK(std::abs(sum.y) / d4_ns::kD4JitterPhases < 0.07f);
+    CHECK(d4_ns::D4JitterPixels(d4_ns::kD4JitterPhases).x == d4_ns::D4JitterPixels(0).x);
+    const whiteout::Vector2f ndc = d4_ns::D4JitterNdc(1, 1920, 1080);
+    CHECK(ndc.x == 2.0f * d4_ns::D4JitterPixels(1).x / 1920.0f);
+    CHECK(ndc.y == 2.0f * d4_ns::D4JitterPixels(1).y / 1080.0f);
 }
 #endif
 

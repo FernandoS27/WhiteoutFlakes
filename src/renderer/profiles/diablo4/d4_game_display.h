@@ -62,9 +62,13 @@ public:
         return clut_;
     }
 
+    /// The game's `Sharpen` preference's default.
+    static constexpr f32 kSharpen = 0.3f;
+
     /// @brief Lay Mapped() into the open pass's one target, of @p format,
-    ///        encoding sRGB unless @p encodesOnWrite.
-    bool Present(gfx::Format format, bool encodesOnWrite);
+    ///        encoding sRGB unless @p encodesOnWrite, sharpened by @p sharpen
+    ///        first (`PostFX Sharpen`); 0 leaves it.
+    bool Present(gfx::Format format, bool encodesOnWrite, f32 sharpen);
 
 private:
     bool Init(bool module);

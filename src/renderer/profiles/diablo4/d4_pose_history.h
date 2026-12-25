@@ -20,6 +20,8 @@ public:
     struct Camera {
         Matrix44f view = Matrix44f::identity();
         Matrix44f projection = Matrix44f::identity();
+        /// The projection's own shift (Camera::ProjectionJitter).
+        Vector2f jitter{0.0f, 0.0f};
     };
     struct Pose {
         Matrix44f world = Matrix44f::identity();

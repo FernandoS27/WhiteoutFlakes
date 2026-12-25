@@ -543,6 +543,9 @@ void GtaoService::Run(gfx::IGFXCommandList* cmd, RenderTarget& target,
         gfx_->UnmapBuffer(cb_);
     }
 
+    // No pass here takes the scene's depth: a clearing pass would empty it, and
+    // the anti-aliasing and the distortion after this read it (Diablo IV).
+
     // --- Main pass: linearDepth + normalBuffer → aoBufferRaw + bentNormal ---
     {
         const gfx::TextureHandle colors[2] = {target.aoBufferRaw, target.bentNormalBuffer};
@@ -550,7 +553,7 @@ void GtaoService::Run(gfx::IGFXCommandList* cmd, RenderTarget& target,
             {1.0f, 0.0f, 0.0f, 0.0f}, // AO = 1 (fully unoccluded sentinel)
             {0.5f, 0.5f, 1.0f, 1.0f}, // bent normal = encoded +Z (camera-forward)
         };
-        cmd->BeginRenderPass(colors, 2, target.depth, clears, 1.0f, 0);
+        cmd->BeginRenderPass(colors, 2, gfx::TextureHandle::Invalid, clears, 1.0f, 0);
         cmd->SetViewport({0, 0, (f32)target.width, (f32)target.height, 0, 1});
         cmd->BindPipeline(mainPso_[qIdx]);
         cmd->BindConstantBuffer(gfx::ShaderStage::Pixel, 0, cb_);
@@ -564,7 +567,7 @@ void GtaoService::Run(gfx::IGFXCommandList* cmd, RenderTarget& target,
     // --- Denoise pass: aoBufferRaw + linearDepth → aoBufferDenoised ---
     {
         const f32 clearAo[4] = {1.0f, 0.0f, 0.0f, 0.0f};
-        cmd->BeginRenderPass(target.aoBufferDenoised, target.depth, clearAo, 1.0f, 0);
+        cmd->BeginRenderPass(target.aoBufferDenoised, gfx::TextureHandle::Invalid, clearAo, 1.0f, 0);
         cmd->SetViewport({0, 0, (f32)target.width, (f32)target.height, 0, 1});
         cmd->BindPipeline(denoisePso_);
         cmd->BindConstantBuffer(gfx::ShaderStage::Pixel, 0, cb_);
@@ -581,7 +584,7 @@ void GtaoService::Run(gfx::IGFXCommandList* cmd, RenderTarget& target,
     // history-reject, which suppresses AO ghosts at moving silhouettes.
     {
         const f32 clearAo[4] = {1.0f, 0.0f, 0.0f, 0.0f};
-        cmd->BeginRenderPass(curAo, target.depth, clearAo, 1.0f, 0);
+        cmd->BeginRenderPass(curAo, gfx::TextureHandle::Invalid, clearAo, 1.0f, 0);
         cmd->SetViewport({0, 0, (f32)target.width, (f32)target.height, 0, 1});
         cmd->BindPipeline(temporalPso_);
         cmd->BindConstantBuffer(gfx::ShaderStage::Pixel, 0, cb_);
@@ -612,7 +615,7 @@ void GtaoService::Run(gfx::IGFXCommandList* cmd, RenderTarget& target,
     // touches hdrColor, not linearDepthHistory, so the order is safe.
     {
         const f32 clearDepth[4] = {1.0e5f, 0.0f, 0.0f, 0.0f};
-        cmd->BeginRenderPass(target.linearDepthHistory, target.depth, clearDepth, 1.0f, 0);
+        cmd->BeginRenderPass(target.linearDepthHistory, gfx::TextureHandle::Invalid, clearDepth, 1.0f, 0);
         cmd->SetViewport({0, 0, (f32)target.width, (f32)target.height, 0, 1});
         cmd->BindPipeline(depthCopyPso_);
         cmd->BindConstantBuffer(gfx::ShaderStage::Pixel, 0, cb_);

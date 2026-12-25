@@ -35,6 +35,8 @@ class BlsShaderCache;
 
 namespace whiteout::flakes::renderer::profiles::diablo4 {
 
+struct D4GameLightPrograms;
+
 struct D4RetailBundle {
     const char* name; ///< BlsShaderCache::Acquire's name: `d4/<domain>`.
     bool vertex;
@@ -171,5 +173,8 @@ struct D4FlakesBlobs {
 #define WDX_D4_FLAKES_BLOBS(name)                                                                      ::whiteout::flakes::renderer::profiles::diablo4::D4FlakesBlobs {                                       {k##name, sizeof(k##name)}, {k##name##Spv, sizeof(k##name##Spv)},                                      {k##name##Wgsl, sizeof(k##name##Wgsl)}, {k##name##Mtl, sizeof(k##name##Mtl)}               }
 /// @brief The device's API's blob of @p blobs as a shader; Invalid where it has none.
 gfx::ShaderHandle D4CreateFlakesShader(gfx::IGFXDevice& dev, gfx::ShaderStage stage, const D4FlakesBlobs& blobs);
+
+/// @brief @p programs' blue noise as a texture; Invalid where they have none.
+gfx::TextureHandle D4MakeBlueNoise(gfx::IGFXDevice& dev, const D4GameLightPrograms& programs);
 
 } // namespace whiteout::flakes::renderer::profiles::diablo4

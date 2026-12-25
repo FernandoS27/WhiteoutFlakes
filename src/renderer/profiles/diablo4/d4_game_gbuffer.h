@@ -98,6 +98,7 @@ public:
         /// water of layer 18 reads. Invalid is flat water.
         gfx::TextureHandle ripples = gfx::TextureHandle::Invalid;
         Vector4f ripplePlace{0.0f, 0.0f, 0.0f, 0.0f};
+        D4TemporalFrame temporal; ///< D4GameView's.
     };
     /// One surface's draw, its textures resolved.
     struct Surface {
@@ -284,6 +285,11 @@ public:
     ///        a scene of particles alone has no mesh to bring them.
     void TakeLights(const core::ISurfaceTable* table);
 
+    /// @brief What a frame's dithers compare with (slot 40): the install's blue
+    ///        noise where the temporal anti-aliasing settles it, else its mean,
+    ///        which cuts them at their middle.
+    gfx::TextureHandle BlueNoiseFor(const D4TemporalFrame& temporal);
+
     /// @brief Paint the pixels route B drew with @p view's channel over
     ///        @p color, in a pass of its own that keeps its contents; a pixel
     ///        route A drew nearer in @p sceneDepth keeps route A's. @p cameraView
@@ -398,7 +404,11 @@ private:
     u32 rigidVertices_ = 0;
     gfx::TextureHandle exposure_ = gfx::TextureHandle::Invalid;
     f32 exposureValue_ = -1.0f;
+    /// The blue noise at its mean, the install's and whose it is, and the frame's.
+    gfx::TextureHandle meanNoise_ = gfx::TextureHandle::Invalid;
     gfx::TextureHandle blueNoise_ = gfx::TextureHandle::Invalid;
+    std::shared_ptr<const D4GameLightPrograms> blueNoiseOf_;
+    gfx::TextureHandle frameNoise_ = gfx::TextureHandle::Invalid;
     gfx::TextureHandle pigment_ = gfx::TextureHandle::Invalid;
     gfx::TextureHandle noise_ = gfx::TextureHandle::Invalid;
     /// What a texture register with nothing shipped reads: zero.

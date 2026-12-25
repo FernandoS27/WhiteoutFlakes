@@ -231,6 +231,19 @@ void SettingsWindow::BuildD4Page() {
     }
     ImGui::EndDisabled();
     ImGui::SetItemTooltip("%s", i18n::tr(native ? settings::kD4RouteB.tipKey : "settings.general.d4_shading.d3d12"));
+    static const char* const kAa[] = {"settings.general.d4_aa.off", "settings.general.d4_aa.low",
+                                      "settings.general.d4_aa.high"};
+    const auto aa = static_cast<usize>(render.GetD4Antialiasing());
+    if (ImGui::BeginCombo(i18n::tr("settings.general.d4_aa"), i18n::tr(kAa[aa]))) {
+        for (usize i = 0; i < std::size(kAa); ++i) {
+            if (ImGui::Selectable(i18n::tr(kAa[i]), i == aa)) {
+                render.SetD4Antialiasing(static_cast<RenderSettings::D4Antialiasing>(i));
+                ctx_.MarkSettingsDirty();
+            }
+        }
+        ImGui::EndCombo();
+    }
+    ImGui::SetItemTooltip("%s", i18n::tr("settings.general.d4_aa.tip"));
     if (ui::D4WeatherRows(ctx_.app.Service()))
         ctx_.MarkSettingsDirty();
 }

@@ -173,4 +173,13 @@ gfx::ShaderHandle D4CreateFlakesShader(gfx::IGFXDevice& dev, gfx::ShaderStage st
     return b.size() > 1 ? dev.CreateShader(stage, b.data(), b.size()) : gfx::ShaderHandle::Invalid;
 }
 
+gfx::TextureHandle D4MakeBlueNoise(gfx::IGFXDevice& dev, const D4GameLightPrograms& programs) {
+    if (programs.blueNoise.empty())
+        return gfx::TextureHandle::Invalid;
+    gfx::TextureDesc td{};
+    td.width = td.height = kD4BlueNoiseSize;
+    td.format = gfx::Format::R8G8B8A8_UNORM;
+    return dev.CreateTexture(td, programs.blueNoise.data());
+}
+
 } // namespace whiteout::flakes::renderer::profiles::diablo4

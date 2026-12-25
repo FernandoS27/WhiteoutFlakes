@@ -481,6 +481,9 @@ private:
     // Diablo IV's route B: the view's opaque D4 surfaces through the game's own
     // programs into their @p width x @p height targets. False when it did not run.
     bool RenderD4GameGBuffer(i32 width, i32 height);
+    // Diablo IV's temporal anti-aliasing over @p target's scene; @p gameLit when the
+    // module's G-buffer, lit, is in it.
+    void RenderD4Antialiasing(RenderTarget& target, bool gameLit);
     // Diablo IV's unlit decals (d4SceneDecals_), over the lit scene's @p color
     // where the G-buffer's stencil lets them, in a pass of their own.
     void RenderD4SceneDecals(gfx::TextureHandle color, i32 width, i32 height);

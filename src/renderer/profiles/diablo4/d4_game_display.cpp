@@ -384,7 +384,7 @@ bool D4GameDisplay::Map(const D4GameLightPrograms& programs, gfx::TextureHandle 
     return true;
 }
 
-bool D4GameDisplay::Present(gfx::Format format, bool encodesOnWrite) {
+bool D4GameDisplay::Present(gfx::Format format, bool encodesOnWrite, f32 sharpen) {
     if (mapped_ == gfx::TextureHandle::Invalid || presentCb_ == gfx::BufferHandle::Invalid)
         return false;
     auto* dev = device_();
@@ -403,7 +403,7 @@ bool D4GameDisplay::Present(gfx::Format format, bool encodesOnWrite) {
     if (pso == gfx::PipelineHandle::Invalid)
         return false;
     if (auto* c = static_cast<Vector4f*>(dev->MapBuffer(presentCb_))) {
-        *c = {encodesOnWrite ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f};
+        *c = {encodesOnWrite ? 1.0f : 0.0f, sharpen, 0.0f, 0.0f};
         dev->UnmapBuffer(presentCb_);
     }
     auto* cmd = dev->GetImmediateContext();

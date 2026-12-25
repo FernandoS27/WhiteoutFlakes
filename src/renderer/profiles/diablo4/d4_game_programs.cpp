@@ -6,11 +6,14 @@
 #include <whiteout/sno/d4/material.h>
 #include <whiteout/sno/d4/shader.h>
 #include <whiteout/sno/sno_reader.h>
+#include <whiteout/textures/tex/parser.h>
+#include <whiteout/textures/texture.h>
 
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <tuple>
 
 namespace whiteout::flakes::renderer::profiles::diablo4 {
 
@@ -251,6 +254,25 @@ D4EngineSampler D4EngineSamplerOf(i32 id) {
     return s;
 }
 
+namespace {
+
+std::vector<u8> ReadBlueNoise(const sno::d4::Game& game) {
+    const sno::TocEntry* e = game.find(sno::SnoGroup::Texture, "BlueNoise_0");
+    const auto bytes = e ? game.read(*e) : std::nullopt;
+    if (!bytes)
+        return {};
+    textures::tex::Parser parser;
+    const auto decoded = parser.parse(bytes->meta, bytes->payload, bytes->paylow, nullptr);
+    if (!decoded || decoded->width() != kD4BlueNoiseSize || decoded->height() != kD4BlueNoiseSize)
+        return {};
+    const textures::Texture flat = decoded->copyAsFormat(textures::PixelFormat::RGBA8);
+    const std::span<const u8> level = flat.mipData(0, 0);
+    constexpr usize kBytes = static_cast<usize>(kD4BlueNoiseSize) * kD4BlueNoiseSize * 4;
+    return level.size() < kBytes ? std::vector<u8>{} : std::vector<u8>(level.begin(), level.begin() + kBytes);
+}
+
+} // namespace
+
 std::shared_ptr<const D4GameLightPrograms> BuildD4GameLightPrograms(const sno::d4::Game& game, std::string* why) {
     auto out = std::make_shared<D4GameLightPrograms>();
     std::string reason;
@@ -317,6 +339,18 @@ std::shared_ptr<const D4GameLightPrograms> BuildD4GameLightPrograms(const sno::d
         return nullptr;
     }
     out->identityLut.assign(level->begin(), level->begin() + kLutBytes);
+    out->blueNoise = ReadBlueNoise(game);
+    if (out->blueNoise.empty())
+        std::fprintf(stderr, "[d4] no blue noise: the dithers cut at their middle\n");
+    if (const auto av = sno::d4::readAvRenderSettings(game)) {
+        const auto& [albedo, rim, scatter] = std::tie(av->hairAlbedo, av->hairRim, av->hairScatter);
+        out->lightSettings = {av->translucencyNormalOffset,
+                              {albedo[0], albedo[1], albedo[2], albedo[3]},
+                              {rim[0], rim[1], rim[2], rim[3]},
+                              {scatter[0], scatter[1], 0.0f, 0.0f}};
+        out->taaOpaque = av->taaOpaque;
+        out->taaTransparent = av->taaTransparent;
+    }
     return out;
 }
 

@@ -46,6 +46,29 @@ using D4CbLights = std::array<Vector4f, kD4CbLightsRows>;
 
 struct D4LightRig;
 
+/// The temporal anti-aliasing's part of a frame (D4Antialiasing): at rest with
+/// it off, and on the first frame a target draws.
+struct D4TemporalFrame {
+    bool on = false;
+    /// Which of the game's eight frames it is: the jitter's place, and the step
+    /// of the dithers' blue noise.
+    u32 phase = 0;
+    /// This frame's shift and the last one's, NDC with y up: in the projections
+    /// already, and taken off the velocities.
+    Vector2f jitter{0.0f, 0.0f};
+    Vector2f prevJitter{0.0f, 0.0f};
+};
+
+/// What the hair and skin lights read of the install's settings
+/// (sno::d4::AvRenderSettings): CBStatic 0.z and 7..9. Neutral, with no empty
+/// range, where the install has none.
+struct D4LightSettings {
+    f32 translucencyNormalOffset = 0.0f;
+    Vector4f hairAlbedo{1.0f, 0.0f, 1.0f, 0.0f};
+    Vector4f hairRim{1.0f, 1.0f, 1.0f, 1.0f};
+    Vector4f hairScatter{1.0f, 1.0f, 0.0f, 0.0f};
+};
+
 struct D4GameView {
     /// The camera's view: right-handed, looking down -z.
     Matrix44f view = Matrix44f::identity();
@@ -62,6 +85,7 @@ struct D4GameView {
     Vector3f sunTint{0.0f, 0.0f, 0.0f};
     f32 sunIntensity = 0.0f;
     f32 timeOfDay = 0.0f; ///< 0 midnight, 0.5 noon.
+    D4TemporalFrame temporal;
 };
 
 /// @brief CBStatic: Vᵀ at 34..37, V_prevᵀ at 38..41, (V⁻¹)ᵀ at 42..45, Pᵀ at
@@ -70,15 +94,16 @@ struct D4GameView {
 ///        sun and the sky's atmosphere at 58..71, the time of day at 54, the
 ///        gradient scale at 107, and a still scene's world state: no player
 ///        (11, 12), the world view's start (13), no Helltide (55, 56), no named
-///        globals (108, 109). The frame counter (10), jitter
-///        (52), wetness (54.yz) and wind (89, 90) stay 0.
+///        globals (108, 109); the frame's phase at 10 and the two jitters at
+///        52. The wetness (54.yz) and wind (89, 90) stay 0.
 void FillD4GameStatic(D4CbStatic& cb, const D4GameView& v);
 
 /// @brief CBStatic as the lights and the forward pass read it: FillD4GameStatic,
-///        then the light scales (2, 3), hair's rows (6..9), the depth's
+///        then the light scales (2, 3), @p settings' (0.z, 7..9), the depth's
 ///        unprojection again, its z times @p metresPerUnit (49, 50), and the
 ///        sun's shadow, none unless @p shadowed (53).
-void FillD4GameLightStatic(D4CbStatic& cb, const D4GameView& v, f32 metresPerUnit, bool shadowed);
+void FillD4GameLightStatic(D4CbStatic& cb, const D4GameView& v, f32 metresPerUnit, bool shadowed,
+                           const D4LightSettings& settings = {});
 
 /// @brief @p view and @p projection over @p units renderer units per game
 ///        unit: a game-unit point lands where its renderer-unit point did, at

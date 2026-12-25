@@ -199,7 +199,7 @@ bool D4GameForward::Init() {
     volume_ = dev->CreateVolumeTexture(
         {.width = 1, .height = 1, .depth = 1, .format = gfx::Format::R32G32B32A32_FLOAT}, clear);
     // As the G-buffer pass binds them: the blue noise at its mean, no terrain's pigment.
-    blueNoise_ = Texel(*dev, {0.5f, 0.5f, 0.5f, 0.5f});
+    meanNoise_ = Texel(*dev, {0.5f, 0.5f, 0.5f, 0.5f});
     pigment_ = Texel(*dev, {0.0f, 0.0f, 0.0f, 1.0f});
     return true;
 }
@@ -219,7 +219,7 @@ void D4GameForward::ReleaseGpu() {
         dev->Destroy(*b);
         *b = gfx::BufferHandle::Invalid;
     }
-    for (gfx::TextureHandle* t : {&exposure_, &zero_, &zeroCube_, &ones_, &volume_, &noise_, &blueNoise_, &pigment_}) {
+    for (gfx::TextureHandle* t : {&exposure_, &zero_, &zeroCube_, &ones_, &volume_, &noise_, &meanNoise_, &pigment_}) {
         dev->Destroy(*t);
         *t = gfx::TextureHandle::Invalid;
     }
@@ -286,7 +286,7 @@ void D4GameForward::BeginFrame(Pass pass, const Streams& streams, const Frame& f
     D4ToGameUnits(prevView, prevProjection, frame.units);
     gameView_ = {view, projection, prevView, prevProjection, static_cast<f32>(frame.width),
                  static_cast<f32>(frame.height), frame.rig.sunDir, frame.rig.sunTint, frame.rig.sunIntensity,
-                 frame.rig.timeOfDay};
+                 frame.rig.timeOfDay, frame.temporal};
     D4CbStatic statics{};
     FillD4GameLightStatic(statics, gameView_, 1.0f, false);
     // [inferred] CBStatic 1: the clock.
@@ -393,7 +393,9 @@ void D4GameForward::BindStage(gfx::IGFXCommandList* cmd, gfx::ShaderStage stage,
         case D4GameTexture::Kind::Exposure: h = exposure_; break;
         case D4GameTexture::Kind::SceneDepth: h = sceneDepth != gfx::TextureHandle::Invalid ? sceneDepth : ones_; break;
         case D4GameTexture::Kind::Volume: h = volume_; break;
-        case D4GameTexture::Kind::BlueNoise: h = blueNoise_; break;
+        case D4GameTexture::Kind::BlueNoise:
+            h = frame_.blueNoise != gfx::TextureHandle::Invalid ? frame_.blueNoise : meanNoise_;
+            break;
         case D4GameTexture::Kind::Pigment: h = pigment_; break;
         case D4GameTexture::Kind::SplitSum: h = lights_.SplitSum(); break;
         case D4GameTexture::Kind::Environment:

@@ -104,6 +104,11 @@ void FillD4GameStatic(D4CbStatic& cb, const D4GameView& v) {
     // The texture-LOD scale of every SampleGrad, 1 at full resolution.
     cb[107] = {1.0f, 1.0f, 1.0f, 0.0f};
 
+    // [inferred] 10.y, a counter of four beside the phase, which no program here reads.
+    const D4TemporalFrame& t = v.temporal;
+    cb[10] = {static_cast<f32>(t.phase), static_cast<f32>(t.phase & 3u), 0.0f, 0.0f};
+    cb[52] = {t.jitter.x, t.jitter.y, t.prevJitter.x, t.prevJitter.y};
+
     // CBStatic_FillPerView_q's view rows (D4_EXACT_SHADERS_PLAN.md P33): the eye,
     // and the target's size from DrawCtx_SetTargetSize_q.
     const Matrix44f inv = Matrix44f::inverse(v.view);
@@ -125,20 +130,21 @@ void FillD4GameStatic(D4CbStatic& cb, const D4GameView& v) {
     PutAtmosphere(cb, v);
 }
 
-void FillD4GameLightStatic(D4CbStatic& cb, const D4GameView& v, f32 metresPerUnit, bool shadowed) {
+void FillD4GameLightStatic(D4CbStatic& cb, const D4GameView& v, f32 metresPerUnit, bool shadowed,
+                           const D4LightSettings& settings) {
     cb = {};
     FillD4GameStatic(cb, v);
+    cb[0].z = settings.translucencyNormalOffset;
     // The diffuse, specular and transmission scales: xmmword_142933470.
     cb[2] = {1.0f, 1.0f, 1.0f, 1.0f};
     // The ambient scale; the skin wrap and the split sum's n.v bias off (their
     // debug byte's and lighting+1132's defaults unread [inferred]).
     cb[3] = {1.0f, 0.0f, 0.0f, 0.0f};
-    // Hair: row 6 the code's; 7..9 runtime settings, unread, as neutral
-    // values with no empty range [inferred].
+    // Hair: row 6 the code's.
     cb[6] = {1.0f, 1.0f, 1.0f, 1.0f};
-    cb[7] = {1.0f, 0.0f, 1.0f, 0.0f};
-    cb[8] = {1.0f, 1.0f, 1.0f, 1.0f};
-    cb[9] = {1.0f, 1.0f, 0.0f, 0.0f};
+    cb[7] = settings.hairAlbedo;
+    cb[8] = settings.hairRim;
+    cb[9] = settings.hairScatter;
     PutUnprojection(cb, v.projection, metresPerUnit);
     // 1 - the shadow's strength: none without a map. No cloud layers.
     cb[53] = {0.0f, shadowed ? 0.0f : 1.0f, 0.0f, 0.0f};

@@ -182,6 +182,33 @@ struct RenderTarget {
         }
     } d2rSmaa;
 
+    // Diablo IV's temporal anti-aliasing (profiles/diablo4/d4_antialiasing.h),
+    // per target as the SMAA's state is, and made as it is.
+    struct D4TaaState {
+        gfx::TextureHandle weight = gfx::TextureHandle::Invalid;
+        // Ping-ponged by `frame`: this frame's result, then the last one's.
+        gfx::TextureHandle history[2] = {gfx::TextureHandle::Invalid, gfx::TextureHandle::Invalid};
+        i32 width = 0;
+        i32 height = 0;
+        // Counts the frames resolved: the jitter's phase and the ping-pong.
+        u32 frame = 0;
+        // How many in a row, so the last result is there to read.
+        u32 run = 0;
+        // What the last one showed; another scene starts over.
+        const void* scene = nullptr;
+        Matrix44f prevViewProj = Matrix44f::identity();
+
+        void Release(gfx::IGFXDevice& gfx) {
+            for (gfx::TextureHandle* t : {&weight, &history[0], &history[1]}) {
+                if (*t != gfx::TextureHandle::Invalid)
+                    gfx.Destroy(*t);
+                *t = gfx::TextureHandle::Invalid;
+            }
+            width = height = 0;
+            run = 0;
+        }
+    } d4Taa;
+
     // Diablo IV's last frame here, its velocities' other end. Made on first use.
     std::shared_ptr<profiles::diablo4::D4PoseHistory> d4Poses;
 

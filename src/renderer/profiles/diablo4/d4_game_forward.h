@@ -110,6 +110,9 @@ public:
         u32 anisotropy = 1;
         D4LightRig rig;
         std::span<const effects::D4WorldLight> locals;
+        D4TemporalFrame temporal; ///< D4GameView's.
+        /// The dithers' (D4GameGBuffer::BlueNoiseFor); Invalid is its mean.
+        gfx::TextureHandle blueNoise = gfx::TextureHandle::Invalid;
     };
 
     /// @param device the device, asked at each use: it can come and go.
@@ -215,7 +218,7 @@ private:
     gfx::TextureHandle ones_ = gfx::TextureHandle::Invalid;
     gfx::TextureHandle volume_ = gfx::TextureHandle::Invalid;
     gfx::TextureHandle noise_ = gfx::TextureHandle::Invalid;
-    gfx::TextureHandle blueNoise_ = gfx::TextureHandle::Invalid;
+    gfx::TextureHandle meanNoise_ = gfx::TextureHandle::Invalid;
     gfx::TextureHandle pigment_ = gfx::TextureHandle::Invalid;
     std::map<PsoKey, gfx::PipelineHandle> pipelines_;
     std::map<i32, gfx::SamplerHandle> samplers_;

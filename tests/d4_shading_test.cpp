@@ -7,6 +7,7 @@
 #include "renderer/core/draw_list.h"
 #include "renderer/core/tonemap_math.h"
 #include "renderer/profiles/diablo4/d4_actor_appearance.h"
+#include "renderer/profiles/diablo4/d4_game_constants.h"
 #include "renderer/profiles/diablo4/d4_game_gbuffer.h"
 #include "renderer/profiles/diablo4/d4_game_programs.h"
 #include "renderer/profiles/diablo4/d4_game_ripples.h"
@@ -420,11 +421,37 @@ TEST_CASE("A Diablo IV target keeps its last frame's camera and poses", "[d4-mot
         CHECK(x(h.LastCamera().view) == 50.0f);
     }
 
+    // The shift each was drawn with comes along.
+    h.Begin(&other, {at(70.0f), Matrix44f::identity(), {0.25f, -0.5f}}, 1.0f);
+    h.Begin(&other, {at(70.0f), Matrix44f::identity(), {0.0f, 0.0f}}, 1.0f);
+    CHECK(h.LastCamera().jitter.x == 0.25f);
+    CHECK(h.LastCamera().jitter.y == -0.5f);
+
     // What one frame left out was not in it.
+    h.Keep(7, at(70.0f), {});
     h.Begin(&other, {at(70.0f), Matrix44f::identity()}, 1.0f);
     CHECK(h.Last(7) != nullptr);
     h.Begin(&other, {at(70.0f), Matrix44f::identity()}, 1.0f);
     CHECK(h.Last(7) == nullptr);
+}
+
+TEST_CASE("Diablo IV's frame constants carry the temporal phase and its jitters", "[d4-motion]") {
+    using namespace renderer::profiles::diablo4;
+    D4GameView v;
+    v.width = 1920.0f;
+    v.height = 1080.0f;
+    D4CbStatic cb{};
+    FillD4GameStatic(cb, v);
+    CHECK(cb[10].x == 0.0f);
+    CHECK(cb[52].x == 0.0f);
+    v.temporal = {.on = true, .phase = 6, .jitter = {0.1f, 0.2f}, .prevJitter = {0.3f, 0.4f}};
+    FillD4GameStatic(cb, v);
+    CHECK(cb[10].x == 6.0f);
+    CHECK(cb[10].y == 2.0f);
+    CHECK(cb[52].x == 0.1f);
+    CHECK(cb[52].y == 0.2f);
+    CHECK(cb[52].z == 0.3f);
+    CHECK(cb[52].w == 0.4f);
 }
 
 // The map covers the sphere and puts its centre mid-depth, snapped to texels.

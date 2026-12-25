@@ -2,7 +2,8 @@
 
 // Diablo4Profile — the Diablo IV frame (D4_SUPPORT_PLAN.md P3.4).
 //
-// Diablo II Resurrected's frame without its SMAA: the key light's shadow map
+// Diablo II Resurrected's frame with the game's temporal anti-aliasing in its
+// SMAA's place (d4_antialiasing.h): the key light's shadow map
 // (ShadowRule::D4) while the viewer's shadows are on, a linear float scene,
 // one MRT G-buffer pass feeding GTAO, bloom and the game's own display
 // transform (design §3.8, core/d4_display.h). The scene is unexposed, as the
@@ -66,6 +67,12 @@ public:
                            TargetBits({TargetSlot::LinearDepth, TargetSlot::Normal}),
                            0,
                            TargetBits({TargetSlot::AmbientOcclusion, TargetSlot::SceneColor})});
+        // Ahead of the distortion, as in the game's frame (`sub_140815090`).
+        passes_.push_back({PassSlot::Antialias,
+                           [this] { return settings_.GetD4Antialiasing() != RenderSettings::D4Antialiasing::Off; },
+                           TargetBits({TargetSlot::SceneColor, TargetSlot::Depth}),
+                           0,
+                           TargetBit(TargetSlot::SceneColor)});
         // The effects that move the finished scene (D4GameScreenVectors), on the
         // unexposed colour the bloom and the tone map then read. The module alone
         // draws them.

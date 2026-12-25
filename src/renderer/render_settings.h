@@ -695,6 +695,17 @@ public:
         d2rAntialiasing_.store(mode);
     }
 
+    // ---- Anti-aliasing (Diablo IV) ----
+    // The game's temporal anti-aliasing at its two qualities; it has no Off.
+    // High is its default.
+    enum class D4Antialiasing : u8 { Off = 0, Low = 1, High = 2 };
+    D4Antialiasing GetD4Antialiasing() const {
+        return d4Antialiasing_.load();
+    }
+    void SetD4Antialiasing(D4Antialiasing mode) {
+        d4Antialiasing_.store(mode);
+    }
+
     // ---- Route B (Diablo IV) ----
     // Off by default: the game's G-buffer, filled and lit by the game's own
     // programs on D3D12 (D4_ROUTE_B_PLAN.md), the reference. A model reads
@@ -1071,6 +1082,7 @@ private:
     std::atomic<bool> d3DistortionDebugBuffer_{false};
     std::atomic<bool> d3BloomEnabled_{true};
     std::atomic<D2rAntialiasing> d2rAntialiasing_{D2rAntialiasing::SmaaT2x};
+    std::atomic<D4Antialiasing> d4Antialiasing_{D4Antialiasing::High};
     std::atomic<bool> d4RouteB_{false};
     std::atomic<bool> d4Module_{true};
     std::atomic<bool> d3RetailPrograms_{true};

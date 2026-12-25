@@ -41,6 +41,7 @@ OFF = {
     "Display.FogMode": "2",
     "Display.Tileset": "1",
     "Display.D2rAntialiasing": "2",
+    "Display.D4Antialiasing": "1",
     "Display.DncModel": "Environment/DNC/DNCFelwood/DNCFelwoodUnit/DNCFelwoodUnit.mdl",
     "Display.WowShadowMode": "2",
     "Display.WowShadowNumCascades": "2",

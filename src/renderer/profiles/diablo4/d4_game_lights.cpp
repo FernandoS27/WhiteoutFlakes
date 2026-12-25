@@ -554,7 +554,7 @@ bool D4GameLights::Draw(const D4GameGBuffer& gbuffer, const D4GameLightPrograms&
     const bool shadowed = frame.shadowMap != gfx::TextureHandle::Invalid && frame.shadowResolution > 0;
     D4CbStatic statics{};
     const D4GameView unprojected{view.view, view.projection, view.view, view.projection};
-    FillD4GameLightStatic(statics, unprojected, 1.0f, shadowed);
+    FillD4GameLightStatic(statics, unprojected, 1.0f, shadowed, programs.lightSettings);
     D4CbCommon common{};
     FillD4GameAmbientSh(common, frame.rig);
     D4CbOther other{};
@@ -664,7 +664,8 @@ bool D4GameLights::Draw(const D4GameGBuffer& gbuffer, const D4GameLightPrograms&
         if (kind == D4LightKind::None)
             continue;
         D4CbStatic b0{};
-        FillD4GameLightStatic(b0, unprojected, 1.0f / std::max(l.unitsPerMetre, 1e-6f), shadowed);
+        FillD4GameLightStatic(b0, unprojected, 1.0f / std::max(l.unitsPerMetre, 1e-6f), shadowed,
+                              programs.lightSettings);
         if (kind == D4LightKind::Spot)
             draw(Program::Spot, programs.spot, b0, common, other, b7, kBitLight);
         else if (kind == D4LightKind::Capsule)

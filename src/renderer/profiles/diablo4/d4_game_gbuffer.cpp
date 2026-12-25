@@ -285,7 +285,7 @@ bool D4GameGBuffer::Init() {
     constexpr u8 kRigid[8] = {0, 0, 0, 0, 255, 0, 0, 0};
     rigidBones_ = dev->CreateBuffer({.size = sizeof(kRigid), .usage = gfx::BufferUsage::Vertex}, kRigid);
     // The oracle's: the blue noise at its mean.
-    blueNoise_ = Solid(*dev, 0.5f);
+    meanNoise_ = Solid(*dev, 0.5f);
     zero_ = Solid(*dev, 0.0f);
     // [my call] No terrain: the pigment tile as the game clears it before
     // drawing the terrain in (sub_140D05740), opaque black. Its alpha keeps
@@ -392,10 +392,12 @@ void D4GameGBuffer::ReleaseGpu() {
         *b = gfx::BufferHandle::Invalid;
     }
     rigidVertices_ = 0;
-    for (gfx::TextureHandle* t : {&exposure_, &blueNoise_, &pigment_, &noise_, &zero_}) {
+    for (gfx::TextureHandle* t : {&exposure_, &meanNoise_, &blueNoise_, &pigment_, &noise_, &zero_}) {
         dev->Destroy(*t);
         *t = gfx::TextureHandle::Invalid;
     }
+    blueNoiseOf_.reset();
+    frameNoise_ = gfx::TextureHandle::Invalid;
     dev->Destroy(viewVs_);
     dev->Destroy(viewPs_);
     viewVs_ = viewPs_ = gfx::ShaderHandle::Invalid;
@@ -439,8 +441,10 @@ bool D4GameGBuffer::Begin(const Frame& frame) {
              frame.sunDir,
              frame.sunTint,
              frame.sunIntensity,
-             frame.timeOfDay};
+             frame.timeOfDay,
+             frame.temporal};
     gameView_ = view_;
+    frameNoise_ = BlueNoiseFor(frame.temporal);
     D4ToGameUnits(gameView_.view, gameView_.projection, frame.units);
     D4ToGameUnits(gameView_.prevView, gameView_.prevProjection, frame.units);
     if (!WriteStatic(cbStatic_, view_) || !WriteStatic(cbGameStatic_, gameView_))
@@ -478,6 +482,20 @@ bool D4GameGBuffer::Begin(const Frame& frame) {
         cmd->NativeDxil()->Reset();
     open_ = true;
     return true;
+}
+
+gfx::TextureHandle D4GameGBuffer::BlueNoiseFor(const D4TemporalFrame& temporal) {
+    if (!Init())
+        return gfx::TextureHandle::Invalid;
+    if (!temporal.on || !lights_)
+        return meanNoise_;
+    if (blueNoiseOf_ != lights_) {
+        auto* dev = device_();
+        dev->Destroy(blueNoise_);
+        blueNoise_ = D4MakeBlueNoise(*dev, *lights_);
+        blueNoiseOf_ = lights_;
+    }
+    return blueNoise_ != gfx::TextureHandle::Invalid ? blueNoise_ : meanNoise_;
 }
 
 void D4GameGBuffer::End() {
@@ -678,7 +696,7 @@ gfx::TextureHandle D4GameGBuffer::EngineTexture(const D4GameTexture* t, gfx::Tex
     using Kind = D4GameTexture::Kind;
     switch (t ? t->kind : Kind::None) {
     case Kind::Exposure: return exposure_;
-    case Kind::BlueNoise: return blueNoise_;
+    case Kind::BlueNoise: return frameNoise_;
     case Kind::Pigment: return pigment_;
     case Kind::Noise: return noise_;
     // Only the blend layers have a copy to read; layer 14 reads zero.

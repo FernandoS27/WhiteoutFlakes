@@ -248,7 +248,16 @@ struct D4GameLightPrograms {
     D4GameScreenProgram motionBlurDilate; ///< `PostFX Motion Blur Dilate`
     /// `postfx_identity_lut`, the grading tables' stand-in: 64³ RGBA16F, x fastest.
     std::vector<u8> identityLut;
+    /// `BlueNoise_0` (slot 40), kD4BlueNoiseSize square, RGBA8: what the dithers
+    /// compare with. Empty in an install without it.
+    std::vector<u8> blueNoise;
+    /// What the Global "av" file sets the lights and the temporal
+    /// anti-aliasing to; the weights are the game's own defaults without it.
+    D4LightSettings lightSettings;
+    f32 taaOpaque = 0.75f, taaTransparent = 1.75f;
 };
+
+inline constexpr i32 kD4BlueNoiseSize = 64;
 
 /// @brief The lights' and the display map's programs; null, the reason in
 ///        @p why, when one is not in the install.

@@ -602,7 +602,13 @@ set(SHADER_ENTRIES
     "d4_game_decals.slang|psD4DecalAlbedo|fragment|kD4DecalAlbedoPS"
     "d4_game_display.slang|vsD4GameDisplay|vertex|kD4GameDisplayVS"
     "d4_game_display.slang|psD4GameDisplay|fragment|kD4GameDisplayPS"
-    # Its SMAA (the Anti Aliasing setting), on the scene before bloom.
+    # Its temporal anti-aliasing, on the scene before the distortion.
+    "d4_taa.slang|vsD4Taa|vertex|kD4TaaVS"
+    "d4_taa.slang|psD4TaaWeightTransparent|fragment|kD4TaaWeightTransparentPS"
+    "d4_taa.slang|psD4TaaWeightNone|fragment|kD4TaaWeightNonePS"
+    "d4_taa.slang|psD4TaaResolve|fragment|kD4TaaResolvePS"
+    "d4_taa.slang|psD4TaaCopy|fragment|kD4TaaCopyPS"
+    # Diablo II Resurrected's SMAA (the Anti Aliasing setting), on the scene before bloom.
     "d2r_smaa.slang|vsD2rSmaa|vertex|kD2rSmaaVS"
     "d2r_smaa.slang|psD2rSmaaVelocity|fragment|kD2rSmaaVelocityPS"
     "d2r_smaa.slang|psD2rSmaaEdges|fragment|kD2rSmaaEdgesPS"
@@ -2054,6 +2060,7 @@ if(WDX_ENABLE_D4)
         src/renderer/particle/d4/d4_tex_anim.cpp
         src/renderer/particle/d4/d4_trail.cpp
         src/renderer/profiles/diablo4/d4_actor_appearance.cpp
+        src/renderer/profiles/diablo4/d4_antialiasing.cpp
         src/renderer/profiles/diablo4/d4_persona.cpp
         src/renderer/profiles/diablo4/d4_game_constants.cpp
         src/renderer/profiles/diablo4/d4_game_display.cpp
