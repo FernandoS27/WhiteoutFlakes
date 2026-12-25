@@ -4,14 +4,16 @@
 // pose stages, on the app's task thread, and the conversion, on a worker.
 
 #include "io/wem/wem_import.h"
+#include "io/worker_pool.h"
 #include "whiteout/flakes/types.h"
 
 #include <whiteout/models/wem/diagnostics.h>
 #include <whiteout/models/wem/document.h>
 #include <whiteout/models/wem/profile.h>
+#include <whiteout/utils/simple_thread_pool.h>
+#include <whiteout/utils/task_chain.h>
 
 #include <atomic>
-#include <future>
 #include <memory>
 #include <optional>
 
@@ -30,9 +32,19 @@ struct OffFrameHost {
         bool voided = false;
         f32 stagedMs = 0.0f;
         std::shared_ptr<io::WemDocument> staged;
-        std::future<io::WemSourceResult> built;
+        std::shared_ptr<io::WemSourceResult> built; ///< The worker's until @ref run is done.
+        ::whiteout::utils::TaskChain run;
     };
     std::optional<Build> build;
+    /// The process's own, a scripted run too: what is on screen meanwhile is
+    /// what such a run looks at.
+    std::shared_ptr<::whiteout::utils::SimpleThreadPool> pool = io::SharedWorkerPool();
+
+    /// A conversion reads through the scene's provider: it ends first.
+    ~OffFrameHost() {
+        if (build)
+            build->run.wait();
+    }
     /// Off-frame builds dropped in a row because the document moved on under
     /// them: past two, the rebuild is made at once.
     u32 dropped = 0;

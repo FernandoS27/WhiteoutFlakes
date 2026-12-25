@@ -14,6 +14,7 @@
 // view, the display flags and the background are global and put back.
 // ============================================================================
 
+#include "edit/drawn_file.h"
 #include "gfx/gfx.h"
 #include "whiteout/flakes/types.h"
 
@@ -82,6 +83,8 @@ private:
     gfx::Format fmt_ = gfx::Format::Unknown;
     u32 actor_ = 0;
     u64 builtKey_ = 0;
+    /// The preview's own drawn file, of `builtKey_`.
+    edit::DrawnFile drawn_;
     bool asked_ = false;
     bool hasImage_ = false;
     bool frame_ = true;

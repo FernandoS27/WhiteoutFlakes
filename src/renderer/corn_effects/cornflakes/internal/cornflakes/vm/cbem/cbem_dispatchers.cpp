@@ -1387,11 +1387,11 @@ bool dispatchExtractPayloadElement(const CBEMInstruction& ins, BytecodeExecConte
 
         out.componentCount = 4;
         out.typeBank = bank::kFloat4;
-        if (matches(ctx.spawnOrientationPayloadId)) {
-            out.lanes[0] = ctx.spawnQuat[0];
-            out.lanes[1] = ctx.spawnQuat[1];
-            out.lanes[2] = ctx.spawnQuat[2];
-            out.lanes[3] = ctx.spawnQuat[3];
+        if (matches(ctx.birth->spawnOrientationPayloadId)) {
+            out.lanes[0] = ctx.birth->spawnOrientation[0];
+            out.lanes[1] = ctx.birth->spawnOrientation[1];
+            out.lanes[2] = ctx.birth->spawnOrientation[2];
+            out.lanes[3] = ctx.birth->spawnOrientation[3];
         }
         return true;
     }
@@ -1402,7 +1402,7 @@ bool dispatchExtractPayloadElement(const CBEMInstruction& ins, BytecodeExecConte
         out.typeBank = floatBankForComponentCount(width);
         const u32 nameId = declNameId;
         if (nameId != 0U) {
-            for (const auto& fs : ctx.spawnFloatSlots) {
+            for (const auto& fs : ctx.birth->floatSlots) {
                 if (fs.valid && fs.nameId == nameId) {
                     for (u8 i = 0; i < width; ++i) {
                         out.lanes[i] = fs.value[i];
@@ -1416,20 +1416,20 @@ bool dispatchExtractPayloadElement(const CBEMInstruction& ins, BytecodeExecConte
 
     out.componentCount = width;
     out.typeBank = intBankForComponentCount(width);
-    if (suffix == 'I' && ctx.hasSpawnIntPayload && matches(ctx.spawnIntPayloadId)) {
-        const u8 staged = std::min<u8>(ctx.spawnIntPayloadWidth, width);
+    if (suffix == 'I' && ctx.birth->hasIntPayload && matches(ctx.birth->intPayloadId)) {
+        const u8 staged = std::min<u8>(ctx.birth->intPayloadWidth, width);
         for (u8 i = 0; i < staged; ++i) {
-            setLaneI32(out, i, ctx.spawnIntPayload[i]);
+            setLaneI32(out, i, ctx.birth->intPayload[i]);
         }
         for (u8 i = staged; i < width; ++i) {
             setLaneI32(out, i, 0);
         }
         return true;
     }
-    if (suffix == 'B' && ctx.hasSpawnBoolPayload && matches(ctx.spawnBoolPayloadId)) {
-        const u8 staged = std::min<u8>(ctx.spawnBoolPayloadWidth, width);
+    if (suffix == 'B' && ctx.birth->hasBoolPayload && matches(ctx.birth->boolPayloadId)) {
+        const u8 staged = std::min<u8>(ctx.birth->boolPayloadWidth, width);
         for (u8 i = 0; i < staged; ++i) {
-            setLaneI32(out, i, ctx.spawnBoolPayload[i]);
+            setLaneI32(out, i, ctx.birth->boolPayload[i]);
         }
         for (u8 i = staged; i < width; ++i) {
             setLaneI32(out, i, 0);
@@ -2053,8 +2053,8 @@ static bool dispatchXformMaskedShared(const CBEMInstruction& ins, BytecodeExecCo
         const bool wantPayloadEnter = (spaceEnter & xform_mask::kSpaceLocalBit) != 0U;
         const bool wantPayloadLeave = (spaceLeave & xform_mask::kSpaceLocalBit) != 0U;
         const bool tryPayload = wantPayloadEnter && !wantPayloadLeave && ctx.inInitScope;
-        const bool hasPositionPayload = (ctx.spawnPositionPayloadId != 0U);
-        const bool hasOrientationPayload = (ctx.spawnOrientationPayloadId != 0U);
+        const bool hasPositionPayload = (ctx.birth->spawnPositionPayloadId != 0U);
+        const bool hasOrientationPayload = (ctx.birth->spawnOrientationPayloadId != 0U);
         const bool usePayloadPath = tryPayload && (hasPositionPayload || hasOrientationPayload);
 
         const bool wantQ = (filter & xform_mask::kFilterQ) != 0U;
@@ -2063,10 +2063,10 @@ static bool dispatchXformMaskedShared(const CBEMInstruction& ins, BytecodeExecCo
         if (usePayloadPath) {
 
             if (wantQ && hasOrientationPayload) {
-                const f32 qx = ctx.spawnQuat[0];
-                const f32 qy = ctx.spawnQuat[1];
-                const f32 qz = ctx.spawnQuat[2];
-                const f32 qw = ctx.spawnQuat[3];
+                const f32 qx = ctx.birth->spawnOrientation[0];
+                const f32 qy = ctx.birth->spawnOrientation[1];
+                const f32 qz = ctx.birth->spawnOrientation[2];
+                const f32 qw = ctx.birth->spawnOrientation[3];
 
                 const f32 tx = qy * inV[2] - qz * inV[1] + qw * inV[0];
                 const f32 ty = qz * inV[0] - qx * inV[2] + qw * inV[1];
@@ -2076,9 +2076,9 @@ static bool dispatchXformMaskedShared(const CBEMInstruction& ins, BytecodeExecCo
                 outV[2] = inV[2] + 2.0F * (qx * ty - qy * tx);
             }
             if (wantT) {
-                outV[0] += ctx.spawnTranslate[0];
-                outV[1] += ctx.spawnTranslate[1];
-                outV[2] += ctx.spawnTranslate[2];
+                outV[0] += ctx.birth->spawnPosition[0];
+                outV[1] += ctx.birth->spawnPosition[1];
+                outV[2] += ctx.birth->spawnPosition[2];
             }
         } else if (wantPayloadEnter || wantPayloadLeave) {
             applyXformFrame(decomposeXformFrame(ctx.sceneL2W), !wantPayloadEnter, filter, isPoint,
@@ -4777,7 +4777,6 @@ std::optional<bool> dispatchSymTable(std::string_view symbol, const CBEMInstruct
 
 bool stubFunctionCall(std::string_view symbol, const CBEMInstruction& ins, BytecodeExecContext& ctx,
                       IssueBag& issues) noexcept {
-    static std::set<std::string> stubMessages;
 #if defined(__clang__)
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wdeprecated-declarations"
@@ -4788,11 +4787,11 @@ bool stubFunctionCall(std::string_view symbol, const CBEMInstruction& ins, Bytec
 #endif
     std::string msg = "IR: FunctionCall stub: ";
     msg.append(symbol.empty() ? std::string_view{"(unresolved)"} : symbol);
-    const auto [it, inserted] = stubMessages.insert(std::move(msg));
-    if (inserted && kListStubs) {
-        std::fprintf(stderr, "[stub] %s\n", it->c_str());
+    const std::string_view kept = issues.keep(std::move(msg));
+    if (kListStubs) {
+        std::fprintf(stderr, "[stub] %.*s\n", static_cast<int>(kept.size()), kept.data());
     }
-    issues.push(vmWarn(issues::vm::kFunctionCallStub, std::string_view{*it}));
+    issues.push(vmWarn(issues::vm::kFunctionCallStub, kept));
     const u32 retReg = ins.operands[4];
     if (retReg == kRegVoid) {
         return true;

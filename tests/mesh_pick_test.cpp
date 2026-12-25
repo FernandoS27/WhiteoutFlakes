@@ -6,19 +6,26 @@
 // pass (EDIT_MODE_DESIGN.md §6's identity trap). Each ray is aimed in document
 // space and handed to the pick in render space, as the view hands it.
 
+#include "edit/edit_session.h"
 #include "edit/edit_space.h"
+#include "edit/edit_step.h"
+#include "edit/geometry_edits.h"
 #include "edit/mesh_pick.h"
 
 #include <whiteout/models/mdx/structures.h>
 #include <whiteout/models/wem/converters.h>
 #include <whiteout/models/wem/geometry/attributes.h>
 #include <whiteout/models/wem/geometry/ops.h>
+#include <whiteout/utils/simple_thread_pool.h>
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <cmath>
 #include <limits>
+#include <memory>
+#include <random>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -342,8 +349,8 @@ TEST_CASE("the pick agrees with the picture over a concave polygon's notch", "[m
     const wem::geom::FaceSet& faces = mesh.faceSet();
     REQUIRE(faces.faceCount() == 1u);
     REQUIRE(faces.faceValence[0] == 4u);
-    const std::span<Vector3f> positions =
-        mesh.attributes.get<Vector3f>(wem::geom::names::kPosition, wem::geom::Domain::Vertex);
+    const auto positions =
+        mesh.attributes.edit<Vector3f>(wem::geom::names::kPosition, wem::geom::Domain::Vertex);
     const Vector3f c0 = positions[faces.cornerVertex[0]];
     const Vector3f c2 = positions[faces.cornerVertex[2]];
     const Vector3f c3 = positions[faces.cornerVertex[3]];
@@ -358,4 +365,104 @@ TEST_CASE("the pick agrees with the picture over a concave polygon's notch", "[m
     const Vector3f inside = (c1 + c2 + c3) * (1.0f / 3.0f);
     const Ray hit = RenderRay(inside + Vector3f{0, 0, 2}, inside);
     CHECK(edit::PickMesh(model, ToRender(), hit.origin, hit.direction, All(model)).Hit());
+}
+
+namespace {
+
+/// A bumpy sheet of 40 x 40 quads over the unit square at height @p z, every
+/// triangle listed again from behind, as a two-sided leaf is.
+mdx::Geoset SheetAt(f32 z) {
+    constexpr u32 kCells = 40;
+    mdx::Geoset geoset = QuadAt(0, 0, z);
+    geoset.vertexPositions.clear();
+    geoset.vertexNormals.clear();
+    geoset.textureCoordinateSets[0].clear();
+    geoset.faces.clear();
+    for (u32 y = 0; y <= kCells; ++y)
+        for (u32 x = 0; x <= kCells; ++x) {
+            const f32 u = static_cast<f32>(x) / kCells, v = static_cast<f32>(y) / kCells;
+            geoset.vertexPositions.push_back({u, v, z + 0.05f * std::sin(9.0f * u) * std::cos(7.0f * v)});
+            geoset.vertexNormals.push_back({0, 0, 1});
+            geoset.textureCoordinateSets[0].push_back({u, v});
+        }
+    const auto at = [](u32 x, u32 y) { return static_cast<u16>(y * (kCells + 1) + x); };
+    for (u32 y = 0; y < kCells; ++y)
+        for (u32 x = 0; x < kCells; ++x)
+            for (const u16 v : {at(x, y), at(x + 1, y), at(x + 1, y + 1), at(x, y), at(x + 1, y + 1), at(x, y + 1),
+                                at(x, y), at(x + 1, y + 1), at(x + 1, y), at(x, y), at(x, y + 1), at(x + 1, y + 1)})
+                geoset.faces.push_back(v);
+    return geoset;
+}
+
+/// That @p session's trees answer as trying every face does, over rays from
+/// all round. How many hit something.
+u32 CheckSameHits(edit::EditSession& session, std::span<const std::vector<Vector3f>> posed = {},
+                  std::span<const std::vector<u8>> sections = {}) {
+    const wem::Model& model = session.Document().models[0];
+    std::mt19937 random(7);
+    std::uniform_real_distribution<f32> place(-0.3f, 1.3f);
+    std::uniform_real_distribution<f32> height(-3.0f, 3.0f);
+    u32 hits = 0;
+    for (u32 i = 0; i < 1500; ++i) {
+        const Ray ray = RenderRay({place(random), place(random), height(random)},
+                                  {place(random), place(random), height(random)});
+        const edit::MeshHit want =
+            edit::PickMesh(model, ToRender(), ray.origin, ray.direction, All(model), posed, sections);
+        const edit::MeshHit got =
+            edit::PickMesh(session, ToRender(), ray.origin, ray.direction, All(model), posed, sections);
+        CAPTURE(i);
+        REQUIRE(got.mesh == want.mesh);
+        if (!want.Hit())
+            continue;
+        ++hits;
+        CHECK(got.face == want.face);
+        CHECK(got.distance == Catch::Approx(want.distance).margin(1e-4));
+        CHECK((got.bary - want.bary).length() < 1e-2f);
+    }
+    return hits;
+}
+
+} // namespace
+
+TEST_CASE("a session's trees answer as every face tried does, and follow the document", "[mesh_pick]") {
+    // Two sheets of 3,200 faces and more, and a quad too small for a tree.
+    edit::EditSession session{MakeDocument({SheetAt(0), SheetAt(0.4f), QuadAt(0, 0, 0.2f)}), wem::ProfileId::Wc3Classic};
+    REQUIRE(session.Document().models[0].meshes[0].faceSet().faceCount() >= 1024u);
+    CHECK(CheckSameHits(session) > 100u);
+
+    // Undone, redone and moved: a tree of what the mesh was is not asked.
+    wem::Mesh& mesh = session.Document().models[0].meshes[1];
+    edit::MeshGeometryEdit moved;
+    moved.changes.push_back({1, std::make_shared<const wem::Mesh>(mesh), nullptr, nullptr});
+    for (Vector3f& p : mesh.attributes.edit<Vector3f>(wem::geom::names::kPosition, wem::geom::Domain::Vertex))
+        p.z = p.z * -1.5f + 0.1f;
+    moved.changes[0].after = std::make_shared<const wem::Mesh>(mesh);
+    REQUIRE(session.Commit(std::move(moved)));
+    CHECK(CheckSameHits(session) > 100u);
+    REQUIRE(session.Undo());
+    CHECK(CheckSameHits(session) > 100u);
+}
+
+TEST_CASE("a session's hover answers while a worker makes its trees", "[mesh_pick]") {
+    utils::SimpleThreadPool pool(2);
+    edit::EditSession session{MakeDocument({SheetAt(0), SheetAt(0.4f)}), wem::ProfileId::Wc3Classic};
+    session.SetWorkers(&pool);
+    CHECK(CheckSameHits(session) > 100u);
+    pool.waitIdle();
+    CHECK(CheckSameHits(session) > 100u);
+    session.SetWorkers(nullptr);
+}
+
+TEST_CASE("a posed mesh and a section left out are hit as they are drawn", "[mesh_pick]") {
+    edit::EditSession session{MakeDocument({SheetAt(0), SheetAt(0.4f)}), wem::ProfileId::Wc3Classic};
+    CHECK(CheckSameHits(session) > 100u);
+    const auto rest = session.Document().models[0].meshes[1].attributes.get<const Vector3f>(
+        wem::geom::names::kPosition, wem::geom::Domain::Vertex);
+    std::vector<std::vector<Vector3f>> posed(2);
+    posed[1].assign(rest.begin(), rest.end());
+    for (Vector3f& p : posed[1])
+        p.z -= 1.0f;
+    CHECK(CheckSameHits(session, posed) > 100u);
+    const std::vector<std::vector<u8>> topOff = {{1}, {0}};
+    CHECK(CheckSameHits(session, {}, topOff) > 50u);
 }

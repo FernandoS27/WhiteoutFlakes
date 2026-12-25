@@ -7,24 +7,30 @@
 // every shape turns the frames it carries whole, and shades its rim as the
 // whole-mesh rule would.
 
+#include "documents/workspace_traits.h"
 #include "edit/drawn_file.h"
 #include "edit/edit_session.h"
 #include "edit/edit_step.h"
 #include "edit/element_edits.h"
 #include "edit/element_view.h"
+#include "edit/element_refresh.h"
 #include "edit/geometry_edits.h"
+#include "io/mdx_model_adapter.h"
 
 #include <whiteout/models/mdx/structures.h>
 #include <whiteout/models/wem/converters.h>
 #include <whiteout/models/wem/geometry/attributes.h>
 #include <whiteout/models/wem/geometry/modelling.h>
 #include <whiteout/models/wem/geometry/ops.h>
+#include <whiteout/models/wem/geometry/uv/islands.h>
+#include <whiteout/models/wem/geometry/uv/seams.h>
 #include <whiteout/models/wem/reflect_bytes.h>
 
 #include <catch2/catch_test_macros.hpp>
 
 #include <cmath>
 #include <memory>
+#include <string>
 #include <vector>
 
 using namespace whiteout;
@@ -271,7 +277,7 @@ TEST_CASE("A UV move keeps the actor and a seam it opens does not", "[live-geome
     // Every corner over by the same amount: the same corners share a vertex.
     const std::shared_ptr<const wem::Mesh> before = bench.session.CaptureMesh(0);
     wem::Mesh shifted = *before;
-    for (Vector2f& uv : shifted.attributes.get<Vector2f>(geom::names::uv(0), geom::Domain::Halfedge))
+    for (Vector2f& uv : shifted.attributes.edit<Vector2f>(geom::names::uv(0), geom::Domain::Halfedge))
         uv.x += 0.25f;
     bench.Mesh(0) = shifted;
     edit::MeshGeometryEdit uv;
@@ -280,10 +286,33 @@ TEST_CASE("A UV move keeps the actor and a seam it opens does not", "[live-geome
     REQUIRE(bench.session.Commit(edit::EditStep(std::move(uv))));
     CheckKept(bench, rebuilds, 0);
 
+    // With what a UV edit notes beside the UVs, from a mesh that had none of it
+    // and from one that says otherwise: no file holds it.
+    for (const u8 touched : {u8{1}, u8{0}}) {
+        const std::shared_ptr<const wem::Mesh> was = bench.session.CaptureMesh(0);
+        wem::Mesh noted = *was;
+        geom::uv::EnsureUvSet(noted, 0);
+        for (u8& free : noted.attributes.edit<u8>(geom::names::uvFree(0), geom::Domain::Face))
+            free = touched;
+        noted.attributes.edit<u8>(geom::names::uvSeam(0), geom::Domain::Edge)[1] = touched;
+        geom::uv::MarkDelimitSeams(noted);
+        for (Vector2f& uv : noted.attributes.edit<Vector2f>(geom::names::uv(0), geom::Domain::Halfedge))
+            uv.y += 0.25f;
+        bench.Mesh(0) = noted;
+        edit::UvEdit edit;
+        edit.changes.push_back({0, was, std::make_shared<const wem::Mesh>(noted)});
+        REQUIRE(bench.session.Commit(edit::EditStep(std::move(edit))));
+        CheckKept(bench, rebuilds, 0);
+        REQUIRE(bench.session.Undo());
+        CheckKept(bench, rebuilds, 0);
+        REQUIRE(bench.session.Redo());
+        CheckKept(bench, rebuilds, 0);
+    }
+
     // One corner alone: a vertex that was one drawn vertex is two.
     const std::shared_ptr<const wem::Mesh> again = bench.session.CaptureMesh(0);
     wem::Mesh seam = *again;
-    seam.attributes.get<Vector2f>(geom::names::uv(0), geom::Domain::Halfedge)[0].x += 0.5f;
+    seam.attributes.edit<Vector2f>(geom::names::uv(0), geom::Domain::Halfedge)[0].x += 0.5f;
     bench.Mesh(0) = seam;
     edit::MeshGeometryEdit split;
     split.renumbers = false;
@@ -328,7 +357,7 @@ TEST_CASE("A mesh a cloth or a soft body took its rest from at the spawn rebuild
     bench.FirstEdit();
     const wem::Mesh& from = bench.Mesh(0);
     wem::Mesh to = from;
-    to.attributes.get<Vector3f>(geom::names::kPosition, geom::Domain::Vertex)[0].z += 1.0f;
+    to.attributes.edit<Vector3f>(geom::names::kPosition, geom::Domain::Vertex)[0].z += 1.0f;
     const wem::Model& model = bench.session.Document().models[0];
     CHECK(edit::DrawnElementsStand(model, 0, kProfile, std::nullopt, from, to));
     CHECK(edit::DrawnElementsStand(model, 0, wem::ProfileId::Sc2, std::nullopt, from, to));
@@ -424,9 +453,9 @@ TEST_CASE("Where a value moved is all the stand check reads, and it agrees with 
         // The check reads corners by the topology's numbering, which a copy
         // builds again as the document holds it.
         REQUIRE(to.ensureConnectivity().ok());
-        const auto positions = to.attributes.get<Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
-        const auto uvs = to.attributes.get<Vector2f>(geom::names::uv(0), geom::Domain::Halfedge);
-        const auto normals = to.attributes.get<Vector3f>(geom::names::kNormal, geom::Domain::Halfedge);
+        const auto positions = to.attributes.edit<Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
+        const auto uvs = to.attributes.edit<Vector2f>(geom::names::uv(0), geom::Domain::Halfedge);
+        const auto normals = to.attributes.edit<Vector3f>(geom::names::kNormal, geom::Domain::Halfedge);
         switch (next() % 4) {
         case 0:
             positions[next() % positions.size()].z += 0.5f;
@@ -449,4 +478,314 @@ TEST_CASE("Where a value moved is all the stand check reads, and it agrees with 
     // Both answers came up, or the walk proved nothing.
     CHECK(kept > 0);
     CHECK(parted > 0);
+}
+
+TEST_CASE("A copy of a mesh stays as it was, whenever an edit under way took it", "[geometry][live][shared]") {
+    // A copy shares every array with the mesh it was taken from until one of
+    // them is written, so a write that forgets to part them shows up here.
+    struct Copy {
+        std::string when;
+        wem::Mesh mesh;
+        std::vector<u8> bytes;
+        std::vector<u32> walk;
+    };
+    const auto walkOf = [](const wem::Mesh& mesh) {
+        std::vector<u32> walk;
+        if (!mesh.hasConnectivity())
+            return walk;
+        const geom::Topology& topology = mesh.topology();
+        for (u32 i = 0; i < topology.halfedgeCount(); ++i) {
+            const geom::HalfedgeId h(i);
+            walk.insert(walk.end(), {topology.to(h).value(), topology.next(h).value(), topology.prev(h).value(),
+                                     topology.face(h).value()});
+        }
+        return walk;
+    };
+    Bench bench;
+    std::vector<Copy> copies;
+    const auto look = [&](const char* when) {
+        for (u32 m = 0; m < 2; ++m) {
+            const wem::Mesh& mesh = bench.Mesh(m);
+            copies.push_back({when, mesh, wem::ReflectBytes(mesh), walkOf(mesh)});
+        }
+    };
+    const auto drag = [&](edit::MoveDrag& move, const char* when) {
+        for (u32 step = 1; step <= 6; ++step) {
+            const f32 by = static_cast<f32>(step) * 0.11f;
+            edit::MoveTo(bench.session, move, Matrix44f::translation({by, 0, by}), std::nullopt, step % 2 == 0);
+            look(when);
+        }
+    };
+    look("as opened");
+    {
+        bench.SelectAt(0, {{1, 1}, {2, 1}});
+        edit::MoveDrag move;
+        REQUIRE_FALSE(edit::BeginMove(bench.Scope(), MeshLevel::Vertex, move, wem::kInvalidIndex, wem::kInvalidIndex)
+                          .Refused());
+        look("a move begun");
+        drag(move, "a move");
+        REQUIRE_FALSE(edit::EndMove(bench.Scope(), move, false).Refused());
+        look("a move ended");
+        bench.Refresh();
+    }
+    bench.session.ElementPicksToChange().Of(0).polygons.SetAll({0, 1});
+    REQUIRE_FALSE(edit::BeginExtrude(bench.Scope(), MeshLevel::Polygon, geom::ExtrudeType::Group).Refused());
+    look("an extrude begun");
+    for (u32 step = 1; step <= 6; ++step) {
+        edit::SetLiveAmount(bench.session, static_cast<f32>(step) * 0.2f);
+        look("an extrude");
+    }
+    REQUIRE(bench.session.ApplyLive());
+    look("an extrude applied");
+    bench.Refresh();
+    {
+        edit::MoveDrag clone;
+        REQUIRE_FALSE(edit::BeginExtrudeDrag(bench.Scope(), MeshLevel::Polygon, clone, wem::kInvalidIndex,
+                                             wem::kInvalidIndex)
+                          .Refused());
+        drag(clone, "a cloning drag");
+        REQUIRE(bench.session.CancelLive());
+        look("a cloning drag cancelled");
+        bench.Refresh();
+    }
+    while (bench.session.Undo())
+        look("undo");
+    while (bench.session.Redo())
+        look("redo");
+
+    CHECK(copies.size() > 50);
+    for (const Copy& copy : copies) {
+        INFO(copy.when);
+        CHECK(wem::ReflectBytes(copy.mesh) == copy.bytes);
+        CHECK(walkOf(copy.mesh) == copy.walk);
+    }
+}
+
+// ---- The first edit of a file's mesh ------------------------------------------------
+
+namespace {
+
+/// Two grids that touch: their shared points are two vertices each, of one
+/// normal and two UVs, which preparing joins.
+wem::Document Split() {
+    mdx::Model model;
+    model.version = 800;
+    model.modelName = "split";
+    mdx::Texture texture;
+    texture.fileName = "textures/t.blp";
+    model.textures.push_back(texture);
+    mdx::Material material;
+    mdx::Layer layer;
+    layer.filterMode = mdx::Layer::FilterMode::None;
+    mdx::Layer::SubTexture sub;
+    sub.textureId = 0;
+    layer.subTextures.push_back(sub);
+    material.layers.push_back(layer);
+    model.materials.push_back(material);
+    mdx::Bone bone;
+    bone.node.name = "root";
+    bone.node.objectId = 0;
+    bone.node.parentId = mdx::Node::NO_PARENT;
+    model.bones.push_back(bone);
+    model.pivotPoints.push_back(Vector3f{0, 0, 0});
+    mdx::Geoset both = Grid(0.0f, 2, 2);
+    const mdx::Geoset right = Grid(2.0f, 2, 2);
+    const u16 offset = static_cast<u16>(both.vertexPositions.size());
+    for (usize v = 0; v < right.vertexPositions.size(); ++v) {
+        both.vertexPositions.push_back(right.vertexPositions[v]);
+        both.vertexNormals.push_back(right.vertexNormals[v]);
+        both.vertexGroups.push_back(0);
+        both.textureCoordinateSets[0].push_back(right.textureCoordinateSets[0][v]);
+    }
+    for (const u16 at : right.faces)
+        both.faces.push_back(static_cast<u16>(at + offset));
+    model.geosets.push_back(std::move(both));
+    const wem::MdxConverter converter;
+    wem::Result<wem::Document> result = converter.fromMdx(model);
+    REQUIRE(result.ok());
+    return std::move(*result.value);
+}
+
+/// The session with an actor's drawn file and the host's answers over it.
+struct Host {
+    edit::EditSession session;
+    edit::ElementViews views;
+    std::vector<u8> offered{1};
+    edit::DrawnFile drawn;
+    DrawnAs wants = DrawnAs::Either;
+    u32 built = 0;
+
+    Host() : session(Split(), kProfile) {
+        session.SetDrawnStands([this](u32 mesh, const wem::Mesh& from, const wem::Mesh& to) {
+            return session.RebuildSerial() == built &&
+                   edit::ActorStands(drawn, views.Of(mesh), wants, session.Document().models[0], mesh, kProfile,
+                                     std::nullopt, from, to);
+        });
+        Build();
+        Refresh();
+    }
+    wem::Mesh& Mesh() {
+        return session.Document().models[0].meshes[0];
+    }
+    edit::ElementScope Scope() {
+        return {session, views, offered};
+    }
+    edit::RefreshOutcome Refresh() {
+        return edit::RefreshElementViews(session, views, offered, {true});
+    }
+    /// The actor built from the document, and what the converter wrote of it.
+    void Build() {
+        auto map = std::make_shared<wem::MdxExportMap>();
+        wem::Result<mdx::Model> made =
+            wem::MdxConverter().toMdx(session.Document(), kProfile, 800, std::nullopt, std::nullopt, map.get());
+        REQUIRE(made.ok());
+        io::MdxModelAdapter adapter(std::move(*made.value));
+        adapter.SetDrawnMap(std::move(map));
+        drawn.MapSource(session.Document(), 0, kProfile, &adapter);
+        session.MarkBuilt();
+        session.TakeKeptWrites();
+        built = session.RebuildSerial();
+    }
+    /// What a write of the document onto the actor leaves in it, a position a
+    /// drawn vertex; none where it cannot be written.
+    std::vector<Vector3f> Written() {
+        const wem::Mesh* as = edit::AsDrawn(drawn, views.Of(0), wants, 0, Mesh());
+        if (!as || !drawn.Writes(0, *as))
+            return {};
+        const auto elements = drawn.Elements(0, 0, *as);
+        REQUIRE(elements);
+        const auto positions = as->attributes.get<const Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
+        const auto corners = as->attributes.get<const Vector2f>(geom::names::uv(0), geom::Domain::Halfedge);
+        std::vector<Vector3f> out;
+        for (usize v = 0; v < elements->vertices.size(); ++v) {
+            out.push_back(positions[elements->vertices[v]]);
+            // Its corner is of that vertex, and holds the UV the file drew it with.
+            REQUIRE(elements->halfedges[v].valid());
+            CHECK(as->topology().from(elements->halfedges[v]).value() == elements->vertices[v]);
+            uvs.resize(elements->vertices.size());
+            uvs[v] = corners[elements->halfedges[v].value()];
+        }
+        return out;
+    }
+    std::vector<Vector2f> uvs; ///< The last `Written`'s.
+    void Lift(f32 by) {
+        const wem::Mesh& view = views.Of(0)->View(session.Document().models[0], 0);
+        const auto at = view.attributes.get<const Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
+        std::vector<u32> picked;
+        for (u32 v = 0; v < at.size(); ++v)
+            if (at[v].x == 2.0f && at[v].y == 1.0f)
+                picked.push_back(v);
+        REQUIRE(picked.size() == 1);
+        session.ElementPicksToChange().ClearAt(MeshLevel::Vertex);
+        session.ElementPicksToChange().Of(0).vertices.SetAll(picked);
+        REQUIRE_FALSE(
+            edit::BeginMove(Scope(), MeshLevel::Vertex, drag, wem::kInvalidIndex, wem::kInvalidIndex).Refused());
+        edit::MoveTo(session, drag, Matrix44f::translation({0, 0, by}), std::nullopt, false);
+    }
+    edit::MoveDrag drag;
+};
+
+} // namespace
+
+TEST_CASE("A first edit and its undo keep the actor the file's mesh drew", "[live-geometry][first]") {
+    Host host;
+    const wem::Mesh file = host.Mesh();
+    const std::vector<Vector3f> before = host.Written();
+    const std::vector<Vector2f> uvs = host.uvs;
+    REQUIRE(before.size() == 18);
+    REQUIRE(host.views.Of(0)->copy->vertexCount() == 15);
+    const u32 rebuilds = host.session.RebuildSerial();
+
+    host.Lift(0.5f);
+    CHECK(geom::IsModelled(host.Mesh()));
+    CHECK(host.session.RebuildSerial() == rebuilds);
+    // Written at once, on the frame the drag began: both drawn vertices of the
+    // joined point.
+    std::vector<Vector3f> lifted = host.Written();
+    REQUIRE(lifted.size() == before.size());
+    usize moved = 0;
+    for (usize v = 0; v < lifted.size(); ++v)
+        moved += lifted[v].z == 0.5f ? 1 : 0;
+    CHECK(moved == 2);
+    CHECK(host.uvs == uvs);
+    host.Refresh();
+    REQUIRE_FALSE(edit::EndMove(host.Scope(), host.drag, false).Refused());
+    CHECK(host.session.RebuildSerial() == rebuilds);
+    CHECK_FALSE(host.session.Stale());
+    CHECK(host.session.TakeKeptWrites() == std::vector<u32>{0});
+    host.Refresh();
+
+    REQUIRE(host.session.Undo());
+    CHECK(wem::SameReflected(host.Mesh(), file));
+    CHECK(host.session.RebuildSerial() == rebuilds);
+    CHECK(host.session.TakeKeptWrites() == std::vector<u32>{0});
+    CHECK(host.Refresh().prepared == 0);
+    CHECK(host.Written() == before);
+    CHECK(host.uvs == uvs);
+
+    REQUIRE(host.session.Redo());
+    host.Refresh();
+    CHECK(host.session.RebuildSerial() == rebuilds);
+    CHECK(host.Written() == lifted);
+}
+
+TEST_CASE("A first edit cancelled gives the file's mesh back without a redraw", "[live-geometry][first]") {
+    Host host;
+    const wem::Mesh file = host.Mesh();
+    const std::vector<Vector3f> before = host.Written();
+    const u32 rebuilds = host.session.RebuildSerial();
+    host.Lift(0.5f);
+    host.Refresh();
+    REQUIRE(host.session.CancelLive());
+    CHECK(wem::SameReflected(host.Mesh(), file));
+    CHECK(host.session.RebuildSerial() == rebuilds);
+    CHECK(host.session.TakeKeptWrites() == std::vector<u32>{0});
+    host.Refresh();
+    CHECK(host.Written() == before);
+    // And one that ends where it began.
+    host.Lift(0.0f);
+    REQUIRE_FALSE(edit::EndMove(host.Scope(), host.drag, false).Refused());
+    CHECK(wem::SameReflected(host.Mesh(), file));
+    CHECK(host.session.RebuildSerial() == rebuilds);
+    CHECK_FALSE(host.session.Stale());
+}
+
+TEST_CASE("An actor drawn from the edited mesh is read for the file's through its copy", "[live-geometry][first]") {
+    Host host;
+    host.Lift(0.5f);
+    host.Refresh();
+    REQUIRE_FALSE(edit::EndMove(host.Scope(), host.drag, false).Refused());
+    host.Refresh();
+    // Drawn again, from the document as it is now.
+    host.Build();
+    CHECK(host.drawn.IsOf(0, host.Mesh()));
+    const u32 rebuilds = host.session.RebuildSerial();
+
+    // Where the levels edit the copy, its undo is written as the copy.
+    REQUIRE(host.session.Undo());
+    CHECK(host.session.RebuildSerial() == rebuilds);
+    host.Refresh();
+    CHECK_FALSE(host.drawn.Reads(0, host.Mesh()));
+    const std::vector<Vector3f> flat = host.Written();
+    REQUIRE_FALSE(flat.empty());
+    for (const Vector3f& p : flat)
+        CHECK(p.z == 0.0f);
+    REQUIRE(host.session.Redo());
+    host.Refresh();
+    CHECK(host.session.RebuildSerial() == rebuilds);
+
+    // Where the document's own vertices are read, the mesh is drawn again.
+    host.session.TakeKeptWrites();
+    host.wants = DrawnAs::Document;
+    REQUIRE(host.session.Undo());
+    CHECK(host.session.RebuildSerial() != rebuilds);
+    CHECK(host.session.ReshapedSinceBuild() == std::vector<u32>{0});
+}
+
+TEST_CASE("Skin takes no picture of another numbering", "[live-geometry][first]") {
+    Host host;
+    host.wants = DrawnAs::Exactly;
+    const u32 rebuilds = host.session.RebuildSerial();
+    host.Lift(0.5f);
+    CHECK(host.session.RebuildSerial() != rebuilds);
 }

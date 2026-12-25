@@ -70,6 +70,8 @@ namespace whiteout::flakes {
 namespace wem = ::whiteout::models::wem;
 struct ClothState;         // export/cloth_host.h
 struct ConversionOptimize; // settings_ini.h
+struct EntryInput;         // host/entry_host.h
+struct EntryMade;          //
 struct Sc2EntryChoices;    // settings_ini.h
 class StagePhysics;        // export/pose_stage_physics.h
 struct WorldForce;         //
@@ -110,6 +112,15 @@ public:
     /// alone: what an agent's `doc_open` passes, every step off unless it asks,
     /// so its handles match the file it opened (MCP_SERVER_PLAN.md C10).
     bool Enter(const ConversionOptimize& optimize);
+    /// The button's way in: the conversion runs on a worker, the model playing
+    /// on, and the document opens on the frame it is done. What says no says so
+    /// at once.
+    void EnterOffFrame();
+    /// Whether the active document's conversion is still out.
+    bool Entering() const;
+    /// Gives up a conversion that is out, and waits for it: before the model it
+    /// reads changes.
+    void DropEntry();
     /// A `.wem` or glTF tab just opened: enter when §1.1 allows it AND the
     /// entry draws what the tab already shows. One opened as a profile the
     /// editor does not edit — StarCraft II beside a Warcraft III set — was
@@ -543,10 +554,6 @@ public:
     bool LodPreviewing() const {
         return LodPreview() != 0;
     }
-    /// The element levels' map (EDIT_MODE_MODELLING_DESIGN.md §4.2) for the
-    /// actor on screen, made on entering a level when no rebuild has made it;
-    /// the rebuild keeps it while a level is up.
-    void EnsureGeosetElements();
     /// What a mesh that wears no material is drawn in, for every document:
     /// multiplied into its geosets in place of the file's white. Setting it
     /// repaints the actor on screen at once; @p save writes it to the ini.
@@ -566,6 +573,9 @@ public:
     /// options and never writes them, so what it draws does not hang on the ini.
     /// Nor does it optimize a conversion, which `--optimize` asks for.
     void UseBuiltInDefaults();
+    /// A gate or a shot reads an answer in the frame that asks for it, so the
+    /// sessions opened from here on get no pool to work it out on.
+    void AnswerOnTheSpot();
     /// What a conversion to WEM does to the document it makes: entering Edit
     /// Mode, and File ▸ Export ▸ WEM (EDIT_MODE_OPTIMIZE_DESIGN.md §1).
     /// @p save writes it to the ini.
@@ -691,8 +701,9 @@ private:
     /// The renderer sequence the timeline's clip plays as, through the export's
     /// own map; -1 for a global loop or no clip.
     i32 TimelineSequence(const DocumentState& state) const;
-    /// @p forced skips the budget's bookkeeping (§6.4).
-    bool RebuildActor(Document& doc, bool forced = false);
+    /// @p forced skips the budget's bookkeeping (§6.4). The entry's own leaves
+    /// the pose stages to the bake `Tick` then asks for, posed live meanwhile.
+    bool RebuildActor(Document& doc, bool forced = false, bool entering = false);
     /// What every rebuild does once its actor is spawned: the host's state and
     /// maps made for @p hero, the request @p request answered. @p stagedDocument
     /// is the copy it was converted from; @p earlierMs the frame time the
@@ -726,9 +737,9 @@ private:
     std::optional<edit::PoseTime> PlayingAt(const DocumentState& state) const;
     void PlayOn(const DocumentState& state, const edit::PoseTime& at);
     /// `StageCopy` and the options the build converts it with, the view states
-    /// it is built with stamped.
+    /// it is built with stamped. Pose stages not baked yet: with @p bake, by it.
     bool StageBuild(DocumentState& state, io::WemDocument& staged, io::WemMdxOptions& mdx,
-                    const ::whiteout::models::wem::StageHooks& hooks);
+                    const ::whiteout::models::wem::StageHooks& hooks, bool bake = true);
     /// The meshes reshaped since the build drawn again in the actor on screen,
     /// from a fresh conversion and with nothing spawned
     /// (EDIT_MODE_LIVE_GEOMETRY_DESIGN.md §4.3, T1). False, and the rebuild
@@ -768,6 +779,16 @@ private:
     /// `SolveTPose` without the commit: the solve stored in the document, and
     /// its entry. Empty when the rig has no limb the record can name.
     edit::SkinSetupEdit StoreSolvedTPose();
+
+    /// The entry as far as the gate: what is to be converted. Null, and why on
+    /// the status line, for a model it refuses; null for a `.wem` too, whose
+    /// copy @p made then holds.
+    std::shared_ptr<const EntryInput> BeginEntry(const DocumentState& state, EntryMade& made);
+    /// The rest of the entry: the session opened on what was converted, and the
+    /// actor drawn from it.
+    bool OpenBuffer(Document& doc, EntryMade made);
+    /// Opens what `EnterOffFrame` began, once it is done and its tab is up.
+    void LandEntry();
 
     /// The one writer of `Status`.
     void SetStatus(std::string line) {

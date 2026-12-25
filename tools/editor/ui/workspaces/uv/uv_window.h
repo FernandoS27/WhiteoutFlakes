@@ -10,6 +10,7 @@
 #include "ui/drag_select.h"
 #include "ui/uv_canvas.h"
 #include "ui/uv_gizmo.h"
+#include "ui/workspaces/uv/uv_layout_view.h"
 
 #include <imgui.h>
 
@@ -76,9 +77,6 @@ private:
     void BuildCanvas(edit::EditSession& session, const edit::ElementScope& scope);
     void DrawBackdrop(ImDrawList* dl, edit::EditSession& session, const ui::UvBackdropImage& image);
     void DrawIslands(ImDrawList* dl, edit::EditSession& session, const edit::ElementScope& scope);
-    /// Each stack's count at its lead island's centre (EDIT_MODE_UV_AUDIT.md S2).
-    void DrawStackCounts(ImDrawList* dl, const edit::UvPickTarget& target, const ::whiteout::models::wem::Mesh& view,
-                         const edit::UvSelection* picks, edit::UvLevel level, const std::vector<u8>& visible);
     /// Isolate's islands of @p target (§4.2), or empty for all of them.
     std::vector<u8> ShownIslands(const edit::UvPickTarget& target) const;
     /// Every target's, in the order `CachedUvTargets` gives them.
@@ -99,9 +97,11 @@ private:
     /// the Mesh level's selection by the editor's one rule.
     void PickMeshes(edit::EditSession& session, const std::vector<u32>& meshes, bool drag);
     /// The box of what moves, in UV: the selected corners' wedges, or at the
-    /// Face level their whole islands (W1).
-    bool SelectionBox(edit::EditSession& session, const edit::ElementScope& scope, Vector2f& low,
-                      Vector2f& high) const;
+    /// Face level their whole islands (W1). Measured again once a target or
+    /// the selection has moved.
+    bool SelectionBox(edit::EditSession& session, const edit::ElementScope& scope, Vector2f& low, Vector2f& high);
+    bool MeasureSelection(edit::EditSession& session, const edit::ElementScope& scope, Vector2f& low,
+                          Vector2f& high) const;
     /// Where the gizmo stands this frame and the handle under the pointer,
     /// before anything draws: a hovered handle takes the pick's hover away.
     void PlaceGizmo(edit::EditSession& session, const edit::ElementScope& scope, bool offered);
@@ -134,6 +134,7 @@ private:
     /// The canvas: its corner, its size, where UV (0, 0) sits and pixels per
     /// UV unit.
     ui::UvCanvas canvas_;
+    UvLayoutView layout_;
     bool frameNext_ = true;
     bool hovered_ = false;
     bool wheelRequested_ = false;
@@ -159,6 +160,13 @@ private:
     uv_gizmo::Hit gizmoHot_;
     Vector2f boxLow_{0, 0};
     Vector2f boxHigh_{0, 0};
+    /// The selection's box as last measured, and what it was measured from.
+    struct SelectionMeasured {
+        std::vector<u64> from;
+        bool any = false;
+        Vector2f low{0, 0};
+        Vector2f high{0, 0};
+    } measured_;
     /// A press on the gizmo, waiting to be a drag or a click: the transform
     /// opens only once the pointer leaves the press, so a click welds nothing,
     /// and inside Move's box picks what is under it.
@@ -186,6 +194,19 @@ private:
     /// renumber islands.
     bool isolate_ = false;
     std::vector<std::vector<u32>> isolateFaces_;
+    /// What the pointer was last over: what names it, and its elements, gathered
+    /// again only when that is something else. A dense island is all its faces.
+    struct HoverName {
+        u32 mesh = ~0u;
+        u64 made = 0;
+        edit::UvLevel level = edit::UvLevel::Face;
+        u32 element = ~0u;
+        bool one = false;
+        bool operator==(const HoverName&) const = default;
+    };
+    HoverName lastHover_;
+    std::vector<u32> hoverElements_;
+    u64 hoverSerial_ = 0;
     /// Alt+click's last twin, so another Alt+click on the same place takes
     /// the next one round the stack (S2).
     u32 altMesh_ = ~0u;

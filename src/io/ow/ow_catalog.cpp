@@ -285,12 +285,7 @@ std::unique_ptr<OwCatalog> OwCatalog::Read(IContentProvider& provider, ProgressM
     const auto read = std::chrono::steady_clock::now();
 
     const auto readOne = [&](const std::string& path) {
-        std::vector<u8> bytes;
-        if (install)
-            install->ReadFiles({&path, 1}, [&](usize, std::vector<u8>&& b) { bytes = std::move(b); });
-        else
-            bytes = provider.ReadFile(path).value_or(std::vector<u8>{});
-        return bytes;
+        return provider.ReadFile(path).value_or(std::vector<u8>{});
     };
     std::unordered_map<Guid, std::string> names;
     for (OwHeroEntry& hero : OwListHeroes(files.heroes, files.locale, readOne))

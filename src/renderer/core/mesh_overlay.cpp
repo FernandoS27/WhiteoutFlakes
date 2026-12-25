@@ -3,7 +3,7 @@
 #include "core/tonemap_math.h"
 
 #include <algorithm>
-#include <unordered_map>
+#include <bit>
 
 namespace whiteout::flakes::renderer::core {
 
@@ -32,8 +32,14 @@ bool SetMeshElementFlags(MeshElementStates& states, MeshElementKind kind, u32 el
 std::vector<MeshEdge> BuildMeshEdges(std::span<const u32> indices, u32 vertexCount) {
     std::vector<MeshEdge> edges;
     edges.reserve(indices.size() / 2);
-    std::unordered_map<u64, u32> seen;
-    seen.reserve(indices.size());
+    // The edges seen, in chains by bucket. An edge's bucket is its lower end
+    // stepped by how far apart the ends are, so neighbours in the list have
+    // neighbouring buckets, and a pole's edges each their own.
+    constexpr u32 kNone = ~0u;
+    const u32 buckets = std::bit_ceil(static_cast<u32>(indices.size() / 2) | 1u);
+    std::vector<u32> first(buckets, kNone);
+    std::vector<u32> next;
+    next.reserve(indices.size() / 2);
 
     const u32 faceCount = static_cast<u32>(indices.size() / 3);
     for (u32 f = 0; f < faceCount; ++f) {
@@ -45,9 +51,13 @@ std::vector<MeshEdge> BuildMeshEdges(std::span<const u32> indices, u32 vertexCou
             const u32 b = std::max(tri[k], tri[(k + 1) % 3]);
             if (a == b)
                 continue;
-            const u64 key = (static_cast<u64>(a) << 32) | b;
-            auto [it, inserted] = seen.try_emplace(key, static_cast<u32>(edges.size()));
-            if (inserted) {
+            u32& chain = first[(a + (b - a) * 0x9E3779B1u) & (buckets - 1)];
+            u32 at = chain;
+            while (at != kNone && (edges[at].a != a || edges[at].b != b))
+                at = next[at];
+            if (at == kNone) {
+                next.push_back(chain);
+                chain = static_cast<u32>(edges.size());
                 MeshEdge e;
                 e.a = a;
                 e.b = b;
@@ -55,7 +65,7 @@ std::vector<MeshEdge> BuildMeshEdges(std::span<const u32> indices, u32 vertexCou
                 edges.push_back(e);
                 continue;
             }
-            MeshEdge& e = edges[it->second];
+            MeshEdge& e = edges[at];
             // A triangle whose two corners repeat can name the same edge twice.
             if (e.faces[0] != f && e.faces[1] == kMeshNoFace)
                 e.faces[1] = f;

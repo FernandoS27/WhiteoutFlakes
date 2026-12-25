@@ -424,7 +424,7 @@ TEST_CASE("A Skin weight edit moves the key and clears an unmodelled selection",
     // the faces decide which geoset a vertex lands in (§7.2).
     CHECK(edit::SkinPrint(mesh, skeleton, 1) != before);
     REQUIRE_FALSE(mesh.skin.influences.empty());
-    mesh.skin.influences[0].bone = mesh.skin.influences[0].bone == 0 ? 1u : 0u;
+    mesh.skin.influences.write()[0].bone = mesh.skin.influences[0].bone == 0 ? 1u : 0u;
     const u64 after = edit::SkinPrint(mesh, skeleton, 0);
     CHECK(after != before);
 
@@ -499,7 +499,7 @@ TEST_CASE("On the HD footman a loop stops at poles and lengthens once joined", "
     const u32 faces = document.faceCount();
 
     edit::PreparedMesh prepared = edit::PrepareView(document, {});
-    wem::Mesh& view = *prepared.copy;
+    wem::Mesh view = *prepared.copy;
     // Over every level edge in the torso's band (the middle of the body's
     // height, z up), as a user aiming at the chest would double-click: the
     // longest loop, and how many close round the band's axis.

@@ -114,8 +114,20 @@ EditRefusal EditRefusalForLoaded(const DocumentState& state, const renderer::mod
         return refusal;
     };
 
-    if (!actor || !actor->animation.HasSource())
+    // Asked of the document the tab was OPENED from, not of the adapter: a
+    // `.wem` of an `.m3` opened as Warcraft III is drawn through an
+    // `MdxModelAdapter` too, and that is exactly the retarget the rule forbids.
+    const auto ofDocument = [&] {
+        const wem::Document& document = state.interchangeDocument->document;
+        const wem::ProfileId id = EntryProfile(document, state.interchangeProfile, hd);
+        return answer(id == wem::ProfileId::Count ? EditRefusal::Profile : EditRefusalFor(document, id), id);
+    };
+    if (!actor || !actor->animation.HasSource()) {
+        // A file being opened has no actor yet: this decides who makes it.
+        if (state.interchangeDocument)
+            return ofDocument();
         return answer(EditRefusal::NoModel, wem::ProfileId::Count);
+    }
     const auto* source =
         dynamic_cast<const renderer::model::IModelSource*>(actor->animation.Source().get());
 #if WDX_ENABLE_D2R
@@ -141,16 +153,8 @@ EditRefusal EditRefusalForLoaded(const DocumentState& state, const renderer::mod
     if (!source || !io::CanExportModelToWem(*source))
         return answer(EditRefusal::NoModel, wem::ProfileId::Count);
 
-    // Asked of the document the tab was OPENED from, not of the adapter: a
-    // `.wem` of an `.m3` opened as Warcraft III is drawn through an
-    // `MdxModelAdapter` too, and that is exactly the retarget the rule forbids.
-    if (state.interchangeDocument) {
-        const wem::Document& document = state.interchangeDocument->document;
-        const wem::ProfileId id = EntryProfile(document, state.interchangeProfile, hd);
-        if (id == wem::ProfileId::Count)
-            return answer(EditRefusal::Profile, id);
-        return answer(EditRefusalFor(document, id), id);
-    }
+    if (state.interchangeDocument)
+        return ofDocument();
 
     if (dynamic_cast<const io::MdxModelAdapter*>(source) != nullptr) {
         // `fromMdx` declares up to two profiles and produces a `PivotRelative`

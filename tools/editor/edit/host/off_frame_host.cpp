@@ -208,20 +208,13 @@ bool EditService::StartOffFrame(Document& doc, bool forced) {
     // What reads through the provider as it converts (a Generic document's
     // derived maps), or steps physics (a pose stage not baked yet), stays on
     // the frame.
-    const bool baking = mdx.bakeStages && !mdx.baked && std::any_of(staged->document.models.begin(), staged->document.models.end(),
-                                                      [](const wem::Model& model) {
-                                                          return std::any_of(model.poseStages.begin(),
-                                                                             model.poseStages.end(),
-                                                                             [](const wem::PoseStage& stage) {
-                                                                                 return stage.enabled;
-                                                                             });
-                                                      });
+    const bool baking = mdx.bakeStages && !mdx.baked && io::PlaysPoseStages(staged->document);
     if (baking || staged->document.defaultProfile == wem::ProfileId::Generic)
         return false;
     mdx.stageHooks = nullptr;
     const wem::ProfileId chosen = service_.Loader().SettleWemProfile(*staged, drawn);
     io::IContentProvider* provider = service_.Scene().ActiveContentProvider();
-    OffFrameHost::Build job;
+    OffFrameHost::Build job{.run = ::whiteout::utils::TaskChain(impl_->offFrame->pool.get(), /*background=*/true)};
     job.session = session->Serial();
     job.generation = session->Generation();
     job.request = session->RebuildSerial();
@@ -230,8 +223,9 @@ bool EditService::StartOffFrame(Document& doc, bool forced) {
     job.stagedMs = std::chrono::duration_cast<std::chrono::duration<f32, std::milli>>(
                        std::chrono::steady_clock::now() - started)
                        .count();
-    job.built = std::async(std::launch::async, [staged, chosen, provider, mdx] {
-        return io::BuildWemSource(*staged, chosen, {}, provider, nullptr, mdx, /*oneSet=*/false);
+    job.built = std::make_shared<io::WemSourceResult>();
+    job.run.then([staged, chosen, provider, mdx, built = job.built] {
+        *built = io::BuildWemSource(*staged, chosen, {}, provider, nullptr, mdx, /*oneSet=*/false);
     });
     impl_->offFrame->build = std::move(job);
     return true;
@@ -240,11 +234,11 @@ bool EditService::StartOffFrame(Document& doc, bool forced) {
 bool EditService::LandOffFrame(Document& doc) {
     if (!impl_->offFrame->build)
         return false;
-    if (impl_->offFrame->build->built.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+    if (!impl_->offFrame->build->run.done())
         return true;
     OffFrameHost::Build job = std::move(*impl_->offFrame->build);
     impl_->offFrame->build.reset();
-    const io::WemSourceResult built = job.built.get();
+    const io::WemSourceResult& built = *job.built;
     DocumentState& state = doc.state;
     edit::EditSession* session = state.edit.get();
     // Built from what the document no longer is, or under a rebuild made at

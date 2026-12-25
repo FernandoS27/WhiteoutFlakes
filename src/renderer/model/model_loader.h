@@ -743,9 +743,9 @@ private:
     void CreateNodePalette(Actor& mi);
 
     // Acquire AssetManager slots for every unique PE1 + attachment
-    // child MDX the actor's template references, and stash the
-    // SlotIds on Actor::assetSlots. The slots outlive frame-to-frame
-    // churn; DestroyActor releases them. The slot's first Acquire
+    // child MDX the actor's template references, and keep the
+    // claims on Actor::assetClaims. They outlive frame-to-frame
+    // churn and go with the actor. The slot's first Acquire
     // also surfaces the path on the AssetManager needs queue so the
     // host pump can start fetching ahead of the first Birth /
     // attachment-load that actually needs the template.

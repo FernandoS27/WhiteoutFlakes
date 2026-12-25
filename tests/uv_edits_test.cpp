@@ -587,7 +587,7 @@ TEST_CASE("uv edits: By angle's preview is what the command marks, and writes no
     // The sheet folded up at its third column.
     Bench bench;
     const std::vector<u32> fold = bench.Column(3);
-    for (Vector3f& p : bench.Mesh().attributes.get<Vector3f>(geom::names::kPosition, geom::Domain::Vertex))
+    for (Vector3f& p : bench.Mesh().attributes.edit<Vector3f>(geom::names::kPosition, geom::Domain::Vertex))
         if (p.x > 3.0f)
             p = {3.0f, p.y, p.x - 3.0f};
     bench.views.views.clear();
@@ -1063,7 +1063,7 @@ TEST_CASE("uv edits: a first drag rebuilds at once, and a cancel puts it back", 
     const u32 before = bench.session.TopologyNumbering(0);
     edit::UvTransformGesture gesture;
     REQUIRE_FALSE(edit::BeginTransform(bench.Scope(), gesture).Refused());
-    CHECK(gesture.welded == std::vector<u32>{0});
+    CHECK(geom::IsModelled(bench.Mesh()));
     const u32 welded = bench.session.TopologyNumbering(0);
     CHECK(welded != before);
     edit::CancelTransform(bench.Scope(), gesture);

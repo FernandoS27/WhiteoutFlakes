@@ -200,7 +200,6 @@ bool DocumentPacksToUpload(renderer::RenderService& renderer, model::Actor& live
     const auto profile = io::DefaultWemProfile(document);
     edit::DrawnFile drawn;
     drawn.Map(document, 0, profile, &live);
-    drawn.MapElements(document, 0, profile);
     const auto& meshes = document.models.front().meshes;
     usize regions = 0;
     for (u32 mesh = 0; mesh < drawn.Parts().size() && mesh < meshes.size(); ++mesh) {
@@ -209,7 +208,7 @@ bool DocumentPacksToUpload(renderer::RenderService& renderer, model::Actor& live
             if (retained == live.render.deformStaging.end())
                 continue;
             const std::vector<u8> upload = retained->second;
-            if (!drawn.WriteGeometry(renderer, live.handle, part, meshes[mesh])) {
+            if (!drawn.WriteGeometry(renderer, live.handle, mesh, part, meshes[mesh])) {
                 std::cerr << kTag << " FAIL: region " << part << " of mesh " << mesh << " refused the write\n";
                 return false;
             }

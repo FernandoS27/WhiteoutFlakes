@@ -1,4 +1,5 @@
 #include "ui/hotkeys.h"
+#include "ui/shown.h"
 #include "ui/text_layout.h"
 #include "ui/tool_caddy.h"
 
@@ -972,7 +973,7 @@ void ToolCaddy::Open(std::span<const edit::ToolField> fields, const char* titleK
 
 ToolCaddy::Outcome ToolCaddy::Build(edit::MeshLevel level, edit::ElementTools& tools,
                                     const AmountRange& amount, const std::string& refusal, const char* note,
-                                    const std::function<void()>& rows) {
+                                    const std::function<void()>& rows, bool noteLate) {
     Outcome outcome;
     if (!IsOpen())
         return outcome;
@@ -1024,8 +1025,10 @@ ToolCaddy::Outcome ToolCaddy::Build(edit::MeshLevel level, edit::ElementTools& t
         // across the screen.
         if (!refusal.empty())
             ui::WrappedText(refusal.c_str());
-        if (note)
+        if (note) {
+            const ui::StaleDim dim(noteLate);
             ImGui::TextDisabled("%s", note);
+        }
         ImGui::Separator();
         outcome.apply = ImGui::Button(T("edit.mesh.tool.apply"));
         if (ImGui::IsItemHovered())

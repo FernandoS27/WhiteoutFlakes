@@ -243,14 +243,15 @@ CommandResult ValidateNormals(CommandContext& context, const json::Value& json) 
             text += " " + std::to_string(problem.count) + " " + kAdvice[r] + ".";
         }
     }
-    const NormalsStatus status = StatusOf(offer.Scope());
+    const NormalsStatus& status = StatusOf(offer.Scope());
     result.data.set("ok", json::Value::boolean(total == 0));
     result.data.set("problems", Num(total));
     result.data.set("rows", std::move(rows));
     result.data.set("hard_edges", Num(status.hardEdges));
     result.data.set("groups", Num(status.groups));
     result.data.set("custom_normals", Num(status.custom));
-    result.data.set("file_vertices", Num(status.fileVertices));
+    result.data.set("file_vertices", Num(WrittenVertices(session.Document(), session.ModelIndex(),
+                                                    NormalsMeshes(offer.Scope()), session.DrawnProfile())));
     result.text = "normals: " + std::to_string(total) + " problem(s)." + text;
     return result;
 }

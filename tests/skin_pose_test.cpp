@@ -634,8 +634,8 @@ TEST_CASE("Soften's spread is how much of the band blends", "[skin_pose]") {
     const auto softened = [](f32 spread) {
         Fixture f;
         wem::Mesh& mesh = f.Model().meshes[0];
-        const std::span<Vector3f> positions =
-            mesh.attributes.get<Vector3f>(wem::geom::names::kPosition, wem::geom::Domain::Vertex);
+        const auto positions =
+            mesh.attributes.edit<Vector3f>(wem::geom::names::kPosition, wem::geom::Domain::Vertex);
         positions[1] = {3.0f, 0.0f, 0.0f};
         const std::vector<wem::geom::Influence> far{{kBone2, 1.0f}};
         edit::WriteVertexInfluences(mesh, 1, far);

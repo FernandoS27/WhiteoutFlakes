@@ -9,6 +9,7 @@
 // in gamma space. The multipliers apply after any de-gamma a linear profile
 // makes. Directions are the direction the light TRAVELS, z-up world.
 
+#include "io/install_ref.h"
 #include "whiteout/flakes/types.h"
 
 #include <memory>
@@ -90,10 +91,21 @@ const Sc2LightRig& FallbackRig(bool glue, bool heroes = false);
 /// install, as Sc2ModelCatalog keeps its index, so alternating providers reads
 /// each install's files once.
 class Sc2LightRigs {
+    struct Install;
+
 public:
     /// @p heroes picks Heroes' rigs over StarCraft II's to light with; an
     /// install that has only the other game's answers with the other game's.
     void SetContentProvider(io::IContentProvider* provider, bool heroes);
+
+    /// The read SetContentProvider makes for an install it has not seen, for a
+    /// task thread: @ref Read there, @ref Adopt on the thread that draws.
+    struct Prepared {
+        io::InstallRef from;
+        std::shared_ptr<const Install> install; ///< Null when it has no rigs.
+    };
+    static Prepared Read(io::IContentProvider& provider);
+    void Adopt(Prepared&& prepared);
 
     /// GlueBackground, or the tileset light @p tileset names; an id the
     /// install lacks, or none, is DefaultTileset's.
@@ -140,9 +152,8 @@ private:
     static std::shared_ptr<const Set> ReadSet(io::IContentProvider& provider, bool heroes);
     const Set* Served() const;
 
-    io::IContentProvider* provider_ = nullptr;
+    io::InstallRef from_;
     bool heroes_ = false;
-    std::string key_;
     std::shared_ptr<const Install> install_;
     std::vector<std::pair<std::string, std::shared_ptr<const Install>>> cache_;
     // EventRig's answers, for the data they were read from.

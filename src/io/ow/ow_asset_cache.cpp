@@ -12,30 +12,16 @@
 
 namespace whiteout::flakes::io {
 
-namespace {
-
-// The folder of the install @p provider reads Overwatch from; empty when it
-// cannot say.
-std::string InstallOf(const IContentProvider* provider) {
-    const auto* files = dynamic_cast<const FileContentProvider*>(provider);
-    return files && files->Game() == ProductId::Overwatch ? files->InstallPath() : std::string();
-}
-
-} // namespace
-
 OwAssetCache::OwAssetCache(IContentProvider* provider)
-    : provider_(provider), install_(InstallOf(provider)) {}
+    : provider_(provider), install_(provider) {}
 
 void OwAssetCache::SetContentProvider(IContentProvider* provider) {
-    // One provider reads several games in turn, so the same one may have come to
-    // Overwatch since, or left it.
-    const std::string install = InstallOf(provider);
-    if (provider_ == provider && install_ == install)
-        return;
+    const InstallRef from(provider);
+    const bool same = from.Same(install_);
     provider_ = provider;
-    if (install.empty() || install != install_)
+    install_ = from;
+    if (!same)
         Clear();
-    install_ = install;
 }
 
 void OwAssetCache::Clear() {

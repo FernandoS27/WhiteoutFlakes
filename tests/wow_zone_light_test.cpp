@@ -1247,18 +1247,18 @@ namespace {
 // Textures that load when told to, counting what was asked for and let go.
 class FakeCloudTextures final : public wow::WowCloudTextures {
 public:
-    u32 Acquire(u32 fileId) override {
+    wow::WowCloudTexture Acquire(u32 fileId) override {
         acquired.push_back(fileId);
-        return static_cast<u32>(acquired.size());
-    }
-    void Release(u32 texture) override {
-        released.push_back(texture);
+        const u32 handle = static_cast<u32>(acquired.size());
+        return {handle, std::shared_ptr<const void>(released.get(), [list = released, handle](const void*) {
+                    list->push_back(handle);
+                })};
     }
     bool Loaded(u32) const override {
         return loaded;
     }
     std::vector<u32> acquired;
-    std::vector<u32> released;
+    std::shared_ptr<std::vector<u32>> released = std::make_shared<std::vector<u32>>();
     bool loaded = true;
 };
 
@@ -1417,10 +1417,10 @@ TEST_CASE("the cloud layers are made, kept, faded and dropped as 12.1's are", "[
         wow::WowStepCloudLayers(state, none, {0.0f, 0.0f}, dt, &tex);
     REQUIRE(state.clouds.size() == 1);
     CHECK(state.clouds[0].intensity == 0.0f);
-    CHECK(tex.released.empty());
+    CHECK(tex.released->empty());
     wow::WowStepCloudLayers(state, none, {0.0f, 0.0f}, dt, &tex);
     CHECK(state.clouds.empty());
-    CHECK(tex.released == std::vector<u32>{1});
+    CHECK(*tex.released == std::vector<u32>{1});
     // Without textures a layer holds none and counts as loaded.
     wow::WowZoneState bare;
     wow::WowStepCloudLayers(bare, entries, {0.0f, 0.0f}, dt, nullptr);

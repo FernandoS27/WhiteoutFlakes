@@ -56,7 +56,7 @@ Document TwoBones() {
     faces.addTriangle(3, 4, 5);
     Mesh mesh;
     mesh.setFaceSet(faces);
-    const std::span<Vector3f> points = mesh.attributes.getOrCreate<Vector3f>(
+    const auto points = mesh.attributes.getOrCreate<Vector3f>(
         geom::names::kPosition, geom::Domain::Vertex, geom::AttrType::F32x3);
     for (u32 i = 0; i < 2; ++i) {
         const f32 z = 50.0f * static_cast<f32>(i + 1);

@@ -1,5 +1,6 @@
 #include "d3d12_resources.h"
 
+#include <algorithm>
 #include <cstdio>
 
 namespace whiteout::flakes::gfx::d3d12 {
@@ -106,6 +107,107 @@ void ConstantArena::Release() {
     pending_.clear();
 }
 
+namespace {
+
+// What a block's buffers may be read as, all at once.
+constexpr D3D12_RESOURCE_STATES kBlockRead =
+    D3D12_RESOURCE_STATE_VERTEX_AND_CONSTANT_BUFFER | D3D12_RESOURCE_STATE_INDEX_BUFFER |
+    D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE |
+    D3D12_RESOURCE_STATE_COPY_SOURCE;
+
+D3D12_RESOURCE_BARRIER Moved(BufferBlocks::Block& block, D3D12_RESOURCE_STATES to) {
+    D3D12_RESOURCE_BARRIER b{};
+    b.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+    b.Transition.pResource = block.resource;
+    b.Transition.StateBefore = block.state;
+    b.Transition.StateAfter = to;
+    b.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+    block.state = to;
+    return b;
+}
+
+} // namespace
+
+bool BufferBlocks::Allocate(ID3D12Device* device, u64 size, u64 alignment, Range& out) {
+    size = (size + 15) & ~u64{15};
+    u64 held = 0;
+    for (const auto& block : blocks_) {
+        if (const u64 at = block->ranges.Take(size, alignment); at != RangeAllocator::kNone) {
+            out = {block.get(), at, size};
+            return true;
+        }
+        held += block->bytes;
+    }
+    // As much again as there is, so a small scene holds little.
+    auto block = std::make_unique<Block>(std::max(size, std::clamp(held, kSmallestBlock, kLargestBlock)));
+    D3D12_HEAP_PROPERTIES hp{};
+    hp.Type = D3D12_HEAP_TYPE_DEFAULT;
+    D3D12_RESOURCE_DESC rd{};
+    rd.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+    rd.Width = block->bytes;
+    rd.Height = 1;
+    rd.DepthOrArraySize = 1;
+    rd.MipLevels = 1;
+    rd.Format = DXGI_FORMAT_UNKNOWN;
+    rd.SampleDesc.Count = 1;
+    rd.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+    if (FAILED(device->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &rd, block->state, nullptr,
+                                               IID_PPV_ARGS(&block->resource))))
+        return false;
+    block->gpu = block->resource->GetGPUVirtualAddress();
+    out = {block.get(), block->ranges.Take(size, alignment), size};
+    blocks_.push_back(std::move(block));
+    return true;
+}
+
+void BufferBlocks::Free(const Range& range, u64 fenceValue) {
+    pending_.push_back({fenceValue, range});
+}
+
+void BufferBlocks::Retire(u64 completedFenceValue) {
+    if (pending_.empty())
+        return;
+    std::erase_if(pending_, [&](const std::pair<u64, Range>& entry) {
+        if (entry.first > completedFenceValue)
+            return false;
+        entry.second.block->ranges.Give(entry.second.offset, entry.second.size);
+        return true;
+    });
+    // One empty block is kept for the next model; the others go back.
+    bool kept = false;
+    std::erase_if(blocks_, [&](const std::unique_ptr<Block>& block) {
+        if (!block->ranges.Empty() || !std::exchange(kept, true))
+            return false;
+        block->resource->Release();
+        return true;
+    });
+}
+
+void BufferBlocks::Release() {
+    for (const auto& block : blocks_)
+        block->resource->Release();
+    blocks_.clear();
+    writing_.clear();
+    pending_.clear();
+}
+
+void BufferBlocks::BeginWrites(ID3D12GraphicsCommandList* cmd, Block& block) {
+    if (block.state == D3D12_RESOURCE_STATE_COPY_DEST)
+        return;
+    const D3D12_RESOURCE_BARRIER b = Moved(block, D3D12_RESOURCE_STATE_COPY_DEST);
+    cmd->ResourceBarrier(1, &b);
+    writing_.push_back(&block);
+}
+
+void BufferBlocks::MakeReadable(ID3D12GraphicsCommandList* cmd) {
+    std::vector<D3D12_RESOURCE_BARRIER> barriers;
+    barriers.reserve(writing_.size());
+    for (Block* block : writing_)
+        barriers.push_back(Moved(*block, kBlockRead));
+    cmd->ResourceBarrier(static_cast<UINT>(barriers.size()), barriers.data());
+    writing_.clear();
+}
+
 void UploadRing::Release() {
     if (resource_) {
         resource_->Unmap(0, nullptr);
@@ -187,6 +289,9 @@ bool DescriptorHeapRing::Init(ID3D12Device* device, D3D12_DESCRIPTOR_HEAP_TYPE t
 
 void DescriptorHeapRing::Release() {
     SafeRelease(heap_);
+    for (Resting& r : resting_)
+        SafeRelease(r.heap);
+    resting_.clear();
     stride_ = 0;
     capacity_ = 0;
     head_ = 0;
@@ -216,13 +321,27 @@ void DescriptorHeapRing::ReclaimAll() {
     retiredQueue_.clear();
 }
 
-void DescriptorHeapRing::Adopt(ID3D12DescriptorHeap* heap) {
-    heap_ = heap;
+bool DescriptorHeapRing::Renew(ID3D12Device* device, u64 fenceValue, u64 completedFenceValue) {
+    ID3D12DescriptorHeap* next = nullptr;
+    const auto rested = std::find_if(resting_.begin(), resting_.end(), [&](const Resting& r) {
+        return r.fenceValue <= completedFenceValue;
+    });
+    if (rested != resting_.end()) {
+        next = rested->heap;
+        resting_.erase(rested);
+    } else {
+        const D3D12_DESCRIPTOR_HEAP_DESC hd = heap_->GetDesc();
+        if (FAILED(device->CreateDescriptorHeap(&hd, IID_PPV_ARGS(&next))))
+            return false;
+    }
+    resting_.push_back({fenceValue, heap_});
+    heap_ = next;
     head_ = 0;
     tail_ = 0;
     cpuBase_ = heap_->GetCPUDescriptorHandleForHeapStart();
     gpuBase_ = heap_->GetGPUDescriptorHandleForHeapStart();
     retiredQueue_.clear();
+    return true;
 }
 
 DescriptorHeapRing::Slice DescriptorHeapRing::Allocate(u32 count) {

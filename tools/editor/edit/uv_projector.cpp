@@ -84,7 +84,7 @@ void ProjectInto(wem::Mesh& mesh, std::span<const u32> faces, const UvProjector&
     const f32 sv = (box ? 1.0f : std::max(projector.scale.y, 1e-6f)) * (projector.flipV ? -1.0f : 1.0f);
     if (su == 1.0f && sv == 1.0f)
         return;
-    const std::span<Vector2f> uvs = mesh.attributes.getOrCreate<Vector2f>(geom::names::uv(projector.set),
+    const auto uvs = mesh.attributes.getOrCreate<Vector2f>(geom::names::uv(projector.set),
                                                                            geom::Domain::Halfedge, geom::AttrType::F32x2);
     const geom::Topology& topology = std::as_const(mesh).topology();
     for (const geom::FaceId f : ids)
@@ -106,7 +106,7 @@ void ReplayLanding(wem::Mesh& mesh, std::span<const u32> faces, const std::vecto
             landingOf[f] != wem::kInvalidIndex)
             of[island] = landingOf[f];
     }
-    const std::span<Vector2f> uvs = mesh.attributes.getOrCreate<Vector2f>(geom::names::uv(projector.set),
+    const auto uvs = mesh.attributes.getOrCreate<Vector2f>(geom::names::uv(projector.set),
                                                                            geom::Domain::Halfedge, geom::AttrType::F32x2);
     const geom::Topology& topology = std::as_const(mesh).topology();
     std::vector<u8> done(islands.count, 0);
@@ -225,9 +225,6 @@ UvRefusal OpenProjector(const ElementScope& scope, uv::ProjectShape shape, UvPro
     if (const UvRefusal refused = BeginUvEdit(scope, projector.meshes, projector.edit); refused.Refused())
         return refuse(refused);
     wem::Model& model = session.Document().models[session.ModelIndex()];
-    for (const MeshGeometryEdit::Change& change : projector.edit.changes)
-        if (change.before && !geom::IsModelled(*change.before))
-            projector.welded.push_back(change.mesh);
     projector.landingOf.resize(projector.meshes.size());
     for (usize i = 0; i < projector.meshes.size(); ++i) {
         const u32 m = projector.meshes[i];
@@ -256,10 +253,11 @@ UvRefusal OpenProjector(const ElementScope& scope, uv::ProjectShape shape, UvPro
             RecordLanding(mesh, projector.faces[i], before, projector, projector.landingOf[i]);
         }
     }
-    // The weld renumbered what the actor draws: rebuilt at once, so the live
-    // preview lands from the next frame (S6).
-    for (const u32 m : projector.welded)
-        session.NoteLiveReshape(m);
+    // A mesh the file shipped is welded now: what the actor draws of it is
+    // asked for at once, so the live preview lands from the next frame (S6).
+    for (const MeshGeometryEdit::Change& change : projector.edit.changes)
+        if (change.before && !geom::IsModelled(*change.before))
+            session.NoteWritten(change.mesh, *change.before);
     InvalidateUvTargets(session, projector.meshes);
     projector.open = true;
     out = std::move(projector);
@@ -277,9 +275,9 @@ void TrackProjector(const ElementScope& scope, UvProjector& projector) {
         wem::Mesh& mesh = model.meshes[m];
         // The set and its marks as the open found them: a projection cuts
         // (Box's sides, a wrap), and the last frame's cuts are not this one's.
-        const std::span<Vector2f> uvs = mesh.attributes.getOrCreate<Vector2f>(
+        const auto uvs = mesh.attributes.getOrCreate<Vector2f>(
             geom::names::uv(projector.set), geom::Domain::Halfedge, geom::AttrType::F32x2);
-        const std::span<u8> marks =
+        const auto marks =
             mesh.attributes.getOrCreate<u8>(geom::names::uvSeam(projector.set), geom::Domain::Edge, geom::AttrType::Bool);
         std::copy_n(projector.baseUvs[i].begin(), std::min(uvs.size(), projector.baseUvs[i].size()), uvs.begin());
         std::copy_n(projector.baseMarks[i].begin(), std::min(marks.size(), projector.baseMarks[i].size()), marks.begin());
@@ -309,24 +307,14 @@ bool ApplyProjector(EditSession& session, UvProjector& projector) {
     projector.open = false;
     wem::Model& model = session.Document().models[session.ModelIndex()];
     UvRestack(model, projector.stacks, projector.set);
-    const bool journalled = CommitUvEdit(session, projector.edit);
-    FollowPutBack(session, projector.welded);
-    return journalled;
+    return CommitUvEdit(session, projector.edit);
 }
 
 void CancelProjector(EditSession& session, UvProjector& projector) {
     if (!projector.open)
         return;
     projector.open = false;
-    wem::Model& model = session.Document().models[session.ModelIndex()];
-    for (const MeshGeometryEdit::Change& change : projector.edit.changes)
-        if (change.before && change.mesh < model.meshes.size())
-            model.meshes[change.mesh] = *change.before;
-    for (const u32 m : projector.welded)
-        session.NoteLiveReshape(m);
-    // The preview reached the actor by live writes and rebuilds, which only
-    // another rebuild takes back.
-    session.RequestRebuild();
+    GiveBackUvEdit(session, projector.edit);
     InvalidateUvTargets(session, projector.meshes);
 }
 

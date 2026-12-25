@@ -387,6 +387,17 @@ public:
         onActivateMany_ = std::move(cb);
     }
 
+    // Fired when a storage was opened and Provider() reads it.
+    void SetOnOpened(std::function<void()> cb) {
+        onOpened_ = std::move(cb);
+    }
+    // No model is drawn into a thumbnail while @p something lives: a host
+    // reading what the game's models need (its catalog) would find the first
+    // of them reading it on the thread that draws.
+    void HoldThumbnailsFor(std::weak_ptr<const void> something) {
+        thumbnailsWaitFor_ = std::move(something);
+    }
+
     // The CASC-backed provider the panel reads through.
     std::shared_ptr<io::IContentProvider> Provider() const;
     // A new provider on the storage the panel shows, configured as the panel's
@@ -489,6 +500,8 @@ private:
     std::string lastError_;
     ActivateCb onActivate_;
     ActivateManyCb onActivateMany_;
+    std::function<void()> onOpened_;
+    std::weak_ptr<const void> thumbnailsWaitFor_;
     // Every selected file, in the order selected; one unless SetMultiSelect.
     // selectedPath_ and its two companions are the one the preview shows.
     bool multiSelect_ = false;

@@ -7,6 +7,7 @@
 // Outside the per-model texture id space on purpose: a look change re-stages a
 // model's own textures, and these belong to no model.
 
+#include "renderer/assets/asset_claim.h"
 #include "gfx/gfx.h"
 #include "io/d3/d3_types.h"
 #include "whiteout/flakes/types.h"
@@ -45,7 +46,7 @@ public:
 
 private:
     RenderService& rs_;
-    std::array<u32, static_cast<usize>(io::D3CoreTexture::Count)> slots_;
+    std::array<assets::AssetClaim, static_cast<usize>(io::D3CoreTexture::Count)> textures_;
 };
 
 } // namespace whiteout::flakes::renderer::profiles::diablo3

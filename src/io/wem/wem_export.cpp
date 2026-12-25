@@ -4,6 +4,7 @@
 #include "io/wem/wem_profiles.h"
 
 #include "io/mdx_model_adapter.h"
+#include "io/worker_pool.h"
 #include "whiteout/flakes/util/path_utf8.h"
 
 #if WDX_ENABLE_M2
@@ -1235,7 +1236,8 @@ MdxExportResult ConvertWemToMdx(const wem::Document& document, const MdxExportOp
 
     wem::MdxConverter converter;
     wem::Result<::whiteout::mdx::Model> converted =
-        converter.toMdx(*toWrite, profile, version);
+        converter.toMdx(*toWrite, profile, version, std::nullopt, std::nullopt, nullptr,
+                        SharedWorkerPool().get());
     result.diagnostics.append(converted.diagnostics);
     if (!converted.ok()) {
         result.error = "the conversion to a Warcraft III model failed";

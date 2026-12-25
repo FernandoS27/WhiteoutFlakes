@@ -579,6 +579,24 @@ const char* kEveryVertex = R"("where":{"position":{"axis":"z","above":-100000}})
 
 } // namespace
 
+TEST_CASE("The Statistics section's numbers are of the meshes named, as they are written", "[mesh]") {
+    edit::EditSession session = NewSession();
+    Ok(session, "mesh_create", R"({"primitive":"box","size":10,"name":"Box"})");
+    Ok(session, "mesh_create", R"({"primitive":"sphere","size":10,"sides":16,"segments":8,"name":"Ball"})");
+    const wem::Model& model = session.Document().models[session.ModelIndex()];
+    const u32 last = static_cast<u32>(model.meshes.size()) - 1;
+    for (const std::vector<u32>& meshes : {std::vector<u32>{0}, std::vector<u32>{last}, std::vector<u32>{0, last}}) {
+        const auto numbers = edit::LatestMeshNumbers(session, meshes);
+        REQUIRE(numbers.fresh);
+        CHECK(numbers->stats.triangles == edit::CountMeshes(model, meshes, false).triangles);
+        CHECK(numbers->written ==
+              edit::WrittenVertices(session.Document(), session.ModelIndex(), meshes, session.DrawnProfile()));
+        CHECK(numbers->written > 0);
+    }
+    // Held by a drag, none is counted: the last ones stand, and are not these meshes'.
+    CHECK_FALSE(edit::LatestMeshNumbers(session, {0}, /*held=*/true).fresh);
+}
+
 TEST_CASE("transform says how many vertices it moved", "[mcp][mesh][normals]") {
     edit::EditSession session = NewSession();
     Ok(session, "mesh_create", R"({"primitive":"box","size":10,"name":"Box"})");

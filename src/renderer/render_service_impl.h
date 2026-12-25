@@ -120,14 +120,11 @@ struct RenderService::Impl {
     SceneServices* activeServices_ = nullptr;
     // Applier the pipeline installs to wire each scene's corn-fx GPU backend.
     std::function<void(corn_effects::CornEffectsService&)> cornInitApplier_;
+    interfaces::WorkerPool* workers_ = nullptr;
 
     // ---- Asset managers (destroyed LAST) ----
-    // `assets_` FIRST, so it is destroyed LAST. TextureAssetManager's
-    // ModelScope::Clear calls assets_->Release from its own destructor; with
-    // assets_ declared after it, reverse-order destruction killed the
-    // AssetManager first and the Release walked a freed hash map. That is the
-    // exact symptom described at the top of this struct — it applied to the
-    // asset managers among themselves, not just to their consumers.
+    // `assets_` FIRST, so it is destroyed LAST: the others refer to it. A
+    // claim of one of its slots (asset_claim.h) may outlive it.
     std::unique_ptr<assets::AssetManager> assets_;
     // Models a corn effect's Mesh renderer names, whose textures are warmed
     // when they arrive (`SetOnApplied`).

@@ -147,11 +147,10 @@ void OpenDialog::Build() {
                          options_[static_cast<usize>(selection_)].supported;
     ImGui::BeginDisabled(!canOpen);
     if (ImGui::Button(i18n::tr("dialog.wem.open"), ImVec2(ui::kDialogButtonWidth, 0))) {
-        // Synchronous, unlike File ▸ Open's model path: the file is parsed, and
-        // its textures resolve against whichever install the profile names,
-        // which OpenWemAs opens on the way through.
+        // The file is parsed; its textures resolve against whichever install
+        // the profile names, which opens first.
         io::ReadUnitsAs(*document_, unitCentimetres_);
-        ctx_.app.Loader().OpenWemAs(path_, document_, options_[static_cast<usize>(selection_)].profile);
+        ctx_.app.Loader().OpenWemWhenReady(path_, document_, options_[static_cast<usize>(selection_)].profile);
         Clear();
         ImGui::CloseCurrentPopup();
     }

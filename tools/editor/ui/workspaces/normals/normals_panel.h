@@ -29,11 +29,12 @@ public:
 private:
     friend struct shots::NormalsShots;
 
-    void BuildHeader(edit::EditSession& session, const edit::NormalsStatus& status);
-    void BuildCheck(edit::NormalsViewOptions& options, const std::vector<edit::NormalsProblem>& rows);
-    void BuildSmooth(edit::NormalsViewOptions& options, const edit::NormalsStatus& status);
-    void BuildNormals(edit::NormalsViewOptions& options, const edit::NormalsStatus& status);
-    void BuildTangents(const edit::NormalsStatus& status, const std::vector<edit::NormalsProblem>& rows);
+    using Status = edit::Shown<edit::NormalsStatusKey, edit::NormalsStatus>;
+    void BuildHeader(edit::EditSession& session, const Status& status);
+    void BuildCheck(edit::EditSession& session, edit::NormalsViewOptions& options);
+    void BuildSmooth(edit::NormalsViewOptions& options, const Status& status);
+    void BuildNormals(edit::NormalsViewOptions& options, const Status& status);
+    void BuildTangents(edit::EditSession& session, const Status& status);
 
     UiContext& ctx_;
     NormalsOverlay& overlay_;

@@ -589,13 +589,8 @@ private:
     bool wantsMouse_ = false;
     /// BlockForFrame's request, taken by the next Build.
     bool blockFrame_ = false;
-    /// How many times the on-screen map has been refilled under us: the derived
-    /// state is rebuilt with it.
-    u32 mapRevision_ = 0;
     /// The session's `StepSerial` at the last `FollowJournal`.
     u32 stepSerial_ = 0;
-    usize mapSize_ = 0;
-    u32 mapBuild_ = ~0u; ///< `DocumentState::rebuildSerial` the map revision was moved at.
     /// The actor last given states, so leaving the workspace, or switching to a
     /// tab with another actor, clears them where they were set.
     u32 markedActor_ = 0;

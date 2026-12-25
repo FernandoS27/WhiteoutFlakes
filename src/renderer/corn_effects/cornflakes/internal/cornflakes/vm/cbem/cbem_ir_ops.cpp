@@ -15,15 +15,10 @@ bool applyMathOp(u8 op, const RegisterValue& a, const RegisterValue& b, u8 compo
                  bool integerOp, RegisterValue& out, IssueBag& issues) noexcept {
     out.componentCount = components;
     auto warnUnknownOnce = [&]() {
-        static std::set<u32> reportedOps;
-        const auto [it, inserted] = reportedOps.insert(op);
-        if (inserted) {
-            static std::set<std::string> stubMessages;
-            std::string msg = "IR: MathOp sub-id not implemented (engine no-op): ";
-            msg.append(std::to_string(op));
-            const auto [mit, _] = stubMessages.insert(std::move(msg));
-            issues.push(vmWarn(issues::vm::kUnknownMathOp, std::string_view{*mit}));
-        }
+        issues.pushOnce(
+            vmWarn(issues::vm::kUnknownMathOp,
+                   issues.keep("IR: MathOp sub-id not implemented (engine no-op): " +
+                               std::to_string(op))));
     };
     for (u8 i = 0; i < components; ++i) {
         if (!integerOp) {

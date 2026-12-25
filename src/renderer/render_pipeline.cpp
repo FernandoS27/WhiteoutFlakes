@@ -550,24 +550,12 @@ void RenderPipeline::Shutdown() {
     // outlives the RenderService (it is constructed first and so destroyed
     // last). What they point *into* does not: CleanupGFX below destroys the
     // AssetManager and the replaceable-texture manager. Drop those
-    // references while their owners are still alive, exactly as
-    // DestroyScene does for a scene torn down at runtime. Skipping it left
-    // every actor holding slot ids into a freed AssetManager and left the
+    // references while their owners are still alive. Skipping it left the
     // replaceables manager's dirty list holding freed Actor*; D3D11
     // happened to survive reading that, D3D12 access-violated on it.
     rs_.ForEachScene([this](SceneManager& scene) {
         for (auto& [h, mi] : scene.Actors().All()) {
-            for (auto& aslot : mi->attachmentSlots) {
-                if (aslot.assetSlot != 0) {
-                    rs_.Assets().Release(aslot.assetSlot);
-                    aslot.assetSlot = 0;
-                }
-            }
-            for (auto slot : mi->assetSlots) {
-                if (slot != 0)
-                    rs_.Assets().Release(slot);
-            }
-            mi->assetSlots.clear();
+            mi->DropAssets();
             rs_.Replaceables().UnregisterModel(*mi);
         }
     });
@@ -1900,7 +1888,7 @@ bool RenderPipeline::LoadMissingShaders() {
         pInit.textures = &rs_.Textures();
         pInit.samplers = &rs_.Samplers();
         pInit.assets   = &rs_.Assets();
-        pInit.slotAcquire = [&rs = rs_](std::string_view path, bool linear) -> std::uint32_t {
+        pInit.slotAcquire = [&rs = rs_](std::string_view path, bool linear) {
             return rs.Assets().Acquire(assets::AssetKind::Texture,
                                        linear ? assets::kTextureLinearSubKind : assets::kSoleSubKind, path);
         };
@@ -2553,18 +2541,11 @@ void RenderPipeline::CleanupGFX() {
             impl_->d4Particles_->ReleaseGpu();
 #endif
 
-        // Tear down CornEffects FIRST — its emitters hold references
-        // into the AssetManager (assets_.Release(assetSlot_) in
-        // ~CornEffectsEmitter) and into the gfx device (via each
-        // emitter's CornEffectsGfxBackend). ResetDeviceAssetManagers
-        // below destroys the AssetManager; leaving the emitters alive
-        // past that point would leave their dtors calling into a
-        // destroyed AssetManager (mutex EINVAL → std::system_error →
-        // std::terminate). Tested under MTL_DEBUG_LAYER=1 — the prior
-        // order surfaced as a hard crash on shutdown on the Metal
-        // backend; Vulkan happened to alias the freed memory in a way
-        // that avoided the throw but the UAF was still there. Every scene's
-        // corn service must be torn down, not just the active one.
+        // Tear down CornEffects FIRST — its emitters refer to the
+        // AssetManager, which ResetDeviceAssetManagers below destroys, and
+        // to the gfx device (via each emitter's CornEffectsGfxBackend).
+        // Every scene's corn service must be torn down, not just the
+        // active one.
         rs_.ForEachCornService([](corn_effects::CornEffectsService& corn) { corn.Clear(); });
 
         rs_.ResetDeviceAssetManagers();

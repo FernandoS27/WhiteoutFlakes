@@ -9,7 +9,6 @@
 #include "edit/select_combine.h"
 #include "imgui_theme.h"
 #include "localization.h"
-#include "ui/color_theme.h"
 #include "ui/drag_select.h"
 #include "ui/form_kit.h"
 #include "ui/texture_view.h"
@@ -22,10 +21,6 @@
 #include "ui/workspace_layout.h"
 #include "ui/workspaces/uv/uv_overlay.h"
 
-#include <whiteout/models/wem/geometry/attributes.h>
-#include <whiteout/models/wem/geometry/uv/flatten.h>
-#include <whiteout/models/wem/geometry/uv/layout.h>
-
 #include <imgui_internal.h>
 
 #include <algorithm>
@@ -37,82 +32,15 @@ namespace whiteout::flakes {
 namespace {
 
 namespace geom = ::whiteout::models::wem::geom;
-namespace uv = ::whiteout::models::wem::geom::uv;
 namespace wem = ::whiteout::models::wem;
 
 using form_kit::T;
 
-// The element display's two colours (§10.1): a selection and a hover repaint
-// the element itself, in the theme's colours for them (ui/color_theme.h), which
-// are the 3D view's.
-ImU32 Themed(const ui::Rgba& c, int alpha) {
-    return IM_COL32(static_cast<int>(c.r * 255.0f + 0.5f), static_cast<int>(c.g * 255.0f + 0.5f),
-                    static_cast<int>(c.b * 255.0f + 0.5f), alpha);
-}
-ImU32 SelectedInk() {
-    return Themed(ui::Colors().selected, 255);
-}
-// Not `Hovered`: inside UvWindow that is the member that says whether the
-// pointer is here.
-ImU32 HoveredInk() {
-    return Themed(ui::Colors().hovered, 255);
-}
-ImU32 SelectedFill() {
-    return Themed(ui::Colors().selected, 70);
-}
-ImU32 HoveredFill() {
-    return Themed(ui::Colors().hovered, 60);
-}
 /// Show overlaps' tint (R§6.3).
 constexpr ImU32 kOverlap = IM_COL32(235, 50, 50, 120);
-constexpr ImU32 kCage = IM_COL32(170, 190, 220, 210);
-constexpr ImU32 kFaceFill = IM_COL32(120, 160, 220, 34);
-/// A touched island (R§4.1): the same fill, warmer.
-constexpr ImU32 kTouchedFill = IM_COL32(220, 170, 110, 40);
-/// A locked island's hatch (R§4.2).
-constexpr ImU32 kHatch = IM_COL32(200, 205, 215, 90);
-constexpr ImU32 kSeam = IM_COL32(235, 80, 70, 255);
-constexpr ImU32 kPin = IM_COL32(230, 40, 40, 255);
 constexpr ImU32 kStrip = IM_COL32(255, 255, 255, 50);
-/// A stack's count (EDIT_MODE_UV_AUDIT.md S2): read, not a selection.
-constexpr ImU32 kStackCount = IM_COL32(235, 238, 245, 230);
 constexpr f32 kDotPx = 8.0f;
 constexpr f32 kEdgePx = 6.0f;
-
-/// Stretch 1 is isometric; the heat reaches full red at the panel's threshold.
-/// Diagonal lines across the triangle, @p step pixels apart: a locked
-/// island is hatched, a repaint of it rather than a badge beside it.
-void Hatch(ImDrawList* dl, ImVec2 a, ImVec2 b, ImVec2 c, ImU32 colour, f32 step = 6.0f) {
-    const ImVec2 p[3] = {a, b, c};
-    f32 low = 1e30f;
-    f32 high = -1e30f;
-    for (const ImVec2& q : p) {
-        low = std::min(low, q.x + q.y);
-        high = std::max(high, q.x + q.y);
-    }
-    for (f32 line = std::ceil(low / step) * step; line <= high; line += step) {
-        // Where x + y = line crosses the three sides.
-        ImVec2 hits[3];
-        u32 count = 0;
-        for (u32 i = 0; i < 3 && count < 2; ++i) {
-            const ImVec2 from = p[i];
-            const ImVec2 to = p[(i + 1) % 3];
-            const f32 s0 = from.x + from.y - line;
-            const f32 s1 = to.x + to.y - line;
-            if ((s0 < 0.0f) == (s1 < 0.0f) || s0 == s1)
-                continue;
-            const f32 t = s0 / (s0 - s1);
-            hits[count++] = ImVec2(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t);
-        }
-        if (count == 2)
-            dl->AddLine(hits[0], hits[1], colour, 1.0f);
-    }
-}
-
-ImU32 Heat(f32 stretch, f32 threshold) {
-    const f32 t = std::clamp((stretch - 1.0f) / std::max(threshold - 1.0f, 1e-3f), 0.0f, 1.0f);
-    return IM_COL32(static_cast<int>(60 + 195 * t), static_cast<int>(120 * (1.0f - t) + 40), 60, 90);
-}
 
 /// A texture the backdrop can show: a file, not a replaceable the game fills.
 bool HasImage(const wem::TextureRef& ref) {
@@ -165,7 +93,8 @@ std::pair<const char*, const char*> HintOf(const uv_gizmo::Hit& hit) {
 
 } // namespace
 
-UvWindow::UvWindow(UiContext& ctx, UvOverlay& overlay) : ctx_(ctx), overlay_(overlay) {}
+UvWindow::UvWindow(UiContext& ctx, UvOverlay& overlay)
+    : ctx_(ctx), overlay_(overlay), layout_(ctx.app.Service()) {}
 UvWindow::~UvWindow() = default;
 
 ImVec2 UvWindow::ToScreen(const Vector2f& at) const {
@@ -192,6 +121,7 @@ void UvWindow::Build() {
         drag_.Cancel();
         cutting_ = false;
         cutSides_.clear();
+        layout_.Clear();
         return;
     }
     const edit::ElementScope scope = overlay_.Scope(*session);
@@ -549,17 +479,16 @@ void UvWindow::DrawBackdrop(ImDrawList* dl, edit::EditSession& session, const ui
 
 void UvWindow::DrawIslands(ImDrawList* dl, edit::EditSession& session, const edit::ElementScope& scope) {
     const edit::UvViewOptions& options = session.UvView();
-    const u32 set = options.set;
     const edit::UvLevel level = options.level;
     const ImVec2 mouse = ImGui::GetIO().MousePos;
     const bool cut = options.tool == edit::UvTool::CutBrush;
     // The hover: what a click would pick, repainted; and the island the 3D
     // view's pointer is over, repainted here (R§6.3).
     std::vector<const edit::UvPickTarget*> hoverTargets;
-    edit::UvPickResult hover;
     const UvOverlay::SharedHover viewHover = hovered_ ? UvOverlay::SharedHover{} : overlay_.ViewHover(session);
     const std::vector<const edit::UvPickTarget*> targets = edit::CachedUvTargets(scope);
     std::vector<std::vector<u8>> shown;
+    layout_.Begin();
     for (const edit::UvPickTarget* target : targets) {
         const u32 m = target->mesh;
         const wem::Mesh* at = ViewMesh(session, scope, m);
@@ -567,95 +496,15 @@ void UvWindow::DrawIslands(ImDrawList* dl, edit::EditSession& session, const edi
             continue;
         hoverTargets.push_back(target);
         shown.push_back(ShownIslands(*target));
-        const std::vector<u8>& visible = shown.back();
-        // Isolate's islands only (§4.2).
-        const auto hidden = [&](u32 island) {
-            return !visible.empty() && (island >= visible.size() || !visible[island]);
-        };
-        const edit::UvSelection* picks = edit::ActiveUvPicks(session).Find(m);
-        const std::span<const u8> pins = at->attributes.get<const u8>(geom::names::uvPin(set), geom::Domain::Halfedge);
-        const std::span<const u8> free = at->attributes.get<const u8>(geom::names::uvFree(set), geom::Domain::Face);
-        std::vector<f32> stretch;
-        if (options.stretch)
-            stretch = uv::FaceStretch(*at, target->islands, set);
-        std::vector<u8> lockedIsland(target->islands.count, 0);
-        if (!pins.empty())
-            for (u32 island = 0; island < target->islands.count; ++island)
-                lockedIsland[island] = uv::IslandIsPinned(*at, target->islands, island, set) ? 1 : 0;
-
-        const u32 viewIsland = viewHover.mesh == m ? target->islands.islandOf(viewHover.face) : wem::kInvalidIndex;
-        // Faces: filled faintly, selected ones in the selection's colour, or
-        // the stretch heat.
-        for (u32 f = 0; f + 1 < target->faceOffsets.size(); ++f) {
-            const u32 begin = target->faceOffsets[f];
-            const u32 end = target->faceOffsets[f + 1];
-            const u32 island = target->islands.islandOf(f);
-            if (end - begin < 3 || hidden(island))
-                continue;
-            const bool selected = (level == edit::UvLevel::Face || level == edit::UvLevel::Island) && picks &&
-                                  picks->faces.Contains(f);
-            const bool touched = f < free.size() && free[f] != 0;
-            ImU32 fill = touched ? kTouchedFill : kFaceFill;
-            if (options.stretch && f < stretch.size())
-                fill = Heat(stretch[f], options.stretchThreshold);
-            if (island != wem::kInvalidIndex && island == viewIsland)
-                fill = HoveredFill();
-            if (selected)
-                fill = SelectedFill();
-            const ImVec2 a = ToScreen(target->wedgeUv[target->faceWedges[begin]]);
-            const bool locked = island < lockedIsland.size() && lockedIsland[island] != 0;
-            for (u32 i = begin + 1; i + 1 < end; ++i) {
-                const ImVec2 b = ToScreen(target->wedgeUv[target->faceWedges[i]]);
-                const ImVec2 c = ToScreen(target->wedgeUv[target->faceWedges[i + 1]]);
-                dl->AddTriangleFilled(a, b, c, fill);
-                if (locked)
-                    Hatch(dl, a, b, c, kHatch);
-            }
-        }
-        const geom::Topology& topology = at->topology();
-        // Edges: the cage, a cut in the seam colour, a mark no solve has
-        // opened yet dashed in it (U4) -- one that cuts nothing, a slit
-        // touching no border, too -- a selected edge in the selection's colour.
-        for (u32 e = 0; e < target->edgeHalfedge.size(); ++e) {
-            const u32 h = target->edgeHalfedge[e];
-            if (hidden(target->islands.islandOf(topology.face(geom::HalfedgeId(h)).value())))
-                continue;
-            const ImVec2 a = ToScreen(target->wedgeUv[target->edgeWedges[e * 2]]);
-            const ImVec2 b = ToScreen(target->wedgeUv[target->edgeWedges[e * 2 + 1]]);
-            const u8 state = target->EdgeStateOf(geom::Topology::edge(geom::HalfedgeId(h)).value());
-            const bool selected = level == edit::UvLevel::Edge && picks && picks->edges.Contains(h);
-            const bool mark = (state & edit::UvPickTarget::kEdgeMarked) &&
-                              !(state & (edit::UvPickTarget::kEdgeCut | edit::UvPickTarget::kEdgeBorder));
-            if (selected) {
-                dl->AddLine(a, b, SelectedInk(), 2.5f);
-            } else if ((state & edit::UvPickTarget::kEdgePending) || mark) {
-                ui::DashedLine(dl, a, b, kSeam, 2.0f);
-            } else if (state & edit::UvPickTarget::kEdgeCut) {
-                dl->AddLine(a, b, kSeam, 2.0f);
-            } else {
-                dl->AddLine(a, b, kCage, (state & edit::UvPickTarget::kEdgeBorder) ? 1.5f : 1.0f);
-            }
-        }
-        // Pins and selected UV vertices, one dot per wedge.
-        for (u32 w = 0; w < target->wedgeUv.size(); ++w) {
-            if (hidden(w < target->islands.wedgeIsland.size() ? target->islands.wedgeIsland[w] : wem::kInvalidIndex))
-                continue;
-            const std::span<const u32> corners = target->islands.cornersOf(w);
-            bool pinned = false;
-            bool selected = false;
-            for (const u32 c : corners) {
-                pinned = pinned || (c < pins.size() && pins[c] != 0);
-                selected = selected || (level == edit::UvLevel::Vertex && picks && picks->corners.Contains(c));
-            }
-            const ImVec2 p = ToScreen(target->wedgeUv[w]);
-            if (selected)
-                dl->AddCircleFilled(p, 4.0f, SelectedInk());
-            else if (level == edit::UvLevel::Vertex)
-                dl->AddCircleFilled(p, 2.0f, kCage);
-            if (pinned)
-                dl->AddCircleFilled(p, 3.5f, kPin);
-        }
-        DrawStackCounts(dl, *target, *at, picks, level, visible);
+        layout_.Draw(dl, canvas_,
+                     {.target = *target,
+                      .view = *at,
+                      .picks = edit::ActiveUvPicks(session).Find(m),
+                      .selection = session.SelectionSerial(),
+                      .options = options,
+                      .viewIsland = viewHover.mesh == m ? target->islands.islandOf(viewHover.face)
+                                                        : wem::kInvalidIndex,
+                      .shown = shown.back()});
     }
     if (options.meshLevel) {
         // The Mesh level lights a whole mesh: the one under the pointer here,
@@ -667,21 +516,9 @@ void UvWindow::DrawIslands(ImDrawList* dl, edit::EditSession& session, const edi
             lit = under.empty() ? ~0u : under.mesh;
             overlay_.HoverMesh(lit);
         }
-        for (const edit::UvPickTarget* shownTarget : hoverTargets) {
-            const edit::UvPickTarget& target = *shownTarget;
-            if (target.mesh != lit)
-                continue;
-            for (u32 f = 0; f + 1 < target.faceOffsets.size(); ++f) {
-                const u32 begin = target.faceOffsets[f];
-                const u32 end = target.faceOffsets[f + 1];
-                if (end - begin < 3)
-                    continue;
-                const ImVec2 a = ToScreen(target.wedgeUv[target.faceWedges[begin]]);
-                for (u32 i = begin + 1; i + 1 < end; ++i)
-                    dl->AddTriangleFilled(a, ToScreen(target.wedgeUv[target.faceWedges[i]]),
-                                          ToScreen(target.wedgeUv[target.faceWedges[i + 1]]), HoveredFill());
-            }
-        }
+        for (const edit::UvPickTarget* target : hoverTargets)
+            if (target->mesh == lit)
+                layout_.HoverMesh(dl, canvas_, *target);
     } else if (hovered_ && !drag_.Pressing() && !gesture_ && !OnHandle()) {
         // What a click would take: Auto's edge or face (R§14.4), else the
         // level's own -- in every twin of a stack, or with Alt the one (S2).
@@ -697,152 +534,53 @@ void UvWindow::DrawIslands(ImDrawList* dl, edit::EditSession& session, const edi
         // The Cut brush takes edges alone.
         const edit::UvLevel at =
             cut ? edit::UvLevel::Edge : edit::ClickLevel(level, options.autoLevel, modifier, edgeInReach);
-        hover = edit::PickUvAt(hoverTargets, ToUv(mouse), kDotPx, kEdgePx, canvas_.zoom, at, shown);
+        // An island is found by the face under the pointer, and named by its stack.
+        const edit::UvLevel by = at == edit::UvLevel::Island ? edit::UvLevel::Face : at;
+        edit::UvPickResult hover = edit::PickUvAt(hoverTargets, ToUv(mouse), kDotPx, kEdgePx, canvas_.zoom, by, shown);
         const bool one = cut || io.KeyAlt;
         const wem::Mesh* under = hover.empty() ? nullptr : ViewMesh(session, scope, hover.mesh);
-        if (!cut) {
-            // With Shift, the way a click would take there lights with it.
-            overlay_.AddWay(scope, at, hover, Vector3f{0, 0, 0});
-        } else if (const edit::UvPickTarget* target =
-                       io.KeyShift && under ? edit::CachedUvTarget(scope, hover.mesh) : nullptr) {
-            const u32 edge = geom::Topology::edge(geom::HalfedgeId(hover.primary)).value();
-            hover.elements = edit::UvSidesOfEdges(*under, target->islands,
-                                                  overlay_.CutPathTo(scope, hover.mesh, edge, Vector3f{0, 0, 0}));
-            std::sort(hover.elements.begin(), hover.elements.end());
-        }
-        for (const edit::UvPickTarget* target : hoverTargets)
-            if (!hover.empty() && target->mesh == hover.mesh && !one)
-                edit::AddUvTwins(hover, *target, at);
-        // The 3D view repaints the island under it, and its twins.
-        if (const wem::Mesh* view = under; view && view->hasConnectivity()) {
-            const u32 e = hover.primary;
-            const geom::Topology& topology = view->topology();
-            if (at == edit::UvLevel::Face || at == edit::UvLevel::Island)
-                overlay_.SetWindowHover({hover.mesh, e, !one});
-            else if (e < topology.halfedgeCount() && topology.face(geom::HalfedgeId(e)).valid())
-                overlay_.SetWindowHover({hover.mesh, topology.face(geom::HalfedgeId(e)).value(), !one});
-        }
-        if (!hover.empty()) {
-            for (const edit::UvPickTarget* shownTarget : hoverTargets) {
-                const edit::UvPickTarget& target = *shownTarget;
-                if (target.mesh != hover.mesh)
-                    continue;
-                if (at == edit::UvLevel::Vertex) {
-                    for (const u32 c : hover.elements) {
-                        const u32 w = target.islands.wedgeOf(geom::HalfedgeId(c));
-                        if (w < target.wedgeUv.size())
-                            dl->AddCircle(ToScreen(target.wedgeUv[w]), 6.0f, HoveredInk(), 0, 2.0f);
-                    }
-                } else if (at == edit::UvLevel::Edge) {
-                    for (u32 e = 0; e < target.edgeHalfedge.size(); ++e)
-                        if (std::binary_search(hover.elements.begin(), hover.elements.end(), target.edgeHalfedge[e]))
-                            dl->AddLine(ToScreen(target.wedgeUv[target.edgeWedges[e * 2]]),
-                                        ToScreen(target.wedgeUv[target.edgeWedges[e * 2 + 1]]), HoveredInk(), 2.5f);
-                } else if (at == edit::UvLevel::Island) {
-                    // A tint and the line round it, as the 3D view has it: every
-                    // edge of a dense island would be a solid block.
-                    for (const u32 f : hover.elements) {
-                        const u32 begin = target.faceOffsets[f];
-                        const u32 end = target.faceOffsets[f + 1];
-                        if (end - begin < 3)
-                            continue;
-                        const ImVec2 a = ToScreen(target.wedgeUv[target.faceWedges[begin]]);
-                        for (u32 i = begin + 1; i + 1 < end; ++i)
-                            dl->AddTriangleFilled(a, ToScreen(target.wedgeUv[target.faceWedges[i]]),
-                                                  ToScreen(target.wedgeUv[target.faceWedges[i + 1]]), HoveredFill());
-                    }
-                    const wem::Mesh* view = under && under->hasConnectivity() ? under : nullptr;
-                    for (u32 e = 0; view && e < target.edgeHalfedge.size(); ++e) {
-                        const geom::HalfedgeId side(target.edgeHalfedge[e]);
-                        const u8 state = target.EdgeStateOf(geom::Topology::edge(side).value());
-                        if ((state & (edit::UvPickTarget::kEdgeCut | edit::UvPickTarget::kEdgeBorder)) &&
-                            std::binary_search(hover.elements.begin(), hover.elements.end(),
-                                               view->topology().face(side).value()))
-                            dl->AddLine(ToScreen(target.wedgeUv[target.edgeWedges[e * 2]]),
-                                        ToScreen(target.wedgeUv[target.edgeWedges[e * 2 + 1]]), HoveredInk(), 2.0f);
-                    }
-                } else {
-                    for (const u32 f : hover.elements) {
-                        const u32 begin = target.faceOffsets[f];
-                        const u32 end = target.faceOffsets[f + 1];
-                        for (u32 i = begin; i < end; ++i)
-                            dl->AddLine(ToScreen(target.wedgeUv[target.faceWedges[i]]),
-                                        ToScreen(target.wedgeUv[target.faceWedges[i + 1 < end ? i + 1 : begin]]),
-                                        HoveredInk(), 2.0f);
-                    }
+        const edit::UvPickTarget* target = under ? edit::CachedUvTarget(scope, hover.mesh) : nullptr;
+        if (target) {
+            const u32 island = target->islands.islandOf(hover.primary);
+            const HoverName now{hover.mesh, target->made, at,
+                                at == edit::UvLevel::Island && island < target->stackOf.size() ? target->stackOf[island]
+                                                                                               : hover.primary,
+                                one};
+            // With Shift, the way a click would take there lights with it, or the
+            // path the brush would cut.
+            if (!(now == lastHover_) || io.KeyShift) {
+                if (by != at)
+                    hover = edit::PickUvAt(hoverTargets, ToUv(mouse), kDotPx, kEdgePx, canvas_.zoom, at, shown);
+                if (!cut) {
+                    overlay_.AddWay(scope, at, hover, Vector3f{0, 0, 0});
+                } else if (io.KeyShift) {
+                    const u32 edge = geom::Topology::edge(geom::HalfedgeId(hover.primary)).value();
+                    hover.elements = edit::UvSidesOfEdges(
+                        *under, target->islands, overlay_.CutPathTo(scope, hover.mesh, edge, Vector3f{0, 0, 0}));
                 }
+                if (!one)
+                    edit::AddUvTwins(hover, *target, at);
+                hoverElements_ = std::move(hover.elements);
+                ++hoverSerial_;
+                lastHover_ = io.KeyShift ? HoverName{} : now;
             }
+            // The 3D view repaints the island under it, and its twins.
+            if (under->hasConnectivity()) {
+                const u32 e = hover.primary;
+                const geom::Topology& topology = under->topology();
+                if (at == edit::UvLevel::Face || at == edit::UvLevel::Island)
+                    overlay_.SetWindowHover({hover.mesh, e, !one});
+                else if (e < topology.halfedgeCount() && topology.face(geom::HalfedgeId(e)).valid())
+                    overlay_.SetWindowHover({hover.mesh, topology.face(geom::HalfedgeId(e)).value(), !one});
+            }
+            layout_.Hover(dl, canvas_, *target, *under, at, hoverElements_, hoverSerial_);
         }
     }
     // The Cut brush's drag so far.
-    for (const edit::UvPickTarget* shownTarget : hoverTargets) {
-        const edit::UvPickTarget& target = *shownTarget;
-        if (!cutting_ || target.mesh != cutMesh_)
-            continue;
-        for (u32 e = 0; e < target.edgeHalfedge.size(); ++e)
-            if (std::find(cutSides_.begin(), cutSides_.end(), target.edgeHalfedge[e]) != cutSides_.end())
-                dl->AddLine(ToScreen(target.wedgeUv[target.edgeWedges[e * 2]]),
-                            ToScreen(target.wedgeUv[target.edgeWedges[e * 2 + 1]]), HoveredInk(), 2.5f);
-    }
-}
-
-void UvWindow::DrawStackCounts(ImDrawList* dl, const edit::UvPickTarget& target, const wem::Mesh& view,
-                               const edit::UvSelection* picks, edit::UvLevel level, const std::vector<u8>& visible) {
-    // A stack's count at its lead island's centre (S2): how many twins it
-    // has, or how many the selection holds while it holds only some. A count,
-    // not a mark: the selection still repaints the faces.
-    const u32 count = target.islands.count;
-    std::vector<u32> members(count, 0);
-    for (u32 i = 0; i < count; ++i)
-        if (i < target.stackOf.size())
-            ++members[target.stackOf[i]];
-    std::vector<u8> held(count, 0);
-    if (picks) {
-        const geom::Topology& topology = view.topology();
-        const auto hold = [&](geom::FaceId f) {
-            if (const u32 island = f.valid() ? target.islands.islandOf(f.value()) : wem::kInvalidIndex;
-                island < count)
-                held[island] = 1;
-        };
-        if (level == edit::UvLevel::Face || level == edit::UvLevel::Island) {
-            for (const u32 f : picks->faces.Items())
-                hold(geom::FaceId(f));
-        } else {
-            for (const u32 h : picks->At(level).Items())
-                if (h < topology.halfedgeCount())
-                    hold(topology.face(geom::HalfedgeId(h)));
-        }
-    }
-    std::vector<u32> taken(count, 0);
-    for (u32 i = 0; i < count; ++i)
-        if (i < target.stackOf.size() && held[i])
-            ++taken[target.stackOf[i]];
-    for (u32 lead = 0; lead < count; ++lead) {
-        if (members[lead] < 2 || (!visible.empty() && (lead >= visible.size() || !visible[lead])))
-            continue;
-        Vector2f low{1e30f, 1e30f};
-        Vector2f high{-1e30f, -1e30f};
-        for (const u32 f : target.islands.facesOf(lead))
-            for (u32 i = target.faceOffsets[f]; i < target.faceOffsets[f + 1]; ++i) {
-                const Vector2f& p = target.wedgeUv[target.faceWedges[i]];
-                low = {std::min(low.x, p.x), std::min(low.y, p.y)};
-                high = {std::max(high.x, p.x), std::max(high.y, p.y)};
-            }
-        const ImVec2 a = ToScreen(low);
-        const ImVec2 b = ToScreen(high);
-        // Only where the island is big enough on screen to carry it.
-        if (std::abs(b.x - a.x) < 24.0f || std::abs(b.y - a.y) < 16.0f)
-            continue;
-        char text[32];
-        if (taken[lead] == 0 || taken[lead] == members[lead])
-            std::snprintf(text, sizeof(text), "\xC3\x97%u", members[lead]);
-        else
-            std::snprintf(text, sizeof(text), "%u/%u", taken[lead], members[lead]);
-        const ImVec2 size = ImGui::CalcTextSize(text);
-        const ImVec2 at((a.x + b.x - size.x) * 0.5f, (a.y + b.y - size.y) * 0.5f);
-        dl->AddText(ImVec2(at.x + 1.0f, at.y + 1.0f), IM_COL32(0, 0, 0, 160), text);
-        dl->AddText(at, kStackCount, text);
-    }
+    for (const edit::UvPickTarget* target : hoverTargets)
+        if (cutting_ && target->mesh == cutMesh_)
+            layout_.Hover(dl, canvas_, *target, *ViewMesh(session, scope, cutMesh_), edit::UvLevel::Edge, cutSides_);
+    layout_.End();
 }
 
 std::vector<u8> UvWindow::ShownIslands(const edit::UvPickTarget& target) const {
@@ -906,7 +644,11 @@ void UvWindow::ToggleIsolate(edit::EditSession& session, const edit::ElementScop
 }
 
 void UvWindow::DrawOverlaps(ImDrawList* dl, const edit::ElementScope& scope) {
-    for (const edit::UvProblems::OverlapMap& map : edit::CachedProblems(scope).overlapMaps) {
+    const auto shown = edit::LatestProblems(scope);
+    // Another set's texels are not this one's.
+    if (!shown || shown.key->set != scope.session.UvView().set)
+        return;
+    for (const edit::UvProblems::OverlapMap& map : shown->overlapMaps) {
         const u32 resolution = std::max(1u, map.resolution);
         const f32 cell = 1.0f / static_cast<f32>(resolution);
         // A run of texels along a row is one rectangle.
@@ -1218,7 +960,24 @@ void UvWindow::PickMeshes(edit::EditSession& session, const std::vector<u32>& me
 }
 
 bool UvWindow::SelectionBox(edit::EditSession& session, const edit::ElementScope& scope, Vector2f& low,
-                            Vector2f& high) const {
+                            Vector2f& high) {
+    const edit::UvViewOptions& options = session.UvView();
+    std::vector<u64> from{session.SelectionSerial(), static_cast<u64>(options.level), options.meshLevel ? 1ull : 0ull};
+    for (const edit::UvPickTarget* target : edit::CachedUvTargets(scope))
+        from.push_back(target->serial);
+    if (measured_.from != from) {
+        measured_ = {.from = std::move(from)};
+        measured_.any = MeasureSelection(session, scope, measured_.low, measured_.high);
+    }
+    if (measured_.any) {
+        low = measured_.low;
+        high = measured_.high;
+    }
+    return measured_.any;
+}
+
+bool UvWindow::MeasureSelection(edit::EditSession& session, const edit::ElementScope& scope, Vector2f& low,
+                                Vector2f& high) const {
     bool any = false;
     const edit::UvLevel level = session.UvView().level;
     for (const u32 m : edit::UvMeshes(scope)) {

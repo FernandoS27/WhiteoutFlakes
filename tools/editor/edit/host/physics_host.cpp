@@ -8,6 +8,7 @@
 #include "documents/playback_controller.h"
 #include "edit/anim_clip_read.h"
 #include "edit/anim_sample.h"
+#include "edit/derived_value.h"
 #include "edit/drawn_file.h"
 #include "edit/edit_session.h"
 #include "edit/edit_units.h"
@@ -18,7 +19,9 @@
 #include "edit/host/edit_document_impl.h"
 #include "edit/mesh_pose.h"
 #include "edit/physics_edits.h"
+#include "edit/physics_game_line.h"
 #include "edit/physics_modes.h"
+#include "edit/physics_test.h"
 #include "edit/physics_tune.h"
 #include "edit/profile_edits.h"
 #include "edit/sc2_entry.h"
@@ -40,6 +43,26 @@ namespace {
 
 namespace wem = ::whiteout::models::wem;
 
+/// The Test's Report (EDIT_MODE_PHYSICS_MODES_PLAN.md P12) of one tab: pressed
+/// for, so each press is a key of its own.
+struct TestReport {
+    struct Key {
+        u32 generation = 0;
+        u32 press = 0;
+        bool operator==(const Key&) const = default;
+    };
+    edit::DerivedValue<Key, edit::TestMeasure> measure;
+    u32 press = 0;
+};
+
+/// *In the game* (P12) of one tab.
+struct GameLineKey {
+    u32 generation = 0;
+    wem::ProfileId profile = wem::ProfileId::Count;
+    bool operator==(const GameLineKey&) const = default;
+};
+using GameLineValue = edit::DerivedValue<GameLineKey, edit::GameLine>;
+
 } // namespace
 
 void EditService::SetPhysicsPreview(bool playing) {
@@ -57,64 +80,43 @@ void EditService::BlastPhysics() {
 }
 
 void EditService::MeasurePhysicsTest(f32 seconds) {
-    const Document* doc = documents_.Active();
-    const edit::EditSession* session = doc ? doc->state.edit.get() : nullptr;
-    if (session == nullptr || impl_->physics->reportRun.valid())
+    edit::EditSession* session = Session();
+    if (session == nullptr)
         return;
-    impl_->physics->reportRunSession = session->Serial();
-    impl_->physics->reportRunGeneration = session->Generation();
-    impl_->physics->reportRun = std::async(std::launch::async, [document = session->Document(), model = session->ModelIndex(),
-                                                       test = session->PhysicsView().test, seconds] {
-        return edit::MeasureTest(document, model, test, seconds);
-    });
+    TestReport& report = session->State<TestReport>();
+    if (report.measure.Last({session->Generation(), report.press}).working)
+        return;
+    struct Input {
+        wem::Document document;
+        u32 model = 0;
+        edit::PhysicsTestOptions test;
+    };
+    report.measure.Latest(
+        {session->Generation(), ++report.press}, session->Workers(),
+        [&] { return Input{session->Document(), session->ModelIndex(), session->PhysicsView().test}; },
+        [seconds](const Input& input) { return edit::MeasureTest(input.document, input.model, input.test, seconds); });
 }
 
 EditService::PhysicsReport EditService::PhysicsTestReport() {
-    if (impl_->physics->reportRun.valid() &&
-        impl_->physics->reportRun.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
-        impl_->physics->report = impl_->physics->reportRun.get();
-        impl_->physics->reportSession = impl_->physics->reportRunSession;
-        impl_->physics->reportGeneration = impl_->physics->reportRunGeneration;
-    }
-    PhysicsReport out;
-    out.running = impl_->physics->reportRun.valid();
-    const Document* doc = documents_.Active();
-    const edit::EditSession* session = doc ? doc->state.edit.get() : nullptr;
-    // Another tab's answer is none of this one's.
-    if (impl_->physics->report && session != nullptr && session->Serial() == impl_->physics->reportSession) {
-        out.measure = &*impl_->physics->report;
-        out.current = session->Generation() == impl_->physics->reportGeneration;
-    }
-    return out;
+    edit::EditSession* session = Session();
+    if (session == nullptr)
+        return {};
+    TestReport& report = session->State<TestReport>();
+    const auto shown = report.measure.Last({session->Generation(), report.press});
+    return {shown.value, shown && shown.key->generation == session->Generation(), shown.working};
 }
 
 EditService::PhysicsGameLineNow EditService::PhysicsGameLine() {
-    PhysicsHost& impl = *impl_->physics;
-    if (impl.gameLineRun.valid() &&
-        impl.gameLineRun.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
-        impl.gameLine = impl.gameLineRun.get();
-        impl.gameLineKey = impl.gameLineRunKey;
-    }
-    const Document* doc = documents_.Active();
-    const edit::EditSession* session = doc ? doc->state.edit.get() : nullptr;
+    edit::EditSession* session = Session();
     if (session == nullptr)
         return {};
-    const PhysicsHost::GameLineKey now{session->Serial(), session->Generation(), session->Profile()};
-    // Found again only when an edit or the profile moved it, one run at a time.
-    if (!impl.gameLineRun.valid() && !(impl.gameLine && impl.gameLineKey == now)) {
-        impl.gameLineRunKey = now;
-        impl.gameLineRun = std::async(std::launch::async, [document = session->Document(),
-                                                           model = session->ModelIndex(), profile = now.profile] {
-            return edit::GameLineOf(document, model, profile);
+    const GameLineKey key{session->Generation(), session->Profile()};
+    const auto shown = session->State<GameLineValue>().Latest(
+        key, session->Workers(), [&] { return std::pair(session->Document(), session->ModelIndex()); },
+        [profile = key.profile](const std::pair<wem::Document, u32>& input) {
+            return edit::GameLineOf(input.first, input.second, profile);
         });
-    }
-    PhysicsGameLineNow out;
-    // Another tab's answer is none of this one's.
-    if (impl.gameLine && impl.gameLineKey.session == now.session) {
-        out.line = &*impl.gameLine;
-        out.current = impl.gameLineKey == now;
-    }
-    return out;
+    return {shown.value, shown.fresh};
 }
 
 void EditService::KickPhysics(u32 node, const Vector3f& point, const Vector3f& velocity) {

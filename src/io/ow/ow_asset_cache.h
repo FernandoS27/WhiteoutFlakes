@@ -8,6 +8,7 @@
 // install cannot give (its key is unknown, or it is not shipped) is remembered
 // as missing.
 
+#include "io/install_ref.h"
 #include "io/ow/ow_catalog.h"
 #include "io/ow/ow_environment.h"
 #include "whiteout/flakes/types.h"
@@ -101,7 +102,7 @@ private:
     void ReadHairUvSets(std::span<OwMaterial> materials);
 
     IContentProvider* provider_ = nullptr;
-    std::string install_; ///< Whose files these are; empty when not known.
+    InstallRef install_; ///< Whose files these are.
     std::function<ClipLabels()> clipLabels_;
     std::filesystem::path catalogFile_;
     std::unique_ptr<OwCatalog> catalog_;

@@ -112,6 +112,8 @@ enforce tools/editor/edit/anim_key_write.cpp
 enforce tools/editor/edit/anim_key_write.h
 enforce tools/editor/edit/edit_session.cpp
 enforce tools/editor/edit/edit_session_state.cpp
+enforce tools/editor/edit/edit_session_live.cpp
+enforce tools/editor/edit/element_answers.cpp
 enforce tools/editor/edit/element_create.cpp
 enforce tools/editor/edit/element_edits.cpp
 enforce tools/editor/edit/element_edits_shared.h

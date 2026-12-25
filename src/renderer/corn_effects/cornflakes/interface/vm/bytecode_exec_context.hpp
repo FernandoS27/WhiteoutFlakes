@@ -9,8 +9,8 @@
 #include <cornflakes/interface/sim/proximity_hash.hpp>
 #include <cornflakes/interface/sim/spawn_event.hpp>
 #include <cornflakes/interface/vm/bytecode_trace.hpp>
-#include <cornflakes/interface/sim/external_store.hpp>
 #include <cornflakes/interface/vm/register_value.hpp>
+#include <cornflakes/interface/vm/strided_cells.hpp>
 
 #include <array>
 #include <cstddef>
@@ -20,6 +20,10 @@
 namespace whiteout::cornflakes {
 
 class ISceneQuery;
+
+namespace simt {
+struct PacketRegisters;
+}
 
 struct Mat4x3 {
     f32 m[3][4]{
@@ -72,7 +76,11 @@ struct EffectMotion {
 };
 
 struct BytecodeExecContext {
+    /// The registers of a script that runs on one particle. In a packet they are
+    /// a lane of the packet's.
     std::array<std::span<RegisterValue>, kScopeRegisterBuckets> scopeRegisters;
+    simt::PacketRegisters* packet = nullptr;
+    u32 lane = 0U;
     ExternalView externals;
     std::span<const std::byte> constantsPool;
     std::span<const FunctionBinding> functions;
@@ -109,23 +117,8 @@ struct BytecodeExecContext {
     // Local fix: the effect's motion; null reads as standing still.
     const EffectMotion* motion = nullptr;
 
-    std::array<f32, 3> spawnTranslate{0.0F, 0.0F, 0.0F};
-    std::array<f32, 4> spawnQuat{0.0F, 0.0F, 0.0F, 1.0F};
-    std::array<f32, 3> spawnScale{1.0F, 1.0F, 1.0F};
-
-    bool hasSpawnIntPayload = false;
-    u8 spawnIntPayloadWidth = 0;
-    std::array<i32, 4> spawnIntPayload{};
-    u32 spawnIntPayloadId = 0;
-    bool hasSpawnBoolPayload = false;
-    u8 spawnBoolPayloadWidth = 0;
-    std::array<i32, 4> spawnBoolPayload{};
-    u32 spawnBoolPayloadId = 0;
-
-    u32 spawnPositionPayloadId = 0;
-    u32 spawnOrientationPayloadId = 0;
-
-    std::array<PayloadFloatSlot, kMaxPayloadFloatSlots> spawnFloatSlots{};
+    /// The event the particle was born of.
+    const SpawnEvent* birth = nullptr;
 
     struct BuiltPayloadFloat {
         bool valid = false;
@@ -285,13 +278,11 @@ struct BytecodeExecContext {
 
 inline constexpr std::size_t kBytecodeExecContextPoolBytes =
     2U * sizeof(std::vector<f32>) + sizeof(std::vector<std::array<f32, 3>>);
-// Local fix: + 8 x 16 x 40 for PendingPayloadElement::floatLerps (6552 upstream),
-// + 8 for the B3 sceneQuery pointer and + 8 for the motion pointer. The census
-// is of the 64-bit layout; wasm32's 4-byte pointers make it 11540.
+// A thread runs script after script in one context. (The 64-bit layout.)
 static_assert(sizeof(void*) != 8 ||
-                  sizeof(BytecodeExecContext) - kBytecodeExecContextPoolBytes == 11688,
-              "BytecodeExecContext size changed -- update the M-3 field census above, "
-              "resetPerScopeRun(), and the arithmetic in SIMT_MIGRATION_PLAN.md §0 and §5/B4");
+                  sizeof(BytecodeExecContext) - kBytecodeExecContextPoolBytes == 11224,
+              "A new field: what a run leaves in it must not reach the next one. Clear it in "
+              "resetPerScopeRun(), or set it where LayerScripts binds the context.");
 
 inline BytecodeExecContext::EventCacheEntry* allocEventCacheEntry(BytecodeExecContext& ctx,
                                                                   u32 key) noexcept {

@@ -530,6 +530,73 @@ wem::Mesh TwinSheets() {
 
 } // namespace
 
+TEST_CASE("uv tools: a drag's target follows it, cut once where it tears", "[edit][uv][tools][stacks][move]") {
+    // One sheet of a stack dragged off its twin, frame by frame.
+    Bench bench(TwinSheets());
+    bench.session.UvView().level = edit::UvLevel::Island;
+    const uv::UvIslands islands = bench.Islands();
+    const std::span<const u32> one = islands.facesOf(1);
+    bench.session.UvPicksToChange().Of(0).faces.SetAll(std::vector<u32>(one.begin(), one.end()));
+    edit::UvTransformGesture gesture;
+    Ran(edit::BeginTransform(bench.Scope(), gesture));
+    bench.Refresh();
+    u64 made = 0;
+    for (u32 frame = 0; frame < 6; ++frame) {
+        const edit::ElementScope scope = bench.Scope();
+        const edit::UvPickTarget* target = edit::CachedUvTarget(scope, 0);
+        REQUIRE(target);
+        const u64 serial = target->serial;
+        CHECK((frame == 0 || target->made == made));
+        made = target->made;
+        edit::TrackTransform(scope, gesture, {0.05f * static_cast<f32>(frame + 1), 0.0f}, 0.1f, {1.0f, 1.0f});
+        edit::MoveUvTargets(scope, gesture.meshes, gesture.corners);
+        const edit::UvPickTarget* moved = edit::CachedUvTarget(scope, 0);
+        REQUIRE(moved);
+        CHECK(moved->serial != serial);
+        CHECK(moved->made == made);
+        const edit::UvPickTarget again = edit::MakeUvPickTarget(bench.View(), 0, 0);
+        CHECK(moved->stackOf == again.stackOf);
+        CHECK(moved->gridFaces == again.gridFaces);
+        CHECK(std::memcmp(moved->wedgeUv.data(), again.wedgeUv.data(), again.wedgeUv.size() * sizeof(Vector2f)) == 0);
+        CHECK(moved->stackOf[0] != moved->stackOf[1]);
+    }
+    CHECK(edit::EndTransform(bench.session, gesture));
+}
+
+TEST_CASE("uv tools: the panel's numbers are the islands' added up", "[edit][uv][tools][measures]") {
+    Bench bench(TwinSheets());
+    const auto check = [&] {
+        const edit::ElementScope scope = bench.Scope();
+        const auto measures = edit::LatestMeasures(scope);
+        REQUIRE(measures);
+        REQUIRE(measures.fresh);
+        const edit::UvSummary got = edit::Summarise(scope, *measures.value);
+        CHECK(got.density == edit::SelectionDensity(scope, 1024));
+        const uv::UvIslands islands = bench.Islands();
+        const std::vector<f32> stretch = uv::FaceStretch(bench.View(), islands, 0);
+        const edit::UvSelection* picks = bench.session.UvPicks().Find(0);
+        f64 sum = 0.0;
+        u32 count = 0;
+        f32 worst = 0.0f;
+        for (u32 f = 0; f < stretch.size(); ++f) {
+            bool in = !picks || picks->faces.Empty();
+            for (const u32 g : picks ? picks->faces.Items() : std::vector<u32>{})
+                in = in || islands.islandOf(g) == islands.islandOf(f);
+            if (!in || stretch[f] <= 0.0f)
+                continue;
+            sum += stretch[f];
+            ++count;
+            worst = std::max(worst, stretch[f]);
+        }
+        CHECK(got.stretchWorst == worst);
+        CHECK(std::abs(got.stretchMean - static_cast<f32>(sum / std::max(count, 1u))) < 1e-5f);
+    };
+    check();
+    bench.session.UvView().level = edit::UvLevel::Face;
+    bench.session.UvPicksToChange().Of(0).faces.SetAll(std::vector<u32>{2});
+    check();
+}
+
 TEST_CASE("uv tools: a window click takes every twin, Alt one", "[edit][uv][tools][stacks]") {
     Bench bench(TwinSheets());
     const edit::UvPickTarget* target = edit::CachedUvTarget(bench.Scope(), 0);
@@ -667,7 +734,7 @@ TEST_CASE("uv tools: the projector cancelled over a mesh its open welded gives b
     bench.SelectAllFaces();
     const u32 shipped = bench.session.TopologyNumbering(0);
     const std::shared_ptr<edit::UvProjector> state = OpenHeld(bench, uv::ProjectShape::Planar, edit::UvProjectAxis::Fit);
-    CHECK(state->welded == std::vector<u32>{0});
+    CHECK(geom::IsModelled(bench.session.Document().models[0].meshes[0]));
     const u32 welded = bench.session.TopologyNumbering(0);
     CHECK(welded != shipped);
     edit::TurnProjector(*state);
@@ -1359,7 +1426,7 @@ TEST_CASE("uv tools: two meshes on one image pack on one map (W14)", "[edit][uv]
     // The body's map is the file's, in the tile's lower-left quarter; the
     // cape was mapped onto the same place.
     const auto quarter = [](wem::Mesh mesh) {
-        const std::span<Vector2f> uvs = mesh.attributes.get<Vector2f>(geom::names::uv(0), geom::Domain::Halfedge);
+        const auto uvs = mesh.attributes.edit<Vector2f>(geom::names::uv(0), geom::Domain::Halfedge);
         for (Vector2f& p : uvs)
             p = p * 0.5f;
         return mesh;

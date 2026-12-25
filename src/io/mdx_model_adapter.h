@@ -1,6 +1,7 @@
 #pragma once
 
 #include <filesystem>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -9,6 +10,10 @@
 #include "io/mdx_animation.h"
 #include "whiteout/flakes/model_source.h"
 #include "whiteout/flakes/types.h"
+
+namespace whiteout::models::wem {
+struct MdxExportMap;
+}
 
 namespace whiteout::flakes::io {
 
@@ -24,6 +29,14 @@ public:
     ///        the editor's cloth, which hands the renderer the faces it moves.
     void SetDeformableGeosets(std::vector<i32> geosets) {
         deformable_ = std::move(geosets);
+    }
+    /// @brief The numbering of the conversion this model came out of, for a
+    ///        host that edits the document it draws; null for any other model.
+    void SetDrawnMap(std::shared_ptr<const ::whiteout::models::wem::MdxExportMap> map) {
+        drawnMap_ = std::move(map);
+    }
+    const std::shared_ptr<const ::whiteout::models::wem::MdxExportMap>& DrawnMap() const {
+        return drawnMap_;
     }
     /// @brief Reads a texture only normal or packed slots bind as linear,
     ///        whatever its file is called: an interchange file's maps follow no
@@ -101,6 +114,7 @@ private:
 
     std::vector<i32> boneGateGeoset_;
     std::vector<i32> deformable_;
+    std::shared_ptr<const ::whiteout::models::wem::MdxExportMap> drawnMap_;
     std::vector<bool> linear_; ///< By texture; empty leaves it to the file names.
 
     i32 MapPE2FilterMode(whiteout::u32 mdxMode) const;

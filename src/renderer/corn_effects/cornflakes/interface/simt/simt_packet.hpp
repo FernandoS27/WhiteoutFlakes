@@ -19,53 +19,17 @@ using LaneMask = u32;
 inline constexpr LaneMask kAllLanesLive =
     kSimtLanes >= 32U ? 0xFFFFFFFFU : static_cast<LaneMask>((1ULL << kSimtLanes) - 1ULL);
 
-inline constexpr LaneMask maskForLiveCount(std::size_t count) noexcept {
-    if (count >= kSimtLanes) {
-        return kAllLanesLive;
-    }
-    if (count == 0U) {
-        return 0U;
-    }
-    return static_cast<LaneMask>((1ULL << count) - 1ULL);
-}
+/// The registers a script reads before it writes them, as the packet's layout
+/// numbers them.
+struct LastingRegisters {
+    std::span<const u32> kept;  ///< Each lane has these in its `lasting` cells, in this order.
+    std::span<const u32> blank; ///< Nothing writes these: they are empty.
+};
 
-inline constexpr bool laneIsLive(LaneMask mask, std::size_t lane) noexcept {
-    return lane < kSimtLanes && ((mask >> lane) & 1U) != 0U;
-}
-
-inline constexpr std::size_t liveLaneCount(LaneMask mask) noexcept {
-    std::size_t n = 0;
-    for (std::size_t i = 0; i < kSimtLanes; ++i) {
-        n += ((mask >> i) & 1U);
-    }
-    return n;
-}
-
+/// The particles that run together, one a lane.
 struct SimtPacket {
-    std::span<BytecodeExecContext* const> laneContexts;
-
-    LaneMask executionMask = kAllLanesLive;
-
-    std::size_t baseParticleIndex = 0U;
-
-    std::span<const std::size_t> laneParticles;
-
-    static constexpr std::size_t kNoParticle = static_cast<std::size_t>(-1);
-
-    bool isLive(std::size_t lane) const noexcept {
-        return laneIsLive(executionMask, lane) && lane < laneContexts.size() &&
-               laneContexts[lane] != nullptr;
-    }
-
-    LaneMask liveMask() const noexcept {
-        LaneMask m = 0U;
-        for (std::size_t lane = 0; lane < kSimtLanes; ++lane) {
-            if (isLive(lane)) {
-                m |= (1U << lane);
-            }
-        }
-        return m;
-    }
+    std::span<BytecodeExecContext* const> contexts; ///< Null: the lane is unused.
+    std::span<RegisterValue* const> lasting; ///< Cells kPageSlots apart, as in a `ParticlePage`.
 };
 
 }

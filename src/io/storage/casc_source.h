@@ -31,7 +31,6 @@
 #include <whiteout/storages/casc/storage.h>
 
 #include <array>
-#include <atomic>
 #include <memory>
 #include <span>
 #include <mutex>
@@ -43,14 +42,10 @@ namespace whiteout::flakes::io {
 class ProgressMonitor;
 
 struct CascSourceOptions {
-    // Warcraft III's mod-prefix chain. Non-null enables it, and the tier it
-    // points at picks which overlay leads — the same dance as the game's own
-    // W3Data::OpenMod, whose three tiers it names. Every other product stores
-    // bare paths and leaves this null.
-    //
-    // A pointer rather than a copy because the host changes tier at runtime
-    // and a reopen for that would be absurd.
-    const std::atomic<Wc3ArtTier>* artTier = nullptr;
+    // Warcraft III's mod-prefix chain; the tier a read asks for picks which
+    // overlay leads — the same dance as the game's own W3Data::OpenMod, whose
+    // three tiers it names. Every other product stores bare paths.
+    bool modChain = false;
 
     // Reads by fileDataID (World of Warcraft). Costs nothing until an id is
     // actually asked for.
@@ -98,7 +93,7 @@ public:
                                             std::string& error,
                                             ProgressMonitor* progress = nullptr);
 
-    bool Read(const std::string& path, SourceRead& out) const override;
+    bool Read(const std::string& path, Wc3ArtTier tier, SourceRead& out) const override;
     bool ReadLocale(const std::string& path, std::string_view locale, SourceRead& out) const override;
     bool ReadById(u32 fileId, SourceRead& out) const override;
     u32 FileIdForPath(const std::string& path) const override;
@@ -118,9 +113,9 @@ private:
     CascSource(std::shared_ptr<const SharedCasc> shared, const CascSourceOptions& opts,
                std::string_view speechLocale);
 
-    // The prefixes a read tries for the current tier: one empty prefix for a
-    // product without a mod chain.
-    std::span<const char* const> Prefixes() const;
+    // The prefixes a read tries for @p tier: one empty prefix for a product
+    // without a mod chain.
+    std::span<const char* const> Prefixes(Wc3ArtTier tier) const;
 
     // One stem, every extension this source knows, under each of `prefixes` in
     // turn. True on a hit.
@@ -143,7 +138,7 @@ private:
     // — `casc::Storage`'s read API takes its own shared lock, so concurrent
     // reads through one handle need nothing here.
     std::shared_ptr<const SharedCasc> shared_;
-    const std::atomic<Wc3ArtTier>* artTier_ = nullptr;
+    bool modChain_ = false;
     // Warcraft III: each tier's chain with the install's speech locale
     // (Wc3ModChain), and the prefixes a read walks, pointing into it.
     std::array<std::vector<std::string>, 3> chains_;

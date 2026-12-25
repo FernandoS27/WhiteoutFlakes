@@ -1,103 +1,78 @@
 #pragma once
 
-#include <cornflakes/interface/binding/layer_program.hpp>
-#include <cornflakes/interface/core/arena.hpp>
-#include <cornflakes/interface/diagnostics/issue.hpp>
-#include <cornflakes/interface/sim/external_store.hpp>
-#include <cornflakes/interface/sim/layer_tick_harness.hpp>
-#include <cornflakes/interface/simt/packet_register_file.hpp>
-#include <cornflakes/interface/simt/pool_register_file.hpp>
-#include <cornflakes/interface/simt/simt_interpreter.hpp>
+#include <cornflakes/interface/core/types.hpp>
+#include <cornflakes/interface/sim/particle_page.hpp>
 
-#include <array>
 #include <cstddef>
-#include <span>
+#include <memory>
+#include <optional>
 #include <vector>
 
 namespace whiteout::cornflakes {
 
+/// A layer's particles, by slot. The slots are counted, not stored: a slot's
+/// number seeds its particle, so which slot a birth takes is part of the
+/// picture, but only a page with a living particle takes memory.
 class ParticlePool {
 public:
-    ParticlePool() = default;
+    static constexpr std::size_t kMaxSlots = std::size_t{1} << 17U;
 
-    void resize(std::size_t count);
+    /// @p cellsPerParticle: the layer's fields and lasting registers.
+    explicit ParticlePool(std::size_t cellsPerParticle = 0U) : cellsPerParticle_(cellsPerParticle) {}
 
     std::size_t size() const noexcept {
-        return particles_.size();
+        return slots_;
+    }
+    void setSize(std::size_t slots);
+
+    std::size_t livingCount() const noexcept;
+
+    /// The first slot from @p from on, then from 0, that holds no living
+    /// particle; none when all do.
+    std::optional<std::size_t> freeSlot(std::size_t from) const noexcept;
+
+    /// A newborn in @p slot, with nothing of the slot's last one but its fields,
+    /// which its init sets.
+    ParticleRef birth(std::size_t slot);
+
+    /// The living particle of a slot, or none.
+    const ParticlePage* livingPage(std::size_t slot) const noexcept {
+        const ParticlePage* page = slot < slots_ ? pages_[slot / kPageSlots].get() : nullptr;
+        return page != nullptr && page->lives(slot % kPageSlots) ? page : nullptr;
     }
 
-    LayerTickHarness& particle(std::size_t i) noexcept {
-        return particles_[i];
-    }
-    const LayerTickHarness& particle(std::size_t i) const noexcept {
-        return particles_[i];
-    }
-
-    void resizeForLayer(const LayerProgram& layer);
-
-    bool initBatch(const LayerProgram& layer, u32 baseSeed, IArena& arena, IssueBag& issues);
-
-    bool initRange(const LayerProgram& layer, u32 baseSeed, std::size_t startIdx, std::size_t count,
-                   IArena& arena, IssueBag& issues);
-
-    bool tickBatch(const LayerProgram& layer, IArena& arena, IssueBag& issues);
-
-    struct SimtTickResult {
-        bool ok = true;
-        bool ranSimt = false;
-        std::size_t packetsRun = 0U;
-        std::size_t particlesRun = 0U;
-    };
-
-    SimtTickResult tickBatchSimt(const LayerProgram& layer, IArena& arena, IssueBag& issues);
-
-    // Local fix (B1): while on, a batch evolves only the particles this
-    // frame's kills left owing an evolve on death, not the live ones.
-    void setDeathPass(bool on) noexcept {
-        deathPass_ = on;
+    /// In slot order. @p f takes the page and the lane in it.
+    template <class F>
+    void forEachLiving(F&& f) const {
+        for (const auto& page : pages_) {
+            if (page != nullptr) {
+                const ParticlePage& p = *page;
+                forEachLane(p.living(), [&](u32 lane) { f(p, lane); });
+            }
+        }
     }
 
-    void enablePoolRegisters(const LayerProgram& layer);
-
-    bool poolRegistersEnabled() const noexcept {
-        return poolRegistersEnabled_;
+    template <class F>
+    void forEachPage(F&& f) {
+        for (const auto& page : pages_) {
+            if (page != nullptr) {
+                f(*page);
+            }
+        }
     }
 
-    std::span<const RegisterValue> materialiseBank(std::size_t particle, u8 bank) const;
+    /// Ends every particle; the slots stay counted.
+    void clear() noexcept;
+
+    /// Takes back the pages in which nothing lives any more. A few are kept for
+    /// the next births.
+    void sweep();
 
 private:
-    std::vector<LayerTickHarness> particles_;
-
-    ExternalStore externals_;
-
-    void rebindExternals();
-    LayerTickHarness::Config layout_{};
-    bool layoutKnown_ = false;
-
-    std::array<simt::PoolRegisterFile, kScopeRegisterBuckets> poolRegisters_;
-
-    simt::PacketRegisterLayout evolveLayout_;
-    simt::PoolPublishTargets poolTargets_{};
-    bool poolRegistersEnabled_ = false;
-    bool deathPass_ = false;
-
-    bool evolves(const LayerTickHarness& p) const noexcept {
-        return deathPass_ ? p.owesEvolveOnDeath() : !p.wasDeadAtFrameStart();
-    }
-
-    mutable std::array<std::vector<RegisterValue>, kScopeRegisterBuckets> materialiseScratch_;
-
-    void syncPoolRegisterFiles();
-    void seedPoolRegisters(std::size_t particle);
-
-#if defined(CORNFLAKES_SIMT_PROBE)
-    unsigned long long probeLastPoolBytes_ = 0U;
-    unsigned long long probeLastAosBytes_ = 0U;
-#endif
+    std::size_t cellsPerParticle_ = 0U;
+    std::size_t slots_ = 0U;
+    std::vector<std::unique_ptr<ParticlePage>> pages_; ///< Null where nothing lives.
+    std::vector<std::unique_ptr<ParticlePage>> spare_;
 };
-
-#if defined(CORNFLAKES_SIMT_PROBE)
-void reportSimtProbe() noexcept;
-#endif
 
 }

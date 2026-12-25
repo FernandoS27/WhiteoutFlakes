@@ -211,7 +211,7 @@ void Ribbon::Build(UiFrame& frame) {
             // worth more than a path the tab already names.
             const std::string& editStatus = ctx_.app.Edit().Status();
             const std::filesystem::path& model = ctx_.app.Documents().ActiveState().modelPath;
-            if (Mode() == ViewerMode::Edit && !editStatus.empty())
+            if ((Mode() == ViewerMode::Edit || ctx_.app.Edit().Entering()) && !editStatus.empty())
                 ui::RibbonMenuStatus(editStatus.c_str());
             else if (!model.empty())
                 ui::RibbonMenuStatus(io::PathToUtf8(model).c_str());
@@ -473,7 +473,7 @@ void Ribbon::BuildEditGroup(UiFrame& frame) {
             // tooltip says WHICH of §1.1's three conditions failed.
             const ModelCapabilities caps = app.Exports().Capabilities();
             const bool pressed = ui::RibbonButton("##editmodel", ui::Icon::Edit, i18n::tr("ribbon.edit"),
-                                                  caps.editable);
+                                                  caps.editable && !app.Edit().Entering());
             const ui::PopupAnchor anchor = ui::ItemPopupAnchor();
             // A conversion optimizes the document it makes, and what it does
             // is the user's to choose as it happens: asked first, unless told
@@ -485,7 +485,7 @@ void Ribbon::BuildEditGroup(UiFrame& frame) {
                     (starcraft ? app.Edit().Sc2Entry().ask : app.Edit().Optimize().ask))
                     ImGui::OpenPopup("##editentry");
                 else
-                    app.Edit().Enter();
+                    app.Edit().EnterOffFrame();
             }
             if (ShotHolds("##editmodel"))
                 ImGui::OpenPopup("##editentry", ImGuiPopupFlags_NoReopen);
@@ -509,7 +509,7 @@ void Ribbon::BuildEditGroup(UiFrame& frame) {
                 ImGui::Separator();
                 if (ImGui::Button(i18n::tr("ribbon.edit.enter"))) {
                     ImGui::CloseCurrentPopup();
-                    app.Edit().Enter();
+                    app.Edit().EnterOffFrame();
                 }
                 ImGui::SameLine();
                 if (ImGui::Button(i18n::tr("app.cancel")))

@@ -183,8 +183,7 @@ struct Bounds2 {
     }
 };
 
-/// The session's UV cache: per mesh, the target and what it was made at, and
-/// how many targets it has made, which each one carries as its serial.
+/// The session's UV cache: per mesh, the target and what it was made at.
 struct UvTargetCache {
     struct Entry {
         ViewKey key;
@@ -192,15 +191,12 @@ struct UvTargetCache {
         u32 generation = ~0u;
         bool valid = false;
         UvPickTarget target;
+
+        bool IsOf(const ViewKey& view, u32 at, u32 now) const {
+            return valid && key == view && set == at && generation == now;
+        }
     };
     std::vector<Entry> meshes;
-    u64 built = 0;
-    /// The checks, and what they were made at.
-    UvProblems problems;
-    u32 problemsSet = ~0u;
-    u32 problemsGeneration = ~0u;
-    u64 problemsOptions = ~0ull;
-    bool problemsValid = false;
 };
 
 /// One pack map per image (R§10) over @p meshes, with every other mesh that
@@ -300,7 +296,7 @@ UvRefusal MapSelection(const ElementScope& scope, Map map) {
         return {"edit.uv.refused.empty_selection"};
     return OverSelection(scope, [&](u32 m, wem::Mesh& mesh) -> UvRefusal {
         const uv::UvIslands islands = uv::BuildUvIslands(mesh, set);
-        const std::span<Vector2f> uvs =
+        const auto uvs =
             mesh.attributes.getOrCreate<Vector2f>(geom::names::uv(set), geom::Domain::Halfedge, geom::AttrType::F32x2);
         for (const u32 c : MovedCorners(scope, m, mesh, islands))
             if (c < uvs.size())

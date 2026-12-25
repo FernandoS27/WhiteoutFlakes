@@ -83,32 +83,9 @@ CornEffectsGfxBackend::CornEffectsGfxBackend(const Init& init)
       textures_(init.textures), samplers_(init.samplers), assets_(init.assets),
       slotAcquire_(init.slotAcquire) {}
 
-CornEffectsGfxBackend::~CornEffectsGfxBackend() {
-    // Release any AssetManager slots prepare() acquired for diffuse
-    // textures. Without this each emitter teardown leaks one slot ref
-    // per layer, which would keep texture handles alive past the
-    // model's lifetime.
-    ReleaseSlots();
-    // GPU buffers used to live here; now the owning CornEffectsService
-    // shares one VB/IB/CB set across every emitter — nothing to free.
-}
-
-void CornEffectsGfxBackend::ReleaseSlots() {
-    if (!assets_)
-        return;
-    for (auto& states : layerStates_) {
-        for (auto& ls : states) {
-            for (const std::uint32_t slot : {ls.diffuseSlot, ls.alphaLutSlot, ls.extras.normalSlot, ls.extras.ormSlot})
-                if (slot != 0)
-                    assets_->Release(slot);
-        }
-    }
-    for (auto& states : d2rStates_)
-        for (auto& st : states)
-            for (const std::uint32_t slot : st.slots)
-                if (slot != 0)
-                    assets_->Release(slot);
-}
+// The GPU buffers are the owning CornEffectsService's: one VB/IB/CB set shared
+// across every emitter.
+CornEffectsGfxBackend::~CornEffectsGfxBackend() = default;
 
 const CornEffectsGfxBackend::D2rFxState* CornEffectsGfxBackend::D2rState(u32 layerIdx, u32 rendererIdx) const {
     if (layerIdx >= d2rStates_.size() || rendererIdx >= d2rStates_[layerIdx].size())
@@ -117,7 +94,8 @@ const CornEffectsGfxBackend::D2rFxState* CornEffectsGfxBackend::D2rState(u32 lay
 }
 
 void CornEffectsGfxBackend::PrepareD2r(std::span<const ::whiteout::cornflakes::LayerProgram> layers) {
-    d2rStates_.assign(layers.size(), {});
+    d2rStates_.clear();
+    d2rStates_.resize(layers.size());
     for (std::size_t i = 0; i < layers.size(); ++i) {
         const auto& lp = layers[i];
         auto& states = d2rStates_[i];
@@ -127,11 +105,8 @@ void CornEffectsGfxBackend::PrepareD2r(std::span<const ::whiteout::cornflakes::L
             st.material = ReadD2rFxMaterial(lp.renderers[r]);
             RendererState& ls = layerStates_[i][r];
             // The BLS program draws none of it: no diffuse, LUT or lit maps.
-            for (std::uint32_t* slot : {&ls.diffuseSlot, &ls.alphaLutSlot, &ls.extras.normalSlot, &ls.extras.ormSlot}) {
-                if (*slot != 0 && assets_)
-                    assets_->Release(*slot);
-                *slot = 0;
-            }
+            for (assets::AssetClaim* slot : {&ls.diffuse, &ls.alphaLut, &ls.extras.normalMap, &ls.extras.ormMap})
+                slot->Drop();
             // A lit or liquid quad carries its normal and tangent, as the game's
             // billboarder builds them for the lit programs.
             ls.extras.lit = st.material.lit || st.material.liquid;
@@ -147,7 +122,7 @@ void CornEffectsGfxBackend::PrepareD2r(std::span<const ::whiteout::cornflakes::L
                 // The effect names its maps from the storage's `data` root.
                 const std::string& map = st.material.maps[m];
                 const std::string key = map.starts_with("data/") ? "data:" + map : map;
-                st.slots[m] = slotAcquire_(key, D2rFxMaterial::Linear(m));
+                st.maps[m] = slotAcquire_(key, D2rFxMaterial::Linear(m));
             }
         }
     }
@@ -155,10 +130,6 @@ void CornEffectsGfxBackend::PrepareD2r(std::span<const ::whiteout::cornflakes::L
 
 bool CornEffectsGfxBackend::prepare(std::span<const ::whiteout::cornflakes::LayerProgram> layers,
                                     ::whiteout::cornflakes::IssueBag& /*issues*/) {
-    // Release any slots a previous prepare() owned — emitters get
-    // re-prepared when their .pkb is re-acquired, and we don't want to
-    // leak slot refs across re-prepares.
-    ReleaseSlots();
     d2rStates_.clear();
     layerStates_.clear();
     layerStates_.resize(layers.size());
@@ -166,7 +137,7 @@ bool CornEffectsGfxBackend::prepare(std::span<const ::whiteout::cornflakes::Laye
     for (std::size_t i = 0; i < layers.size(); ++i) {
         const auto& lp = layers[i];
         auto& states = layerStates_[i];
-        states.assign(lp.renderers.size(), RendererState{});
+        states.resize(lp.renderers.size());
 
         for (std::size_t r = 0; r < lp.renderers.size(); ++r) {
             auto& st = states[r];
@@ -189,12 +160,12 @@ bool CornEffectsGfxBackend::prepare(std::span<const ::whiteout::cornflakes::Laye
             // the texture bytes and Apply runs, TextureOf returns the real
             // handle automatically. No per-frame retry needed.
             if (slotAcquire_ && !rr.diffuseTexturePath.empty()) {
-                st.diffuseSlot = slotAcquire_(rr.diffuseTexturePath, false);
+                st.diffuse = slotAcquire_(rr.diffuseTexturePath, false);
             }
             // The remap is a curve: `pkMaterialCacheEntry::Initialize` loads
             // its slot 1 with no sRGB view, as it does the normal map.
             if (slotAcquire_ && rr.hasAlphaLut && st.cursor && !rr.alphaRemapMapPath.empty()) {
-                st.alphaLutSlot = slotAcquire_(rr.alphaRemapMapPath, true);
+                st.alphaLut = slotAcquire_(rr.alphaRemapMapPath, true);
             }
             // The game lights a renderer whose `Lit` names a normal map, and
             // binds its specular map beside it (`pkMaterialCacheEntry::Initialize`
@@ -202,9 +173,9 @@ bool CornEffectsGfxBackend::prepare(std::span<const ::whiteout::cornflakes::Laye
             DrawExtras& x = st.extras;
             x.lit = rr.isLit && !rr.litNormalMapPath.empty();
             if (x.lit && slotAcquire_) {
-                x.normalSlot = slotAcquire_(rr.litNormalMapPath, true);
+                x.normalMap = slotAcquire_(rr.litNormalMapPath, true);
                 if (!rr.litSpecularMapPath.empty())
-                    x.ormSlot = slotAcquire_(rr.litSpecularMapPath, false);
+                    x.ormMap = slotAcquire_(rr.litSpecularMapPath, false);
             }
             x.soft = rr.hasSoftParticles && rr.softParticlesDistance > 0.0f;
             x.softnessDistance = rr.softParticlesDistance;
@@ -244,7 +215,7 @@ bool CornEffectsGfxBackend::prepare(std::span<const ::whiteout::cornflakes::Laye
             // The LUT's V axis is the `random` attribute, and the PS only
             // compiles the remap under HAS_RANDOM_UV — so the two flags move
             // together, and only once we actually have a LUT to bind.
-            flags.hasAlphaLut = (st.alphaLutSlot != 0);
+            flags.hasAlphaLut = static_cast<bool>(st.alphaLut);
             flags.hasRandom = flags.hasAlphaLut;
             // Every lit / soft combination, since the frame may offer neither
             // the lighting nor the depth they read.
@@ -274,7 +245,7 @@ std::uint32_t CornEffectsGfxBackend::LayerDiffuseSlot(u32 layerIdx, u32 renderer
     const auto& states = layerStates_[layerIdx];
     if (rendererIdx >= states.size())
         return 0;
-    return states[rendererIdx].diffuseSlot;
+    return states[rendererIdx].diffuse.Slot();
 }
 
 const CornEffectsGfxBackend::DrawExtras* CornEffectsGfxBackend::Extras(u32 layerIdx,
@@ -304,7 +275,7 @@ std::uint32_t CornEffectsGfxBackend::LayerAlphaLutSlot(u32 layerIdx, u32 rendere
     const auto& states = layerStates_[layerIdx];
     if (rendererIdx >= states.size())
         return 0;
-    return states[rendererIdx].alphaLutSlot;
+    return states[rendererIdx].alphaLut.Slot();
 }
 
 void CornEffectsGfxBackend::submit(std::span<const ::whiteout::cornflakes::RenderPacket> packets,
@@ -386,9 +357,7 @@ void CornEffectsGfxBackend::submit(std::span<const ::whiteout::cornflakes::Rende
     std::vector<PacketCache> cache;
     cache.reserve(packets.size());
     std::vector<D2rFxStreams> d2rStreams;
-    std::vector<u32> packetOf;
-    std::vector<u32> partOf;
-    std::vector<f32> depthOf;
+    depthOrder_.Clear();
 
     for (const auto& pkt : packets) {
         if (pkt.cls != ::whiteout::cornflakes::RendererClass::Billboard)
@@ -445,10 +414,8 @@ void CornEffectsGfxBackend::submit(std::span<const ::whiteout::cornflakes::Rende
         cache.push_back(pc);
 
         for (u32 p = 0; p < pc.particleCount; ++p) {
-            // particleCount is the POOL CAPACITY, not the live count. A
-            // particle whose renderer Enabled pin reads 0 keeps real
-            // position/size/colour, so this gate — not the dead-particle
-            // proxy below — is what culls it.
+            // A particle whose renderer Enabled pin reads 0 keeps real
+            // position/size/colour, so only this gate culls it.
             if (p < pc.enabledCount && pc.enabled[p] == 0.0f)
                 continue;
             const f32 pSize = pc.sizeX(p, 1.0f);
@@ -456,8 +423,6 @@ void CornEffectsGfxBackend::submit(std::span<const ::whiteout::cornflakes::Rende
             if (pSize == 0.0f && pAlpha == 0.0f)
                 continue;
 
-            packetOf.push_back(packetIdx);
-            partOf.push_back(p);
             f32 depth = 0.0f;
             if (p < pc.positions.size()) {
                 const f32 wx = pc.positions[p].x;
@@ -465,7 +430,7 @@ void CornEffectsGfxBackend::submit(std::span<const ::whiteout::cornflakes::Rende
                 const f32 wz = pc.positions[p].z;
                 depth = wx * v.data[0][2] + wy * v.data[1][2] + wz * v.data[2][2] + v.data[3][2];
             }
-            depthOf.push_back(depth);
+            depthOrder_.Add(depth, packetIdx, p);
         }
     }
     SubmitMeshes(packets);
@@ -474,27 +439,19 @@ void CornEffectsGfxBackend::submit(std::span<const ::whiteout::cornflakes::Rende
         SubmitD2rLights(packets);
         SubmitD2rDecals(packets);
     }
-    if (packetOf.empty()) {
+    if (depthOrder_.Empty()) {
         SubmitRibbons(packets, view);
         return;
     }
 
-    std::vector<u32> order(packetOf.size());
-    for (u32 i = 0; i < order.size(); ++i)
-        order[i] = i;
     // Back-to-front. Our view is left-handed (look_at_lh_sgcompat puts
     // +zaxis = forward in column 2), so `depth` grows with distance and the
     // farthest particle must come first. The GL reference sorts ascending
     // because its right-handed view makes the same expression negative in
     // front — porting that comparator verbatim inverted the order.
-    // Index tie-break: particles spawned together at one point have identical
-    // depth, and without it their blend order was whatever std::sort happened
-    // to produce.
-    std::sort(order.begin(), order.end(), [&](u32 a, u32 b) {
-        if (depthOf[a] != depthOf[b])
-            return depthOf[a] > depthOf[b];
-        return a < b;
-    });
+    // Those at one depth stay in slot order: particles spawned together at one
+    // point have identical depth.
+    const std::span<const DepthOrder::Item> order = depthOrder_.Sorted();
 
     const size_t totalLive = order.size();
     auto& verts   = pending_.verts;
@@ -517,10 +474,9 @@ void CornEffectsGfxBackend::submit(std::span<const ::whiteout::cornflakes::Rende
                          pc.blendMode, rs.vsPerm, rs.psPerm});
     };
 
-    for (size_t k = 0; k < order.size(); ++k) {
-        const u32 entry = order[k];
-        const u32 packetIdx = packetOf[entry];
-        const u32 p = partOf[entry];
+    for (const DepthOrder::Item& item : order) {
+        const u32 packetIdx = item.packet;
+        const u32 p = item.particle;
         const PacketCache& pc = cache[packetIdx];
         const auto& ls = layerStates_[pc.layerValue][pc.rendererIndex];
 
@@ -651,7 +607,7 @@ void CornEffectsGfxBackend::submit(std::span<const ::whiteout::cornflakes::Rende
 
             const u32 cb = static_cast<u32>(verts.size());
             const Vector4f cpivot = instancePivot_;
-            const f32 caprnd = (ls.alphaLutSlot != 0 && p < pc.cursorCount) ? pc.cursors[p] : 0.0f;
+            const f32 caprnd = (ls.alphaLut && p < pc.cursorCount) ? pc.cursors[p] : 0.0f;
             Vector3f capNormal{0.0f, 0.0f, 1.0f};
             Vector4f capTangent{1.0f, 0.0f, 0.0f, 1.0f};
             if (ls.extras.lit)
@@ -856,7 +812,7 @@ void CornEffectsGfxBackend::submit(std::span<const ::whiteout::cornflakes::Rende
         const Vector4f pivot = instancePivot_;
         const Vector4f slot5 = {atlasCursor, 0.0f, 0.0f, 0.0f};
         const Vector3f cvp[4] = {c0v, c1v, c2v, c3v};
-        const f32 rnd = (ls.alphaLutSlot != 0 && p < pc.cursorCount) ? pc.cursors[p] : 0.0f;
+        const f32 rnd = (ls.alphaLut && p < pc.cursorCount) ? pc.cursors[p] : 0.0f;
         Vector3f quadNormal{0.0f, 0.0f, 1.0f};
         Vector4f quadTangent{1.0f, 0.0f, 0.0f, 1.0f};
         if (ls.extras.lit)

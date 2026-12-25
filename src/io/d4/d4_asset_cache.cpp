@@ -41,9 +41,11 @@ D4AssetCache::D4AssetCache(IContentProvider* provider) : provider_(provider) {}
 D4AssetCache::~D4AssetCache() = default;
 
 void D4AssetCache::SetContentProvider(IContentProvider* provider) {
-    if (provider_ == provider)
+    const InstallRef from(provider);
+    if (provider_ == provider && from.Same(install_))
         return;
     provider_ = provider;
+    install_ = from;
     moved_ = tried_;
 }
 

@@ -598,26 +598,28 @@ TEST_CASE("a root that holds its offset in the clips rides, and one that drifts 
     wem::RigDetectOptions options;
     options.poses.clipCount = [] { return 2u; };
     options.poses.keyTimes = [](u32) { return std::vector<f32>{0, 100, 200, 300, 400}; };
-    options.poses.worldAt = [&](u32 clip, f32 ms) {
-        std::vector<Matrix44f> frames(count, Matrix44f::identity());
-        for (u32 n = 0; n < count; ++n) {
-            const Vector3f p = rig.model.nodes.nodes[n].pivot;
-            frames[n].data[3][0] = p.x;
-            frames[n].data[3][1] = p.y;
-            frames[n].data[3][2] = p.z;
-        }
-        const f32 t = ms / 100.0f + static_cast<f32>(clip) * 5.0f;
-        // The hand swings out and back; the held root goes with it exactly;
-        // the drifter wanders off on its own.
-        const auto move = [&](u32 n, const Vector3f& by) {
-            frames[n].data[3][0] += by.x;
-            frames[n].data[3][1] += by.y;
-            frames[n].data[3][2] += by.z;
+    options.poses.sampler = [&](u32 clip) -> wem::RigPoses::Sampler {
+        return [&, clip](f32 ms) {
+            std::vector<Matrix44f> frames(count, Matrix44f::identity());
+            for (u32 n = 0; n < count; ++n) {
+                const Vector3f p = rig.model.nodes.nodes[n].pivot;
+                frames[n].data[3][0] = p.x;
+                frames[n].data[3][1] = p.y;
+                frames[n].data[3][2] = p.z;
+            }
+            const f32 t = ms / 100.0f + static_cast<f32>(clip) * 5.0f;
+            // The hand swings out and back; the held root goes with it exactly;
+            // the drifter wanders off on its own.
+            const auto move = [&](u32 n, const Vector3f& by) {
+                frames[n].data[3][0] += by.x;
+                frames[n].data[3][1] += by.y;
+                frames[n].data[3][2] += by.z;
+            };
+            move(hand, {t, 0, 0.5f * t});
+            move(held, {t, 0, 0.5f * t});
+            move(drifter, {0, 3.0f * t, 0});
+            return frames;
         };
-        move(hand, {t, 0, 0.5f * t});
-        move(held, {t, 0, 0.5f * t});
-        move(drifter, {0, 3.0f * t, 0});
-        return frames;
     };
     rig.Detect(options);
     CHECK(rig[held].ridesWith == hand);

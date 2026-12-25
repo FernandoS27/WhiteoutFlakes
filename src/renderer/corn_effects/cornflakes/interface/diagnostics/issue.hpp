@@ -3,7 +3,9 @@
 #include <cornflakes/interface/core/types.hpp>
 
 #include <cstddef>
+#include <memory>
 #include <span>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -55,6 +57,15 @@ public:
 
     void push(Issue issue);
 
+    /// The same, unless the bag has it already.
+    void pushOnce(const Issue& issue);
+
+    /// Pushes what @p other has and this bag has not.
+    void takeNew(const IssueBag& other);
+
+    /// @p message for an `Issue` to name, kept as long as the bag or a copy of it.
+    std::string_view keep(std::string message);
+
     bool hasErrors() const noexcept;
     bool hasFatal() const noexcept;
 
@@ -64,7 +75,10 @@ public:
     void clear() noexcept;
 
 private:
+    bool knows(const Issue& issue) const noexcept;
+
     std::vector<Issue> m_issues;
+    std::vector<std::shared_ptr<const std::string>> m_kept;
     u32 m_errorCount = 0;
     u32 m_fatalCount = 0;
 };

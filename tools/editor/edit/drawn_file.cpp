@@ -1,7 +1,9 @@
 #include "edit/drawn_file.h"
 
+#include "documents/workspace_traits.h"
 #include "edit/edit_session.h"
 #include "edit/element_edits.h"
+#include "edit/element_view.h"
 #include "edit/pose_feed.h"
 #include "io/mdx_model_adapter.h"
 #include "renderer/model/model_instance.h"
@@ -20,10 +22,10 @@
 #include <cstring>
 #include <string_view>
 
-// Two arms. The `.mdx` actor is what `toMdx` wrote, so every way across is
-// `MdxExportMapOf`'s numbering. The `.m3` actor is what `toM3` wrote, and its
-// adapter keeps that conversion's `M3ExportMap`: a drawn geoset is a region,
-// or one composite pass over it, as `EmittedRegions` lists them.
+// Two arms. The `.mdx` actor is what `toMdx` wrote, and its adapter keeps that
+// conversion's `MdxExportMap`; the `.m3` actor is what `toM3` wrote, with its
+// `M3ExportMap`: a drawn geoset is a region, or one composite pass over it, as
+// `EmittedRegions` lists them.
 
 namespace whiteout::flakes::edit {
 
@@ -89,9 +91,19 @@ bool LiveLayer(const std::string& name) {
            std::all_of(name.begin() + 2, name.end(), [](char c) { return std::isdigit(static_cast<unsigned char>(c)); });
 }
 
-/// Everything of @p a and @p b but the live layers' values, equal: their face
-/// sets, every other layer, the skin and the sections (whose bounds are
-/// derived).
+/// The layers of @p mesh a file is written from: all but the marks a UV edit
+/// leaves beside the UVs, which every one of them moves.
+std::vector<const wem::geom::AttrLayer*> FileLayers(const wem::Mesh& mesh) {
+    std::vector<const wem::geom::AttrLayer*> out;
+    for (const wem::geom::AttrLayer& layer : mesh.attributes.layers())
+        if (!wem::geom::names::IsUvMark(layer.name))
+            out.push_back(&layer);
+    return out;
+}
+
+/// Everything of @p a and @p b a file is written from but the live layers'
+/// values, equal: their face sets, every other layer, the skin and the sections
+/// (whose bounds are derived).
 bool SameButLive(const wem::Mesh& a, const wem::Mesh& b) {
     using wem::geom::Domain;
     if (a.lodLevel != b.lodLevel || !wem::SameReflected(a.faceSet(), b.faceSet()))
@@ -99,14 +111,14 @@ bool SameButLive(const wem::Mesh& a, const wem::Mesh& b) {
     for (const Domain domain : {Domain::Vertex, Domain::Halfedge, Domain::Edge, Domain::Face, Domain::Mesh})
         if (a.attributes.domainCount(domain) != b.attributes.domainCount(domain))
             return false;
-    const auto la = a.attributes.layers();
-    const auto lb = b.attributes.layers();
+    const std::vector<const wem::geom::AttrLayer*> la = FileLayers(a);
+    const std::vector<const wem::geom::AttrLayer*> lb = FileLayers(b);
     if (la.size() != lb.size())
         return false;
     for (usize i = 0; i < la.size(); ++i) {
-        if (la[i].name != lb[i].name || la[i].domain != lb[i].domain || la[i].type != lb[i].type)
+        if (la[i]->name != lb[i]->name || la[i]->domain != lb[i]->domain || la[i]->type != lb[i]->type)
             return false;
-        if (!LiveLayer(la[i].name) && la[i].data != lb[i].data)
+        if (!LiveLayer(la[i]->name) && la[i]->data != lb[i]->data)
             return false;
     }
     if (!wem::SameReflected(a.skin, b.skin) || !wem::SameReflected(a.sc2Bounds, b.sc2Bounds) ||
@@ -275,18 +287,6 @@ bool MeshFeedsTheSpawn(const wem::Model& model, u32 mesh) {
     return false;
 }
 
-namespace {
-
-std::vector<wem::DrawnElements> M3Elements(const wem::M3ExportMap& map, std::span<const u32> regions) {
-    std::vector<wem::DrawnElements> out;
-    out.reserve(regions.size());
-    for (const u32 region : regions)
-        out.push_back(region < map.regionElements.size() ? map.regionElements[region] : wem::DrawnElements{});
-    return out;
-}
-
-} // namespace
-
 DrawnFile::DrawnFile() = default;
 DrawnFile::DrawnFile(DrawnFile&&) noexcept = default;
 DrawnFile& DrawnFile::operator=(DrawnFile&&) noexcept = default;
@@ -307,19 +307,20 @@ void DrawnFile::ToDrawnBasis(std::span<Vector3f> vectors) const {
         v = wem::M3VertexBasis(v);
 }
 
-bool DrawnFile::WriteGeometry(renderer::RenderService& service, u32 actor, u32 part, const wem::Mesh& mesh,
+bool DrawnFile::WriteGeometry(renderer::RenderService& service, u32 actor, u32 mesh, u32 part, const wem::Mesh& from,
                               u32 secondSet) const {
-    if (part >= elements_.size())
+    const ElementsOf elements = Writes(mesh, from) ? Elements(mesh, part, from) : nullptr;
+    if (!elements)
         return false;
-    const wem::DrawnElements& drawn = elements_[part];
+    const wem::DrawnElements& drawn = *elements;
     if (arm_ == DrawnArm::Mdx) {
-        const LiveSpans spans = FillLiveSpans(mesh, drawn, secondSet);
+        const LiveSpans spans = FillLiveSpans(from, drawn, secondSet);
         return service.SetGeosetGeometry(actor, static_cast<i32>(part), spans.positions, spans.normals,
                                          spans.tangents, spans.uvs, spans.uvs1);
     }
     // The record `toM3` wrote: SC2's basis, and every set it holds.
     constexpr u32 kSets = 5;
-    LiveSpans spans = FillEverySet(mesh, drawn, kSets);
+    LiveSpans spans = FillEverySet(from, drawn, kSets);
     for (Vector3f& p : spans.positions)
         p = wem::M3VertexBasis(p);
     for (Vector3f& n : spans.normals)
@@ -333,6 +334,13 @@ bool DrawnFile::WriteGeometry(renderer::RenderService& service, u32 actor, u32 p
     for (usize k = 0; k < spans.laterUvs.size() && k + 2 < vertices.uvs.size(); ++k)
         vertices.uvs[k + 2] = spans.laterUvs[k];
     return service.SetGeosetGeometry(actor, static_cast<i32>(part), vertices);
+}
+
+bool DrawnFile::WriteMesh(renderer::RenderService& service, u32 actor, u32 mesh, const wem::Mesh& from,
+                          u32 secondSet) const {
+    return mesh < parts_.size() && std::all_of(parts_[mesh].begin(), parts_[mesh].end(), [&](u32 part) {
+               return WriteGeometry(service, actor, mesh, part, from, secondSet);
+           });
 }
 
 std::shared_ptr<const wem::M3ExportMap> DrawnFile::M3Map(const wem::Document& document,
@@ -371,44 +379,113 @@ std::vector<NodeOverride> DrawnFile::PoseOverrides(const wem::Document& document
     return MdxPoseOverrides(document, model, pose, targets);
 }
 
-void DrawnFile::ClearElements() {
-    elements_.clear();
+const DrawnFile::Numbered* DrawnFile::In(u32 mesh, const wem::Mesh& as) const {
+    for (const std::vector<Numbered>* numbering : {&drawn_, &prepared_})
+        if (mesh < numbering->size() && !(*numbering)[mesh].parts.empty() && SameNumbering((*numbering)[mesh].mesh, as))
+            return &(*numbering)[mesh];
+    return nullptr;
 }
 
-void DrawnFile::StampElements(const EditSession& session) {
-    elementsMeshNumbering_ = session.MeshNumbering();
-    const u32 meshes = static_cast<u32>(session.Document().models[session.ModelIndex()].meshes.size());
-    elementsTopology_.resize(meshes);
-    for (u32 m = 0; m < meshes; ++m)
-        elementsTopology_[m] = session.TopologyNumbering(m);
+DrawnFile::ElementsOf DrawnFile::Elements(u32 mesh, u32 part, const wem::Mesh& as) const {
+    const Numbered* numbered = In(mesh, as);
+    if (!numbered)
+        return nullptr;
+    const auto at = std::find(parts_[mesh].begin(), parts_[mesh].end(), part);
+    const usize k = static_cast<usize>(at - parts_[mesh].begin());
+    return k < numbered->parts.size() ? numbered->parts[k] : nullptr;
+}
+
+bool DrawnFile::IsOf(u32 mesh, const wem::Mesh& as) const {
+    return mesh < drawn_.size() && In(mesh, as) == &drawn_[mesh];
+}
+
+bool DrawnFile::Reads(u32 mesh, const wem::Mesh& as) const {
+    return In(mesh, as) != nullptr;
+}
+
+bool DrawnFile::Writes(u32 mesh, const wem::Mesh& as) const {
+    const Numbered* numbered = In(mesh, as);
+    return numbered && numbered->whole;
+}
+
+void DrawnFile::FollowPrepared(u32 mesh, const wem::Mesh& source, const wem::Mesh& copy,
+                               const wem::geom::PrepareReport& report) {
+    if (!IsOf(mesh, source) || Reads(mesh, copy))
+        return;
+    prepared_.resize(drawn_.size());
+    Numbered& to = prepared_[mesh];
+    to = {copy, {}, true};
+    for (const ElementsOf& elements : drawn_[mesh].parts) {
+        PreparedElements made = AsPrepared(*elements, copy, report);
+        to.whole = to.whole && made.whole;
+        to.parts.push_back(std::move(made.drawn));
+    }
+}
+
+std::vector<std::vector<u32>> DrawnFile::Vertices(const wem::Model& model) const {
+    std::vector<std::vector<u32>> out;
+    for (u32 m = 0; m < parts_.size() && m < model.meshes.size(); ++m) {
+        const Numbered* numbered = In(m, model.meshes[m]);
+        for (usize k = 0; k < parts_[m].size(); ++k) {
+            const u32 part = parts_[m][k];
+            out.resize(std::max<usize>(out.size(), part + 1));
+            if (numbered)
+                out[part] = numbered->parts[k]->vertices;
+        }
+    }
+    return out;
 }
 
 void DrawnFile::Map(const wem::Document& document, u32 model, wem::ProfileId profile,
-                    const renderer::model::Actor* actor) {
-    MapSource(document, model, profile, actor ? actor->animation.Source().get() : nullptr);
-}
-
-bool DrawnFile::SameParts(const DrawnFile& other) const {
-    return arm_ == other.arm_ && parts_ == other.parts_ && m3Regions_ == other.m3Regions_;
-}
-
-void DrawnFile::ReplacePart(u32 part, wem::DrawnElements elements) {
-    if (part < vertices_.size())
-        vertices_[part] = elements.vertices;
-    if (part < elements_.size())
-        elements_[part] = std::move(elements);
+                    const renderer::model::Actor* actor, const wem::Document* staged) {
+    MapSource(document, model, profile, actor ? actor->animation.Source().get() : nullptr, staged);
 }
 
 void DrawnFile::MapSource(const wem::Document& document, u32 model, wem::ProfileId profile,
-                          const renderer::model::IAnimationSource* source) {
-    m3_.reset();
-    m3Regions_.clear();
+                          const renderer::model::IAnimationSource* source, const wem::Document* staged) {
+    const u32 serial = serial_;
+    const u32 numbering = nodeNumbering_;
+    *this = {};
+    serial_ = serial + 1;
+    nodeNumbering_ = numbering;
+    if (model >= document.models.size())
+        return;
+    const wem::Model& numbered = document.models[model];
+    const wem::Document& drawn = staged ? *staged : document;
+    // Once `parts_` is filled: a mesh the actor kept no elements of has none.
+    const auto drawnFrom = [&](const auto& elementsOf) {
+        if (model >= drawn.models.size())
+            return;
+        const std::vector<wem::Mesh>& meshes = drawn.models[model].meshes;
+        drawn_.resize(parts_.size());
+        for (usize m = 0; m < parts_.size() && m < meshes.size(); ++m) {
+            std::vector<ElementsOf> elements;
+            for (const u32 part : parts_[m])
+                if (ElementsOf of = elementsOf(part))
+                    elements.push_back(std::move(of));
+            if (!elements.empty() && elements.size() == parts_[m].size())
+                drawn_[m] = {meshes[m], std::move(elements), true};
+        }
+    };
     if (!wem::IsStarCraft(profile)) {
         arm_ = DrawnArm::Mdx;
-        wem::MdxExportMap map = wem::MdxExportMapOf(document, model, profile);
-        parts_ = std::move(map.geosetsOfMesh);
-        partSections_ = std::move(map.sectionsOfMesh);
-        nodes_ = std::move(map.nodeObjectId);
+        // The first model is what the export writes, and a view that adds
+        // meshes, a preview level's, adds them after the document's.
+        const auto* adapter = dynamic_cast<const io::MdxModelAdapter*>(source);
+        const std::shared_ptr<const wem::MdxExportMap> map = adapter && model == 0 ? adapter->DrawnMap() : nullptr;
+        if (map && map->geosetsOfMesh.size() >= numbered.meshes.size()) {
+            const auto count = static_cast<std::ptrdiff_t>(numbered.meshes.size());
+            parts_.assign(map->geosetsOfMesh.begin(), map->geosetsOfMesh.begin() + count);
+            partSections_.assign(map->sectionsOfMesh.begin(), map->sectionsOfMesh.begin() + count);
+            drawnFrom([&](u32 part) {
+                return part < map->geosetElements.size() ? ElementsOf(map, &map->geosetElements[part]) : nullptr;
+            });
+        } else {
+            wem::MdxExportMap made = wem::MdxExportMapOf(document, model, profile);
+            parts_ = std::move(made.geosetsOfMesh);
+            partSections_ = std::move(made.sectionsOfMesh);
+        }
+        MapNodes(document, model, profile);
         return;
     }
     arm_ = DrawnArm::M3;
@@ -431,63 +508,61 @@ void DrawnFile::MapSource(const wem::Document& document, u32 model, wem::Profile
             partSections_[m].push_back(part < m3Regions_.size() && m3Regions_[part] < m3_->regionSection.size()
                                            ? m3_->regionSection[m3Regions_[part]]
                                            : wem::kInvalidIndex);
-    nodes_ = M3Handles(document, model, *m3_);
+    drawnFrom([&](u32 part) {
+        const u32 region = part < m3Regions_.size() ? m3Regions_[part] : wem::kInvalidIndex;
+        return region < m3_->regionElements.size() ? ElementsOf(m3_, &m3_->regionElements[region]) : nullptr;
+    });
+    MapNodes(document, model, profile);
 }
 
-void DrawnFile::AdoptArm(const DrawnFile& built) {
-    arm_ = built.arm_;
-    m3_ = built.m3_;
-    m3Regions_ = built.m3Regions_;
+void DrawnFile::Land(DrawnFile built) {
+    const u32 serial = serial_;
+    *this = std::move(built);
+    serial_ = serial + 1;
+}
+
+bool DrawnFile::SameParts(const DrawnFile& redrawn, std::span<const u32> meshes) const {
+    if (arm_ != redrawn.arm_)
+        return false;
+    // An `.m3`'s regions are numbered across its meshes.
+    if (arm_ == DrawnArm::M3)
+        return parts_ == redrawn.parts_ && m3Regions_ == redrawn.m3Regions_;
+    return std::all_of(meshes.begin(), meshes.end(), [&](u32 mesh) {
+        return mesh < partSections_.size() && mesh < redrawn.partSections_.size() &&
+               partSections_[mesh] == redrawn.partSections_[mesh];
+    });
+}
+
+void DrawnFile::LandMeshes(const DrawnFile& redrawn, std::span<const u32> meshes) {
+    ++serial_;
+    // An `.m3` is converted whole: the meshes that stay are in it as they are drawn.
+    if (arm_ == DrawnArm::M3)
+        m3_ = redrawn.m3_;
+    drawn_.resize(parts_.size());
+    prepared_.resize(parts_.size());
+    for (const u32 mesh : meshes) {
+        drawn_[mesh] = mesh < redrawn.drawn_.size() ? redrawn.drawn_[mesh] : Numbered{};
+        prepared_[mesh] = {};
+    }
 }
 
 void DrawnFile::MapNodes(const wem::Document& document, u32 model, wem::ProfileId profile) {
-    if (wem::IsStarCraft(profile)) {
+    if (wem::IsStarCraft(profile))
         nodes_ = M3Handles(document, model, *M3Map(document, profile));
-        return;
-    }
-    nodes_ = wem::MdxExportMapOf(document, model, profile).nodeObjectId;
-}
-
-void DrawnFile::MapVertices(const wem::Document& document, u32 model, wem::ProfileId profile) {
-    vertices_ = VerticesOf(document, model, profile);
-}
-
-void DrawnFile::MapElements(const wem::Document& document, u32 model, wem::ProfileId profile,
-                            std::optional<u32> secondUvSet) {
-    if (wem::IsStarCraft(profile)) {
-        elements_ = ElementsOf(document, model, profile);
-        return;
-    }
-    elements_ = wem::MdxGeosetElements(document, model, profile, secondUvSet);
+    else
+        nodes_ = model < document.models.size() ? wem::MdxObjectIdsOf(document.models[model].nodes, profile)
+                                                : std::vector<u32>{};
 }
 
 std::vector<u32> DrawnFile::Sequences(const wem::Document& document, u32 model, wem::ProfileId profile) const {
     if (wem::IsStarCraft(profile))
         return M3Map(document, profile)->clipSequence;
-    return wem::MdxExportMapOf(document, model, profile).clipSequence;
+    return wem::MdxClipSequencesOf(document, model);
 }
 
 i32 DrawnFile::Sequence(const wem::Document& document, u32 model, wem::ProfileId profile, u32 clip) const {
     const std::vector<u32> sequences = Sequences(document, model, profile);
     return clip < sequences.size() && sequences[clip] != wem::kInvalidIndex ? static_cast<i32>(sequences[clip]) : -1;
-}
-
-std::vector<wem::DrawnElements> DrawnFile::ElementsOf(const wem::Document& document, u32 model,
-                                                      wem::ProfileId profile) const {
-    if (wem::IsStarCraft(profile))
-        return m3_ ? M3Elements(*m3_, m3Regions_) : std::vector<wem::DrawnElements>{};
-    return wem::MdxGeosetElements(document, model, profile);
-}
-
-std::vector<std::vector<u32>> DrawnFile::VerticesOf(const wem::Document& document, u32 model,
-                                                    wem::ProfileId profile) const {
-    if (wem::IsStarCraft(profile)) {
-        std::vector<std::vector<u32>> out;
-        for (wem::DrawnElements& drawn : ElementsOf(document, model, profile))
-            out.push_back(std::move(drawn.vertices));
-        return out;
-    }
-    return wem::MdxGeosetVertices(document, model, profile);
 }
 
 wem::WrittenSkin DrawnFile::WrittenSkin(const wem::Document& document, u32 model, wem::ProfileId profile, u32 mesh,
@@ -508,14 +583,9 @@ wem::WrittenSkin DrawnFile::WrittenSkin(const wem::Document& document, u32 model
 }
 
 void DrawnFile::Clear() {
-    parts_.clear();
-    partSections_.clear();
-    nodes_.clear();
-    vertices_.clear();
-    elements_.clear();
-    m3_.reset();
-    m3Regions_.clear();
-    ++elementsSerial_;
+    const u32 serial = serial_;
+    *this = {};
+    serial_ = serial + 1;
 }
 
 bool DrawnElementsStand(const wem::Model& model, u32 mesh, wem::ProfileId profile, std::optional<u32> secondUvSet,
@@ -551,6 +621,29 @@ bool DrawnElementsStand(const wem::Model& model, u32 mesh, wem::ProfileId profil
     return true;
 }
 
+const wem::Mesh* AsDrawn(DrawnFile& drawn, const PreparedMesh* view, DrawnAs wants, u32 index,
+                         const wem::Mesh& mesh) {
+    if (drawn.IsOf(index, mesh))
+        return &mesh;
+    if (wants == DrawnAs::Exactly || !view || !view->origin)
+        return nullptr;
+    drawn.FollowPrepared(index, view->origin->source, view->origin->copy, view->origin->report);
+    if (drawn.Writes(index, mesh))
+        return &mesh;
+    const wem::Mesh* copy = wants == DrawnAs::Either ? view->PreparedOf(mesh) : nullptr;
+    return copy && drawn.Writes(index, *copy) ? copy : nullptr;
+}
+
+bool ActorStands(DrawnFile& drawn, const PreparedMesh* view, DrawnAs wants, const wem::Model& model, u32 index,
+                 wem::ProfileId profile, std::optional<u32> secondUvSet, const wem::Mesh& from, const wem::Mesh& to) {
+    const auto prepared = [view](const wem::Mesh& mesh) -> const wem::Mesh& {
+        const wem::Mesh* copy = view ? view->PreparedOf(mesh) : nullptr;
+        return copy ? *copy : mesh;
+    };
+    return AsDrawn(drawn, view, wants, index, to) &&
+           DrawnElementsStand(model, index, profile, secondUvSet, prepared(from), prepared(to));
+}
+
 u32 M3DrawnEmitter(const wem::M3ExportMap* map, u32 node) {
     return map && node < map->nodeEmitter.size() ? map->nodeEmitter[node] : wem::kInvalidIndex;
 }
@@ -564,7 +657,7 @@ bool ConvertsOffFrame(wem::ProfileId profile) {
     return format && (std::string_view(format) == "mdx" || std::string_view(format) == "m3");
 }
 
-bool MapsElementsPerMesh(wem::ProfileId profile) {
+bool ConvertsMeshesAlone(wem::ProfileId profile) {
     return !wem::IsStarCraft(profile);
 }
 

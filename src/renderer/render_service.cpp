@@ -2,6 +2,7 @@
 #include "bls/bls_frame.h"
 #include "animation/live_skin.h"
 #include "debug/debug_renderer.h"
+#include "renderer/assets/asset_fetch.h"
 #include "renderer/assets/asset_manager.h"
 #include "renderer/assets/replaceable_texture_manager.h"
 #include "renderer/assets/sampler_asset_manager.h"
@@ -42,14 +43,6 @@
 #include "whiteout/flakes/util/texture_image_usage.h"
 
 #include <whiteout/models/m3/vertex_encoding.h>
-
-#if WDX_ENABLE_D4
-#include "io/d4/d4_paths.h"
-#include "io/d4/d4_texture.h"
-#endif
-#if WDX_ENABLE_OVERWATCH
-#include "io/ow/ow_texture.h"
-#endif
 
 #include <algorithm>
 #include <bit>
@@ -130,7 +123,6 @@ void RenderService::DestroyScene(SceneId id) {
     if (auto svcIt = impl_->sceneServices_.find(id); svcIt != impl_->sceneServices_.end()) {
         svcIt->second->corn.Clear();
         svcIt->second->corn.ReleaseGpuResources();
-        svcIt->second->spn->ReleaseSlots();
     }
     if (scene) {
         // Unregister every actor from the GLOBAL replaceable-texture manager
@@ -633,6 +625,11 @@ void RenderService::SetCornBackendInitApplier(
     InitAllSceneServices();
 }
 
+void RenderService::SetWorkers(interfaces::WorkerPool* workers) {
+    impl_->workers_ = workers;
+    InitAllSceneServices();
+}
+
 void RenderService::InitSceneServices(SceneServices& svc) {
     // Each step is idempotent and self-guards on its input being ready, so this
     // can run any number of times as inputs (assets, corn backend) come online.
@@ -647,6 +644,7 @@ void RenderService::InitSceneServices(SceneServices& svc) {
         svc.splats.Configure(impl_->assets_.get());
     if (impl_->cornInitApplier_)
         impl_->cornInitApplier_(svc.corn);
+    svc.corn.SetWorkers(impl_->workers_);
 }
 
 void RenderService::InitAllSceneServices() {
@@ -1988,7 +1986,7 @@ void RenderService::CreateDeviceAssetManagers(gfx::IGFXDevice& gfx) {
     // builder that wraps BuildFromBytes — AssetManager.ApplyPrepared
     // (Model) calls it with the pre-fetched bytes.
     impl_->assets_->SetChildModelBuilder(
-        [this](const ContentRef& ref, std::span<const u8> bytes,
+        [this](const ContentRef& ref, u32 scope, std::span<const u8> bytes,
                std::string_view foundExt) -> std::shared_ptr<model::ModelTemplate> {
             // ModelTemplateManager keys its cache on a path string and picks
             // MDX vs MDL by extension, so it cannot cache an id-addressed
@@ -1996,9 +1994,10 @@ void RenderService::CreateDeviceAssetManagers(gfx::IGFXDevice& gfx) {
             // when M2 does.
             if (!ref.IsPath())
                 return nullptr;
-            // Child MDX templates build into the active scene's cache (the
-            // scene whose load triggered the asset apply).
-            return Scene().Templates().BuildFromBytes(ref.path, bytes, foundExt);
+            // Built as the scene that asked for it builds its models.
+            const auto owner = impl_->scenes_.find(scope);
+            SceneManager& scene = owner != impl_->scenes_.end() ? *owner->second : Scene();
+            return scene.Templates().BuildFromBytes(ref.path, bytes, foundExt);
         });
     // The AssetManager is now live — wire every existing scene's SplatService to
     // it (new scenes pick it up at CreateScene). Without this, splats/ubersplats
@@ -2213,152 +2212,17 @@ void RenderService::SwapSoundEmitter(std::unique_ptr<ISoundEmitter> emitter) {
 void RenderService::PumpAssetsViaProvider() {
 #ifndef __EMSCRIPTEN__
     if (!impl_->assets_ || !impl_->activeScene_) return;
-    // The need being served reads through its own scene's; set per need below.
-    io::IContentProvider* provider = Scene().ActiveContentProvider();
-    if (!provider) return;
-    const SceneId pumping = impl_->activeSceneId_;
-
-    // ReadFile via the provider, with a fallback for corn-fx-style
-    // paths that bake a mod-name prefix into the path (e.g.
-    // "_hd.w3mod/Textures/FX/Flare/HeroGlow_BW.tif"). The desktop
-    // CASC path resolver doesn't flip those into TVFS-chain form, so
-    // we strip the prefix and retry — same logic LoadCornEffectsTexture
-    // used to carry. AssetManager normalises to lowercase + forward
-    // slashes before storing, so we only need to check the lowercase
-    // forms here.
-    auto readWithModPrefixFallback =
-        [&provider](std::string_view path,
-                    std::vector<u8>& outBytes,
-                    std::string& outExt) -> bool {
-        std::string p(path);
-        std::string ext;
-        if (auto bytes = provider->ReadFile(p, &ext); bytes && !bytes->empty()) {
-            outBytes = std::move(*bytes);
-            outExt   = std::move(ext);
-            return true;
-        }
-        // Try stripping a known mod-name prefix. Order matches the
-        // CASC TVFS stack, newest overlay first. `_de.w3mod/` joined the list
-        // in 3.0.0, where it carries 1,232 of the install's 2,165 .pkb files
-        // — without it every Definitive effect resolved its textures by
-        // accident or not at all.
-        static constexpr std::string_view kModPrefixes[] = {
-            "_de.w3mod/",
-            "_hd.w3mod/",
-            "_deprecated.w3mod/",
-        };
-        for (auto prefix : kModPrefixes) {
-            if (p.size() > prefix.size() &&
-                std::string_view(p).substr(0, prefix.size()) == prefix) {
-                std::string stripped = p.substr(prefix.size());
-                ext.clear();
-                if (auto bytes = provider->ReadFile(stripped, &ext);
-                    bytes && !bytes->empty()) {
-                    outBytes = std::move(*bytes);
-                    outExt   = std::move(ext);
-                    return true;
-                }
-            }
-        }
-        return false;
-    };
-
-    // Particle assets often reference .pkb but ship as .pkfx (or vice
-    // versa) — try both extensions before giving up.
-    auto readParticleWithAltExt =
-        [&](std::string_view origPath, std::vector<u8>& outBytes,
-            std::string& outExt) -> bool {
-        if (readWithModPrefixFallback(origPath, outBytes, outExt))
-            return true;
-        // Swap to the other extension (if any) and retry.
-        std::string p(origPath);
-        auto dot = p.find_last_of('.');
-        if (dot == std::string::npos)
-            return false;
-        std::string altExt = (p.substr(dot) == ".pkb") ? ".pkfx" : ".pkb";
-        std::string alt = p.substr(0, dot) + altExt;
-        if (readWithModPrefixFallback(alt, outBytes, outExt)) {
-            if (outExt.empty()) outExt = altExt;
-            return true;
-        }
-        return false;
-    };
-
+    // Each need is read as the scene that acquired it reads: this drains EVERY
+    // scene's, whichever is active, and what a `.pkb` names is queued by the
+    // commit that ends its own scene's pump, so the next scene always drains
+    // it. A scene since destroyed leaves its needs to the pumping one.
+    std::vector<assets::AssetFetch> fetches;
     impl_->assets_->DrainNeedsEx([&](const assets::AssetManager::NeedInfo& need) {
-        const assets::AssetKind kind = need.kind;
-        const assets::AssetSubKind subKind = need.subKind;
-        const ContentRef& ref = need.ref;
-        // Serve it as the scene that acquired it, under the tier it read
-        // through: the pump drains EVERY scene's needs from whichever scene is
-        // active, and what a `.pkb` names is queued by the commit that ends
-        // its own scene's pump, so the next scene always drains it (a
-        // preview's effect textures, left white by the main view's pump).
-        // Activating the owner hands the read its provider and a child-model
-        // build its template cache; a scene since destroyed leaves its needs
-        // to the pumping one.
-        const SceneId owner = impl_->scenes_.count(need.scope) ? need.scope : pumping;
-        if (owner != impl_->activeSceneId_)
-            SetActiveScene(owner);
-        provider = Scene().ActiveContentProvider();
-        if (!provider)
-            return;
-        // Back to its scene's own tier when the read is done, whichever way
-        // the read leaves: the next activation may be a frame away.
-        struct OwnTier {
-            RenderService& rs;
-            io::IContentProvider* provider;
-            ~OwnTier() { provider->SetArtTier(rs.EffectiveArtTier()); }
-        } ownTier{*this, provider};
-        if (provider->ArtTier() != need.tier)
-            provider->SetArtTier(need.tier);
-        std::vector<u8> bytes;
-        std::string ext;
-        bool read = false;
-        if (ref.IsFileId()) {
-            // A fileDataID resolves in the root manifest or not at all —
-            // none of the fallbacks below mean anything for one. There is
-            // no mod prefix to strip and no extension to swap, because
-            // there is no name.
-            auto data = provider->ReadFile(ref, &ext);
-            read = data && !data->empty();
-            if (read)
-                bytes = std::move(*data);
-        } else if (kind == assets::AssetKind::Texture) {
-            read = readWithModPrefixFallback(ref.path, bytes, ext);
-#if WDX_ENABLE_D4
-            // A Diablo IV `.tex` only describes the texture: its mips are in
-            // two more files, read here, where the provider may be asked.
-            if (read && io::D4IsCascPath(ref.path) && io::D4IsMetaTexture(bytes)) {
-                if (auto bundle = io::D4ReadTexture(*provider, ref.path, bytes))
-                    bytes = std::move(*bundle);
-            }
-#endif
-#if WDX_ENABLE_OVERWATCH
-            // Overwatch's large mips are in files of their own as well.
-            if (read && io::OwIsTexturePath(ref.path)) {
-                if (auto bundle = io::OwReadTexture(*provider, ref.path, bytes))
-                    bytes = std::move(*bundle);
-            }
-#endif
-        } else if (kind == assets::AssetKind::Effect) {
-            read = readParticleWithAltExt(ref.path, bytes, ext);
-        } else if (kind == assets::AssetKind::Model) {
-            // MDX child reads ride the same content-provider path the
-            // top-level SpawnUnit uses — alt-extension synonyms (.mdx
-            // ↔ .mdl) are already handled inside FileContentProvider.
-            read = readWithModPrefixFallback(ref.path, bytes, ext);
-        } else {
-            return;
-        }
-        // A miss is remembered, so a host can tell "not found" from "not
-        // asked for yet" (EffectView::AssetState).
-        if (!read || !impl_->assets_->ApplyPreparedFor(kind, subKind, ref, need.tier,
-                                                        std::span<const u8>(bytes.data(), bytes.size()), ext))
-            impl_->assets_->MarkMissing(kind, subKind, ref, need.tier);
+        const auto owner = impl_->scenes_.find(need.scope);
+        const SceneManager& scene = owner != impl_->scenes_.end() ? *owner->second : Scene();
+        fetches.push_back({need, scene.ActiveContentProvider()});
     });
-    // Back to the scene this pump was called under; the activation re-imposes
-    // its tier, so reads outside the pump see the state SetActiveScene armed.
-    SetActiveScene(pumping);
+    assets::FetchAssets(*impl_->assets_, fetches, impl_->workers_);
     impl_->assets_->CommitPrepared();
 #endif
 }

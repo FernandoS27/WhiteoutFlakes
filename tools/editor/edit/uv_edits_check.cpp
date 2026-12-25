@@ -12,6 +12,7 @@
 #include <whiteout/models/wem/geometry/ids.h>
 #include <whiteout/models/wem/geometry/mesh.h>
 #include <whiteout/models/wem/geometry/uv/checks.h>
+#include <whiteout/models/wem/geometry/uv/flatten.h>
 #include <whiteout/models/wem/geometry/uv/islands.h>
 #include <whiteout/models/wem/geometry/uv/layout.h>
 #include <whiteout/models/wem/geometry/uv/seams.h>
@@ -46,61 +47,74 @@ using uv_detail::kDefaultResolution;
 
 // ---- Check -------------------------------------------------------------------------------
 
-const UvProblems& CachedProblems(const ElementScope& scope) {
-    static const UvProblems kNone;
-    OpaqueCache& opaque = scope.session.UvCache();
-    UvTargetCache* cache = opaque.Get<UvTargetCache>();
-    if (!cache)
-        cache = &opaque.Set(new UvTargetCache());
+namespace {
+
+using ProblemsValue = DerivedValue<UvProblemsKey, UvProblems>;
+
+/// What the checks read, on its own: the meshes that draw one image are one map.
+struct CheckInput {
+    struct Part {
+        u32 mesh = wem::kInvalidIndex;
+        wem::Mesh copy;
+        uv::UvIslands islands;
+    };
+    struct Map {
+        std::vector<Part> parts;
+        bool wraps = false; ///< A texture that tiles has nothing outside it.
+    };
+    std::vector<Map> maps;
+    usize offered = 0;
+};
+
+UvProblemsKey KeyOf(const ElementScope& scope) {
     const UvViewOptions& view = scope.session.UvView();
-    const u32 set = SetOf(scope);
-    const u32 generation = scope.session.Generation();
-    const u32 resolution = view.packResolution != 0 ? view.packResolution : kDefaultResolution;
-    const std::vector<u32> meshes = UvMeshes(scope);
-    u64 options = (static_cast<u64>(resolution) << 32) ^ static_cast<u64>(view.stretchThreshold * 1000.0f) ^
-                  (static_cast<u64>(meshes.size()) << 48);
-    for (const u32 m : meshes)
-        options = options * 1099511628211ull ^ m;
-    if (cache->problemsValid && cache->problemsSet == set && cache->problemsGeneration == generation &&
-        cache->problemsOptions == options)
-        return cache->problems;
-    // Every target first: the cache grows as it is asked.
-    for (const u32 m : meshes)
-        CachedUvTarget(scope, m);
-    cache = opaque.Get<UvTargetCache>();
-    if (!cache)
-        return kNone;
-    UvProblems out;
-    out.islandOfFace.resize(scope.offered.size());
-    const wem::Document& document = scope.session.Document();
+    return {scope.session.Generation(), SetOf(scope),
+            view.packResolution != 0 ? view.packResolution : kDefaultResolution, view.stretchThreshold,
+            UvMeshes(scope)};
+}
+
+CheckInput TakeCheckInput(const ElementScope& scope, const UvProblemsKey& key) {
+    CheckInput input;
+    input.offered = scope.offered.size();
     // One map per image, as Pack has it.
+    const wem::Document& document = scope.session.Document();
     std::map<u32, std::vector<u32>> byImage;
-    for (const u32 m : meshes)
-        byImage[UvImageOf(document, scope.session.ModelIndex(), scope.session.Profile(), m, set)].push_back(m);
+    for (const u32 m : key.meshes)
+        byImage[UvImageOf(document, scope.session.ModelIndex(), scope.session.Profile(), m, key.set)].push_back(m);
     for (const auto& [image, members] : byImage) {
-        std::vector<uv::UvCheckInput> inputs;
-        std::vector<u32> meshOf;
+        CheckInput::Map map;
+        map.wraps = image < document.textures.size() && (document.textures[image].flags & 0x3u) != 0;
         for (const u32 m : members) {
-            const wem::Mesh* at = ViewMesh(scope, m);
-            if (!at || m >= cache->meshes.size() || !cache->meshes[m].valid)
-                continue;
-            inputs.push_back({at, &cache->meshes[m].target.islands, set});
-            meshOf.push_back(m);
-            out.islandOfFace[m] = cache->meshes[m].target.islands.islandOfFace;
+            const UvPickTarget* target = CachedUvTarget(scope, m);
+            const wem::Mesh* mesh = ViewMesh(scope, m);
+            if (target && mesh)
+                map.parts.push_back({m, *mesh, target->islands});
+        }
+        input.maps.push_back(std::move(map));
+    }
+    return input;
+}
+
+/// Any thread.
+UvProblems CheckProblems(CheckInput input, const UvProblemsKey& key) {
+    UvProblems out;
+    out.islandOfFace.resize(input.offered);
+    for (const CheckInput::Map& map : input.maps) {
+        std::vector<uv::UvCheckInput> inputs;
+        for (const CheckInput::Part& part : map.parts) {
+            inputs.push_back({&part.copy, &part.islands, key.set});
+            out.islandOfFace[part.mesh] = part.islands.islandOfFace;
         }
         uv::UvCheckOptions check;
-        check.resolution = resolution;
-        check.stretchThreshold = view.stretchThreshold;
-        // A texture that tiles has nothing outside it.
-        if (image < document.textures.size())
-            check.wraps = (document.textures[image].flags & 0x3u) != 0;
+        check.resolution = key.resolution;
+        check.stretchThreshold = key.stretchThreshold;
+        check.wraps = map.wraps;
         uv::UvChecks result = uv::CheckUv(inputs, check);
         const auto refOf = [&](const uv::UvIslandRef& r) {
-            const u32 m = meshOf[r.input];
-            const uv::UvIslands& islands = cache->meshes[m].target.islands;
-            const std::span<const u32> faces = islands.facesOf(r.island);
-            return UvProblemRef{m, r.island, faces.empty() ? 0u : faces.front(),
-                                uv::IslandIsFree(*inputs[r.input].mesh, islands, r.island, set)};
+            const CheckInput::Part& part = map.parts[r.input];
+            const std::span<const u32> faces = part.islands.facesOf(r.island);
+            return UvProblemRef{part.mesh, r.island, faces.empty() ? 0u : faces.front(),
+                                uv::IslandIsFree(part.copy, part.islands, r.island, key.set)};
         };
         const std::pair<const std::vector<uv::UvIslandRef>*, UvCheckRow> rows[] = {
             {&result.overlapping, UvCheckRow::Overlapping}, {&result.flipped, UvCheckRow::Flipped},
@@ -114,14 +128,117 @@ const UvProblems& CachedProblems(const ElementScope& scope) {
             out.overlapPairs.emplace_back(refOf(a), refOf(b));
         out.stacks += result.stacks;
         if (!result.overlapTexels.empty())
-            out.overlapMaps.push_back({resolution, std::move(result.overlapTexels)});
+            out.overlapMaps.push_back({key.resolution, std::move(result.overlapTexels)});
     }
-    cache->problems = std::move(out);
-    cache->problemsSet = set;
-    cache->problemsGeneration = generation;
-    cache->problemsOptions = options;
-    cache->problemsValid = true;
-    return cache->problems;
+    return out;
+}
+
+} // namespace
+
+const UvProblems& CachedProblems(const ElementScope& scope) {
+    const UvProblemsKey key = KeyOf(scope);
+    return scope.session.State<ProblemsValue>().Now(key,
+                                                    [&] { return CheckProblems(TakeCheckInput(scope, key), key); });
+}
+
+Shown<UvProblemsKey, UvProblems> LatestProblems(const ElementScope& scope) {
+    const UvProblemsKey key = KeyOf(scope);
+    return scope.session.State<ProblemsValue>().Latest(
+        key, scope.session.Workers(), [&] { return TakeCheckInput(scope, key); },
+        [key](CheckInput input) { return CheckProblems(std::move(input), key); });
+}
+
+namespace {
+
+using MeasuresValue = DerivedValue<UvMeasuresKey, UvMeasures>;
+
+/// Any thread.
+UvMeasures MeasureIslands(const std::vector<wem::Mesh>& meshes, const UvMeasuresKey& key) {
+    UvMeasures out;
+    out.meshes.resize(key.meshes.empty() ? 0 : key.meshes.back() + 1);
+    for (usize i = 0; i < key.meshes.size(); ++i) {
+        const wem::Mesh& mesh = meshes[i];
+        uv::UvIslands islands = uv::BuildUvIslands(mesh, key.set);
+        UvMeasures::Mesh& of = out.meshes[key.meshes[i]];
+        of.islands.resize(islands.count);
+        const std::vector<f32> stretch = uv::FaceStretch(mesh, islands, key.set);
+        for (u32 island = 0; island < islands.count; ++island) {
+            UvMeasures::Island& at = of.islands[island];
+            for (const u32 f : islands.facesOf(island)) {
+                if (f >= stretch.size() || stretch[f] <= 0.0f)
+                    continue;
+                at.stretch += stretch[f];
+                ++at.faces;
+                at.worst = std::max(at.worst, stretch[f]);
+            }
+            at.density = uv::TexelDensity(mesh, islands, island, key.set, key.resolution);
+        }
+        of.islandOfFace = std::move(islands.islandOfFace);
+    }
+    return out;
+}
+
+} // namespace
+
+Shown<UvMeasuresKey, UvMeasures> LatestMeasures(const ElementScope& scope) {
+    const UvViewOptions& view = scope.session.UvView();
+    const UvMeasuresKey key{scope.session.Generation(), SetOf(scope),
+                            view.packResolution != 0 ? view.packResolution : kDefaultResolution,
+                            Sorted(UvMeshes(scope))};
+    return scope.session.State<MeasuresValue>().Latest(
+        key, scope.session.Workers(),
+        [&] {
+            std::vector<wem::Mesh> meshes;
+            for (const u32 m : key.meshes) {
+                const wem::Mesh* mesh = ViewMesh(scope, m);
+                meshes.push_back(mesh ? *mesh : wem::Mesh{});
+            }
+            return meshes;
+        },
+        [key](const std::vector<wem::Mesh>& meshes) { return MeasureIslands(meshes, key); });
+}
+
+UvSummary Summarise(const ElementScope& scope, const UvMeasures& measures) {
+    UvSummary out;
+    f64 stretch = 0.0;
+    u32 faces = 0;
+    std::vector<f32> densities;
+    for (u32 m = 0; m < measures.meshes.size(); ++m) {
+        const UvMeasures::Mesh& mesh = measures.meshes[m];
+        const UvSelection* picks = ActiveUvPicks(scope.session).Find(m);
+        // Through the measures' own numbering: a later edit renumbers islands,
+        // and never a face.
+        std::vector<u8> reached(mesh.islands.size(), 0);
+        const auto reach = [&](std::span<const u32> of) {
+            bool any = false;
+            for (const u32 f : of)
+                if (const u32 island = f < mesh.islandOfFace.size() ? mesh.islandOfFace[f] : wem::kInvalidIndex;
+                    island < reached.size())
+                    any = reached[island] = 1;
+            return any;
+        };
+        const bool some = picks && reach(picks->faces.Items());
+        for (usize i = 0; i < mesh.islands.size(); ++i) {
+            const UvMeasures::Island& island = mesh.islands[i];
+            if (some && !reached[i])
+                continue;
+            stretch += island.stretch;
+            faces += island.faces;
+            out.stretchWorst = std::max(out.stretchWorst, island.worst);
+        }
+        const wem::Mesh* view = ViewMesh(scope, m);
+        std::fill(reached.begin(), reached.end(), u8{0});
+        if (view && reach(SelectedFaces(scope, m, *view)))
+            for (usize i = 0; i < mesh.islands.size(); ++i)
+                if (reached[i] && mesh.islands[i].density > 0.0f)
+                    densities.push_back(mesh.islands[i].density);
+    }
+    out.stretchMean = faces != 0 ? static_cast<f32>(stretch / faces) : 0.0f;
+    if (!densities.empty()) {
+        std::sort(densities.begin(), densities.end());
+        out.density = densities[densities.size() / 2];
+    }
+    return out;
 }
 
 bool UnwrapHasWork(const ElementScope& scope) {

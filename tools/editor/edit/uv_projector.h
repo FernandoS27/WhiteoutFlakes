@@ -70,8 +70,6 @@ struct UvProjector {
     std::vector<std::vector<u32>> landingOf;
     std::vector<UvLanding> landings;
     std::vector<UvHeldStack> stacks;
-    /// The meshes the open welded, which the actor is rebuilt from at once.
-    std::vector<u32> welded;
     bool open = false;
 };
 

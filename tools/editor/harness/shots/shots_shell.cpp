@@ -93,7 +93,6 @@ constexpr SettingsShot kSettings[] = {
 bool ViewerUI::OpenPanelForShot(std::string_view panel) {
     // Whatever the user arranged, a shot is of the default layout.
     ui::UseDefaultLayoutForShot();
-    elementOverlay_.CountOnTheFrameForShot();
     struct MenuShot {
         std::string_view name;
         const char* key;

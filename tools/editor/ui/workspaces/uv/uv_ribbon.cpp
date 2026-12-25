@@ -13,6 +13,7 @@
 #include "ui/form_kit.h"
 #include "ui/hotkeys.h"
 #include "ui/select_glyphs.h"
+#include "ui/shown.h"
 #include "ui/ui_context.h"
 #include "ui/workspaces/uv/uv_overlay.h"
 #include "ui/workspaces/uv/uv_panel.h"
@@ -374,15 +375,24 @@ void UvRibbon::BuildPack() {
 void UvRibbon::BuildCheck() {
     edit::EditSession* session = ctx_.app.Edit().Session();
     ui::RibbonGroup(T("ribbon.group.uv_check"), ui::Icon::ViewProblems, [&] {
-        const u32 problems = session ? edit::CachedProblems(overlay_.Scope(*session)).Problems() : 0u;
+        edit::Shown<edit::UvProblemsKey, edit::UvProblems> shown;
+        if (session)
+            shown = edit::LatestProblems(overlay_.Scope(*session));
+        const u32 problems = shown ? shown->Problems() : 0u;
         // The count is the large button: what to do next, at a glance.
         char label[64];
-        if (problems == 0)
+        if (session && !shown)
+            std::snprintf(label, sizeof(label), "%s", ui::Awaited(shown.late));
+        else if (problems == 0)
             std::snprintf(label, sizeof(label), "%s", T("uv.panel.no_problems"));
         else
             std::snprintf(label, sizeof(label), T("uv.ribbon.problems"), static_cast<int>(problems));
-        if (ui::RibbonButton("##uv.check", ui::Icon::ViewProblems, label, session != nullptr, problems != 0) && session &&
-            problems != 0) {
+        bool pressed = false;
+        {
+            const ui::StaleDim dim(shown && shown.late);
+            pressed = ui::RibbonButton("##uv.check", ui::Icon::ViewProblems, label, session != nullptr, problems != 0);
+        }
+        if (pressed && session && problems != 0) {
             // The first row with a count, selected.
             const edit::UvProblems& rows = edit::CachedProblems(overlay_.Scope(*session));
             for (u32 row = 0; row < edit::kUvCheckRows; ++row)

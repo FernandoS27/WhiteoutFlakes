@@ -10,6 +10,7 @@
 #include "ui/form_kit.h"
 #include "ui/hotkeys.h"
 #include "ui/select_glyphs.h"
+#include "ui/shown.h"
 #include "ui/ui_context.h"
 #include "ui/workspaces/normals/normals_overlay.h"
 
@@ -246,7 +247,9 @@ void NormalsRibbon::BuildTangents() {
     edit::EditSession* session = ctx_.app.Edit().Session();
     ui::RibbonGroup(T("ribbon.group.normals_tangents"), ui::Icon::Curve, [&] {
         // One button: Build while a mesh has none, Rebuild once every one has.
-        const bool build = session && overlay_.Active() && overlay_.Status(*session).tangentsUnbuilt != 0;
+        const auto status = session && overlay_.Active() ? edit::LatestStatus(overlay_.Scope(*session))
+                                                         : decltype(edit::LatestStatus(overlay_.Scope(*session))){};
+        const bool build = status && status->tangentsUnbuilt != 0;
         if (ui::RibbonButton("##ntan.rebuild", ui::Icon::Restart,
                              T(build ? "edit.normals.tangents.build" : "edit.normals.tangents.rebuild"),
                              session != nullptr) &&
@@ -267,8 +270,12 @@ void NormalsRibbon::BuildCheck() {
         u32 problems = 0;
         edit::NormalsRow first = edit::NormalsRow::Count;
         bool selects = false;
-        if (session && overlay_.Active())
-            for (const edit::NormalsProblem& row : edit::NormalsProblems(overlay_.Scope(*session))) {
+        const bool active = session && overlay_.Active();
+        edit::Shown<edit::NormalsProblemsKey, std::vector<edit::NormalsProblem>> shown;
+        if (active)
+            shown = edit::LatestNormalsProblems(overlay_.Scope(*session));
+        if (shown)
+            for (const edit::NormalsProblem& row : *shown.value) {
                 if (row.note || row.count == 0)
                     continue;
                 problems += row.count;
@@ -277,14 +284,19 @@ void NormalsRibbon::BuildCheck() {
                     first = row.row;
                 selects = selects || elements;
             }
-        const std::string label = problems == 0 ? std::string(T("edit.normals.check.none"))
-                                                : std::to_string(problems);
+        const std::string label = active && !shown  ? std::string(ui::Awaited(shown.late))
+                                  : problems == 0 ? std::string(T("edit.normals.check.none"))
+                                                  : std::to_string(problems);
         // The count alone: Clay, Groups, Lines and Hard edges are the
         // viewport bar's rows (VIEWPORT_MENU_REDESIGN.md §9.2), and the
         // wheel's View ring repeats them at the pointer.
-        if (ui::RibbonButton("##ncheck.count", ui::Icon::ViewProblems, label.c_str(), session != nullptr,
-                             problems != 0) &&
-            selects)
+        bool pressed = false;
+        {
+            const ui::StaleDim dim(shown && shown.late);
+            pressed = ui::RibbonButton("##ncheck.count", ui::Icon::ViewProblems, label.c_str(), session != nullptr,
+                                       problems != 0);
+        }
+        if (pressed && selects)
             overlay_.SelectProblem(first);
         if (problems != 0 && ImGui::IsItemHovered())
             ui::Tooltip(T(selects ? "edit.normals.check.count.tip" : edit::NormalsRowKey(first)));

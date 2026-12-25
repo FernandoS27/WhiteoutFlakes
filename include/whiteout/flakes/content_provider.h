@@ -89,10 +89,33 @@ public:
     ///        any pending callbacks. Hosts call this once per frame.
     virtual void Pump() = 0;
 
-    /// @brief Synchronous convenience over Request+Wait. Existing
-    ///        callers that need bytes-in-hand (BLS shader cache, MDX
-    ///        parse, DNC, corn-effects) keep this surface; it must be
-    ///        called from the Pump thread.
+    /// @brief Whether @ref ReadDirect answers. A provider that has to wait
+    ///        for somebody else's thread, as the web build's does, says no.
+    virtual bool ReadsDirect() const {
+        return false;
+    }
+
+    /// @brief Whether a read takes only its own time: false while the next one
+    ///        may have an install to open first. That open spreads over the
+    ///        process's workers, so a read made on one of them should wait for
+    ///        this.
+    virtual bool ReadsAtOnce() const {
+        return true;
+    }
+
+    /// @brief Read @p ref on the calling thread, whichever that is, side by
+    ///        side with other reads, Warcraft III's art through @p tier rather
+    ///        than through ArtTier(). It needs no Pump, so work on another
+    ///        thread can read while the Pump thread waits for it.
+    virtual RequestResult ReadDirect(const ContentRef& ref, Wc3ArtTier tier) {
+        (void)ref;
+        (void)tier;
+        return {};
+    }
+
+    /// @brief The file's bytes in hand: read directly where the provider can,
+    ///        and by Request+Wait where it cannot, which must then be called
+    ///        from the Pump thread.
     std::optional<std::vector<u8>> ReadFile(const ContentRef& ref,
                                             std::string* actualExt = nullptr);
     /// @overload Path-typed convenience, for the same reason Request has one.

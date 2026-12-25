@@ -9,8 +9,6 @@
 #include "whiteout/flakes/effect_view.h"
 #include "whiteout/flakes/types.h"
 
-#include <cornflakes/interface/core/arena.hpp>
-
 #include <cstdint>
 #include <functional>
 #include <map>
@@ -24,6 +22,9 @@
 
 namespace whiteout::cornflakes {
 struct EffectAssetModel;
+}
+namespace whiteout::interfaces {
+class WorkerPool;
 }
 
 namespace whiteout::flakes::renderer::corn_effects {
@@ -83,6 +84,12 @@ public:
     void SetContentProvider(io::IContentProvider* content);
 
     void SetFrameInputs(const CornEffectsFrameInputs& fi);
+
+    /// @brief Where the effects of a frame run side by side; null, the default,
+    ///        for one after the other. It outlives the service.
+    void SetWorkers(interfaces::WorkerPool* workers) {
+        workers_ = workers;
+    }
 
     /// The ticks since the last simulate add up, and the simulate takes them:
     /// two ticks before one render advance twice, and two renders of one tick
@@ -241,13 +248,40 @@ public:
     void DrainChildModelEvents(std::vector<particle::ChildModelEvent>& out);
 
 private:
-    bool EnsureSharedBuffers(u32 totalVerts, u32 totalIndices);
+    bool EnsureSharedConstants();
     void SimulateInternal(f32 dt); // Phase 0+1, caller holds mutex_
 
-    // One emitter's slice into the shared VB/IB after consolidation. Kept across
+    // A frame's quads, one instance's whole in one block. When they are full
+    // another block joins them. One buffer grown in place would stop the frame
+    // that outgrew it for the old one's end and the new one's making.
+    struct QuadBlock {
+        gfx::BufferHandle vb = gfx::BufferHandle::Invalid;
+        gfx::BufferHandle ib = gfx::BufferHandle::Invalid;
+        // Diablo II Resurrected's material inputs, vertex for vertex with vb;
+        // made when one of its effects first lands here.
+        gfx::BufferHandle d2rVb = gfx::BufferHandle::Invalid;
+        u32 vertexCap = 0;
+        u32 indexCap = 0;
+        u32 vertices = 0; // this frame's
+        u32 indices = 0;
+        bool used = false;
+        u32 idleFrames = 0;
+    };
+    std::vector<QuadBlock> blocks_;
+    // The block with room for that many more, made where none has it;
+    // blocks_.size() when it cannot be.
+    u32 BlockFor(u32 vertices, u32 indices);
+    // Writes what this frame's slices put into block @p index.
+    bool FillBlock(u32 index);
+    // Starts a frame: every block empty, and one long unused given back.
+    void EmptyBlocks();
+    static void DestroyBlock(gfx::IGFXDevice& device, QuadBlock& block);
+
+    // One emitter's slice into its block after consolidation. Kept across
     // PrepareInterleavedDraws → DrawCornSlice so draws can run in sorted order.
     struct PreparedSlice {
         CornEffectsGfxBackend* backend;
+        u32 block;
         u32 baseVertex;
         u32 baseIndex;
         EmitterKey key;
@@ -275,7 +309,7 @@ private:
     particle::ChildOutputChannel::HandleAllocator childAlloc_;
 
     mutable std::mutex mutex_;
-    ::whiteout::cornflakes::ExpandingArena frameArena_{1U << 20};
+    interfaces::WorkerPool* workers_ = nullptr;
     // Owned by the service so their buffers outlive every runtime bound
     // against them — cornflakes keeps spans into the provider's storage.
     CornEffectsMeshProvider meshProvider_{nullptr};
@@ -286,21 +320,13 @@ private:
     CornEffectsFrameInputs frameInputs_;
     f32 pendingDt_ = 0.0f;
 
-    // Shared GPU resources used by every corn-fx emitter — one VB/IB/CB
+    // Shared GPU resources used by every corn-fx emitter, as blocks_ are — one
     // set instead of N. Owned by the service, lifetime tied to the gfx
     // device passed via backendInit_.
-    gfx::BufferHandle sharedVb_ = gfx::BufferHandle::Invalid;
-    u32 sharedVbCap_ = 0;
-    gfx::BufferHandle sharedIb_ = gfx::BufferHandle::Invalid;
-    u32 sharedIbCap_ = 0;
     gfx::BufferHandle sharedVsCb_ = gfx::BufferHandle::Invalid;
     gfx::BufferHandle sharedPsCb_ = gfx::BufferHandle::Invalid;
     // A lit or soft draw's own PS bank: its lighting and its fade scale.
     gfx::BufferHandle drawPsCb_ = gfx::BufferHandle::Invalid;
-    // Diablo II Resurrected's batches: their material inputs, index-parallel
-    // with the shared quad stream, and what draws them.
-    gfx::BufferHandle sharedD2rVb_ = gfx::BufferHandle::Invalid;
-    u32 sharedD2rVbCap_ = 0;
     D2rFxDraw d2rDraw_;
     D2rFxLights d2rLights_; ///< This frame's, for the lit, liquid and decal effects.
 };

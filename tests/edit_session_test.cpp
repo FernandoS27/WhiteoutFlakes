@@ -21,15 +21,19 @@
 // Device-free: every fixture is built in memory.
 // ============================================================================
 
+#include "edit/conform.h"
 #include "edit/edit_scope.h"
 #include "edit/edit_session.h"
 #include "edit/element_selection.h"
 #include "edit/node_edits.h"
 #include "edit/node_view.h"
+#include "physics_warrior.h"
 
 #include <whiteout/models/wem/converters.h>
 #include <whiteout/models/wem/document.h>
 #include <whiteout/models/wem/retarget.h>
+#include <whiteout/models/wem/rigging/detect.h>
+#include <whiteout/models/wem/writer.h>
 #include <whiteout/models/mdx/structures.h>
 
 #include <catch2/catch_test_macros.hpp>
@@ -310,6 +314,26 @@ wem::Transform Moved(f32 z) {
 }
 
 } // namespace
+
+TEST_CASE("a document conformed where it is made enters the editor as it is", "[edit]") {
+    const wem::Document warrior = physics_fixture::MakeWarrior().document;
+    const auto bytes = [](const wem::Document& document) { return wem::Writer().write(document); };
+
+    // As the session finds it for a document nobody conformed.
+    wem::Document late = warrior;
+    edit::ConformBinds(late);
+    const edit::EditSession found(std::move(late), wem::ProfileId::Wc3Reforged);
+    REQUIRE(wem::HasRig(found.Document().models.front()));
+
+    wem::Document made = warrior;
+    edit::ConformForEditing(made);
+    const std::vector<u8> once = bytes(made);
+    CHECK(once == bytes(found.Document()));
+    edit::ConformForEditing(made);
+    CHECK(bytes(made) == once);
+    const edit::EditSession session(std::move(made), wem::ProfileId::Wc3Reforged);
+    CHECK(bytes(session.Document()) == once);
+}
 
 TEST_CASE("undo and redo return the document to what it was", "[edit]") {
     edit::EditSession session = MakeSession();

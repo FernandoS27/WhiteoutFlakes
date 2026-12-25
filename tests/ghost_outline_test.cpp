@@ -32,7 +32,7 @@ wem::Mesh MeshOf(const std::vector<Vector3f>& positions, const std::vector<std::
         set.addFace(f);
     wem::Mesh mesh;
     mesh.setFaceSet(set);
-    const std::span<Vector3f> at =
+    const auto at =
         mesh.attributes.getOrCreate<Vector3f>(geom::names::kPosition, geom::Domain::Vertex, geom::AttrType::F32x3);
     std::copy(positions.begin(), positions.end(), at.begin());
     return mesh;

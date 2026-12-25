@@ -22,6 +22,7 @@
 // actor on screen changes in place, ModelLoader::PrepareWowRestyle.
 // ============================================================================
 
+#include "io/install_ref.h"
 #include "io/m2/m2_model_adapter.h"
 #include "io/wow/character_equipment.h"
 #include "io/wow/chr_customization_table.h"
@@ -146,13 +147,13 @@ public:
     /// Prewarm split for a task thread, as Sc2ModelCatalog::Prepared: @ref Read
     /// fills tables of its own on any thread that keeps the provider pumped,
     /// and @ref Adopt (host thread) takes them only if this still reads the
-    /// same provider and a spawn has not loaded its own meanwhile.
+    /// same install and a spawn has not loaded its own meanwhile.
     struct Prepared {
-        io::IContentProvider* provider = nullptr;
+        io::InstallRef from;
         io::wow::ChrCustomizationTable tables;
     };
     Prepared Prepare() const {
-        return {provider_, {}};
+        return {install_, {}};
     }
     static bool Read(Prepared& prepared, io::ProgressMonitor* progress = nullptr);
     void Adopt(Prepared&& prepared);
@@ -197,6 +198,7 @@ private:
     void TrimSheets();
 
     io::IContentProvider* provider_ = nullptr;
+    io::InstallRef install_; ///< What the tables were read from.
     io::wow::ChrCustomizationTable tables_;
     std::shared_ptr<const io::wow::EquipmentTables> equipment_;
     bool equipmentFailed_ = false;

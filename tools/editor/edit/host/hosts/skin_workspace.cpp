@@ -52,9 +52,8 @@ public:
                 }
             }
         }
-        // The map's vertex and node halves, for the actor that is already up: a
-        // rebuild fills them again, and entering does not always cause one.
-        state.drawn->MapVertices(session.Document(), session.ModelIndex(), session.DrawnProfile());
+        // The node handles, for the actor that is already up: a rebuild fills
+        // them again, and entering does not always cause one.
         state.drawn->MapNodes(session.Document(), session.ModelIndex(), session.DrawnProfile());
         // And the actor's bone streams become writable, so a command shows before
         // its rebuild (§11.6). A refusal is not an error: the picture then simply
@@ -74,9 +73,6 @@ public:
                                                               renderer::core::kMeshElementLocked |
                                                               renderer::core::kMeshElementFlagged);
         }
-        // A render view per mesh is not worth holding for a workspace that is
-        // not up (§12.4).
-        state.drawn->ClearVertices();
         state.drawn->SetNodes({});
         // The hand pose was this workspace's and the actor carries it; so
         // was Written as ▸ Classic, which built the actor from the classic
@@ -158,12 +154,10 @@ public:
     }
 
     /// Rest only while the strip says so: the Animation pose is the whole point
-    /// of the other radio (§11.1). The vertex map builds every mesh's render
-    /// view: asked for at a rebuild, and only where it is read (§12.4).
+    /// of the other radio (§11.1).
     ActorWants Wants(const HostFrame& frame) const override {
         ActorWants wants = WorkspaceHost::Wants(frame);
         wants.restPose = frame.session->PoseStrip().rest;
-        wants.vertices = true;
         wants.nodes = true;
         return wants;
     }

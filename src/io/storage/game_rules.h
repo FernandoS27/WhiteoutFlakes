@@ -11,7 +11,6 @@
 #include "game_storage.h"
 #include "whiteout/flakes/enums.h" // ProductId
 
-#include <atomic>
 #include <memory>
 #include <string>
 #include <vector>
@@ -57,7 +56,6 @@ struct StorageConfig {
 //        Heroes) splits it between them, so the bar walks through both rather
 //        than restarting halfway.
 std::unique_ptr<GameStorage> BuildGameStorage(const StorageConfig& config,
-                                              const std::atomic<Wc3ArtTier>* artTier,
                                               ProgressMonitor* progress = nullptr);
 
 // The archive load order to use when the host has not chosen one. Warcraft

@@ -917,7 +917,7 @@ MaterialBindEdit AddMaterialToProfile(wem::Document& document, u32 model, u32 sl
         return edit;
     edit.slot = slot;
     edit.profile = profile;
-    edit.material = document.models[model].setFor(profile)->materials[index];
+    edit.material = std::make_shared<const wem::Material>(document.models[model].setFor(profile)->materials[index]);
     edit.textures.assign(document.textures.begin() + static_cast<std::ptrdiff_t>(texturesBefore),
                          document.textures.end());
     return edit;
@@ -1235,13 +1235,13 @@ MaterialValueEdit ReplaceMaterialFrom(wem::Document& document, u32 model, wem::P
         return edit;
     edit.profile = profile;
     edit.material = to;
-    edit.before = set->materials[to];
+    edit.before = std::make_shared<const wem::Material>(set->materials[to]);
     edit.targetsBefore = ChannelTargets(target);
     // The slot's name stays its material's (§1.4).
     wem::Material copy = set->materials[from];
-    copy.name = edit.before.name;
+    copy.name = edit.before->name;
     set->materials[to] = std::move(copy);
-    edit.after = set->materials[to];
+    edit.after = std::make_shared<const wem::Material>(set->materials[to]);
 
     // The keys of the block that went die with it, as a removed layer's do;
     // the source's come with the new one, as a copy's do.
@@ -1301,7 +1301,7 @@ MaterialCapture CaptureMaterial(const wem::Document& document, u32 model, wem::P
 MaterialValueEdit MakeMaterialValueEdit(const wem::Document& document, u32 model,
                                         MaterialCapture before) {
     MaterialValueEdit edit;
-    const MaterialCapture after = CaptureMaterial(document, model, before.profile, before.material);
+    MaterialCapture after = CaptureMaterial(document, model, before.profile, before.material);
     if (after.material == kInvalidIndex || before.material == kInvalidIndex)
         return edit;
     if (wem::SameReflected(before.value, after.value) &&
@@ -1309,10 +1309,10 @@ MaterialValueEdit MakeMaterialValueEdit(const wem::Document& document, u32 model
         return edit;
     edit.profile = before.profile;
     edit.material = before.material;
-    edit.before = std::move(before.value);
-    edit.after = after.value;
+    edit.before = std::make_shared<const wem::Material>(std::move(before.value));
+    edit.after = std::make_shared<const wem::Material>(std::move(after.value));
     edit.targetsBefore = std::move(before.targets);
-    edit.targetsAfter = after.targets;
+    edit.targetsAfter = std::move(after.targets);
     return edit;
 }
 
@@ -1688,7 +1688,7 @@ void Redo(wem::Document& document, const MaterialBindEdit& edit, u32 model) {
         return;
     document.textures.insert(document.textures.end(), edit.textures.begin(), edit.textures.end());
     const u32 index = static_cast<u32>(set->materials.size());
-    set->materials.push_back(edit.material);
+    set->materials.push_back(*edit.material);
     BindAt(*set, edit.slot, index);
 }
 
@@ -1705,7 +1705,7 @@ void Redo(wem::Document& document, const MaterialRenameEdit& edit, u32 model) {
 void Undo(wem::Document& document, const MaterialValueEdit& edit, u32 model) {
     if (wem::Material* material = MaterialAt(document, model, edit.profile, edit.material)) {
         PopKeys(document, document.models[model], edit.channels, edit.tracks);
-        *material = edit.before;
+        *material = *edit.before;
         RestoreTargets(document.models[model], edit.targetsBefore);
     }
     if (document.textures.size() >= edit.textures.size())
@@ -1715,7 +1715,7 @@ void Undo(wem::Document& document, const MaterialValueEdit& edit, u32 model) {
 void Redo(wem::Document& document, const MaterialValueEdit& edit, u32 model) {
     document.textures.insert(document.textures.end(), edit.textures.begin(), edit.textures.end());
     if (wem::Material* material = MaterialAt(document, model, edit.profile, edit.material)) {
-        *material = edit.after;
+        *material = *edit.after;
         RestoreTargets(document.models[model], edit.targetsAfter);
         PushKeys(document, document.models[model], edit.channels, edit.tracks);
     }

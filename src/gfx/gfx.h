@@ -156,6 +156,7 @@ public:
 
     virtual void ClearDepth(TextureHandle depth, f32 clearDepth, u8 clearStencil) = 0;
 
+    /// @p dst is one the card writes: CpuReadable or UnorderedAccess.
     virtual void CopyBuffer(BufferHandle dst, BufferHandle src) = 0;
 
     virtual void Draw(u32 vertexCount, u32 firstVertex = 0) = 0;

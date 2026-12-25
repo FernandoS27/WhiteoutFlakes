@@ -9,8 +9,10 @@
 #include "whiteout/flakes/types.h"
 
 #include <whiteout/models/wem/profile.h>
+#include <whiteout/utils/shared_array.h>
 
 #include <algorithm>
+#include <iterator>
 #include <vector>
 
 namespace whiteout::flakes::edit {
@@ -21,6 +23,8 @@ namespace whiteout::flakes::edit {
 ///
 /// Not part of the document. The session journals its changes beside the
 /// edits (`EditSession::RecordSelection`), so a click is undone like a drag.
+/// Copies share the indices until one changes, so an entry that kept a level's
+/// selection costs nothing for it.
 class IndexSelection {
 public:
     bool Empty() const {
@@ -32,10 +36,14 @@ public:
     bool Contains(u32 node) const;
     /// Ascending, deduplicated.
     const std::vector<u32>& Items() const {
-        return nodes_;
+        return nodes_.vector();
     }
     /// The same, under the name the node selection's callers use.
     const std::vector<u32>& Nodes() const {
+        return nodes_.vector();
+    }
+    /// The array itself: what copies of it share.
+    const ::whiteout::utils::SharedArray<u32>& Held() const {
         return nodes_;
     }
     /// The node the gizmo is anchored at, or `kInvalidNode`.
@@ -65,8 +73,10 @@ public:
     /// link that reorders the tree to the nodes it moves.
     void Remap(const std::vector<u32>& remap);
 
+    bool operator==(const IndexSelection&) const = default;
+
 private:
-    std::vector<u32> nodes_;
+    ::whiteout::utils::SharedArray<u32> nodes_;
     u32 primary_ = ::whiteout::models::wem::kInvalidNode;
 };
 
@@ -82,41 +92,52 @@ inline void IndexSelection::Clear() {
 }
 
 inline void IndexSelection::Set(u32 node) {
-    nodes_.assign(1, node);
+    nodes_ = {node};
     primary_ = node;
 }
 
 inline void IndexSelection::Add(u32 node) {
-    const auto at = std::lower_bound(nodes_.begin(), nodes_.end(), node);
-    if (at == nodes_.end() || *at != node)
-        nodes_.insert(at, node);
+    const auto at = std::lower_bound(nodes_.begin(), nodes_.end(), node) - nodes_.begin();
+    if (static_cast<usize>(at) == nodes_.size() || nodes_[at] != node) {
+        const auto nodes = nodes_.write();
+        nodes->insert(nodes->begin() + at, node);
+    }
     primary_ = node;
 }
 
 inline void IndexSelection::Toggle(u32 node) {
-    const auto at = std::lower_bound(nodes_.begin(), nodes_.end(), node);
-    if (at != nodes_.end() && *at == node) {
-        nodes_.erase(at);
-        if (primary_ == node)
-            primary_ = nodes_.empty() ? ::whiteout::models::wem::kInvalidNode : nodes_.front();
-        return;
-    }
-    nodes_.insert(at, node);
-    primary_ = node;
+    if (Contains(node))
+        Remove(node);
+    else
+        Add(node);
 }
 
 inline void IndexSelection::Remove(u32 node) {
-    const auto at = std::lower_bound(nodes_.begin(), nodes_.end(), node);
-    if (at == nodes_.end() || *at != node)
+    const auto at = std::lower_bound(nodes_.begin(), nodes_.end(), node) - nodes_.begin();
+    if (static_cast<usize>(at) == nodes_.size() || nodes_[at] != node)
         return;
-    nodes_.erase(at);
+    const auto nodes = nodes_.write();
+    nodes->erase(nodes->begin() + at);
     if (primary_ == node)
-        primary_ = nodes_.empty() ? ::whiteout::models::wem::kInvalidNode : nodes_.front();
+        primary_ = nodes.empty() ? ::whiteout::models::wem::kInvalidNode : nodes[0];
 }
 
 inline void IndexSelection::AddAll(const std::vector<u32>& nodes) {
-    for (const u32 node : nodes)
-        Add(node);
+    if (nodes.empty())
+        return;
+    std::vector<u32> added = nodes;
+    if (!std::is_sorted(added.begin(), added.end()))
+        std::sort(added.begin(), added.end());
+    added.erase(std::unique(added.begin(), added.end()), added.end());
+    if (!nodes_.empty()) {
+        std::vector<u32> joined;
+        joined.reserve(nodes_.size() + added.size());
+        std::set_union(nodes_.begin(), nodes_.end(), added.begin(), added.end(), std::back_inserter(joined));
+        added = std::move(joined);
+    }
+    if (nodes_.vector() != added)
+        nodes_ = std::move(added);
+    primary_ = nodes.back();
 }
 
 inline void IndexSelection::SetAll(const std::vector<u32>& nodes) {
@@ -125,9 +146,7 @@ inline void IndexSelection::SetAll(const std::vector<u32>& nodes) {
 }
 
 inline void IndexSelection::Prune(u32 count) {
-    const auto at = std::lower_bound(nodes_.begin(), nodes_.end(), count);
-    if (at != nodes_.end())
-        nodes_.erase(at, nodes_.end());
+    nodes_.resize(static_cast<usize>(std::lower_bound(nodes_.begin(), nodes_.end(), count) - nodes_.begin()));
     if (primary_ != ::whiteout::models::wem::kInvalidNode && primary_ >= count)
         primary_ = nodes_.empty() ? ::whiteout::models::wem::kInvalidNode : nodes_.front();
 }

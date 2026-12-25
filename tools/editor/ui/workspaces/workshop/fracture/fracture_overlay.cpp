@@ -233,7 +233,8 @@ void FractureOverlay::Build() {
     if (!blocked && !handled && ImGui::IsMousePosValid()) {
         Vector3f origin, direction;
         tools::ScreenToRay(camera_, mouse, &origin, &direction);
-        const edit::MeshHit hit = edit::PickMesh(model, toRender, origin, direction, pickable);
+        const edit::MeshHit hit = drawn ? edit::PickMesh(model, toRender, origin, direction, pickable)
+                                        : edit::PickMesh(*session, toRender, origin, direction, pickable);
         if (hit.Hit())
             hovered_ = hit.mesh;
     }

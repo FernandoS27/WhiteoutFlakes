@@ -65,9 +65,9 @@ edit::UvWheelState UvWheel::State(edit::EditSession& session) const {
     state.edgeAtPointer = edgeAtPointer_;
     const edit::ElementScope scope = overlay_.Scope(session);
     state.pending = kind_ != edit::UvRingKind::Nothing || edit::UnwrapHasWork(scope);
-    const edit::UvProblems& problems = edit::CachedProblems(scope);
-    for (u32 row = 0; row < edit::kUvCheckRows; ++row)
-        state.problems[row] = static_cast<u32>(problems.Row(static_cast<edit::UvCheckRow>(row)).size());
+    if (const auto problems = edit::LatestProblems(scope))
+        for (u32 row = 0; row < edit::kUvCheckRows; ++row)
+            state.problems[row] = static_cast<u32>(problems->Row(static_cast<edit::UvCheckRow>(row)).size());
     const auto& model = session.Document().models[session.ModelIndex()];
     state.sets = std::max(1u, edit::UvSetCount(model));
     state.activeSet = options.set;

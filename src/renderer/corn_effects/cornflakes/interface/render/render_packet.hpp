@@ -59,13 +59,14 @@ enum class RenderSlot : u32 {
 inline constexpr std::size_t kRenderSlotCount = static_cast<std::size_t>(RenderSlot::Count);
 
 // A per-particle input a renderer's material names (`Blend.BaseUVScaleAndOffset`,
-// `Exposure.PhysicalIntensity`): four lanes a particle, in pool order, whatever
-// the field's width. Empty values: the effect binds no field to it.
+// `Exposure.PhysicalIntensity`): four lanes a particle, in the packet's order,
+// whatever the field's width. Empty values: the effect binds no field to it.
 struct NamedStream {
     std::string_view name;
     std::span<const f32> values;
 };
 
+/// A renderer's living particles, in the order of their slots.
 struct RenderPacket {
     EmitterId emitter;
     LayerId layer;

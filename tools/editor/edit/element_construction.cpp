@@ -173,7 +173,7 @@ ModelPlan Stitch(Mesh& mesh, const ElementSet& set, f32 meet) {
     std::vector<u32> a, b;
     if (auto why = StitchRuns(mesh, set, a, b); why != ModelRefusal::None)
         return Reject(why);
-    auto pos = mesh.attributes.get<Vector3f>(names::kPosition, Domain::Vertex);
+    auto pos = mesh.attributes.edit<Vector3f>(names::kPosition, Domain::Vertex);
     auto points = BuildPointTable(mesh);
     ElementSet vertices;
     for (usize i = 0; i < a.size(); ++i) {
@@ -211,7 +211,7 @@ ModelPlan ArrayCopies(Mesh& mesh, const ElementSet& set, const ConstructionSetti
         auto copy = PlanDuplicate(mesh, set);
         if (copy.refused())
             return copy;
-        auto pos = mesh.attributes.get<Vector3f>(names::kPosition, Domain::Vertex);
+        auto pos = mesh.attributes.edit<Vector3f>(names::kPosition, Domain::Vertex);
         std::set<u32> ids;
         for (u32 f : copy.selection.faces)
             for (auto v : std::as_const(mesh).topology().fv(FaceId(f)))
@@ -240,7 +240,7 @@ ModelPlan TrimRow(Mesh& mesh, const ElementSet& original, ModelPlan row, SlicePa
     static const std::string kRow = "flakes.array_row";
     ElementSet faces;
     {
-        const std::span<u32> tags = mesh.attributes.getOrCreate<u32>(kRow, Domain::Face, AttrType::U32);
+        const auto tags = mesh.attributes.getOrCreate<u32>(kRow, Domain::Face, AttrType::U32);
         for (const std::vector<u32>* list : {&original.faces, static_cast<const std::vector<u32>*>(&row.selection.faces)})
             for (const u32 f : *list)
                 if (f < tags.size() && tags[f] == 0) {
@@ -314,7 +314,7 @@ ModelPlan Bevel(Mesh& mesh, const ElementSet& set, const ConstructionSettings& s
     if (plan.motions.empty())
         return Reject();
     ApplyAmount(mesh, plan, inset);
-    auto pos = mesh.attributes.get<Vector3f>(names::kPosition, Domain::Vertex);
+    auto pos = mesh.attributes.edit<Vector3f>(names::kPosition, Domain::Vertex);
     for (auto f : plan.selection.faces) {
         auto normal = AreaVector(mesh, FaceId(f));
         if (normal.length() < 1e-10f)
@@ -379,7 +379,7 @@ void SegmentBridge(wem::Mesh& mesh, wem::geom::ModelPlan& plan, const Constructi
         plan = Reject();
         return;
     }
-    auto pos = mesh.attributes.get<Vector3f>(names::kPosition, Domain::Vertex);
+    const auto pos = mesh.attributes.edit<Vector3f>(names::kPosition, Domain::Vertex);
     for (usize j = 1; j + 1 < rails.front().size(); ++j) {
         Vector3f center{0, 0, 0};
         for (auto& rail : rails)

@@ -20,9 +20,9 @@ GameStorage::GameStorage(ProductId game) : game_(game) {}
 
 GameStorage::~GameStorage() = default;
 
-bool GameStorage::Read(const std::string& path, SourceRead& out, std::string* root) const {
+bool GameStorage::Read(const std::string& path, Wc3ArtTier tier, SourceRead& out, std::string* root) const {
     for (const auto& s : sources_) {
-        if (s->Read(path, out)) {
+        if (s->Read(path, tier, out)) {
             if (root)
                 *root = s->Root();
             return true;
@@ -31,11 +31,12 @@ bool GameStorage::Read(const std::string& path, SourceRead& out, std::string* ro
     return false;
 }
 
-bool GameStorage::ReadFrom(const std::string& root, const std::string& path, SourceRead& out) const {
+bool GameStorage::ReadFrom(const std::string& root, const std::string& path, Wc3ArtTier tier,
+                           SourceRead& out) const {
     const std::string wanted = NormalizeStorageRoot(root);
     for (const auto& s : sources_)
         if (NormalizeStorageRoot(s->Root()) == wanted)
-            return s->Read(path, out);
+            return s->Read(path, tier, out);
     return false;
 }
 
@@ -91,8 +92,8 @@ std::vector<std::string> GameStorage::CascRoots() const {
 
 // ---- Builder ---------------------------------------------------------------
 
-StorageBuilder& StorageBuilder::ModChain(const std::atomic<Wc3ArtTier>* artTier) {
-    artTier_ = artTier;
+StorageBuilder& StorageBuilder::ModChain() {
+    modChain_ = true;
     return *this;
 }
 
@@ -173,7 +174,7 @@ std::unique_ptr<GameStorage> StorageBuilder::Build(ProgressMonitor* progress) {
         if (m.Cancelled())
             break;
         CascSourceOptions opts;
-        opts.artTier = artTier_;
+        opts.modChain = modChain_;
         opts.fileIds = fileIds_;
         opts.frameSuffixFallback = frameSuffixFallback_;
         opts.assetPrefixFallback = assetPrefixes_;

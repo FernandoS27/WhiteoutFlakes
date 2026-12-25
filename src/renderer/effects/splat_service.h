@@ -1,6 +1,7 @@
 #pragma once
 
 #include "gfx/gfx.h"
+#include "renderer/assets/asset_claim.h"
 #include "types.h"
 #include "whiteout/flakes/event_data.h"
 #include "whiteout/flakes/model_types.h"
@@ -20,12 +21,11 @@ struct Splat {
 
     Vector3f corners[4];
 
-    // Texture slot acquired from AssetManager — the GPU handle is resolved
-    // at BuildGeometry time via TextureOf(slot). Slot starts as the shared
-    // placeholder until the host's pump fetches the bytes and CommitPrepared
-    // swaps in the real texture; the splat then renders correctly with no
-    // further coordination.
-    u32 textureSlot = 0; // AssetManager::kInvalidSlot
+    // The GPU handle is resolved at BuildGeometry time via TextureOf(). The
+    // slot starts as the shared placeholder until the host's pump fetches the
+    // bytes and CommitPrepared swaps in the real texture; the splat then
+    // renders correctly with no further coordination.
+    assets::AssetClaim texture;
     i32 blendMode = 0;
     bool isUbr = false;
 
@@ -85,8 +85,7 @@ public:
     i32 Count() const;
 
 private:
-    u32 AcquireTexture(const std::string& path);
-    void ReleaseSplat(Splat& s);
+    assets::AssetClaim AcquireTexture(const std::string& path);
 
     static void BuildCorners(Vector3f corners[4], const Vector3f& origin, const Vector3f& right,
                              const Vector3f& forward);

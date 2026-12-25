@@ -47,25 +47,25 @@ void ApplyChanges(wem::Mesh& mesh, const std::vector<SkinVertexChange>& changes,
     if (count == 0)
         return;
 
-    geom::SkinBinding rebuilt;
-    rebuilt.offsets.reserve(static_cast<std::size_t>(count) + 1);
-    rebuilt.influences.reserve(mesh.skin.influences.size());
+    std::vector<u32> offsets;
+    std::vector<geom::Influence> influences;
+    offsets.reserve(static_cast<std::size_t>(count) + 1);
+    influences.reserve(mesh.skin.influences.size());
 
     // The changes are ascending, so one cursor walks them beside the vertices.
     std::size_t next = 0;
     for (u32 v = 0; v < count; ++v) {
-        rebuilt.offsets.push_back(static_cast<u32>(rebuilt.influences.size()));
+        offsets.push_back(static_cast<u32>(influences.size()));
+        std::span<const geom::Influence> values = mesh.skin.forVertex(v);
         if (next < changes.size() && changes[next].vertex == v) {
-            const std::vector<geom::Influence>& values = after ? changes[next].after : changes[next].before;
-            rebuilt.influences.insert(rebuilt.influences.end(), values.begin(), values.end());
+            values = after ? changes[next].after : changes[next].before;
             ++next;
-            continue;
         }
-        const std::span<const geom::Influence> held = mesh.skin.forVertex(v);
-        rebuilt.influences.insert(rebuilt.influences.end(), held.begin(), held.end());
+        influences.insert(influences.end(), values.begin(), values.end());
     }
-    rebuilt.offsets.push_back(static_cast<u32>(rebuilt.influences.size()));
-    mesh.skin = std::move(rebuilt);
+    offsets.push_back(static_cast<u32>(influences.size()));
+    mesh.skin.offsets = std::move(offsets);
+    mesh.skin.influences = std::move(influences);
     mesh.skin.sortByWeight();
 }
 

@@ -1,10 +1,12 @@
 #pragma once
 
+#include "renderer/assets/asset_claim.h"
 #include "renderer/corn_effects/corn_effects_gfx_backend.h"
 #include "renderer/corn_effects/corn_guide.h"
 #include "renderer/types.h"
 #include "whiteout/flakes/types.h"
 
+#include <cornflakes/interface/core/spread.hpp>
 #include <cornflakes/interface/diagnostics/issue.hpp>
 
 #include <array>
@@ -136,6 +138,21 @@ public:
     void SyncSequenceCycle(i32 cycle, bool forcedLoop);
 
     void Update(f32 dt, bool paused);
+    // The same in three parts. The first and the last are the window's thread's:
+    // they start and end instances, which reads files and the graphics device.
+    // Between them every step is run once, on any thread, side by side with any
+    // other's: what one writes is its instance's own.
+    void BeginUpdate(bool paused);
+    std::size_t StepCount() const {
+        return steps_.size();
+    }
+    // How long step @p i is likely to take when @p threads share it: the
+    // particles stepped one after the other.
+    std::size_t StepParticles(std::size_t i, std::size_t threads = 1) const;
+    // @p spread: how a large step shares its particles out. Never from a thread
+    // that is itself running one of a spread's parts.
+    void RunStep(std::size_t i, f32 dt, const ::whiteout::cornflakes::Spread& spread = {});
+    void EndUpdate(f32 dt);
 
     void MarkRenderAttempted() {
         simFlags_ |= SimFlag_RenderAttempted;
@@ -186,9 +203,6 @@ public:
     }
     void SetFrameInputs(const CornEffectsFrameInputs& f) {
         frameInputs_ = f;
-    }
-    void SetFrameArena(::whiteout::cornflakes::IArena* arena) {
-        frameArena_ = arena;
     }
     // Sampler-resource hooks, consulted once at bind time. Owned by the
     // service, which outlives every emitter it holds.
@@ -273,6 +287,8 @@ private:
     // spawned with. The game keeps one live and a list of dying ones per node.
     struct RuntimeBundle {
         std::unique_ptr<::whiteout::cornflakes::ExpandingArena> bindArena;
+        // What it last drew, until its next step.
+        std::unique_ptr<::whiteout::cornflakes::ExpandingArena> frameArena;
         std::unique_ptr<::whiteout::cornflakes::EffectRuntime> runtime;
         std::unique_ptr<CornEffectsGfxBackend> backend;
         // Seed for the instance's particle RNG, fixed at spawn. Derived from the
@@ -297,7 +313,15 @@ private:
     void ResetRuntime();
     // Stop emitting and join the dying list (`InternalUpdate`'s 0x1040 path).
     void RetireLive(bool drawn);
-    void TickBundle(RuntimeBundle& bundle, bool running, f32 dt, f32 quadScale, bool drawn);
+    // One instance's share of an update.
+    struct Step {
+        RuntimeBundle* bundle = nullptr;
+        bool running = false;
+        f32 quadScale = 1.0f;
+        bool drawn = false;
+        f32 age = 0.0f; ///< The effect's, as the step begins.
+        ::whiteout::cornflakes::IssueBag issues;
+    };
     void RecordIssues(const ::whiteout::cornflakes::IssueBag& bag, f32 effectAge);
 
     bool ShouldBeSpawning() const {
@@ -317,7 +341,7 @@ private:
     static ::whiteout::cornflakes::Mat4x3 ToCornflakesL2W(const Matrix44f& m);
 
     assets::AssetManager& assets_;
-    std::uint32_t assetSlot_ = 0; // AssetManager::kInvalidSlot
+    assets::AssetClaim asset_;
     u32 lastAssetGen_ = 0;        // observed slot generation; bump triggers re-spawn
     std::string pkbPath_;
     std::string animVisibilityGuide_;
@@ -368,6 +392,7 @@ private:
 
     RuntimeBundle live_;
     std::vector<RuntimeBundle> dying_;
+    std::vector<Step> steps_; ///< Laid out by BeginUpdate, over live_ and dying_.
     // An instance has spawned since construction or the last Restart.
     bool spawned_ = false;
 
@@ -378,7 +403,6 @@ private:
     const ::whiteout::cornflakes::EffectAssetModel* assetPathsModel_ = nullptr;
     EffectAssetPaths assetPaths_;
 
-    ::whiteout::cornflakes::IArena* frameArena_ = nullptr;
     ::whiteout::cornflakes::IMeshResourceProvider* meshProvider_ = nullptr;
     ::whiteout::cornflakes::ITextureResourceProvider* textureProvider_ = nullptr;
     ::whiteout::cornflakes::IVectorFieldProvider* vectorFieldProvider_ = nullptr;

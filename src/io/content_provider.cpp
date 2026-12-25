@@ -11,6 +11,14 @@ namespace whiteout::flakes::io {
 // from `*p`, so no further synchronisation is required.
 std::optional<std::vector<u8>> IContentProvider::ReadFile(const ContentRef& ref,
                                                           std::string* actualExt) {
+    if (ReadsDirect()) {
+        RequestResult r = ref.Empty() ? RequestResult{} : ReadDirect(ref, ArtTier());
+        if (actualExt)
+            *actualExt = std::move(r.actualExt);
+        if (!r.ok)
+            return std::nullopt;
+        return std::move(r.data);
+    }
     auto p = std::make_shared<RequestResult>();
     const RequestId id = Request(ref, [p](RequestResult&& r) { *p = std::move(r); });
     if (id == kInvalidRequestId)

@@ -18,6 +18,7 @@
 // ============================================================================
 
 #include "camera_project.h"
+#include "edit/derived_value.h"
 #include "edit/element_edits.h"
 #include "edit/element_selection.h"
 #include "edit/element_view.h"
@@ -526,9 +527,19 @@ public:
     void ToPolygons();
     void Retriangulate();
     void Triangulate();
+    /// What a counts line is planned for.
+    struct CountKey {
+        u32 generation = 0;
+        u32 selection = 0;
+        edit::MeshLevel level = edit::MeshLevel::Mesh;
+        std::vector<u32> meshes; ///< The Mesh level's picks, which move no serial.
+        std::array<f32, 3> params{};
+        bool operator==(const CountKey&) const = default;
+    };
+    using ShownCount = edit::Shown<CountKey, edit::JoinCount>;
     /// To Polygons' counts line, planned on a copy on a worker: the last one
     /// that landed until the one for the document as it stands does.
-    edit::JoinCount DissolveCounts();
+    ShownCount DissolveCounts();
     /// To Quads (§5.4): the join written as the session's gesture, or
     /// re-planned from its captured meshes when one is open.
     void ToQuads();
@@ -553,15 +564,11 @@ public:
     u32 RetopoTriangles();
     /// The counts line, re-planned on a copy while the parameters move; on a
     /// worker, as `DissolveCounts`.
-    edit::JoinCount JoinCounts();
+    ShownCount JoinCounts();
     /// A gizmo, lattice or amount drag in hand: it writes the document every
     /// frame, so a readout of the whole document waits for its release.
     bool Dragging() const {
         return moving_ || latticeMoving_ || amountDragging_ || circleDrag_.on;
-    }
-    /// The shots' counts, planned on the frame so the picture holds them.
-    void CountOnTheFrameForShot() {
-        countNow_ = true;
     }
     /// An open Circularize's axis on to the next: the fit, X, Y, Z and the view,
     /// past any its selection is edge-on to. False with none open.
@@ -852,7 +859,7 @@ private:
     /// Whether @p mesh's drawn maps were made from it as it is numbered now. A
     /// frame that reshapes it, under a drag, holds the ones made before it
     /// until the redraw it asked for: their corners and edges are other ones.
-    bool MapsStand(const edit::EditSession& session, u32 mesh) const;
+    bool MapsStand(edit::EditSession& session, u32 mesh) const;
     /// How much of the world one pixel covers at the selection's own depth, so
     /// a drag moves the amount a pixel at a time.
     f32 WorldPerPixel(edit::EditSession& session);
@@ -1263,9 +1270,6 @@ private:
     void FinishRetopo(const edit::RetopoJob& job, u64 owner, u32 generation, bool ok, bool cancelled);
     bool retopoRunning_ = false;
     RetopoStatus retopoStatus_;
-    // `RetopoTriangles`, kept until the document, the level or the picks move.
-    u32 retopoTriangles_ = 0;
-    u64 retopoTrianglesKey_ = ~0ull;
     bool previewPress_ = false;
     /// A shaping step's drag: the value at the press, and where the press met
     /// the view's plane through the selection (Bend's direction).
@@ -1279,18 +1283,9 @@ private:
     // The counts lines, planned again on a worker when the selection, the
     // document, the level or the parameters move: a plan of a hard-surface
     // body takes a few hundred milliseconds, which no frame can hold.
-    struct CountRun;
-    struct HeldCount {
-        edit::JoinCount count;
-        u64 key = ~0ull;     ///< What `count` was planned for.
-        u64 session = ~0ull; ///< The session it is of.
-        std::shared_ptr<CountRun> run;
-    };
     template <class Plan>
-    const edit::JoinCount& Held(HeldCount& held, edit::EditSession& session, u64 key, Plan plan);
-    HeldCount joinHeld_;
-    HeldCount dissolveHeld_;
-    bool countNow_ = false;
+    ShownCount Counted(edit::DerivedValue<CountKey, edit::JoinCount>& counts, edit::EditSession& session,
+                       const std::array<f32, 3>& params, Plan plan);
 };
 
 } // namespace whiteout::flakes

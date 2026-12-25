@@ -70,7 +70,8 @@ DescriptorHeapRing::Slice D3D12CommandList::AllocateDescriptors(u32 count) {
 }
 
 void D3D12CommandList::TransitionBuffer(BufferEntry& e, D3D12_RESOURCE_STATES newState) {
-    if (!e.resource)
+    // A block's buffers are readable in every way (BufferBlocks).
+    if (!e.resource || e.range.block)
         return;
 
     if (hasFlag(e.desc.usage, BufferUsage::CpuWritable))
@@ -418,7 +419,7 @@ void D3D12CommandList::BindVertexBuffer(u32 slot, BufferHandle h, u32 stride, u3
         D3D12_GPU_VIRTUAL_ADDRESS base =
             hasFlag(e->desc.usage, BufferUsage::CpuWritable) && e->cpuWritableVA
                 ? e->cpuWritableVA
-                : e->resource->GetGPUVirtualAddress();
+                : e->gpu;
         vbv.BufferLocation = base + offset;
         vbv.SizeInBytes = static_cast<UINT>(e->desc.size) - offset;
         vbv.StrideInBytes = stride;
@@ -434,7 +435,7 @@ void D3D12CommandList::BindIndexBuffer(BufferHandle h, Format fmt) {
         D3D12_GPU_VIRTUAL_ADDRESS base =
             hasFlag(e->desc.usage, BufferUsage::CpuWritable) && e->cpuWritableVA
                 ? e->cpuWritableVA
-                : e->resource->GetGPUVirtualAddress();
+                : e->gpu;
         ibv.BufferLocation = base;
         ibv.SizeInBytes = static_cast<UINT>(e->desc.size);
         ibv.Format = ToDXGI(fmt);
@@ -603,10 +604,11 @@ static D3D12_GPU_VIRTUAL_ADDRESS ResolveCbvVA(D3D12Device& device, BufferHandle 
     // An arena constant has no resource of its own, only this address.
     if (hasFlag(e->desc.usage, BufferUsage::CpuWritable) && e->cpuWritableVA)
         return e->cpuWritableVA;
-    return e->resource ? e->resource->GetGPUVirtualAddress() : 0;
+    return e->resource ? e->gpu : 0;
 }
 
 void D3D12CommandList::ApplyGraphicsBindings() {
+    device_.Blocks().EndWrites(device_.GetCmdList());
     if (native_) {
         ApplyNativeBindings(false);
         return;
@@ -656,6 +658,7 @@ void D3D12CommandList::ApplyGraphicsBindings() {
 }
 
 void D3D12CommandList::ApplyComputeBindings() {
+    device_.Blocks().EndWrites(device_.GetCmdList());
     if (native_) {
         ApplyNativeBindings(true);
         return;
@@ -798,9 +801,15 @@ void D3D12CommandList::CopyBuffer(BufferHandle dst, BufferHandle src) {
     if (!d || !s || !d->resource || !s->resource)
         return;
 
+    // What the card writes has a resource of its own (gfx.h).
+    assert(!d->range.block);
+    if (d->range.block)
+        return;
+    auto* cmd = device_.GetCmdList();
+    device_.Blocks().EndWrites(cmd);
     TransitionBuffer(*d, D3D12_RESOURCE_STATE_COPY_DEST);
     TransitionBuffer(*s, D3D12_RESOURCE_STATE_COPY_SOURCE);
-    device_.GetCmdList()->CopyBufferRegion(d->resource, 0, s->resource, 0, s->desc.size);
+    cmd->CopyBufferRegion(d->resource, 0, s->resource, s->offset, s->desc.size);
 }
 
 void D3D12CommandList::Draw(u32 vertexCount, u32 firstVertex) {

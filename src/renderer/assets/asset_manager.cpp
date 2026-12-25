@@ -31,16 +31,12 @@
 namespace whiteout::flakes::renderer::assets {
 
 AssetManager::AssetManager(TextureAssetManager& textures) : textures_(textures) {
-    // PkbReader handles both .pkb and .pkfx — cornflakes' dispatcher
-    // probes registered readers in priority order, first match wins.
-    particleDispatch_.addReader(
-        std::make_unique<::whiteout::cornflakes::PkbReader>());
     link_->mgr = this;
 }
 
 AssetManager::~AssetManager() {
-    // Cut every outstanding AssetPreload loose before the slot table dies.
-    std::lock_guard<std::mutex> lk(link_->mu);
+    // Cut every outstanding claim loose before the slot table dies.
+    std::lock_guard<std::recursive_mutex> lk(link_->mu);
     link_->mgr = nullptr;
 }
 
@@ -89,9 +85,8 @@ AssetManager::SlotId AssetManager::AllocSlotId() noexcept {
     return id;
 }
 
-AssetManager::SlotId AssetManager::Acquire(AssetKind kind, AssetSubKind subKind,
-                                           const ContentRef& ref) {
-    if (ref.Empty()) return kInvalidSlot;
+AssetClaim AssetManager::Acquire(AssetKind kind, AssetSubKind subKind, const ContentRef& ref) {
+    if (ref.Empty()) return {};
     const ContentRef norm = NormalizeRef(ref);
 
     std::lock_guard<std::mutex> lk(mu_);
@@ -101,7 +96,7 @@ AssetManager::SlotId AssetManager::Acquire(AssetKind kind, AssetSubKind subKind,
     // And the art tier the acquiring scene reads through — the fetch must
     // later run under exactly this (see DrainNeedsEx).
     const Wc3ArtTier tier = artTierQuery_ ? artTierQuery_() : Wc3ArtTier::Classic;
-    return AcquireLocked(kind, subKind, norm, gamma, tier, scopeQuery_ ? scopeQuery_() : 0u);
+    return AssetClaim(link_, AcquireLocked(kind, subKind, norm, gamma, tier, scopeQuery_ ? scopeQuery_() : 0u));
 }
 
 AssetManager::SlotId AssetManager::AcquireDependency(SlotId parent, AssetKind kind,
@@ -159,6 +154,7 @@ void AssetManager::Release(SlotId slot) {
     gfx::TextureHandle toDestroy = gfx::TextureHandle::Invalid;
     std::vector<gfx::TextureHandle> videoFrames;
     std::vector<SlotId> dependencies;
+    std::optional<Slot> freed; // its payload may hold claims: gone outside the lock
     {
         std::lock_guard<std::mutex> lk(mu_);
         ++statReleases_;
@@ -191,6 +187,7 @@ void AssetManager::Release(SlotId slot) {
             if (ids.empty())
                 refToSlot_.erase(rit);
         }
+        freed.emplace(std::move(it->second));
         slots_.erase(it);
     }
     if (toDestroy != gfx::TextureHandle::Invalid && gfx_)
@@ -208,7 +205,7 @@ AssetPreload AssetManager::Preload(AssetKind kind, AssetSubKind subKind,
                                    std::span<const ContentRef> refs) {
     AssetPreload out;
     out.link_ = link_;
-    out.slots_.reserve(refs.size());
+    out.claims_.reserve(refs.size());
     out.refs_.reserve(refs.size());
 
     // One reference per distinct ref — a caller handing us a directory
@@ -219,9 +216,9 @@ AssetPreload AssetManager::Preload(AssetKind kind, AssetSubKind subKind,
         if (r.Empty()) continue;
         ContentRef norm = NormalizeRef(r);
         if (!seen.insert(norm).second) continue;
-        const SlotId slot = Acquire(kind, subKind, norm);
-        if (slot == kInvalidSlot) continue;
-        out.slots_.push_back(slot);
+        AssetClaim claim = Acquire(kind, subKind, norm);
+        if (!claim) continue;
+        out.claims_.push_back(std::move(claim));
         out.refs_.push_back(std::move(norm));
     }
     return out;
@@ -229,24 +226,27 @@ AssetPreload AssetManager::Preload(AssetKind kind, AssetSubKind subKind,
 
 std::size_t AssetPreload::LoadedCount() const {
     if (!link_) return 0;
-    std::lock_guard<std::mutex> lk(link_->mu);
+    std::lock_guard<std::recursive_mutex> lk(link_->mu);
     if (!link_->mgr) return 0;
     std::size_t n = 0;
-    for (AssetManager::SlotId slot : slots_)
-        if (link_->mgr->Loaded(slot)) ++n;
+    for (const AssetClaim& claim : claims_)
+        if (link_->mgr->Loaded(claim.Slot())) ++n;
     return n;
 }
 
 void AssetPreload::Release() {
-    if (link_) {
-        std::lock_guard<std::mutex> lk(link_->mu);
-        if (link_->mgr)
-            for (AssetManager::SlotId slot : slots_)
-                link_->mgr->Release(slot);
-    }
     link_.reset();
-    slots_.clear();
+    claims_.clear();
     refs_.clear();
+}
+
+void AssetClaim::Drop() {
+    const auto link = std::move(link_);
+    const u32 slot = std::exchange(slot_, 0u);
+    if (!link || slot == AssetManager::kInvalidSlot) return;
+    std::lock_guard<std::recursive_mutex> lk(link->mu);
+    if (link->mgr)
+        link->mgr->Release(slot);
 }
 
 bool AssetManager::Loaded(SlotId slot) const {
@@ -679,6 +679,7 @@ bool AssetManager::ApplyPreparedImpl(AssetKind kind, AssetSubKind subKind, const
     struct Target {
         SlotId slot;
         bool gamma;
+        u32 scope;
     };
     std::vector<Target> targets;
     {
@@ -691,7 +692,7 @@ bool AssetManager::ApplyPreparedImpl(AssetKind kind, AssetSubKind subKind, const
                 if (tierFilter && s.acquireTier != *tierFilter)
                     continue;
                 if (s.kind == kind && s.subKind == subKind)
-                    targets.push_back({id, s.acquireGamma});
+                    targets.push_back({id, s.acquireGamma, s.acquireScope});
             }
         }
         if (targets.empty()) {
@@ -793,14 +794,11 @@ bool AssetManager::ApplyPreparedImpl(AssetKind kind, AssetSubKind subKind, const
         src.path  = pathish;
         src.bytes = std::span<const std::byte>(pinned->data(), pinned->size());
         ::whiteout::cornflakes::IssueBag issues;
-        std::optional<::whiteout::cornflakes::EffectAssetModel> parsed;
-        {
-            // SerializerPriorityDispatcher::read isn't documented as
-            // thread-safe even when each call gets its own arena;
-            // serialise to be safe (Particle applies are infrequent).
-            std::lock_guard<std::mutex> lk(mu_);
-            parsed = particleDispatch_.read(src, *arena, issues);
-        }
+        // PkbReader handles both .pkb and .pkfx. One a call: several effects
+        // are parsed side by side.
+        ::whiteout::cornflakes::SerializerPriorityDispatcher reader;
+        reader.addReader(std::make_unique<::whiteout::cornflakes::PkbReader>());
+        const std::optional<::whiteout::cornflakes::EffectAssetModel> parsed = reader.read(src, *arena, issues);
         if (!parsed.has_value() || issues.hasFatal()) {
             std::string detail;
             for (const auto& iss : issues.view()) {
@@ -835,7 +833,7 @@ bool AssetManager::ApplyPreparedImpl(AssetKind kind, AssetSubKind subKind, const
             ++statApplyMisses_;
             return false;
         }
-        auto tmpl = builder(norm, bytes, foundExt);
+        auto tmpl = builder(norm, targets.front().scope, bytes, foundExt);
         if (!tmpl) {
             std::lock_guard<std::mutex> lk(mu_);
             ++statApplyMisses_;
@@ -862,6 +860,9 @@ void AssetManager::CommitPrepared() {
     }
     if (batch.empty() || !gfx_)
         return;
+    // In the order they were asked for, whichever thread finished first: what
+    // an applied asset acquires next then never depends on timing.
+    std::stable_sort(batch.begin(), batch.end(), [](const Prepared& a, const Prepared& b) { return a.slot < b.slot; });
 
     const gfx::TextureHandle placeholder = textures_.GetDefaults().White;
 

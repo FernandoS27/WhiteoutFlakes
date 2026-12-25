@@ -81,10 +81,10 @@ struct DataCache {
     std::unordered_map<std::string, std::string> assetMap;
     std::vector<DialogueRow> dialogue;
 
-    // AssetManager slots held by the eager event-data prefetch. Stays
-    // refcounted for the lifetime of the cache so splat textures and
-    // SPN child models survive across animation switches once loaded.
-    std::vector<u32> prefetchSlots;
+    // What the eager event-data prefetch holds, for the lifetime of the
+    // cache, so splat textures and SPN child models survive across animation
+    // switches once loaded.
+    std::vector<renderer::assets::AssetClaim> prefetched;
 
     // What each table lists, in its own order (`ListEventRows`).
     std::vector<EventRow> rows[static_cast<usize>(EventTable::Count)];
@@ -535,17 +535,31 @@ const SndEntry* FindSnd(std::string_view id) {
     return FindIn(c.snd, id);
 }
 
-void PrefetchEventAssetSlots(renderer::assets::AssetManager& assets) {
+namespace {
+
+std::vector<renderer::assets::AssetClaim> ClaimAll(renderer::assets::AssetManager& assets,
+                                                   const std::vector<std::string>& textures,
+                                                   const std::vector<std::string>& models) {
     using AssetKind = renderer::assets::AssetKind;
+    constexpr auto kSub = renderer::assets::kSoleSubKind;
+    std::vector<renderer::assets::AssetClaim> claims;
+    claims.reserve(textures.size() + models.size());
+    for (const auto& p : textures) claims.push_back(assets.Acquire(AssetKind::Texture, kSub, p));
+    for (const auto& p : models)   claims.push_back(assets.Acquire(AssetKind::Model, kSub, p));
+    return claims;
+}
+
+} // namespace
+
+void PrefetchEventAssetSlots(renderer::assets::AssetManager& assets) {
     auto& c = Cache();
     // Snapshot the path lists under the cache lock, then Acquire outside
     // it — AssetManager has its own mutex and we'd otherwise hold both.
     std::vector<std::string> textures;
     std::vector<std::string> models;
-    std::vector<u32> oldSlots;
+    ReleaseEventAssetSlots();
     {
         std::lock_guard<std::mutex> lk(c.mu);
-        oldSlots.swap(c.prefetchSlots);
         textures.reserve(c.spl.size() + c.ubr.size());
         models.reserve(c.spn.size());
         for (const auto& [_, e] : c.spl)
@@ -555,23 +569,16 @@ void PrefetchEventAssetSlots(renderer::assets::AssetManager& assets) {
         for (const auto& [_, e] : c.spn)
             if (!e.modelPath.empty()) models.push_back(e.modelPath);
     }
-    for (u32 s : oldSlots) assets.Release(s);
-
-    std::vector<u32> fresh;
-    fresh.reserve(textures.size() + models.size());
-    constexpr auto kSub = renderer::assets::kSoleSubKind;
-    for (const auto& p : textures) fresh.push_back(assets.Acquire(AssetKind::Texture, kSub, p));
-    for (const auto& p : models)   fresh.push_back(assets.Acquire(AssetKind::Model, kSub, p));
+    auto claims = ClaimAll(assets, textures, models);
 
     std::lock_guard<std::mutex> lk(c.mu);
-    c.prefetchSlots = std::move(fresh);
+    c.prefetched.swap(claims);
 }
 
-void PrefetchEventAssetSlotsForEvents(
+std::vector<renderer::assets::AssetClaim> PrefetchEventAssetSlotsForEvents(
     renderer::assets::AssetManager& assets,
     const std::vector<renderer::model::EventObjectConfig>& events)
 {
-    using AssetKind = renderer::assets::AssetKind;
     using K = renderer::model::EventObjectConfig::Kind;
 
     auto& c = Cache();
@@ -610,26 +617,14 @@ void PrefetchEventAssetSlotsForEvents(
         }
     }
 
-    std::vector<u32> fresh;
-    fresh.reserve(textures.size() + models.size());
-    constexpr auto kSub = renderer::assets::kSoleSubKind;
-    for (const auto& p : textures) fresh.push_back(assets.Acquire(AssetKind::Texture, kSub, p));
-    for (const auto& p : models)   fresh.push_back(assets.Acquire(AssetKind::Model, kSub, p));
-
-    // Append to the session-level slot list so ReleaseEventAssetSlots
-    // (called on teardown / re-parse) frees them along with the rest.
-    std::lock_guard<std::mutex> lk(c.mu);
-    c.prefetchSlots.insert(c.prefetchSlots.end(), fresh.begin(), fresh.end());
+    return ClaimAll(assets, {textures.begin(), textures.end()}, {models.begin(), models.end()});
 }
 
-void ReleaseEventAssetSlots(renderer::assets::AssetManager& assets) {
+void ReleaseEventAssetSlots() {
     auto& c = Cache();
-    std::vector<u32> slots;
-    {
-        std::lock_guard<std::mutex> lk(c.mu);
-        slots.swap(c.prefetchSlots);
-    }
-    for (u32 s : slots) assets.Release(s);
+    std::vector<renderer::assets::AssetClaim> released;
+    std::lock_guard<std::mutex> lk(c.mu);
+    released.swap(c.prefetched);
 }
 
 void SyncEventDataMode(IContentProvider* cp, renderer::assets::AssetManager& assets) {
@@ -639,7 +634,7 @@ void SyncEventDataMode(IContentProvider* cp, renderer::assets::AssetManager& ass
     // textures have to fall to a zero refcount before those same paths can
     // re-resolve under the new overlay: release first, acquire second, never
     // both held at once.
-    ReleaseEventAssetSlots(assets);
+    ReleaseEventAssetSlots();
     // Switches the active tables, and parses them only on the session's first
     // visit to this mode.
     LoadEventDataFiles(cp, /*force=*/false);

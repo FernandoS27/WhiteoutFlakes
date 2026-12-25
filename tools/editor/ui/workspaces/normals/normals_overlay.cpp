@@ -318,17 +318,6 @@ std::vector<u32> NormalsOverlay::MeshesInHand() {
     return out.empty() ? session->MeshPicks().Items() : out;
 }
 
-const edit::NormalsStatus& NormalsOverlay::Status(edit::EditSession& session) {
-    const edit::ElementScope scope = Scope(session);
-    const u32 stamp = edit::ViewsStamp(scope);
-    if (statusGeneration_ != stamp || !std::ranges::equal(statusOffered_, scope.offered)) {
-        statusGeneration_ = stamp;
-        statusOffered_.assign(scope.offered.begin(), scope.offered.end());
-        status_ = edit::StatusOf(scope);
-    }
-    return status_;
-}
-
 void NormalsOverlay::StandDown() {
     if (!active_)
         return;
@@ -354,7 +343,6 @@ void NormalsOverlay::StandDown() {
     hoverElements_.clear();
     hoverAt_ = ImVec2(-1.0f, -1.0f);
     wantsMouse_ = false;
-    statusGeneration_ = ~0u;
     hardGeneration_ = ~0u;
 }
 
@@ -748,18 +736,27 @@ void NormalsOverlay::Publish(edit::EditSession& session, const edit::ElementScop
     for (const std::vector<edit::DrawnMap>& maps : scope.views.drawn)
         for (const edit::DrawnMap& map : maps)
             drawn = (drawn ^ (map.geoset + 1u) ^ static_cast<u32>(map.faceOf.size() << 8)) * 16777619u;
-    const u32 key = !tint ? 0u
-                          : (stamp * 2654435761u) ^ (drawn * 40503u) ^ (mirrored ? 0x51ED270Bu : 0x2545F491u) ^
-                                actor->handle;
+    // The last groups there are, until the next: a tint that went and came back
+    // with every edit would blink.
+    const auto status = tint ? edit::LatestStatus(scope) : decltype(edit::LatestStatus(scope)){};
+    u32 key = 0;
+    if (status) {
+        key = (status.key->generation * 2654435761u) ^ (drawn * 40503u) ^ (mirrored ? 0x51ED270Bu : 0x2545F491u) ^
+              actor->handle;
+        for (const u32 m : status.key->meshes)
+            key = (key ^ (m + 1u)) * 16777619u;
+    }
     if (key == groupsSent_)
         return;
     groupsSent_ = key;
-    const edit::NormalsStatus& status = Status(session);
-    const std::vector<std::vector<u32>>& groups = mirrored ? status.mirrored : status.groupOf;
+    static const std::vector<std::vector<u32>> kNone;
+    const std::vector<std::vector<u32>>& groups = !status    ? kNone
+                                                  : mirrored ? status->mirrored
+                                                             : status->groupOf;
     for (u32 m = 0; m < scope.views.drawn.size(); ++m)
         for (const edit::DrawnMap& map : scope.views.drawn[m]) {
             std::vector<u32> perTriangle;
-            if (tint && m < groups.size()) {
+            if (m < groups.size()) {
                 perTriangle.resize(map.faceOf.size(), 0);
                 for (usize t = 0; t < map.faceOf.size(); ++t)
                     perTriangle[t] = map.faceOf[t] < groups[m].size() ? groups[m][map.faceOf[t]] : 0u;

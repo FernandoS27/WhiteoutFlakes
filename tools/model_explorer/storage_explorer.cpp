@@ -436,6 +436,8 @@ void StorageExplorer::FinishOpenCasc(const std::string& root) {
     navAnimT_ = 0.0f; // fade the first listing in
     // Last, because it navigates and selects on top of everything cleared above.
     ApplyStagedRestore();
+    if (onOpened_)
+        onOpened_();
 }
 
 ExplorerState StorageExplorer::State() const {
@@ -1718,7 +1720,7 @@ void StorageExplorer::RenderThumbnails(float dt) {
     if (textures_)
         textures_->EndFrame();
 
-    if (!pool_)
+    if (!pool_ || !thumbnailsWaitFor_.expired())
         return;
 
     // Cell render state (mode, SD-HDR, HD overlay) is each cell SCENE's own

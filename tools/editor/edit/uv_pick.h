@@ -32,9 +32,11 @@ namespace wem = ::whiteout::models::wem;
 /// One mesh in UV space, as the window draws it.
 struct UvPickTarget {
     u32 mesh = wem::kInvalidIndex;
-    /// Which build this is, by the session's cache: what is made from a target
-    /// is stale once the serial moves.
+    /// Counted over every session. `serial` moves with any change to the target;
+    /// `made` is the build its numbering and its edges' states are from, which a
+    /// drag that only moves points keeps (`MoveUvPickTarget`).
     u64 serial = 0;
+    u64 made = 0;
     /// Per wedge: where it is, and its corners.
     std::vector<Vector2f> wedgeUv;
     /// Per UV edge: the island's side (a halfedge id) and its two wedges.
@@ -96,6 +98,11 @@ u32 UvEdgeSide(const wem::Mesh& view, const wem::geom::uv::UvIslands& islands, u
 
 /// @p view's target in @p set, for @p mesh.
 UvPickTarget MakeUvPickTarget(const wem::Mesh& view, u32 set, u32 mesh);
+/// @p target brought to where @p view has it now, @p corners of which took other
+/// UVs: what making it again would give, without looking at an edge that has no
+/// moved corner. False, with nothing written, where the move joined or parted two
+/// sides of an edge: the islands may be others then.
+bool MoveUvPickTarget(UvPickTarget& target, const wem::Mesh& view, std::span<const u32> corners);
 
 /// What a pick found: every element it selects, in the view's numbering at the
 /// level's kind (corners, halfedges or faces), and the one clicked.
@@ -125,7 +132,8 @@ UvPickResult PickUvAt(std::span<const UvPickTarget> targets, const Vector2f& poi
 /// an island's first face -- starting with @p element's own.
 std::vector<u32> UvTwinRing(const UvPickTarget& target, UvLevel level, u32 element);
 /// @p pick widened to every twin of what it took: the window's click, which
-/// takes the arm on both sides of a mirrored stack (S2). The primary stays.
+/// takes the arm on both sides of a mirrored stack (S2). The primary stays. An
+/// island's pick is its stack already.
 void AddUvTwins(UvPickResult& pick, const UvPickTarget& target, UvLevel level);
 /// What selecting @p element alone takes at @p level: a face, a side, every
 /// corner of a wedge, an island's faces -- one twin, as Alt+click takes it.

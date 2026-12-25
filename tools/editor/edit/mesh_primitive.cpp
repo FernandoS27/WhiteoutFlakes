@@ -148,13 +148,13 @@ wem::Mesh BuildPrimitive(const PrimitiveDraft& draft, u32 sides, u32 segments) {
     const PrimitiveFrame frame = FrameOf(draft);
     if (frame.z.z > 0.5f)
         return made; // the ground, grown up: the kernel's own axes
-    for (Vector3f& p : made.attributes.get<Vector3f>(geom::names::kPosition, geom::Domain::Vertex))
+    for (Vector3f& p : made.attributes.edit<Vector3f>(geom::names::kPosition, geom::Domain::Vertex))
         p = Turned(frame, p);
     if (made.attributes.has(geom::names::kNormal, geom::Domain::Halfedge))
-        for (Vector3f& n : made.attributes.get<Vector3f>(geom::names::kNormal, geom::Domain::Halfedge))
+        for (Vector3f& n : made.attributes.edit<Vector3f>(geom::names::kNormal, geom::Domain::Halfedge))
             n = Turned(frame, n);
     if (made.attributes.has(geom::names::kTangent, geom::Domain::Halfedge))
-        for (Vector4f& t : made.attributes.get<Vector4f>(geom::names::kTangent, geom::Domain::Halfedge)) {
+        for (Vector4f& t : made.attributes.edit<Vector4f>(geom::names::kTangent, geom::Domain::Halfedge)) {
             const Vector3f turned = Turned(frame, Vector3f{t.x, t.y, t.z});
             t = Vector4f{turned.x, turned.y, turned.z, t.w};
         }

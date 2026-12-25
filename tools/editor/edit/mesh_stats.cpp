@@ -1,5 +1,6 @@
 #include "edit/mesh_stats.h"
 
+#include "edit/edit_session.h"
 #include "io/wem/wem_profiles.h"
 
 #include <whiteout/models/wem/converters.h>
@@ -157,6 +158,37 @@ u32 WrittenVertices(const wem::Document& document, u32 model, std::span<const u3
         total += written;
     }
     return total;
+}
+
+Shown<MeshNumbersKey, MeshNumbers> LatestMeshNumbers(EditSession& session, const std::vector<u32>& meshes, bool held) {
+    /// The meshes, which share their arrays with the document's, and the nodes
+    /// their skins are written by, as a document of one model.
+    struct Input {
+        wem::Document document;
+        wem::ProfileId profile;
+    };
+    auto& numbers = session.State<DerivedValue<MeshNumbersKey, MeshNumbers>>();
+    const MeshNumbersKey key{session.Generation(), meshes};
+    if (held)
+        return numbers.Last(key);
+    return numbers.Latest(
+        key, session.Workers(),
+        [&] {
+            const wem::Model& from = session.Document().models[session.ModelIndex()];
+            Input input{{}, session.DrawnProfile()};
+            wem::Model& model = input.document.models.emplace_back();
+            model.nodes = from.nodes;
+            for (const u32 m : meshes)
+                if (m < from.meshes.size())
+                    model.meshes.push_back(from.meshes[m]);
+            return input;
+        },
+        [](Input input) {
+            std::vector<u32> all(input.document.models[0].meshes.size());
+            std::iota(all.begin(), all.end(), 0u);
+            return MeshNumbers{CountMeshes(input.document.models[0], all, false),
+                               WrittenVertices(input.document, 0, all, input.profile)};
+        });
 }
 
 } // namespace whiteout::flakes::edit

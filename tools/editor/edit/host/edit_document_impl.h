@@ -14,9 +14,12 @@
 #include "settings_ini.h"
 
 #include <array>
-#include <future>
 #include <memory>
 #include <optional>
+
+namespace whiteout::utils {
+class SimpleThreadPool;
+}
 
 namespace whiteout::flakes {
 
@@ -27,12 +30,17 @@ struct FractureHost; // host/fracture_host.h
 struct TimelineHost; // host/timeline_host.h
 struct SoftHost;     // host/soft_host.h
 struct OffFrameHost; // host/off_frame_host.h
+struct EntryHost;    // host/entry_host.h
 
 struct EditService::Impl {
     Impl();
     ~Impl();
 
     ConversionOptimize optimize;
+    /// Where every session's derived answers are worked out
+    /// (`EditSession::Workers`). None in a scripted run, whose frames never
+    /// hang on when a worker finishes.
+    std::shared_ptr<utils::SimpleThreadPool> workers;
     /// A shipped StarCraft II or Heroes `.m3`'s own set (EDIT_MODE_SC2_RIG_REBUILD_PLAN.md R6).
     Sc2EntryChoices sc2Entry;
 
@@ -43,6 +51,7 @@ struct EditService::Impl {
     std::unique_ptr<TimelineHost> timeline;
     std::unique_ptr<SoftHost> soft;
     std::unique_ptr<OffFrameHost> offFrame;
+    std::unique_ptr<EntryHost> entry;
 
     // ---- The workspaces' hosts (host/workspace_host.h) ----
     /// What they are handed (host/hosts/workspace_hosts.cpp, shared for its

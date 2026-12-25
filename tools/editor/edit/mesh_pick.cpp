@@ -1,11 +1,14 @@
 #include "edit/mesh_pick.h"
 
+#include "edit/derived_value.h"
 #include "edit/drag_region.h"
 #include "edit/edit_scope.h"
+#include "edit/edit_session.h"
 #include "edit/profile_mask.h"
 
 #include <whiteout/models/wem/converters.h>
 #include <whiteout/models/wem/geometry/attributes.h>
+#include <whiteout/models/wem/geometry/bvh.h>
 #include <whiteout/models/wem/geometry/triangulation.h>
 
 #include <algorithm>
@@ -81,12 +84,15 @@ bool Pickable(std::span<const u8> pickable, u32 mesh) {
     return mesh < pickable.size() && pickable[mesh] != 0;
 }
 
+std::span<const Vector3f> RestPositions(const wem::Mesh& mesh) {
+    return mesh.attributes.get<const Vector3f>(wem::geom::names::kPosition, wem::geom::Domain::Vertex);
+}
+
 /// @p m's positions as the view shows them: @p posed's entry where it has one
 /// a vertex long, the document's own otherwise.
 std::span<const Vector3f> SeenPositions(const wem::Model& model, u32 m,
                                         std::span<const std::vector<Vector3f>> posed) {
-    const std::span<const Vector3f> rest =
-        model.meshes[m].attributes.get<const Vector3f>(wem::geom::names::kPosition, wem::geom::Domain::Vertex);
+    const std::span<const Vector3f> rest = RestPositions(model.meshes[m]);
     if (m < posed.size() && posed[m].size() == rest.size())
         return posed[m];
     return rest;
@@ -106,18 +112,70 @@ wem::Extent BoxOf(std::span<const Vector3f> positions) {
     return box;
 }
 
-} // namespace
+/// A mesh at rest: the triangles it is drawn as, and the tree over them.
+struct RestCast {
+    std::vector<u32> faceOf; ///< Per triangle: the face slot.
+    wem::geom::TriangleBvh tree;
+};
 
-wem::Extent MeshRestBox(const wem::Model& model, u32 mesh) {
-    if (mesh >= model.meshes.size())
-        return BoxOf({});
-    return BoxOf(model.meshes[mesh].attributes.get<const Vector3f>(wem::geom::names::kPosition,
-                                                                   wem::geom::Domain::Vertex));
+RestCast CastAtRest(const wem::Mesh& mesh) {
+    const std::span<const Vector3f> positions = RestPositions(mesh);
+    std::vector<u32> triangles;
+    RestCast cast;
+    wem::geom::TriangulateMesh(mesh, triangles, &cast.faceOf);
+    // What a file can hold and no ray hits: a corner that is no vertex, or one
+    // that is nowhere.
+    const auto stands = [&](u32 v) {
+        return v < positions.size() && Finite(positions[v].x) && Finite(positions[v].y) && Finite(positions[v].z);
+    };
+    usize kept = 0;
+    for (usize t = 0; t < cast.faceOf.size(); ++t) {
+        const u32 a = triangles[3 * t], b = triangles[3 * t + 1], c = triangles[3 * t + 2];
+        if (!stands(a) || !stands(b) || !stands(c))
+            continue;
+        triangles[3 * kept] = a;
+        triangles[3 * kept + 1] = b;
+        triangles[3 * kept + 2] = c;
+        cast.faceOf[kept++] = cast.faceOf[t];
+    }
+    triangles.resize(3 * kept);
+    cast.faceOf.resize(kept);
+    cast.tree.build(triangles, positions);
+    return cast;
 }
 
-MeshHit PickMesh(const wem::Model& model, const Matrix44f& documentToRender, const Vector3f& origin,
-                 const Vector3f& direction, std::span<const u8> pickable,
-                 std::span<const std::vector<Vector3f>> posed, std::span<const std::vector<u8>> sections) {
+/// The counters a mesh's shape moves with.
+struct ShapeKey {
+    u32 meshes = 0;
+    u32 topology = 0;
+    u32 positions = 0;
+    bool operator==(const ShapeKey&) const = default;
+};
+/// Per mesh of a session.
+struct RestCasts {
+    std::vector<DerivedValue<ShapeKey, RestCast>> of;
+};
+
+/// Below this many faces, trying each is as quick as asking a tree.
+constexpr usize kTreeFaces = 1024;
+
+/// Mesh @p m's, null until there is one; @p wanted has it made.
+const RestCast* RestCastOf(EditSession& session, u32 m, bool wanted) {
+    auto& casts = session.State<RestCasts>().of;
+    const std::vector<wem::Mesh>& meshes = session.Document().models[session.ModelIndex()].meshes;
+    casts.resize(meshes.size());
+    const ShapeKey key{session.MeshNumbering(), session.TopologyNumbering(m), session.PositionNumbering(m)};
+    const auto shown =
+        wanted ? casts[m].Latest(key, session.Workers(), [&] { return meshes[m]; },
+                                 [](const wem::Mesh& mesh) { return CastAtRest(mesh); })
+               : casts[m].Last(key);
+    return shown.fresh ? shown.value : nullptr;
+}
+
+/// `PickMesh`, through @p session's trees where @p model is its own.
+MeshHit Cast(const wem::Model& model, EditSession* session, const Matrix44f& documentToRender, const Vector3f& origin,
+             const Vector3f& direction, std::span<const u8> pickable, std::span<const std::vector<Vector3f>> posed,
+             std::span<const std::vector<u8>> sections) {
     MeshHit best;
     best.distance = std::numeric_limits<f32>::max();
     // Affine, so t along the document-space ray is t along the render-space one.
@@ -132,11 +190,30 @@ MeshHit PickMesh(const wem::Model& model, const Matrix44f& documentToRender, con
             continue;
         const wem::Mesh& mesh = model.meshes[m];
         const std::span<const Vector3f> positions = SeenPositions(model, m, posed);
-        if (!RayReachesBox(o, d, BoxOf(positions)))
-            continue;
         const wem::geom::FaceSet& faces = mesh.faceSet();
-        const std::vector<u32> slots = wem::geom::FaceSetSlots(mesh);
         const std::span<const u8> hitIn = m < sections.size() ? std::span<const u8>(sections[m]) : std::span<const u8>();
+        const bool treed = session && faces.faceCount() >= kTreeFaces &&
+                           positions.data() == RestPositions(mesh).data() &&
+                           std::find(hitIn.begin(), hitIn.end(), u8{0}) == hitIn.end();
+        const RestCast* cast = treed ? RestCastOf(*session, m, false) : nullptr;
+        if (!cast) {
+            if (!RayReachesBox(o, d, BoxOf(positions)))
+                continue;
+            if (treed)
+                cast = RestCastOf(*session, m, true);
+        }
+        if (cast) {
+            const wem::geom::RayHit hit =
+                cast->tree.raycast(o, d, std::numeric_limits<f32>::min(), best.distance);
+            if (hit.hit() && hit.distance < best.distance) {
+                best.mesh = m;
+                best.face = cast->faceOf[hit.triangle];
+                best.bary = Vector3f{1.0f - hit.u - hit.v, hit.u, hit.v};
+                best.distance = hit.distance;
+            }
+            continue;
+        }
+        const std::vector<u32> slots = wem::geom::FaceSetSlots(mesh);
         const std::span<const u32> sectionOf = mesh.faceSections();
         std::vector<u32> cut;
         usize corner = 0;
@@ -173,6 +250,27 @@ MeshHit PickMesh(const wem::Model& model, const Matrix44f& documentToRender, con
     if (!best.Hit())
         return MeshHit{};
     return best;
+}
+
+} // namespace
+
+wem::Extent MeshRestBox(const wem::Model& model, u32 mesh) {
+    if (mesh >= model.meshes.size())
+        return BoxOf({});
+    return BoxOf(RestPositions(model.meshes[mesh]));
+}
+
+MeshHit PickMesh(const wem::Model& model, const Matrix44f& documentToRender, const Vector3f& origin,
+                 const Vector3f& direction, std::span<const u8> pickable,
+                 std::span<const std::vector<Vector3f>> posed, std::span<const std::vector<u8>> sections) {
+    return Cast(model, nullptr, documentToRender, origin, direction, pickable, posed, sections);
+}
+
+MeshHit PickMesh(EditSession& session, const Matrix44f& documentToRender, const Vector3f& origin,
+                 const Vector3f& direction, std::span<const u8> pickable,
+                 std::span<const std::vector<Vector3f>> posed, std::span<const std::vector<u8>> sections) {
+    return Cast(session.Document().models[session.ModelIndex()], &session, documentToRender, origin, direction,
+                pickable, posed, sections);
 }
 
 std::vector<u32> PickMeshesInRect(const wem::Model& model, const Matrix44f& documentToRender,

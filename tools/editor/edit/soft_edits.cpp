@@ -101,9 +101,9 @@ std::string FreeName(const wem::Model& model, const std::string& wanted) {
 
 /// The soft layers of @p mesh, made when missing.
 struct SoftLayers {
-    std::span<u32> body;
-    std::span<f32> softness;
-    std::span<u8> painted;
+    geom::LayerWriter<u32> body;
+    geom::LayerWriter<f32> softness;
+    geom::LayerWriter<u8> painted;
 
     explicit SoftLayers(wem::Mesh& mesh)
         : body(mesh.attributes.getOrCreate<u32>(geom::names::kSoftBody, geom::Domain::Vertex, geom::AttrType::U32)),
@@ -517,7 +517,7 @@ bool JoinRider(wem::Document& document, u32 model, u32 id, const wem::SoftPart& 
         CanMakeSoft(document, model, std::span<const wem::SoftMeshPoints>(&free, 1)) != nullptr)
         return holds;
     SoftLayers layers(owner.meshes[part.mesh]);
-    const std::span<u8> joined = owner.meshes[part.mesh].attributes.getOrCreate<u8>(
+    const auto joined = owner.meshes[part.mesh].attributes.getOrCreate<u8>(
         geom::names::kSoftJoined, geom::Domain::Vertex, geom::AttrType::Bool);
     for (const u32 v : free.vertices) {
         if (v >= layers.body.size())
@@ -539,10 +539,10 @@ void LeaveRider(wem::Model& owner, u32 id, const wem::SoftPart& part) {
         return;
     const std::vector<u32> vertices = PartVertices(owner, part);
     wem::Mesh& mesh = owner.meshes[part.mesh];
-    const std::span<u32> bodyOf = mesh.attributes.get<u32>(geom::names::kSoftBody, geom::Domain::Vertex);
-    const std::span<f32> softness = mesh.attributes.get<f32>(geom::names::kSoftSoftness, geom::Domain::Vertex);
-    const std::span<u8> painted = mesh.attributes.get<u8>(geom::names::kSoftPainted, geom::Domain::Vertex);
-    const std::span<u8> joined = mesh.attributes.get<u8>(geom::names::kSoftJoined, geom::Domain::Vertex);
+    const auto bodyOf = mesh.attributes.edit<u32>(geom::names::kSoftBody, geom::Domain::Vertex);
+    const auto softness = mesh.attributes.edit<f32>(geom::names::kSoftSoftness, geom::Domain::Vertex);
+    const auto painted = mesh.attributes.edit<u8>(geom::names::kSoftPainted, geom::Domain::Vertex);
+    const auto joined = mesh.attributes.edit<u8>(geom::names::kSoftJoined, geom::Domain::Vertex);
     if (bodyOf.empty() || softness.size() != bodyOf.size() || painted.size() != bodyOf.size() ||
         joined.size() != bodyOf.size())
         return;
@@ -564,8 +564,8 @@ void LeaveRider(wem::Model& owner, u32 id, const wem::SoftPart& part) {
             corner += faces.faceValence[f];
         }
     }
-    const auto lumps = mesh.attributes.get<std::array<u32, 4>>(geom::names::kSoftBindLump, geom::Domain::Vertex);
-    const auto weights = mesh.attributes.get<std::array<f32, 4>>(geom::names::kSoftBindWeight, geom::Domain::Vertex);
+    const auto lumps = mesh.attributes.edit<std::array<u32, 4>>(geom::names::kSoftBindLump, geom::Domain::Vertex);
+    const auto weights = mesh.attributes.edit<std::array<f32, 4>>(geom::names::kSoftBindWeight, geom::Domain::Vertex);
     for (const u32 v : vertices) {
         if (v >= bodyOf.size() || bodyOf[v] != id || shared[v] != 0 || joined[v] == 0)
             continue;
@@ -1073,8 +1073,8 @@ PhysicsEdit ChangeSoftRegion(wem::Document& document, u32 model, wem::ProfileId 
     }
     for (const wem::SoftMeshPoints& part : change.settles) {
         geom::AttributeSet& attributes = owner.meshes[part.mesh].attributes;
-        const std::span<u8> painted = attributes.get<u8>(geom::names::kSoftPainted, geom::Domain::Vertex);
-        const std::span<u8> joined = attributes.get<u8>(geom::names::kSoftJoined, geom::Domain::Vertex);
+        const auto painted = attributes.edit<u8>(geom::names::kSoftPainted, geom::Domain::Vertex);
+        const auto joined = attributes.edit<u8>(geom::names::kSoftJoined, geom::Domain::Vertex);
         for (const u32 v : part.vertices) {
             joined[v] = 0;
             if (v < painted.size())
@@ -1087,12 +1087,12 @@ PhysicsEdit ChangeSoftRegion(wem::Document& document, u32 model, wem::ProfileId 
     // point of has no soft layer, as before any.
     for (const wem::SoftMeshPoints& part : change.leaves) {
         geom::AttributeSet& attributes = owner.meshes[part.mesh].attributes;
-        const std::span<u32> bodyOf = attributes.get<u32>(geom::names::kSoftBody, geom::Domain::Vertex);
-        const std::span<f32> softness = attributes.get<f32>(geom::names::kSoftSoftness, geom::Domain::Vertex);
-        const std::span<u8> painted = attributes.get<u8>(geom::names::kSoftPainted, geom::Domain::Vertex);
-        const std::span<u8> joined = attributes.get<u8>(geom::names::kSoftJoined, geom::Domain::Vertex);
-        const auto lumps = attributes.get<std::array<u32, 4>>(geom::names::kSoftBindLump, geom::Domain::Vertex);
-        const auto weights = attributes.get<std::array<f32, 4>>(geom::names::kSoftBindWeight, geom::Domain::Vertex);
+        const auto bodyOf = attributes.edit<u32>(geom::names::kSoftBody, geom::Domain::Vertex);
+        const auto softness = attributes.edit<f32>(geom::names::kSoftSoftness, geom::Domain::Vertex);
+        const auto painted = attributes.edit<u8>(geom::names::kSoftPainted, geom::Domain::Vertex);
+        const auto joined = attributes.edit<u8>(geom::names::kSoftJoined, geom::Domain::Vertex);
+        const auto lumps = attributes.edit<std::array<u32, 4>>(geom::names::kSoftBindLump, geom::Domain::Vertex);
+        const auto weights = attributes.edit<std::array<f32, 4>>(geom::names::kSoftBindWeight, geom::Domain::Vertex);
         for (const u32 v : part.vertices) {
             bodyOf[v] = 0;
             if (v < softness.size())
@@ -1168,15 +1168,15 @@ PhysicsEdit RemoveSoft(wem::Document& document, u32 model, u32 body) {
         wem::EraseChannels(document, model, channels);
     wem::Model& owner = document.models[model];
     for (wem::Mesh& mesh : owner.meshes) {
-        const std::span<u32> bodyOf = mesh.attributes.get<u32>(geom::names::kSoftBody, geom::Domain::Vertex);
+        const auto bodyOf = mesh.attributes.edit<u32>(geom::names::kSoftBody, geom::Domain::Vertex);
         if (bodyOf.empty())
             continue;
-        const std::span<f32> softness = mesh.attributes.get<f32>(geom::names::kSoftSoftness, geom::Domain::Vertex);
-        const std::span<u8> painted = mesh.attributes.get<u8>(geom::names::kSoftPainted, geom::Domain::Vertex);
-        const std::span<u8> joined = mesh.attributes.get<u8>(geom::names::kSoftJoined, geom::Domain::Vertex);
-        const auto lumps = mesh.attributes.get<std::array<u32, 4>>(geom::names::kSoftBindLump, geom::Domain::Vertex);
+        const auto softness = mesh.attributes.edit<f32>(geom::names::kSoftSoftness, geom::Domain::Vertex);
+        const auto painted = mesh.attributes.edit<u8>(geom::names::kSoftPainted, geom::Domain::Vertex);
+        const auto joined = mesh.attributes.edit<u8>(geom::names::kSoftJoined, geom::Domain::Vertex);
+        const auto lumps = mesh.attributes.edit<std::array<u32, 4>>(geom::names::kSoftBindLump, geom::Domain::Vertex);
         const auto weights =
-            mesh.attributes.get<std::array<f32, 4>>(geom::names::kSoftBindWeight, geom::Domain::Vertex);
+            mesh.attributes.edit<std::array<f32, 4>>(geom::names::kSoftBindWeight, geom::Domain::Vertex);
         bool others = false;
         for (u32 v = 0; v < bodyOf.size(); ++v) {
             if (bodyOf[v] != body) {
@@ -1296,7 +1296,7 @@ PhysicsEdit SplitSoftRegion(wem::Document& document, u32 model, u32 body, u32* m
             wem::MeshSection split = mesh.sections[s];
             split.name = (split.name.empty() ? name : split.name) + " (soft)";
             mesh.sections.push_back(std::move(split));
-            const std::span<u32> sectionOf = mesh.faceSections();
+            const auto sectionOf = mesh.editFaceSections();
             for (const u32 f : faces.inside[s])
                 if (f < sectionOf.size())
                     sectionOf[f] = bound;

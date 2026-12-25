@@ -70,13 +70,12 @@ namespace {
 class CloudTextures final : public profiles::wow::WowCloudTextures {
 public:
     explicit CloudTextures(assets::AssetManager& assets) : assets_(assets) {}
-    u32 Acquire(u32 fileId) override {
-        return fileId != 0 ? assets_.Acquire(assets::AssetKind::Texture, assets::kSoleSubKind,
-                                             ContentRef::FromFileId(fileId))
-                           : assets::AssetManager::kInvalidSlot;
-    }
-    void Release(u32 texture) override {
-        assets_.Release(texture);
+    profiles::wow::WowCloudTexture Acquire(u32 fileId) override {
+        if (fileId == 0)
+            return {};
+        const auto claim = std::make_shared<assets::AssetClaim>(
+            assets_.Acquire(assets::AssetKind::Texture, assets::kSoleSubKind, ContentRef::FromFileId(fileId)));
+        return {claim->Slot(), claim};
     }
     bool Loaded(u32 texture) const override {
         return assets_.Loaded(texture);
@@ -397,14 +396,12 @@ void FrameTicker::UpdateAttachments() {
                 continue;
 
             // Acquire the AssetManager slot on first visit (later
-            // frames reuse the cached SlotId). The slot's payload is
-            // null until the host pump finishes the fetch + parse;
-            // skip this frame in that case.
-            if (slot.assetSlot == 0) {
-                slot.assetSlot = rs_.Assets().Acquire(
-                    assets::AssetKind::Model, assets::kSoleSubKind, slot.config.modelPath);
-            }
-            auto tmpl = rs_.Assets().ChildModelOf(slot.assetSlot);
+            // frames reuse it). The slot's payload is null until the host
+            // pump finishes the fetch + parse; skip this frame in that case.
+            if (!slot.asset)
+                slot.asset = rs_.Assets().Acquire(assets::AssetKind::Model, assets::kSoleSubKind,
+                                                  slot.config.modelPath);
+            auto tmpl = rs_.Assets().ChildModelOf(slot.asset.Slot());
             if (!tmpl)
                 continue;
 
@@ -1299,9 +1296,8 @@ void FrameTicker::DriveChildModels() {
             // path at stage time and holds it for the actor's lifetime; this
             // just resolves it. A birth that lands before the host pump has
             // parsed the MDX is dropped and retried on the next emit.
-            const auto slot = rs_.Assets().Acquire(assets::AssetKind::Model, assets::kSoleSubKind, path);
-            auto tmpl = rs_.Assets().ChildModelOf(slot);
-            rs_.Assets().Release(slot);
+            auto tmpl = rs_.Assets().ChildModelOf(
+                rs_.Assets().Acquire(assets::AssetKind::Model, assets::kSoleSubKind, path).Slot());
             if (!tmpl)
                 break;
 

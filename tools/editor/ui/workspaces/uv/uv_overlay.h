@@ -9,6 +9,7 @@
 // window, the panel, the ribbon, the wheel, the keys -- runs its commands, so a
 // notice is said, and its next step offered, in one place (§14.5).
 
+#include "edit/derived_value.h"
 #include "edit/edit_session.h"
 #include "edit/element_edits.h"
 #include "edit/shift_path.h"
@@ -286,6 +287,24 @@ private:
     std::vector<std::vector<u32>> marks_;
     std::vector<std::vector<u32>> flagged_;
     u32 marksSerial_ = 0;
+    /// What `selected_` was read at.
+    struct SelectedAt {
+        u32 selection = ~0u;
+        u32 marks = ~0u;
+        edit::UvLevel level = edit::UvLevel::Face;
+        bool operator==(const SelectedAt&) const = default;
+    };
+    /// The island the window's pointer is over.
+    struct WindowIsland {
+        u64 made = 0;
+        u32 island = ~0u;
+        bool stack = false;
+        bool operator==(const WindowIsland&) const = default;
+    };
+    /// The selection as each mesh's own elements.
+    edit::DerivedValue<SelectedAt, std::vector<std::vector<u32>>> selected_;
+    /// The island's faces with its twins'.
+    edit::DerivedValue<WindowIsland, std::vector<u32>> windowFaces_;
     /// What By angle would cut while its amount is held, and what it was made
     /// at.
     i32 angleFrame_ = -2;

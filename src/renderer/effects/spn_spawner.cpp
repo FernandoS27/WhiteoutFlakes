@@ -25,7 +25,7 @@ void SpnSpawner::Spawn(u32 parentActor, const std::string& mdxPath,
     Pending p;
     p.parentActor = parentActor;
     // Under the spawning scene's tier, which is the one publishing now.
-    p.slot = rs_.Assets().Acquire(assets::AssetKind::Model, assets::kSoleSubKind, mdxPath);
+    p.model = rs_.Assets().Acquire(assets::AssetKind::Model, assets::kSoleSubKind, mdxPath);
     p.parentWorld = parentNodeWorld;
     p.birthMs = nowMs;
     pending_.push_back(std::move(p));
@@ -39,12 +39,10 @@ void SpnSpawner::Tick(i32 nowMs) {
         for (auto& p : pending_) {
 
             auto pit = rs_.Scene().Actors().All().find(p.parentActor);
-            if (pit == rs_.Scene().Actors().All().end()) {
-                rs_.Assets().Release(p.slot);
+            if (pit == rs_.Scene().Actors().All().end())
                 continue;
-            }
 
-            auto tmpl = rs_.Assets().ChildModelOf(p.slot);
+            auto tmpl = rs_.Assets().ChildModelOf(p.model.Slot());
             if (!tmpl) {
                 stillPending.push_back(std::move(p));
                 continue;
@@ -73,8 +71,8 @@ void SpnSpawner::Tick(i32 nowMs) {
             a.parentActor = p.parentActor;
             a.handle = child->handle;
             a.expiryMs = p.birthMs + durationMs;
-            a.slot = p.slot;
-            active_.push_back(a);
+            a.model = std::move(p.model);
+            active_.push_back(std::move(a));
         }
         pending_ = std::move(stillPending);
     }
@@ -88,7 +86,6 @@ void SpnSpawner::Tick(i32 nowMs) {
             continue;
         }
         rs_.Loader().DestroyActor(it->handle);
-        rs_.Assets().Release(it->slot);
         it = active_.erase(it);
     }
 }
@@ -100,7 +97,6 @@ void SpnSpawner::RemoveSpawnsOf(u32 parentActor) {
             ++pit;
             continue;
         }
-        rs_.Assets().Release(pit->slot);
         pit = pending_.erase(pit);
     }
     auto it = active_.begin();
@@ -110,7 +106,6 @@ void SpnSpawner::RemoveSpawnsOf(u32 parentActor) {
             continue;
         }
         rs_.Loader().DestroyActor(it->handle);
-        rs_.Assets().Release(it->slot);
         it = active_.erase(it);
     }
 }
@@ -118,14 +113,6 @@ void SpnSpawner::RemoveSpawnsOf(u32 parentActor) {
 void SpnSpawner::Clear() {
     for (auto& a : active_)
         rs_.Loader().DestroyActor(a.handle);
-    ReleaseSlots();
-}
-
-void SpnSpawner::ReleaseSlots() {
-    for (auto& p : pending_)
-        rs_.Assets().Release(p.slot);
-    for (auto& a : active_)
-        rs_.Assets().Release(a.slot);
     pending_.clear();
     active_.clear();
 }

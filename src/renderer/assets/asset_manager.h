@@ -17,6 +17,7 @@
 // ============================================================================
 
 #include "gfx/gfx.h"
+#include "renderer/assets/asset_claim.h"
 #include "whiteout/flakes/content_ref.h"
 #include "whiteout/flakes/enums.h" // Wc3ArtTier
 #include "whiteout/flakes/types.h"
@@ -52,12 +53,13 @@ class AssetManager;
 class AssetPreload;
 
 namespace detail {
-/// @brief Back-pointer an AssetPreload uses to reach its manager. The
-///        manager clears it in its destructor, so a bundle that outlives
-///        the manager (device teardown drops the whole AssetManager)
-///        releases nothing instead of touching freed slots.
+/// @brief Back-pointer an AssetClaim or AssetPreload uses to reach its
+///        manager. The manager clears it in its destructor, so one that
+///        outlives the manager (device teardown drops the whole AssetManager)
+///        releases nothing instead of touching freed slots. Recursive: what a
+///        freed slot held may hold claims of its own.
 struct AssetManagerLink {
-    std::mutex mu;
+    std::recursive_mutex mu;
     AssetManager* mgr = nullptr;
 };
 } // namespace detail
@@ -178,14 +180,14 @@ public:
 
     // ── Renderer side ────────────────────────────────────────────────────
 
-    /// @brief Reserve a slot for @p ref. Refcount is incremented if the
-    ///        slot already exists; otherwise a fresh slot is allocated
-    ///        with a placeholder payload and the ref is queued onto the
-    ///        needs list for the host to fetch.
-    SlotId Acquire(AssetKind kind, AssetSubKind subKind, const ContentRef& ref);
+    /// @brief Reserve a slot for @p ref, held for as long as the claim
+    ///        returned. Refcount is incremented if the slot already exists;
+    ///        otherwise a fresh slot is allocated with a placeholder payload
+    ///        and the ref is queued onto the needs list for the host to fetch.
+    [[nodiscard]] AssetClaim Acquire(AssetKind kind, AssetSubKind subKind, const ContentRef& ref);
 
     /// @overload Path convenience — every WC3 acquire arrives this way.
-    SlotId Acquire(AssetKind kind, AssetSubKind subKind, std::string_view path) {
+    [[nodiscard]] AssetClaim Acquire(AssetKind kind, AssetSubKind subKind, std::string_view path) {
         return Acquire(kind, subKind, ContentRef::FromPath(path));
     }
 
@@ -196,10 +198,6 @@ public:
     ///        queue, so a plain Acquire there latches a stranger's context.
     ///        kInvalidSlot when @p parent no longer exists.
     SlotId AcquireDependency(SlotId parent, AssetKind kind, AssetSubKind subKind, const ContentRef& ref);
-
-    /// @brief Decrement refcount. When it hits zero the slot is freed
-    ///        and any held GPU resources are scheduled for destruction.
-    void Release(SlotId slot);
 
     /// @brief Acquire one reference per entry in @p refs and hand the
     ///        whole set back as an RAII bundle — the assets stay resident
@@ -351,11 +349,11 @@ public:
     ///        that wraps ModelTemplateManager's parse path (the same
     ///        path SpawnUnit's GetOrLoadSync uses for the top-level
     ///        MDX). Called from ApplyPrepared(Model) with the
-    ///        pre-fetched bytes — return nullptr to signal parse
-    ///        failure.
+    ///        pre-fetched bytes and the acquirer's scope (SetScopeQuery) —
+    ///        return nullptr to signal parse failure.
     using ChildModelBuilder = std::function<
         std::shared_ptr<model::ModelTemplate>(
-            const ContentRef& ref, std::span<const u8> bytes, std::string_view foundExt)>;
+            const ContentRef& ref, u32 scope, std::span<const u8> bytes, std::string_view foundExt)>;
     void SetChildModelBuilder(ChildModelBuilder builder);
 
     /// @brief Fires after a slot's payload is swapped in by CommitPrepared,
@@ -387,6 +385,12 @@ public:
     Stats GetStats() const;
 
 private:
+    friend class AssetClaim;
+
+    /// @brief Decrement refcount. When it hits zero the slot is freed
+    ///        and any held GPU resources are scheduled for destruction.
+    void Release(SlotId slot);
+
     struct Slot {
         AssetKind kind;
         AssetSubKind subKind = kSoleSubKind;
@@ -548,12 +552,6 @@ private:
     // Who is acquiring — see SetScopeQuery. Empty ⇒ 0.
     std::function<u32()> scopeQuery_;
 
-    // Particle parsing dispatcher (PkbReader for .pkb / .pkfx). The
-    // arena that backs each parsed EffectAssetModel lives ON the slot
-    // (see `Slot::particleArena`), so memory is reclaimed when the
-    // slot is released. The dispatcher itself is stateless across
-    // calls — only the arena and source bytes vary.
-    cornflakes::SerializerPriorityDispatcher particleDispatch_;
     ChildModelBuilder childModelBuilder_;
     OnAppliedFn onApplied_;
 
@@ -569,42 +567,16 @@ private:
 ///        references belong to exactly one owner, and the destructor
 ///        releases them.
 ///
-/// Safe to outlive its manager: the slots are simply forgotten if the
-/// AssetManager died first (device teardown), so nothing is released
-/// twice and no freed slot is touched.
+/// Safe to outlive its manager, as each of its claims is.
 class AssetPreload {
 public:
     AssetPreload() = default;
-    ~AssetPreload() {
-        Release();
-    }
-
-    AssetPreload(AssetPreload&& other) noexcept
-        : link_(std::move(other.link_)), slots_(std::move(other.slots_)),
-          refs_(std::move(other.refs_)) {
-        other.link_.reset();
-        other.slots_.clear();
-        other.refs_.clear();
-    }
-    AssetPreload& operator=(AssetPreload&& other) noexcept {
-        if (this != &other) {
-            Release();
-            link_  = std::move(other.link_);
-            slots_ = std::move(other.slots_);
-            refs_  = std::move(other.refs_);
-            other.link_.reset();
-            other.slots_.clear();
-            other.refs_.clear();
-        }
-        return *this;
-    }
-
-    AssetPreload(const AssetPreload&)            = delete;
-    AssetPreload& operator=(const AssetPreload&) = delete;
+    AssetPreload(AssetPreload&&) noexcept = default;
+    AssetPreload& operator=(AssetPreload&&) noexcept = default;
 
     /// @brief How many assets this bundle holds a reference to.
     std::size_t Count() const noexcept {
-        return slots_.size();
+        return claims_.size();
     }
 
     /// @brief How many of them have had their payload applied. Poll this
@@ -615,7 +587,7 @@ public:
     /// @brief True once every held asset is loaded. An empty bundle is
     ///        trivially ready.
     bool Ready() const {
-        return LoadedCount() == slots_.size();
+        return LoadedCount() == claims_.size();
     }
 
     /// @brief The normalised refs, in the order they were acquired.
@@ -630,7 +602,7 @@ private:
     friend class AssetManager;
 
     std::shared_ptr<detail::AssetManagerLink> link_;
-    std::vector<AssetManager::SlotId> slots_;
+    std::vector<AssetClaim> claims_;
     std::vector<ContentRef> refs_;
 };
 

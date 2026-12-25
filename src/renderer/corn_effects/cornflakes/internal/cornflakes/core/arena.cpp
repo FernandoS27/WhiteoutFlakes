@@ -56,8 +56,10 @@ void ExpandingArena::reset() {
         return;
     }
 
-    m_chunks[0].cursor = 0;
+    // The largest stays, so what needed several this time fits in one the next.
+    std::swap(m_chunks.front(), m_chunks.back());
     m_chunks.resize(1);
+    m_chunks[0].cursor = 0;
 }
 
 std::size_t ExpandingArena::bytesInUse() const noexcept {

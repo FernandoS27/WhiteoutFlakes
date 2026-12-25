@@ -22,7 +22,9 @@
 
 #include <whiteout/models/wem/document.h>
 
+#include <deque>
 #include <string>
+#include <unordered_map>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -74,6 +76,25 @@ struct SelectionStep {
 
 using JournalEntry = std::variant<EditStep, SelectionStep>;
 
+/// What one entry keeps in memory (`MemoryOf`, held_memory.h).
+struct HeldMemory {
+    /// An array or a mesh other entries, or the document, may hold as well.
+    struct Piece {
+        const void* of = nullptr;
+        u64 bytes = 0;
+    };
+    u64 own = 0;               ///< Bytes no other entry has.
+    std::vector<Piece> shared; ///< Each once.
+};
+
+/// How much the journal keeps: the oldest entries go once it holds more than
+/// `bytes`, but never one of the last `edits`. A selection is no edit here,
+/// and a group is one.
+struct JournalLimit {
+    u64 bytes = u64{1} << 30;
+    u32 edits = 20;
+};
+
 /// Inverse-pair commands, not snapshots. Snapshotting the whole document per
 /// drag would be simpler, and would stop being viable at the first format
 /// heavier than a `.mdx`.
@@ -82,20 +103,34 @@ using JournalEntry = std::variant<EditStep, SelectionStep>;
 /// forms, the Create button, Delete and Link — lands in one ordered list and
 /// one pair of keys. The selection's changes land in the same list, beside
 /// them, so Undo walks back through both in the order they were made.
+///
+/// Places are counted from the first entry ever pushed and never shift: what
+/// was dropped for room (`JournalLimit`) keeps its place and answers "gone".
 class EditJournal {
 public:
     bool CanUndo() const {
-        return cursor_ != 0;
+        return cursor_ != oldest_;
     }
     bool CanRedo() const {
-        return cursor_ < entries_.size();
+        return cursor_ < Size();
     }
     usize Size() const {
-        return entries_.size();
+        return oldest_ + entries_.size();
     }
     /// How many entries are applied: the position a new entry is pushed at.
     usize Cursor() const {
         return cursor_;
+    }
+    /// The first place Undo still reaches: how many entries were dropped.
+    usize Oldest() const {
+        return oldest_;
+    }
+    /// What the entries keep in memory, each shared piece counted once.
+    u64 Bytes() const {
+        return bytes_;
+    }
+    void SetLimit(const JournalLimit& limit) {
+        limit_ = limit;
     }
     void Clear();
     /// Push one entry. Anything that had been undone is dropped, as in every
@@ -120,29 +155,31 @@ public:
     void OpenGroup(u32 group, std::string label);
     void CloseGroup() {
         openGroup_ = 0;
+        DropOldest();
     }
     u32 OpenGroupId() const {
         return openGroup_;
     }
     /// The group the entry Undo or Redo would step next belongs to; 0 for none.
     u32 UndoGroup() const {
-        return cursor_ != 0 && cursor_ <= groups_.size() ? groups_[cursor_ - 1] : 0u;
+        return cursor_ != 0 ? GroupAt(cursor_ - 1) : 0u;
     }
     u32 RedoGroup() const {
-        return cursor_ < groups_.size() ? groups_[cursor_] : 0u;
+        return GroupAt(cursor_);
     }
     /// The label a group was opened with; empty for 0 or one that left no entry.
     const std::string& LabelOf(u32 group) const;
     /// Entry @p index's group (0 for none), and whether it is a selection.
     u32 GroupAt(usize index) const {
-        return index < groups_.size() ? groups_[index] : 0u;
+        return Holds(index) ? groups_[index - oldest_] : 0u;
     }
     bool SelectionAt(usize index) const {
-        return index < entries_.size() && std::holds_alternative<SelectionStep>(entries_[index]);
+        return Holds(index) && std::holds_alternative<SelectionStep>(entries_[index - oldest_]);
     }
-    /// Entry @p index, or null past the end (MCP_NEXT_PLAN.md 7.1).
+    /// Entry @p index, or null past the end (MCP_NEXT_PLAN.md 7.1) and for one
+    /// dropped for room.
     const JournalEntry* At(usize index) const {
-        return index < entries_.size() ? &entries_[index] : nullptr;
+        return Holds(index) ? &entries_[index - oldest_] : nullptr;
     }
     /// Entries pushed with no group open -- the user's -- and of those the
     /// selections, ever: what tells an agent the user worked since it looked.
@@ -159,17 +196,38 @@ public:
     void Truncate(usize size);
 
 private:
-    /// No cursor reaches it: the save point was on a redo branch a push dropped.
+    /// No cursor reaches it: the save point was on a redo branch a push dropped,
+    /// or before the oldest entry kept.
     static constexpr usize kLostSavePoint = ~usize{0};
 
+    bool Holds(usize index) const {
+        return index >= oldest_ && index < Size();
+    }
     /// Whether entries [@p from, @p to) are selection entries alone.
     bool OnlySelections(usize from, usize to) const;
+    /// Counts @p held in, or out again.
+    void Hold(const HeldMemory& held);
+    void Release(const HeldMemory& held);
+    /// Drops every entry from @p size on.
+    void Cut(usize size);
+    /// Drops the oldest entries past the limit; none while a group is open.
+    void DropOldest();
 
-    std::vector<JournalEntry> entries_;
+    /// Places [`oldest_`, `Size()`).
+    std::deque<JournalEntry> entries_;
     /// Parallel to `entries_`: each one's group, 0 for none.
     std::vector<u32> groups_;
     /// Parallel to `entries_`: each one's serial, rising.
     std::vector<u64> serials_;
+    /// Parallel to `entries_`: what each one keeps.
+    std::deque<HeldMemory> held_;
+    /// How many entries keep each shared piece.
+    std::unordered_map<const void*, u32> holders_;
+    u64 bytes_ = 0;
+    JournalLimit limit_;
+    usize oldest_ = 0;
+    /// The last serial dropped for room.
+    u64 droppedSerial_ = 0;
     u64 issued_ = 0;
     std::vector<std::pair<u32, std::string>> labels_;
     u32 openGroup_ = 0;

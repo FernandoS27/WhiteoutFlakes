@@ -1441,7 +1441,7 @@ void BakeEffectCards(wem::Document& document, io::IContentProvider* provider,
             // original's cells some whole number of rows down: a row is a whole
             // number of frames, so the grid's wrap brings it round to frame 0.
             for (const Corner& corner : gathered->corners) {
-                const std::span<Vector2f> uv0 = model.meshes[corner.mesh].attributes.get<Vector2f>(
+                const auto uv0 = model.meshes[corner.mesh].attributes.edit<Vector2f>(
                     geom::names::uv(0), geom::Domain::Halfedge);
                 if (corner.halfedge >= uv0.size() || corner.triangleCorner == kInvalidIndex) {
                     continue;

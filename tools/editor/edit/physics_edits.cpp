@@ -731,7 +731,7 @@ PhysicsEdit SetRig(wem::Document& document, u32 model, const wem::PhysicsRig& va
 u32 WritePins(wem::Model& model, u32 mesh, std::span<const u32> vertices, bool movable) {
     if (mesh >= model.meshes.size())
         return 0;
-    const std::span<u8> layer = model.meshes[mesh].attributes.getOrCreate<u8>(
+    const auto layer = model.meshes[mesh].attributes.getOrCreate<u8>(
         geom::names::kClothMovable, geom::Domain::Vertex, geom::AttrType::Bool);
     const u8 value = movable ? 1 : 0;
     u32 changed = 0;

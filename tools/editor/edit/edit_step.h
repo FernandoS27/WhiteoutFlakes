@@ -73,6 +73,9 @@ struct EditStep {
 
     Kinds kind;
 };
+/// Every step of the undo list, a click's too, takes the room of the largest
+/// kind: one that holds more keeps it through a pointer, as a mesh is.
+static_assert(sizeof(EditStep) <= 4096);
 
 /// True for an edit that changed nothing — a drag that ended where it started,
 /// a field re-typed to the value it held. Never journalled.

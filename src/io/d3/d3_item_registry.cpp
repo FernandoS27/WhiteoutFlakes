@@ -3,6 +3,7 @@
 #include "io/d3/d3_cosmetics.h"
 #include "io/d3/d3_plain_looks.h"
 #include "io/progress.h"
+#include "io/read_files.h"
 #include "whiteout/flakes/content_provider.h"
 
 #include <whiteout/sno/d3/native/d3_native.h>
@@ -11,7 +12,6 @@
 
 #include <algorithm>
 #include <cstring>
-#include <deque>
 #include <fstream>
 #include <memory>
 #include <unordered_set>
@@ -562,56 +562,21 @@ std::unordered_map<i32, D3ItemRegistry::ActorTags> D3ItemRegistry::ReadActorTags
     if (progress)
         progress->Begin("Reading item art", ids.size());
 
-    // ---- The provider, batched. A window of requests is kept in flight so
-    // the provider's worker pool reads concurrently and one Pump delivers
-    // many completions — the sequential ReadFile shape pays up to a frame of
-    // delivery latency per file when this runs on a task thread. The window
-    // bounds the byte buffers alive at once, not the throughput.
-    //
-    // The callback fires on the host's Pump thread and only moves the bytes
-    // into its slot; the parse happens here, after Wait(). The shared_ptr
-    // keeps a slot alive even when a cancelled request never fires it.
+    // ---- The provider.
     std::vector<i32> missed;
     if (provider) {
-        struct Slot {
-            i32 sno;
-            RequestId id;
-            std::shared_ptr<RequestResult> res;
-        };
-        constexpr usize kWindow = 64;
-        std::deque<Slot> inflight;
-        auto settleFront = [&] {
-            Slot s = std::move(inflight.front());
-            inflight.pop_front();
-            provider->Wait(s.id);
-            if (s.res->ok) {
-                if (const auto actor = d3n::parseActor(s.res->data))
-                    out.emplace(s.sno, TagsOf(*actor));
-            } else {
-                missed.push_back(s.sno);
-            }
-            if (progress)
-                progress->Worked();
-        };
-        for (const i32 sno : ids) {
-            if (progress && progress->Cancelled())
-                break;
-            auto res = std::make_shared<RequestResult>();
-            const RequestId id = provider->Request(
-                ContentRef::FromFileId(static_cast<u32>(sno)),
-                [res](RequestResult&& r) { *res = std::move(r); });
-            if (id == kInvalidRequestId) {
-                missed.push_back(sno);
-                if (progress)
-                    progress->Worked();
-                continue;
-            }
-            inflight.push_back({sno, id, std::move(res)});
-            while (inflight.size() >= kWindow)
-                settleFront();
-        }
-        while (!inflight.empty())
-            settleFront();
+        std::vector<ContentRef> refs;
+        refs.reserve(ids.size());
+        for (const i32 sno : ids)
+            refs.push_back(ContentRef::FromFileId(static_cast<u32>(sno)));
+        ReadFiles(*provider, refs,
+                  [&](usize i, RequestResult&& r) {
+                      if (!r.ok)
+                          missed.push_back(ids[i]);
+                      else if (const auto actor = d3n::parseActor(r.data))
+                          out.emplace(ids[i], TagsOf(*actor));
+                  },
+                  {.window = 64, .progress = progress});
         if (progress && progress->Cancelled())
             return out;
     } else {

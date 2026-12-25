@@ -89,10 +89,10 @@ std::string CascSpeechLocale(const std::string& root, const std::string& product
 
 CascSource::CascSource(std::shared_ptr<const SharedCasc> shared, const CascSourceOptions& opts,
                        std::string_view speechLocale)
-    : shared_(std::move(shared)), artTier_(opts.artTier), fileIds_(opts.fileIds),
+    : shared_(std::move(shared)), modChain_(opts.modChain), fileIds_(opts.fileIds),
       frameSuffixFallback_(opts.frameSuffixFallback),
       assetPrefixFallback_(opts.assetPrefixFallback) {
-    if (!artTier_)
+    if (!modChain_)
         return;
     constexpr std::array<Wc3ArtTier, 3> kTiers = {Wc3ArtTier::Classic, Wc3ArtTier::Reforged,
                                                   Wc3ArtTier::Definitive};
@@ -103,14 +103,14 @@ CascSource::CascSource(std::shared_ptr<const SharedCasc> shared, const CascSourc
     }
 }
 
-// Warcraft III's chain for the currently selected tier; one empty prefix for
+// Warcraft III's chain for @p tier; one empty prefix for
 // every other product. The chains themselves live in storage_paths.h, which is
 // what everything else that has an opinion about them reads too.
-std::span<const char* const> CascSource::Prefixes() const {
-    if (!artTier_)
+std::span<const char* const> CascSource::Prefixes(Wc3ArtTier tier) const {
+    if (!modChain_)
         return kNoChain;
-    const auto tier = static_cast<usize>(artTier_->load(std::memory_order_relaxed));
-    return chainPrefixes_[tier < chainPrefixes_.size() ? tier : 0];
+    const auto t = static_cast<usize>(tier);
+    return chainPrefixes_[t < chainPrefixes_.size() ? t : 0];
 }
 
 std::unique_ptr<CascSource> CascSource::Open(std::string root, const CascSourceOptions& opts,
@@ -134,7 +134,7 @@ std::unique_ptr<CascSource> CascSource::Open(std::string root, const CascSourceO
     }
     if (!shared)
         return nullptr;
-    const std::string locale = opts.artTier ? CascSpeechLocale(key.root, opts.productCode) : std::string();
+    const std::string locale = opts.modChain ? CascSpeechLocale(key.root, opts.productCode) : std::string();
     auto source = std::unique_ptr<CascSource>(new CascSource(std::move(shared), opts, locale));
 
     // Built here, inside the bar, rather than on the first missed `assets/...`
@@ -184,7 +184,7 @@ bool CascSource::ReadStem(const std::string& stem, const std::string& ext,
     return false;
 }
 
-bool CascSource::Read(const std::string& path, SourceRead& out) const {
+bool CascSource::Read(const std::string& path, Wc3ArtTier tier, SourceRead& out) const {
     const std::string norm = NormalizeCascPath(path);
     const std::string stem = StripExtension(norm);
     const std::string ext = GetLowerExtension(norm);
@@ -209,7 +209,7 @@ bool CascSource::Read(const std::string& path, SourceRead& out) const {
     // had missed first. The browser hands back exactly these paths, so that
     // was the cost of opening a model from it.
     const std::span<const char* const> prefixes =
-        artTier_ && HasWc3ModChain(norm) ? std::span<const char* const>(kNoChain) : Prefixes();
+        modChain_ && HasWc3ModChain(norm) ? std::span<const char* const>(kNoChain) : Prefixes(tier);
 
     if (ReadStem(stem, ext, prefixes, out))
         return true;

@@ -480,7 +480,7 @@ TEST_CASE("a refresh re-exports the mesh that moved and no other", "[skin_view]"
 
     // A classic PIN is not a weight, and `writtenSkin` reads it: it has to move
     // the fingerprint too, or a pin would never show.
-    const std::span<u16> pins = model.meshes[0].attributes.getOrCreate<u16>(
+    const auto pins = model.meshes[0].attributes.getOrCreate<u16>(
         wem::geom::names::kClassicBones, wem::geom::Domain::Vertex, wem::geom::AttrType::U16);
     REQUIRE(pins.size() == 4u);
     pins[0] = 1;

@@ -158,11 +158,6 @@ private:
     u32 shownGeneration_ = ~0u;
     const edit::EditSession* shownSession_ = nullptr;
 
-    // Statistics' written vertex count, which runs the export's own path.
-    std::vector<u32> statsFor_;
-    u32 statsRevision_ = ~0u;
-    u32 writtenVertices_ = 0;
-
     // The LODs section (EDIT_MODE_MODELLING_DESIGN.md §5.5): a ratio drag's
     // setting as it started, journalled once when it ends; and the triangles
     // each selected mesh is written with at each level, counted on demand by

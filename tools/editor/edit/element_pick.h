@@ -29,6 +29,9 @@ namespace wem = ::whiteout::models::wem;
 /// One prepared mesh's triangles, as they are drawn, and the tree over them.
 struct ElementCast {
     std::vector<Vector3f> positions;  ///< The view's positions, at rest, in document space.
+    /// A number no other shape has had, taken when the cast is built or refit:
+    /// what an answer made from the view is kept against.
+    u64 stamp = 0;
     wem::geom::TriangleBvh bvh;
     std::vector<u32> triangleFace;   ///< Per triangle: the view's face slot.
     std::vector<u32> triangleVertex; ///< Three per triangle: view vertex ids.

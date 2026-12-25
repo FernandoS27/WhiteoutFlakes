@@ -206,7 +206,7 @@ u32 Flatten(wem::Mesh& mesh, const uv::UvIslands& islands, std::span<const u32> 
 /// no face round either end tears: what makes a cleared mark stop cutting.
 void WeldAcross(wem::Mesh& mesh, const uv::UvIslands& islands, std::span<const u32> edges, u32 set) {
     const geom::Topology& topology = mesh.topology();
-    const std::span<Vector2f> uvs =
+    const auto uvs =
         mesh.attributes.getOrCreate<Vector2f>(geom::names::uv(set), geom::Domain::Halfedge, geom::AttrType::F32x2);
     for (const u32 e : edges) {
         const geom::HalfedgeId h0 = geom::Topology::halfedge(geom::EdgeId(e), 0);
@@ -354,7 +354,7 @@ void SewJoins(wem::Mesh& mesh, std::span<const u32> edges, u32 set) {
         if (ia != ib && ia != wem::kInvalidIndex && ib != wem::kInvalidIndex)
             joins.emplace_back(ia, ib);
     }
-    const std::span<Vector2f> uvs =
+    const auto uvs =
         mesh.attributes.getOrCreate<Vector2f>(geom::names::uv(set), geom::Domain::Halfedge, geom::AttrType::F32x2);
     std::vector<u32> larger;
     for (const auto& [ia, ib] : joins) {

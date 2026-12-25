@@ -13,6 +13,7 @@
 #include "io/wow/light_tables.h"
 #include "whiteout/flakes/types.h"
 
+#include <memory>
 #include <array>
 #include <optional>
 #include <span>
@@ -200,6 +201,7 @@ struct WowCloudLayer {
     u32 key = 0;
     u32 textureFileId = 0;
     u32 texture = 0; ///< the host's handle (WowCloudTextures); 0 for none
+    std::shared_ptr<const void> held; ///< what keeps it loaded
     f32 target = 0.0f;
     f32 scale = 1.0f;
     Vector2f speed = {0.0f, 0.0f};
@@ -240,13 +242,19 @@ struct WowZoneState {
     f64 viewCullClock = 0.0;
 };
 
+/// A cloud layer's texture: its handle, 0 for none, and what keeps it, let go
+/// with the layer.
+struct WowCloudTexture {
+    u32 handle = 0;
+    std::shared_ptr<const void> held;
+};
+
 /// The host's side of the cloud layers' textures.
 class WowCloudTextures {
 public:
     virtual ~WowCloudTextures() = default;
-    /// A handle for @p fileId's texture, which may still be loading; 0 for none.
-    virtual u32 Acquire(u32 fileId) = 0;
-    virtual void Release(u32 texture) = 0;
+    /// @p fileId's texture, which may still be loading.
+    virtual WowCloudTexture Acquire(u32 fileId) = 0;
     virtual bool Loaded(u32 texture) const = 0;
 };
 

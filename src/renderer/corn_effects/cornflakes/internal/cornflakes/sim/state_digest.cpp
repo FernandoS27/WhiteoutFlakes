@@ -110,27 +110,18 @@ EffectStateDigest digestEffect(const EffectRuntime& rt) {
         DigestHasher ph;
         const std::size_t slots = rt.poolSize(layerIdx);
         ld.slotCount = slots;
-        ph.mixSize(slots);
-
         for (std::size_t slot = 0; slot < slots; ++slot) {
             const auto p = rt.inspectParticle(layerIdx, slot);
-            if (!p.valid) {
-                ph.mixU8(0xFFU);
+            if (p.dead) {
                 continue;
             }
-            if (!p.dead) {
-                ++ld.aliveCount;
-            }
+            ++ld.aliveCount;
             ph.mixSize(p.slotIndex);
             ph.mixU32(p.rngState);
             ph.mixF32(p.lifeRatio);
             ph.mixU64(p.selfId);
             ph.mixU64(p.parentSelfId);
-            ph.mixBool(p.dead);
-            ph.mixBool(p.wasDeadAtFrameStart);
             ph.mixRegisterSpan(p.externals);
-            ph.mixRegisterSpan(p.streamRegisters);
-            ph.mixRegisterSpan(p.localRegisters);
         }
         ld.particles = ph.value();
 

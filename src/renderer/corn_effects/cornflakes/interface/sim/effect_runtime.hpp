@@ -4,13 +4,14 @@
 #include <cornflakes/interface/binding/effect_binder.hpp>
 #include <cornflakes/interface/binding/layer_program.hpp>
 #include <cornflakes/interface/core/arena.hpp>
+#include <cornflakes/interface/core/spread.hpp>
 #include <cornflakes/interface/diagnostics/issue.hpp>
 #include <cornflakes/interface/render/pool_extractor.hpp>
 #include <cornflakes/interface/render/render_backend.hpp>
 #include <cornflakes/interface/render/render_view.hpp>
-#include <cornflakes/interface/sim/emitter_scope_state.hpp>
+#include <cornflakes/interface/sim/layer_frame.hpp>
+#include <cornflakes/interface/sim/layer_scripts.hpp>
 #include <cornflakes/interface/sim/lod.hpp>
-#include <cornflakes/interface/sim/external_store.hpp>
 #include <cornflakes/interface/sim/particle_pool.hpp>
 #include <cornflakes/interface/sim/proximity_hash.hpp>
 #include <cornflakes/interface/sim/spawn_event.hpp>
@@ -45,31 +46,22 @@ struct EffectFrameInputs {
 
 using LayerRenderInputMap = RenderInputMap;
 
+/// A slot after a step. A dead one has nothing but its place.
 struct ParticleInspection {
     bool valid = false;
+    bool dead = true;
 
     std::size_t layerIndex = 0U;
     std::size_t slotIndex = 0U;
 
-    ExternalView externals{};
+    ConstExternalView externals{};
 
-    std::span<const RegisterValue> streamRegisters{};
-
-    std::span<const RegisterValue> localRegisters{};
-
-    Mat4x3 sceneL2W = Mat4x3::identity();
     f32 simLod = 0.0F;
-    f32 simLodDistanceMin = 0.0F;
-    f32 simLodDistanceMax = 0.0F;
-    f32 effectAge = 0.0F;
-    bool effectIsRunning = true;
 
     u32 rngState = 0U;
     f32 lifeRatio = 0.0F;
     u64 selfId = 0U;
     u64 parentSelfId = 0U;
-    bool dead = true;
-    bool wasDeadAtFrameStart = true;
 };
 
 class EffectRuntime {
@@ -80,10 +72,6 @@ public:
                   IMeshResourceProvider* meshProvider = nullptr,
                   ITextureResourceProvider* textureProvider = nullptr,
                   IVectorFieldProvider* vectorFieldProvider = nullptr, bool yUp = false);
-
-    [[deprecated("pass separate bind / frame arenas; per-tick scratch leaks otherwise")]]
-    EffectRuntime(const EffectAssetModel& model, EffectId effectId, IArena& arena,
-                  IssueBag& issues);
 
     bool isValid() const noexcept {
         return plan_ != nullptr;
@@ -114,21 +102,15 @@ public:
     std::vector<ProximityEntry> spatialHashEntries(std::size_t idx) const;
 
     enum class LayerModel : u8 {
-        ModelA,
-        ModelB,
+        ModelA, ///< One particle at a time.
+        ModelB, ///< Packets of 32, where a layer's script allows it.
     };
 
     void setLayerModel(std::size_t layerIdx, LayerModel model);
 
     LayerModel layerModel(std::size_t layerIdx) const noexcept;
 
-    std::size_t simtLayersRanLastTick() const noexcept {
-        return simtLayersRanLastTick_;
-    }
-    std::size_t simtLayersFellBackLastTick() const noexcept {
-        return simtLayersFellBackLastTick_;
-    }
-
+    /// How many slots a layer counts to begin with; it grows by itself.
     void setPoolSize(std::size_t layerIdx, std::size_t count);
 
     void setRenderInputMap(std::size_t layerIdx, const LayerRenderInputMap& mapping);
@@ -174,7 +156,13 @@ public:
 
     bool setBackend(IRenderBackend* backend, IssueBag& issues);
 
-    bool tick(const EffectFrameInputs& inputs, IssueBag& issues);
+    /// @p spread: how a layer's particles are stepped side by side. The layers
+    /// themselves stay in order, for one gives birth to particles of a later one.
+    bool tick(const EffectFrameInputs& inputs, IssueBag& issues, const Spread& spread = {});
+
+    /// About how many particles are stepped one after the other when @p threads
+    /// share a tick: with one, every living particle.
+    std::size_t particlesInARow(std::size_t threads) const noexcept;
 
     void reset() noexcept;
 
@@ -183,38 +171,53 @@ public:
     }
 
 private:
+    struct Layer {
+        explicit Layer(const LayerProgram& layerProgram)
+            : program(&layerProgram), scripts(layerProgram), pool(scripts.cellCount()) {}
+
+        const LayerProgram* program;
+        LayerScripts scripts;
+        ParticlePool pool;
+
+        bool spawner = false; ///< Draws nothing itself.
+        bool kicked = false;  ///< Another layer's events give birth to its particles.
+        bool usesSimLod = false;
+        u16 positionSlot = LayerScripts::kNoSlot;
+        LayerModel model = LayerModel::ModelA;
+
+        u32 spawnHead = 0U; ///< Where the search for a free slot starts.
+        u64 spawnedTotal = 0U;
+        f32 simLod = 0.0F;
+        SpawnEventQueue spawnQueue;
+        std::vector<LayerAttribute> attributes; ///< One for each of `attributeNames_`.
+
+        std::vector<ProximityHash*> spatialHashes;
+        std::vector<ProximityHash*> spatialHashesAlt;
+
+        RenderInputMap inputMap;
+        std::vector<RenderInputMap> rendererInputMaps; ///< Those with one of their own.
+        std::vector<RenderSources> renderSources;      ///< One a renderer.
+    };
+
     bool ensureBackendPrepared(IssueBag& issues);
-    void buildPackets(IArena& arena, IssueBag& issues);
+    void buildPackets();
 
-    void setupLayerStorage(std::size_t layerIdx);
-    void setupSelfLifeSlots(std::size_t layerIdx);
-    void setupSpatialHashes(std::size_t layerIdx);
-
-    std::span<ProximityHash* const> spatialReadHashes(std::size_t layerIdx) const noexcept;
-    std::span<ProximityHash* const> spatialWriteHashes(std::size_t layerIdx) const noexcept;
+    void setupSpatialHashes(Layer& layer);
+    static void resolveRenderInputs(Layer& layer);
 
     bool isKickTarget(LayerId id) const noexcept;
 
+    LayerFrame frameFor(Layer& layer, const EffectFrameInputs& inputs) noexcept;
     void initializeOnFirstTick(const EffectFrameInputs& inputs, IssueBag& issues);
-    void drainPendingSpawns(std::size_t layerIdx, const EffectFrameInputs& inputs,
+    void stepLayer(std::size_t layerIdx, const EffectFrameInputs& inputs, const Spread& spread,
+                   IssueBag& issues);
+    void drainPendingSpawns(std::size_t layerIdx, const LayerFrame& frame, u32 baseRngSeed,
                             IssueBag& issues);
-    void prepareParticlesForTick(std::size_t layerIdx, const EffectFrameInputs& inputs);
-    void injectSceneDt(std::size_t layerIdx, f32 dt);
-    void injectNewbornDt(std::size_t layerIdx);
-    void evolveKilled(std::size_t layerIdx, IssueBag& issues);
-    void injectSceneScalar(std::size_t layerIdx, const char* name, f32 value);
-    void applyAttributeOverrides(std::size_t layerIdx);
-    void routeEventsForLayer(std::size_t layerIdx);
+    void routeEvents(Layer& layer);
 
     void updateCameras(const EffectFrameInputs& inputs) noexcept;
-
-    u16 positionSlotFor(std::size_t layerIdx) const noexcept;
-
+    void updateMotion(const EffectFrameInputs& inputs) noexcept;
     void refreshLayerLods() noexcept;
-
-    f32 layerLodFor(std::size_t layerIdx) const noexcept {
-        return layerIdx < layerLod_.size() ? layerLod_[layerIdx] : lodConfig_.defaultLod;
-    }
 
     std::span<const SceneCamera> cameras() const noexcept {
         return std::span<const SceneCamera>{&camera_, 1U};
@@ -234,51 +237,32 @@ private:
     std::optional<EffectExecutionPlan> ownedPlan_;
     const EffectExecutionPlan* plan_ = nullptr;
 
-    std::vector<ParticlePool> pools_;
-
-    std::vector<LayerRenderInputMap> inputMaps_;
-
-    std::vector<std::vector<LayerRenderInputMap>> perRendererInputMaps_;
-    std::vector<LayerModel> layerModels_;
-    std::size_t simtLayersRanLastTick_ = 0U;
-    std::size_t simtLayersFellBackLastTick_ = 0U;
-    std::vector<SpawnEventQueue> spawnQueues_;
+    std::vector<Layer> layers_;
 
     std::vector<std::unique_ptr<ProximityHash>> spatialHashesOwned_;
     std::vector<std::unique_ptr<ProximityHash>> spatialHashesOwnedAlt_;
     std::vector<std::string> spatialHashNames_;
-
-    std::vector<std::vector<ProximityHash*>> spatialHashesPerLayer_;
-    std::vector<std::vector<ProximityHash*>> spatialHashesAltPerLayer_;
     bool spatialReadIsAlt_ = false;
-
-    std::vector<EmitterScopeState> emitterScopeStates_;
-
-    std::vector<u32> spawnHeads_;
-
-    std::vector<u64> spawnedTotals_;
 
     u64 nextSelfId_ = 1U;
 
-    std::vector<std::pair<std::string, std::array<f32, 4>>> attributeOverrides_;
-
-    static constexpr u16 kSlotUnbound = 0xFFFFU;
-    std::vector<u16> invLifeSlots_;
-    std::vector<u16> lifeRatioSlots_;
+    std::vector<std::string> attributeNames_;
 
     IRenderBackend* backend_ = nullptr;
     bool backendPrepared_ = false;
     bool initialized_ = false;
     bool spawnerEnabled_ = true;
+    bool capReported_ = false;
 
     f32 sceneTime_ = 0.0F;
 
     SceneCamera camera_{};
-
     LodConfig lodConfig_{};
-    std::vector<f32> layerLod_;
-    std::vector<u8> layerUsesSimLod_;
-    bool layerLodSetupDone_ = false;
+
+    // The particles that evolve in the step, and those of them it ends.
+    std::vector<ParticleRef> running_;
+    std::vector<ParticleRef> dying_;
+    std::vector<LayerScripts::GroupOutcome> outcomes_;
 
     std::vector<RenderPacket> lastPackets_;
 };

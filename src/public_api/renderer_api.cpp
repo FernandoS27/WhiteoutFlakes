@@ -642,16 +642,16 @@ void AssetsView::PrefetchEventAssetsForActor(ActorHandle handle) {
     if (!impl_) return;
     auto* a = FindActor(impl_, handle);
     if (!a || !a->sourceTemplate) return;
-    io::PrefetchEventAssetSlotsForEvents(
-        Svc(impl_).Assets(), a->sourceTemplate->eventObjects);
+    a->eventAssets =
+        io::PrefetchEventAssetSlotsForEvents(Svc(impl_).Assets(), a->sourceTemplate->eventObjects);
 }
 
 void AssetsView::PrefetchEventAssetsForActors() {
     if (!impl_) return;
     for (auto& [h, a] : Scn(impl_).Actors().All())
         if (a && a->sourceTemplate)
-            io::PrefetchEventAssetSlotsForEvents(Svc(impl_).Assets(),
-                                                 a->sourceTemplate->eventObjects);
+            a->eventAssets = io::PrefetchEventAssetSlotsForEvents(
+                Svc(impl_).Assets(), a->sourceTemplate->eventObjects);
 }
 
 bool AssetsView::IsTextureCached(std::string_view path) const {

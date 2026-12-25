@@ -14,6 +14,7 @@
 // Device-free.
 // ============================================================================
 
+#include "edit/derived_value.h"
 #include "edit/element_edits.h"
 
 #include <whiteout/models/wem/geometry/shading.h>
@@ -136,9 +137,7 @@ struct NormalsStatus {
     u32 hardEdges = 0;
     u32 custom = 0;
     u32 weightings[wem::geom::shading::kWeightingCount] = {0, 0, 0, 0};
-    u32 fileVertices = 0;
     u32 tangentsUnbuilt = 0; ///< Meshes with UVs and no tangents: what @ref RunTangents builds.
-    u32 tangentsMissing = 0; ///< Those of them a normal map is drawn on: Check's row.
     bool normalMaps = false; ///< A material of the model samples a normal map.
     TangentState tangents = TangentState::UpToDate;
     /// Per offered mesh, per face of its view: its smooth group, 0 for a
@@ -147,7 +146,17 @@ struct NormalsStatus {
     /// Per offered mesh, per face: 1 where its tangents' `w` is negative.
     std::vector<std::vector<u32>> mirrored;
 };
-NormalsStatus StatusOf(const ElementScope& scope);
+/// What they are of.
+struct NormalsStatusKey {
+    u32 generation = 0;
+    std::vector<u32> meshes; ///< `NormalsMeshes`: a large mesh's view joins some frames later.
+    bool operator==(const NormalsStatusKey&) const = default;
+};
+/// Of the document as it stands: a command's.
+const NormalsStatus& StatusOf(const ElementScope& scope);
+/// For what is drawn every frame: the last ones, while the next are worked out
+/// beside the frame.
+Shown<NormalsStatusKey, NormalsStatus> LatestStatus(const ElementScope& scope);
 
 /// What anything read through the views is good for: the session's generation
 /// and which meshes have a view. The views are built over several frames, a
@@ -197,8 +206,18 @@ struct NormalsProblem {
     std::vector<std::vector<u32>> found;
 };
 
-/// Every row, in the panel's order, cached by the session's generation.
+/// What the rows are of.
+struct NormalsProblemsKey {
+    u32 generation = 0;
+    std::vector<u32> meshes; ///< `NormalsMeshes`: a large mesh's view joins some frames later.
+    f32 faintAngle = 0.0f;
+    bool operator==(const NormalsProblemsKey&) const = default;
+};
+/// Every row, in the panel's order, of the document as it stands: a command's.
 const std::vector<NormalsProblem>& NormalsProblems(const ElementScope& scope);
+/// The same result for what is drawn every frame: the last one, while the next
+/// is worked out beside the frame.
+Shown<NormalsProblemsKey, std::vector<NormalsProblem>> LatestNormalsProblems(const ElementScope& scope);
 /// A row's elements selected at its level. Returns how many.
 u32 SelectProblem(const ElementScope& scope, const NormalsProblem& problem);
 /// A row's fix, run on its own elements: Reset, Flip, Build, Rebuild or Soften.

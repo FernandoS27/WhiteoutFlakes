@@ -155,7 +155,7 @@ void SceneMergeOverlay::Build() {
     if (!blocked && !onGizmo && !ws.mergeDragging && ImGui::IsMousePosValid()) {
         Vector3f origin, direction;
         tools::ScreenToRay(camera_, io.MousePos, &origin, &direction);
-        const edit::MeshHit hit = edit::PickMesh(model, toRender, origin, direction, pickable);
+        const edit::MeshHit hit = edit::PickMesh(*session, toRender, origin, direction, pickable);
         if (hit.Hit())
             for (u32 g = 0; g < groups.size() && hovered_ == kNone; ++g)
                 if (std::binary_search(groups[g].meshes.begin(), groups[g].meshes.end(), hit.mesh))

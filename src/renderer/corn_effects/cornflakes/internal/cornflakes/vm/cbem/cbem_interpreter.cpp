@@ -6,6 +6,7 @@
 #include <cornflakes/core/determinism.hpp>
 #include <cornflakes/diagnostics/issue_codes.hpp>
 #include <cornflakes/interface/schema/opcodes.hpp>
+#include <cornflakes/interface/simt/packet_register_file.hpp>
 #include <cornflakes/interface/vm/bytecode_exec_context.hpp>
 #include <cornflakes/interface/vm/bytecode_trace.hpp>
 #include <cornflakes/vm/cbem_interpreter.hpp>
@@ -99,12 +100,21 @@ bool readSrc(const BytecodeExecContext& ctx, u32 regId, RegisterValue& out,
         issues.push(vmFatal(issues::vm::kRegisterOob, "VM: register scope out of range"));
         return false;
     }
-    auto bank = ctx.scopeRegisters[d.scope];
-    if (d.localIdx >= bank.size()) {
-        issues.push(vmFatal(issues::vm::kRegisterOob, "VM: register index out of bounds"));
-        return false;
+    if (ctx.packet != nullptr) {
+        const u32 slot = ctx.packet->layout->slotFor(d.scope, d.localIdx);
+        if (slot == simt::PacketRegisterLayout::kInvalidSlot) {
+            issues.push(vmFatal(issues::vm::kRegisterOob, "VM: register index out of bounds"));
+            return false;
+        }
+        out = ctx.packet->file.loadLane(slot, ctx.lane);
+    } else {
+        const auto bank = ctx.scopeRegisters[d.scope];
+        if (d.localIdx >= bank.size()) {
+            issues.push(vmFatal(issues::vm::kRegisterOob, "VM: register index out of bounds"));
+            return false;
+        }
+        out = bank[d.localIdx];
     }
-    out = bank[d.localIdx];
     if (out.componentCount == 0) {
         out.componentCount = componentCountForBank(d.bank);
         out.typeBank = d.bank;
@@ -124,17 +134,26 @@ bool writeDst(BytecodeExecContext& ctx, u32 regId, const RegisterValue& v,
         issues.push(vmFatal(issues::vm::kRegisterOob, "VM: register scope out of range"));
         return false;
     }
-    auto bank = ctx.scopeRegisters[d.scope];
-    if (d.localIdx >= bank.size()) {
-        issues.push(vmFatal(issues::vm::kRegisterOob, "VM: register index out of bounds"));
-        return false;
-    }
     RegisterValue stored = v;
     if (stored.componentCount == 0) {
         stored.componentCount = componentCountForBank(d.bank);
     }
     if (stored.typeBank == 0) {
         stored.typeBank = d.bank;
+    }
+    if (ctx.packet != nullptr) {
+        const u32 slot = ctx.packet->layout->slotFor(d.scope, d.localIdx);
+        if (slot == simt::PacketRegisterLayout::kInvalidSlot) {
+            issues.push(vmFatal(issues::vm::kRegisterOob, "VM: register index out of bounds"));
+            return false;
+        }
+        ctx.packet->file.storeLane(slot, ctx.lane, stored);
+        return true;
+    }
+    const auto bank = ctx.scopeRegisters[d.scope];
+    if (d.localIdx >= bank.size()) {
+        issues.push(vmFatal(issues::vm::kRegisterOob, "VM: register index out of bounds"));
+        return false;
     }
     bank[d.localIdx] = stored;
     return true;

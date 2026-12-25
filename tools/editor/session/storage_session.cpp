@@ -4,6 +4,7 @@
 
 #include "app/viewer_tuning.h"
 #include "documents/model_formats.h"
+#include "session/game_catalogs.h"
 #include "session/game_profiles.h"
 #include "io/file_content_provider.h"
 #include "io/load_task.h"
@@ -14,23 +15,12 @@
 #include "settings_ini.h"
 #include "string_util.h"
 #include "whiteout/flakes/util/path_utf8.h"
-#if WDX_ENABLE_M2
-#include "renderer/profiles/wow/wow_character_appearance.h"
-#include "renderer/profiles/wow/wow_replaceable_textures.h"
-#endif
-#if WDX_ENABLE_M3
-#include "renderer/profiles/sc2_heroes/sc2_model_catalog.h"
-#endif
 #if WDX_ENABLE_OVERWATCH
 #include "io/ow/ow_asset_cache.h"
 #endif
-#if WDX_ENABLE_D4
-#include "io/d4/d4_asset_cache.h"
-
-#include <whiteout/sno/d4/game.h>
-#endif
 
 #include <cstdio>
+#include <optional>
 #include <string>
 #include <system_error>
 #include <thread>
@@ -46,16 +36,13 @@ const char* GameDisplayName(ProductId game) {
     return GameProfileOf(game).displayName;
 }
 
-// Progress weights: what each part of a document preload actually costs. The
-// install open is the long pole; the fourteen character-customisation tables
-// and the skin tables' four follow it, or Diablo IV's CoreTOC.
-constexpr u64 kPreloadStorageWeight = 70;
-constexpr u64 kPreloadCharacterTablesWeight = 22;
-constexpr u64 kPreloadSkinTablesWeight = 8;
-constexpr u64 kPreloadCoreTocWeight = 30;
-constexpr u64 kPreloadOwCatalogWeight = 60;
-constexpr u64 kPrewarmCharacterTablesWeight = 3;
-constexpr u64 kPrewarmSkinTablesWeight = 1;
+// Beside a CatalogRead's.
+constexpr u64 kOpenWeight = 70;
+
+bool Settled(const io::FileContentProvider& provider) {
+    const io::StorageState state = provider.StoragesState();
+    return state == io::StorageState::Open || state == io::StorageState::Failed;
+}
 
 } // namespace
 
@@ -110,27 +97,12 @@ void StorageSession::ApplyProfile(ProductId game, bool force) {
         provider.SetGame(game);
         return;
     }
-    // A different install means different tables.
-    if (game == ProductId::Wow)
-        wowTablesPrewarmed_ = false;
-    if (game == ProductId::Sc2)
-        sc2CatalogPrewarmed_ = false;
-#if WDX_ENABLE_D4
-    if (game == ProductId::D4) {
-        d4GamePrewarmed_ = false;
-        service_.Loader().D4Cache().Clear();
-    }
-#endif
-#if WDX_ENABLE_OVERWATCH
-    if (game == ProductId::Overwatch) {
-        owCatalogPrewarmed_ = false;
-        service_.Loader().OwCache().Clear();
-    }
-#endif
     if (onProfileApplying_)
         onProfileApplying_(game);
     ApplyIoPathOverrides(provider, game);
     appliedProfiles_.insert(game);
+    // An edit asks again for what this install had not served.
+    catalogs_.erase({game, provider.InstallKey()});
 }
 
 // Which game the provider serves decides which storage resolves a document's
@@ -168,9 +140,11 @@ void StorageSession::FollowModelGame(const std::filesystem::path& path, wem::Pro
     settingsProfile_ = game;
     if (Provider().Game() != game) {
         ApplyProfile(game, /*force=*/false);
-        // The load that follows demands this storage anyway, and assets that
-        // missed under the old game get their chance under the new one.
-        service_.RetryUnloadedAssets();
+        // Assets that missed under the old game get their chance under the new
+        // one. In a storage still to be opened that is `Prepare`'s to ask: a
+        // frame's reads would wait the whole opening out.
+        if (Settled(Provider()))
+            service_.RetryUnloadedAssets();
     }
     if (game == ProductId::Wow)
         AdoptNearbyWowKeys(path);
@@ -214,412 +188,99 @@ void StorageSession::AdoptNearbyWowKeys(const std::filesystem::path& modelPath) 
     }
 }
 
-void StorageSession::RunStorageOpenTask(io::FileContentProvider& provider,
-                                        std::function<void(bool ok)> onDone) {
-    // Already open, or failed and not worth retrying: answer now rather than
-    // flashing a modal for a task with nothing to do.
-    const io::StorageState state = provider.StoragesState();
-    if (state == io::StorageState::Open || state == io::StorageState::Failed) {
-        if (onDone)
-            onDone(state == io::StorageState::Open);
-        return;
-    }
-    io::FileContentProvider* p = &provider;
-
-    if (state == io::StorageState::Opening) {
-        // A read on a provider worker already started one. Its progress belongs
-        // to that call, but waiting behind an indeterminate bar beats answering
-        // "not open" and letting the caller block the host thread on it.
-        tasks_.Run(
-            std::string("Opening ") + GameDisplayName(provider.Game()),
-            [p](io::ProgressMonitor& m) {
-                m.Begin("Waiting for storage"); // no total: not our open to count
-                while (p->StoragesState() == io::StorageState::Opening) {
-                    if (m.Cancelled())
-                        return io::TaskResult::Fail("Cancelled");
-                    std::this_thread::sleep_for(tuning::kStorageOpenPollInterval);
-                }
-                return io::TaskResult::Ok();
-            },
-            [p, onDone = std::move(onDone)](const io::TaskOutcome&) {
-                if (onDone)
-                    onDone(p->StoragesState() == io::StorageState::Open);
-            },
-            // Not cancellable, and saying so: the open belongs to another
-            // caller, and stopping this wait would not stop it.
-            /*cancellable=*/false);
-        return;
-    }
-
-    tasks_.Run(
-        std::string("Opening ") + GameDisplayName(provider.Game()),
-        [p](io::ProgressMonitor& m) {
-            // The demanded path, so it retries a previously cancelled open —
-            // the point of the user asking again after pressing Cancel.
-            return p->OpenStorages(&m) ? io::TaskResult::Ok() : io::TaskResult::Fail("No storage opened");
-        },
-        [onDone = std::move(onDone)](const io::TaskOutcome& out) {
-            if (onDone)
-                onDone(out.ok);
-        });
-}
-
-void StorageSession::OpenStoragesAsync(std::function<void(bool ok)> onDone) {
-    RunStorageOpenTask(Provider(), [this, onDone = std::move(onDone)](bool ok) {
-        if (ok) {
-            // Assets that missed while nothing was open get another chance.
-            service_.RetryUnloadedAssets();
-            // Chained rather than kicked in parallel: both want the task thread,
-            // and the tables cannot be read before the storage holding them is
-            // up. At most one of the two does anything.
-            PrewarmWowTablesAsync();
-            PrewarmSc2CatalogAsync();
-            PrewarmD4GameAsync();
-            PrewarmOwCatalogAsync();
-        }
-        if (onDone)
-            onDone(ok);
+void StorageSession::OpenStoragesAsync() {
+    Prepare(SharedProvider(), /*catalogToo=*/false, Behind::Bar, [this] {
+        if (Provider().StoragesState() == io::StorageState::Open)
+            PrepareQuietly(SharedProvider(), {});
     });
 }
 
-bool StorageSession::DocumentOpenWouldWait() {
-    io::FileContentProvider& provider = Provider();
-    const io::StorageState state = provider.StoragesState();
-    const bool needStorage = state != io::StorageState::Open && state != io::StorageState::Failed;
-    // The databases count too: the spawn reads them synchronously through
-    // WowReplaceableTextures::Apply, so a document opened before they are in hand
-    // freezes the host thread for fourteen CASC reads.
-    const bool needTables = provider.Game() == ProductId::Wow && !wowTablesPrewarmed_;
-#if WDX_ENABLE_D4
-    // And Diablo IV's CoreTOC, which every spawn reads first.
-    const bool needGame = provider.Game() == ProductId::D4 && !d4GamePrewarmed_;
-#else
-    constexpr bool needGame = false;
-#endif
-#if WDX_ENABLE_OVERWATCH
-    // And Overwatch's catalog, which says what a model is drawn with.
-    const bool needCatalog = provider.Game() == ProductId::Overwatch && !owCatalogPrewarmed_;
-#else
-    constexpr bool needCatalog = false;
-#endif
-    return needStorage || needTables || needGame || needCatalog;
+bool StorageSession::WouldWait(const std::shared_ptr<io::IContentProvider>& provider) {
+    auto* files = dynamic_cast<io::FileContentProvider*>(provider.get());
+    if (!files)
+        return false;
+    if (!Settled(*files))
+        return true;
+    const auto asked = catalogs_.find({files->Game(), files->InstallKey()});
+    return asked != catalogs_.end() ? !asked->second : UnreadCatalog(service_, *files).has_value();
 }
 
-void StorageSession::PreloadForDocumentAsync(std::function<void()> then) {
-    io::FileContentProvider& provider = Provider();
+void StorageSession::PrepareAsync(std::shared_ptr<io::IContentProvider> provider, std::function<void()> then) {
+    Prepare(std::move(provider), /*catalogToo=*/true, Behind::Bar, std::move(then));
+}
 
-    // Resolved on the host thread, not in the body: both are lazily constructed,
-    // and the task thread must not be what constructs them. The body reads into
-    // tables of its own and `adopt` hands them over on this thread, where a
-    // spawn may be reading the live ones meanwhile.
-    std::function<void(io::ProgressMonitor&)> read;
-    std::function<void()> adopt;
-    u64 readWeight = 0;
-#if WDX_ENABLE_M2
-    if (provider.Game() == ProductId::Wow && !wowTablesPrewarmed_) {
-        using Skins = renderer::profiles::wow::WowReplaceableTextures;
-        using Chars = renderer::profiles::wow::WowCharacterAppearance;
-        auto& liveSkins = service_.Loader().WowReplaceables();
-        auto& liveChars = service_.Loader().WowCharacters();
-        liveSkins.SetContentProvider(&provider);
-        liveChars.SetContentProvider(&provider);
-        auto skins = std::make_shared<Skins::Prepared>(liveSkins.Prepare());
-        auto chars = std::make_shared<Chars::Prepared>(liveChars.Prepare());
-        readWeight = kPreloadCharacterTablesWeight + kPreloadSkinTablesWeight;
-        read = [skins, chars](io::ProgressMonitor& m) {
-            {
-                io::ProgressMonitor step = m.Split(kPreloadCharacterTablesWeight);
-                Chars::Read(*chars, &step);
-            }
-            if (!m.Cancelled()) {
-                io::ProgressMonitor step = m.Split(kPreloadSkinTablesWeight);
-                Skins::Read(*skins, &step);
-            }
-        };
-        adopt = [this, skins, chars] {
-            wowTablesPrewarmed_ = true;
-            service_.Loader().WowCharacters().Adopt(std::move(*chars));
-            service_.Loader().WowReplaceables().Adopt(std::move(*skins));
-        };
-    }
-#endif
-#if WDX_ENABLE_D4
-    if (provider.Game() == ProductId::D4 && !d4GamePrewarmed_) {
-        // The CoreTOC every spawn reads first, 0.5-0.9 s: here, not on the
-        // host thread inside the first spawn.
-        auto& live = service_.Loader().D4Cache();
-        live.SetContentProvider(&provider);
-        auto game = std::make_shared<std::shared_ptr<const sno::d4::Game>>();
-        io::IContentProvider* reader = &provider;
-        readWeight = kPreloadCoreTocWeight;
-        read = [reader, game](io::ProgressMonitor& m) {
-            io::ProgressMonitor step = m.Split(kPreloadCoreTocWeight);
-            step.Begin("Reading the CoreTOC");
-            *game = io::D4AssetCache::OpenGame(reader);
-        };
-        adopt = [this, game, reader] {
-            d4GamePrewarmed_ = true;
-            // A spawn that came first opened its own.
-            if (auto& cache = service_.Loader().D4Cache(); !cache.Loaded())
-                cache.Adopt(std::move(*game), reader);
-        };
-    }
-#endif
-#if WDX_ENABLE_OVERWATCH
-    if (provider.Game() == ProductId::Overwatch && !owCatalogPrewarmed_) {
-        service_.Loader().OwCache().SetContentProvider(&provider);
-        auto catalog = std::make_shared<std::unique_ptr<io::OwCatalog>>();
-        io::IContentProvider* reader = &provider;
-        readWeight = kPreloadOwCatalogWeight;
-        read = [reader, catalog, kept = service_.Loader().OwCache().CatalogFile()](io::ProgressMonitor& m) {
-            io::ProgressMonitor step = m.Split(kPreloadOwCatalogWeight);
-            *catalog = io::OwCatalog::Read(*reader, &step, kept);
-        };
-        adopt = [this, catalog] { AdoptOwCatalog(std::move(*catalog)); };
-    }
-#endif
+void StorageSession::PrepareQuietly(std::shared_ptr<io::IContentProvider> provider, std::function<void()> then) {
+    Prepare(std::move(provider), /*catalogToo=*/true, Behind::NoBar, std::move(then));
+}
 
-    io::FileContentProvider* p = &provider;
-    const bool tables = read != nullptr;
-    tasks_.Run(
-        std::string("Opening ") + GameDisplayName(provider.Game()),
-        [p, read, readWeight](io::ProgressMonitor& m) {
-            m.Begin("Preparing", kPreloadStorageWeight + readWeight);
-            {
-                io::ProgressMonitor step = m.Split(kPreloadStorageWeight);
+void StorageSession::Prepare(std::shared_ptr<io::IContentProvider> provider, bool catalogToo, Behind behind,
+                             std::function<void()> then) {
+    auto* files = dynamic_cast<io::FileContentProvider*>(provider.get());
+    const bool opens = files && !Settled(*files);
+    if (!files || (!opens && (!catalogToo || !WouldWait(provider)))) {
+        if (then)
+            then();
+        return;
+    }
+    const ProductId game = files->Game();
+    const std::pair key(game, files->InstallKey());
+    // One that another task is reading is in hand when this one's turn comes.
+    std::optional<CatalogRead> catalog;
+    if (catalogToo && !catalogs_.contains(key)) {
+        catalog = UnreadCatalog(service_, *files);
+        catalogs_[key] = !catalog;
+    }
+
+    std::string title =
+        opens || !catalog ? std::string("Opening ") + GameDisplayName(game) : std::string(catalog->title);
+    const u64 openWeight = opens ? kOpenWeight : 0;
+    const u64 readWeight = catalog ? catalog->weight : 0;
+    const io::TaskId task = tasks_.Run(
+        std::move(title),
+        [files, openWeight, readWeight, read = catalog ? catalog->read : nullptr](io::ProgressMonitor& m) {
+            m.Begin("Preparing", openWeight + readWeight);
+            if (openWeight) {
+                io::ProgressMonitor step = m.Split(openWeight);
                 step.Begin("Waiting for storage");
-                // A read on a provider worker may already be opening it: wait that
-                // out rather than queueing a second open behind it, and report
-                // while waiting, which is the whole point.
-                while (p->StoragesState() == io::StorageState::Opening) {
+                // A read may be opening it already: wait that out rather than
+                // queueing behind it, and stay cancellable.
+                while (files->StoragesState() == io::StorageState::Opening) {
                     if (m.Cancelled())
                         return io::TaskResult::Fail("Cancelled");
                     std::this_thread::sleep_for(tuning::kStorageOpenPollInterval);
                 }
-                // Demanded, so a previously cancelled open is retried. Its own plan
-                // replaces the placeholder stage above.
-                p->OpenStorages(&step);
+                // Demanded, so a previously cancelled open is retried.
+                files->OpenStorages(&step);
             }
             if (m.Cancelled())
                 return io::TaskResult::Fail("Cancelled");
-
-            if (read)
-                read(m);
+            if (read) {
+                io::ProgressMonitor step = m.Split(readWeight);
+                read(step);
+            }
             // Always Ok. A storage that would not open and an install that cannot
-            // serve the databases are normal states; the document opens either
+            // serve its game's catalog are normal states: a model opens either
             // way and reports its own miss.
             return io::TaskResult::Ok();
         },
-        [this, tables, adopt, then = std::move(then)](const io::TaskOutcome& out) {
-            // Tried, whether or not it worked — see wowTablesPrewarmed_.
-            if (tables && !out.cancelled)
+        [this, key, opens, adopt = catalog ? catalog->adopt : nullptr,
+         then = std::move(then)](const io::TaskOutcome& out) {
+            if (adopt && out.cancelled) {
+                catalogs_.erase(key); // the next model asks again
+            } else if (adopt) {
                 adopt();
-            service_.RetryUnloadedAssets();
+                catalogs_[key] = true;
+                if (onCatalogRead_)
+                    onCatalogRead_(key.first);
+            }
+            // Assets that missed while nothing was open get another chance.
+            if (opens)
+                service_.RetryUnloadedAssets();
             if (then)
                 then();
-        });
-}
-
-void StorageSession::PrewarmWowTablesAsync() {
-#if WDX_ENABLE_M2
-    io::FileContentProvider& provider = Provider();
-    if (provider.Game() != ProductId::Wow)
-        return;
-    // Only once the storage is up. Kicked against a pending storage, the task
-    // thread would trigger the open itself, behind a bar that claims to be
-    // reading databases.
-    if (provider.StoragesState() != io::StorageState::Open)
-        return;
-    auto& replaceables = service_.Loader().WowReplaceables();
-    auto& characters = service_.Loader().WowCharacters();
-    if (replaceables.Table().Loaded() && characters.Tables().Loaded())
-        return;
-
-    replaceables.SetContentProvider(&provider);
-    characters.SetContentProvider(&provider);
-    // Read into tables of the task's own and handed over by the completion, on
-    // this thread: a spawn here reads the live ones meanwhile.
-    using Skins = renderer::profiles::wow::WowReplaceableTextures;
-    using Chars = renderer::profiles::wow::WowCharacterAppearance;
-    auto skins = std::make_shared<Skins::Prepared>(replaceables.Prepare());
-    auto chars = std::make_shared<Chars::Prepared>(characters.Prepare());
-    tasks_.Run(
-        "Reading client databases",
-        [skins, chars](io::ProgressMonitor& m) {
-            m.Begin("Client databases", kPrewarmCharacterTablesWeight + kPrewarmSkinTablesWeight);
-            {
-                io::ProgressMonitor step = m.Split(kPrewarmCharacterTablesWeight);
-                Chars::Read(*chars, &step);
-            }
-            if (m.Cancelled())
-                return io::TaskResult::Fail("Cancelled");
-            io::ProgressMonitor step = m.Split(kPrewarmSkinTablesWeight);
-            Skins::Read(*skins, &step);
-            // Always Ok: an install that cannot serve these tables (no listfile,
-            // no keys, a classic client) is normal, and an error box would stand
-            // in front of a user who asked for nothing.
-            return io::TaskResult::Ok();
         },
-        [this, skins, chars](const io::TaskOutcome& out) {
-            if (!out.cancelled) {
-                wowTablesPrewarmed_ = true;
-                service_.Loader().WowCharacters().Adopt(std::move(*chars));
-                service_.Loader().WowReplaceables().Adopt(std::move(*skins));
-            }
-            // Re-apply to what is already loaded: the restyle runs exactly the
-            // passes the tables feed.
-            if (out.ok && onWowTablesReady_)
-                onWowTablesReady_();
-        },
-        /*cancellable=*/true,
-        // NOT modal. Nobody asked for these tables; a model spawned before they
-        // arrive shows its default look and is restyled when they land.
-        /*modal=*/false);
-#endif
-}
-
-void StorageSession::PrewarmSc2CatalogAsync() {
-#if WDX_ENABLE_M3
-    io::FileContentProvider& provider = Provider();
-    if (provider.Game() != ProductId::Sc2 || sc2CatalogPrewarmed_)
-        return;
-    // Same rule as the World of Warcraft tables: only once the storage is up.
-    if (provider.StoragesState() != io::StorageState::Open)
-        return;
-    auto& catalog = service_.Loader().Sc2Catalog();
-    if (catalog.Loaded())
-        return;
-
-    catalog.SetContentProvider(&provider);
-    // Read apart from the live catalog and adopted on this thread, where spawns
-    // read it and build it themselves when they come first.
-    using Catalog = renderer::profiles::sc2_heroes::Sc2ModelCatalog;
-    auto prepared = std::make_shared<Catalog::Prepared>(catalog.Prepare());
-    tasks_.Run(
-        "Reading the model catalog",
-        [prepared](io::ProgressMonitor& m) {
-            Catalog::Read(*prepared, &m);
-            // Always Ok: an install with no GameData in it is a normal state.
-            return io::TaskResult::Ok();
-        },
-        [this, prepared](const io::TaskOutcome& out) {
-            if (!out.cancelled) {
-                sc2CatalogPrewarmed_ = true;
-                service_.Loader().Sc2Catalog().Adopt(std::move(*prepared));
-            }
-        },
-        /*cancellable=*/true,
-        // NOT modal, and nothing to re-apply: a model that loaded first built the
-        // index inside its own load; this only spares the ones after it.
-        /*modal=*/false);
-#endif
-}
-
-void StorageSession::PrewarmOwCatalogAsync() {
-#if WDX_ENABLE_OVERWATCH
-    io::FileContentProvider& provider = Provider();
-    if (provider.Game() != ProductId::Overwatch || owCatalogPrewarmed_)
-        return;
-    if (provider.StoragesState() != io::StorageState::Open)
-        return;
-    auto& live = service_.Loader().OwCache();
-    live.SetContentProvider(&provider);
-    if (live.CatalogTried()) {
-        owCatalogPrewarmed_ = true;
-        return;
-    }
-    // Read apart from the cache and adopted on this thread, as Diablo IV's CoreTOC is.
-    auto catalog = std::make_shared<std::unique_ptr<io::OwCatalog>>();
-    io::IContentProvider* reader = &provider;
-    tasks_.Run(
-        "Reading entities and looks",
-        [reader, catalog, kept = live.CatalogFile()](io::ProgressMonitor& m) {
-            *catalog = io::OwCatalog::Read(*reader, &m, kept);
-            return io::TaskResult::Ok();
-        },
-        [this, catalog](const io::TaskOutcome& out) {
-            if (!out.cancelled)
-                AdoptOwCatalog(std::move(*catalog));
-        },
-        /*cancellable=*/true,
-        /*modal=*/false);
-#endif
-}
-
-bool StorageSession::ReadOwCatalogFirst(std::shared_ptr<io::IContentProvider> provider, std::function<void()> then) {
-#if WDX_ENABLE_OVERWATCH
-    const auto* files = dynamic_cast<const io::FileContentProvider*>(provider.get());
-    if (!files || files->Game() != ProductId::Overwatch)
-        return false;
-    auto& live = service_.Loader().OwCache();
-    live.SetContentProvider(provider.get());
-    if (live.CatalogTried())
-        return false;
-    auto catalog = std::make_shared<std::unique_ptr<io::OwCatalog>>();
-    tasks_.Run(
-        "Reading entities and looks",
-        [provider, catalog, kept = live.CatalogFile()](io::ProgressMonitor& m) {
-            *catalog = io::OwCatalog::Read(*provider, &m, kept);
-            return io::TaskResult::Ok();
-        },
-        [this, provider, catalog, then = std::move(then)](const io::TaskOutcome& out) {
-            auto& cache = service_.Loader().OwCache();
-            cache.SetContentProvider(provider.get());
-            if (!out.cancelled && !cache.CatalogTried())
-                cache.AdoptCatalog(std::move(*catalog));
-            then();
-        });
-    return true;
-#else
-    (void)provider;
-    (void)then;
-    return false;
-#endif
-}
-
-#if WDX_ENABLE_OVERWATCH
-void StorageSession::AdoptOwCatalog(std::unique_ptr<io::OwCatalog> catalog) {
-    owCatalogPrewarmed_ = true;
-    // A spawn that came first read its own.
-    if (auto& cache = service_.Loader().OwCache(); !cache.CatalogTried())
-        cache.AdoptCatalog(std::move(catalog));
-}
-#endif
-
-void StorageSession::PrewarmD4GameAsync() {
-#if WDX_ENABLE_D4
-    io::FileContentProvider& provider = Provider();
-    if (provider.Game() != ProductId::D4 || d4GamePrewarmed_)
-        return;
-    if (provider.StoragesState() != io::StorageState::Open)
-        return;
-    auto& live = service_.Loader().D4Cache();
-    live.SetContentProvider(&provider);
-    if (live.Loaded()) {
-        d4GamePrewarmed_ = true;
-        return;
-    }
-    // Opened apart from the cache and adopted on this thread, as the catalog is.
-    auto game = std::make_shared<std::shared_ptr<const sno::d4::Game>>();
-    io::IContentProvider* reader = &provider;
-    tasks_.Run(
-        "Reading the CoreTOC",
-        [reader, game](io::ProgressMonitor& m) {
-            m.Begin("CoreTOC");
-            *game = io::D4AssetCache::OpenGame(reader);
-            // Always Ok: an install with no CoreTOC is logged and draws nothing.
-            return io::TaskResult::Ok();
-        },
-        [this, game, reader](const io::TaskOutcome& out) {
-            if (out.cancelled)
-                return;
-            d4GamePrewarmed_ = true;
-            if (auto& cache = service_.Loader().D4Cache(); !cache.Loaded())
-                cache.Adopt(std::move(*game), reader);
-        },
-        /*cancellable=*/true,
-        /*modal=*/false);
-#endif
+        /*cancellable=*/true, /*modal=*/behind == Behind::Bar);
+    tasks_.Hold(task, std::move(provider));
 }
 
 } // namespace whiteout::flakes

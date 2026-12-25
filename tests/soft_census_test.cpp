@@ -349,9 +349,9 @@ TEST_CASE("G-S6 soft body census: the regions' counts", "[.soft-census]") {
             for (std::size_t r = 0; r < region.size(); ++r) {
                 wem::Mesh& mesh = made.meshes[region[r].mesh];
                 body.meshes.push_back(region[r].mesh);
-                const std::span<u32> bodyOf = mesh.attributes.getOrCreate<u32>(
+                const auto bodyOf = mesh.attributes.getOrCreate<u32>(
                     wem::geom::names::kSoftBody, wem::geom::Domain::Vertex, wem::geom::AttrType::U32);
-                const std::span<f32> soft = mesh.attributes.getOrCreate<f32>(
+                const auto soft = mesh.attributes.getOrCreate<f32>(
                     wem::geom::names::kSoftSoftness, wem::geom::Domain::Vertex, wem::geom::AttrType::F32);
                 for (std::size_t k = 0; k < region[r].vertices.size(); ++k) {
                     bodyOf[region[r].vertices[k]] = body.id;

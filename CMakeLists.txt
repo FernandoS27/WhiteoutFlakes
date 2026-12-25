@@ -182,12 +182,8 @@ endif()
 # defines are replaced by inline compile flags on WhiteoutFlakesLib.
 set(CORNFLAKES_MODULE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/src/renderer/corn_effects/cornflakes")
 set(CORNFLAKES_SOURCES
-    "${CORNFLAKES_MODULE_DIR}/internal/cornflakes/version.cpp"
     "${CORNFLAKES_MODULE_DIR}/internal/cornflakes/core/arena.cpp"
     "${CORNFLAKES_MODULE_DIR}/internal/cornflakes/diagnostics/issue.cpp"
-    "${CORNFLAKES_MODULE_DIR}/internal/cornflakes/diagnostics/frame_trace.cpp"
-    "${CORNFLAKES_MODULE_DIR}/internal/cornflakes/scheduler/serial_worker_pool.cpp"
-    "${CORNFLAKES_MODULE_DIR}/internal/cornflakes/service/cornflakes_service.cpp"
     "${CORNFLAKES_MODULE_DIR}/internal/cornflakes/asset/asset_reader.cpp"
     "${CORNFLAKES_MODULE_DIR}/internal/cornflakes/asset/pkb_reader.cpp"
     "${CORNFLAKES_MODULE_DIR}/internal/cornflakes/asset/pkmm_reader.cpp"
@@ -219,36 +215,18 @@ set(CORNFLAKES_SOURCES
     "${CORNFLAKES_MODULE_DIR}/internal/cornflakes/sampler/texture.cpp"
     "${CORNFLAKES_MODULE_DIR}/internal/cornflakes/sampler/turbulence.cpp"
     "${CORNFLAKES_MODULE_DIR}/internal/cornflakes/sampler/vector_field.cpp"
-    "${CORNFLAKES_MODULE_DIR}/internal/cornflakes/sim/particle_page.cpp"
-    "${CORNFLAKES_MODULE_DIR}/internal/cornflakes/sim/spawn_processor.cpp"
-    "${CORNFLAKES_MODULE_DIR}/internal/cornflakes/sim/spawn_evaluator_driver.cpp"
-    "${CORNFLAKES_MODULE_DIR}/internal/cornflakes/sim/evolve_page_task.cpp"
-    "${CORNFLAKES_MODULE_DIR}/internal/cornflakes/sim/simulation_runtime.cpp"
-    "${CORNFLAKES_MODULE_DIR}/internal/cornflakes/sim/layer_tick_harness.cpp"
     "${CORNFLAKES_MODULE_DIR}/internal/cornflakes/sim/particle_pool.cpp"
+    "${CORNFLAKES_MODULE_DIR}/internal/cornflakes/sim/layer_scripts.cpp"
     "${CORNFLAKES_MODULE_DIR}/internal/cornflakes/sim/effect_runtime.cpp"
     "${CORNFLAKES_MODULE_DIR}/internal/cornflakes/sim/state_digest.cpp"
-    "${CORNFLAKES_MODULE_DIR}/internal/cornflakes/sim/state_compare.cpp"
     "${CORNFLAKES_MODULE_DIR}/internal/cornflakes/sim/lod.cpp"
-    "${CORNFLAKES_MODULE_DIR}/internal/cornflakes/simt/layer_stream_store.cpp"
     "${CORNFLAKES_MODULE_DIR}/internal/cornflakes/simt/scratch_validator.cpp"
-    "${CORNFLAKES_MODULE_DIR}/internal/cornflakes/simt/register_census.cpp"
     "${CORNFLAKES_MODULE_DIR}/internal/cornflakes/simt/packet_register_file.cpp"
-    "${CORNFLAKES_MODULE_DIR}/internal/cornflakes/simt/stream_extract.cpp"
     "${CORNFLAKES_MODULE_DIR}/internal/cornflakes/simt/simt_interpreter.cpp"
-    "${CORNFLAKES_MODULE_DIR}/internal/cornflakes/events/payload_cache_store.cpp"
-    "${CORNFLAKES_MODULE_DIR}/internal/cornflakes/events/payload_builder.cpp"
-    "${CORNFLAKES_MODULE_DIR}/internal/cornflakes/events/event_generator.cpp"
-    "${CORNFLAKES_MODULE_DIR}/internal/cornflakes/events/event_router.cpp"
-    "${CORNFLAKES_MODULE_DIR}/internal/cornflakes/events/kick_processor.cpp"
     "${CORNFLAKES_MODULE_DIR}/internal/cornflakes/render/semantic_slot_reader.cpp"
-    "${CORNFLAKES_MODULE_DIR}/internal/cornflakes/render/renderer_class_bucket.cpp"
-    "${CORNFLAKES_MODULE_DIR}/internal/cornflakes/render/render_extractor.cpp"
     "${CORNFLAKES_MODULE_DIR}/internal/cornflakes/render/pool_extractor.cpp"
     "${CORNFLAKES_MODULE_DIR}/internal/cornflakes/render/ribbon_geometry.cpp"
     "${CORNFLAKES_MODULE_DIR}/internal/cornflakes/render/shader_perm.cpp"
-    "${CORNFLAKES_MODULE_DIR}/internal/cornflakes/render/instance_stream.cpp"
-    "${CORNFLAKES_MODULE_DIR}/internal/cornflakes/validation/batch_resource_tracker.cpp"
 )
 
 # ============================================================================
@@ -341,6 +319,10 @@ set(SHADER_ENTRIES
     "imgui_convert.slang|vsImGuiConvert|vertex|kImGuiConvertVS"
     "imgui_convert.slang|psImGuiToLinear|fragment|kImGuiToLinearPS"
     "imgui_convert.slang|psImGuiToDisplay|fragment|kImGuiToDisplayPS"
+    # A layout that stays on the card, drawn inside an ImGui draw list
+    # (renderer/imgui/flat_layer.h): the UV window's.
+    "flat_layer.slang|vsFlatLayer|vertex|kFlatLayerVS"
+    "flat_layer.slang|psFlatLayer|fragment|kFlatLayerPS"
     # A host's picture on a quad in the scene (scene_overlay.h's images): a
     # reference sheet to model over, with the grid drawn on it.
     "overlay_image.slang|vsOverlayImage|vertex|kOverlayImageVS"
@@ -1740,6 +1722,7 @@ add_library(WhiteoutFlakesLib STATIC
     src/renderer/assets/sampler_asset_manager.cpp
     src/renderer/assets/texture_asset_manager.cpp
     src/renderer/assets/replaceable_texture_manager.cpp
+    src/renderer/assets/asset_fetch.cpp
     src/renderer/assets/asset_manager.cpp
     src/renderer/assets/env_cube_texture.cpp
     src/renderer/debug/debug_renderer.cpp
@@ -1838,8 +1821,10 @@ add_library(WhiteoutFlakesLib STATIC
     src/io/team_glow_data.cpp
     src/io/file_resolver.cpp
     src/io/file_content_provider.cpp
+    src/io/install_ref.cpp
     # Per-game storage: what each product opens and how it spells a path.
     # The CASC / MPQ sources compile to nothing when their backend is off.
+    src/io/worker_pool.cpp
     src/io/storage/storage_paths.cpp
     src/io/storage/install_locator.cpp
     # Diablo IV's storage names; the browser classifies by them whatever is enabled.
@@ -1851,6 +1836,7 @@ add_library(WhiteoutFlakesLib STATIC
     src/io/storage/game_rules.cpp
     src/io/fetch_content_provider.cpp
     src/io/content_provider.cpp
+    src/io/read_files.cpp
     src/io/progress.cpp
     src/io/load_task.cpp
     src/io/path_utf8.cpp
@@ -2150,6 +2136,7 @@ endif()
 
 if(WDX_ENABLE_IMGUI)
     target_sources(WhiteoutFlakesLib PRIVATE
+        src/renderer/imgui/flat_layer.cpp
         src/renderer/imgui/imgui_renderer.cpp
     )
 endif()
@@ -3004,6 +2991,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/documents/document_loader.cpp
     tools/editor/documents/playback_controller.cpp
     # The game storages and the settings profile.
+    tools/editor/session/game_catalogs.cpp
     tools/editor/session/storage_session.cpp
     # Per-game features on a loaded model. Each implementation is listed under
     # its format's flag below; game_features.cpp makes the absent ones null.
@@ -3018,6 +3006,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     # journal, the one edit they make, and when the actor catches up with them.
     # The first three are device-free, which is where the gates aim.
     tools/editor/edit/edit_scope.cpp
+    tools/editor/edit/conform.cpp
     # Sizes stated in Warcraft III units, in the document's own
     # (EDIT_MODE_SC2_PROFILE_PLAN.md S3.7).
     tools/editor/edit/edit_units.cpp
@@ -3070,7 +3059,9 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/edit/sc2_events.cpp
     tools/editor/edit/edit_session.cpp
     tools/editor/edit/edit_session_state.cpp
+    tools/editor/edit/edit_session_live.cpp
     tools/editor/edit/edit_journal.cpp
+    tools/editor/edit/held_memory.cpp
     tools/editor/edit/skin_state.cpp
     tools/editor/edit/edit_step.cpp
     tools/editor/edit/handle_table.cpp
@@ -3129,6 +3120,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     # The Mesh workspace's element levels (EDIT_MODE_MODELLING_DESIGN.md §4):
     # the prepared views, their pick and their selections.
     tools/editor/edit/element_edits.cpp
+    tools/editor/edit/element_answers.cpp
     tools/editor/edit/element_extrude.cpp
     tools/editor/edit/element_topology.cpp
     tools/editor/edit/soft_selection.cpp
@@ -3563,6 +3555,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/ui/workspaces/uv/uv_overlay.cpp
     tools/editor/ui/workspaces/uv/uv_overlay_adjust.cpp
     tools/editor/ui/workspaces/uv/uv_projector_tool.cpp
+    tools/editor/ui/workspaces/uv/uv_layout_view.cpp
     tools/editor/ui/workspaces/uv/uv_window.cpp
     tools/editor/ui/workspaces/uv/uv_window_gizmo.cpp
     tools/editor/ui/uv_canvas.cpp

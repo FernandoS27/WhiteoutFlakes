@@ -196,7 +196,7 @@ Vector3f StepInBasis(const NodeSolveFrame& at, const Matrix44f& delta);
 std::vector<Matrix44f> PoseAt(const wem::Document& document, u32 model, const PoseTime& when);
 
 /// The clips' poses as rig detection reads them (EDIT_MODE_AUTO_IK_PLAN.md P4):
-/// @p model's animations, each at its roots' key times, posed by `PoseNodes`,
+/// @p model's animations, each at its roots' key times, posed by a `NodePoser`,
 /// so detection measures the pose the editor draws. It holds @p document by
 /// reference, so it is used while the document stands still.
 wem::RigPoses RigPosesOf(const wem::Document& document, u32 model);

@@ -1705,8 +1705,8 @@ std::optional<std::vector<Vector2f>> LatheProfile(Args& args) {
 void TurnToAxis(wem::Mesh& mesh, u32 axis) {
     if (axis == 2)
         return;
-    const std::span<Vector3f> places =
-        mesh.attributes.get<Vector3f>(wem::geom::names::kPosition, wem::geom::Domain::Vertex);
+    const auto places =
+        mesh.attributes.edit<Vector3f>(wem::geom::names::kPosition, wem::geom::Domain::Vertex);
     for (Vector3f& p : places)
         p = axis == 0 ? Vector3f{p.z, p.x, p.y} : Vector3f{p.y, p.z, p.x};
     // The lathe flagged its creases; a turn moves none of them.

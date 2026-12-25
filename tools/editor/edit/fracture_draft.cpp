@@ -92,7 +92,7 @@ wem::Mesh ExtractFaces(const wem::Mesh& source, std::span<const u32> faces) {
         const u32 stride = geom::AttrTypeSize(s.type);
         if ((from + 1) * static_cast<std::size_t>(stride) <= s.data.size() &&
             (to + 1) * static_cast<std::size_t>(stride) <= o.data.size())
-            std::memcpy(o.data.data() + static_cast<std::size_t>(to) * stride,
+            std::memcpy(o.data.write().data() + static_cast<std::size_t>(to) * stride,
                         s.data.data() + static_cast<std::size_t>(from) * stride, stride);
     };
     const geom::Topology& built = std::as_const(out).topology();

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "renderer/assets/asset_claim.h"
 #include "../gfx/gfx.h"
 #include "assets/sampler_asset_manager.h"
 #include "whiteout/flakes/types.h"
@@ -38,12 +39,12 @@ public:
         gfx::TextureHandle Upload(i32 textureId, const gfx::TextureDesc& desc, const void* pixels,
                                   u32 wrapFlags);
 
-        /// @brief Bind this texture id to an AssetManager slot. The
-        ///        slot's refcount is incremented; ModelScope releases it
-        ///        on DropEntry / Clear. `Get()` resolves through the
-        ///        manager so the actor sees the current handle whenever
-        ///        the slot's payload is swapped (placeholder → real).
-        void BindSlot(i32 textureId, std::uint32_t slot, u32 wrapFlags);
+        /// @brief Bind this texture id to an AssetManager slot, held until
+        ///        the id is bound to something else or the scope goes. `Get()`
+        ///        resolves through the manager so the actor sees the current
+        ///        handle whenever the slot's payload is swapped
+        ///        (placeholder → real).
+        void BindSlot(i32 textureId, AssetClaim slot, u32 wrapFlags);
 
         gfx::TextureHandle Get(i32 textureId) const noexcept;
 
@@ -77,7 +78,7 @@ public:
             // ref into AssetManager. Exactly one of `tex` / `slot` is
             // populated; Get() picks the right one.
             gfx::TextureHandle tex = gfx::TextureHandle::Invalid;
-            std::uint32_t slot     = 0; // AssetManager::kInvalidSlot
+            AssetClaim slot;
             u32 wrapFlags          = kSamplerWrapBitsMask;
             i32 mipLevels          = 1; // of `tex`; a slot answers for itself
         };

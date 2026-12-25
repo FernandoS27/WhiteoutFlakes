@@ -21,7 +21,6 @@
 #include "ui/wheel_popup.h"
 
 #include <algorithm>
-#include <chrono>
 #include <cstdio>
 
 namespace whiteout::flakes {
@@ -127,6 +126,7 @@ void BooleanTool::Reopen(edit::EditSession& session) {
         edit::CancelBoolean(session, *state_);
     }
     state_.reset();
+    solved_.Forget();
     if (setup_.operands.empty() || setup_.targets.empty())
         return; // picking the operands
     auto state = std::make_shared<edit::BooleanGesture>();
@@ -151,6 +151,7 @@ void BooleanTool::Close(edit::EditSession* session) {
     dragging_ = false;
     open_ = false;
     state_.reset();
+    solved_.Forget();
     setup_ = {};
     caddy_.Close();
     region_.Cancel();
@@ -195,20 +196,14 @@ bool BooleanTool::Build(edit::EditSession& session, const tools::CameraProjectio
         Close(&session);
         return false;
     }
-    // The worker: land what it finished, start what is wanted.
-    if (runningValid_ && running_.valid() &&
-        running_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
-        geom::BooleanResult result = running_.get();
-        runningValid_ = false;
-        if (state_ && runningFor_ == state_.get())
-            edit::ShowBoolean(session, *state_, std::move(result), runningSerial_);
-    }
-    if (state_ && state_->shownSerial != state_->serial && !runningValid_ && !dragging_) {
-        const edit::BooleanJob job = edit::JobOf(session, *state_);
-        runningSerial_ = job.serial;
-        runningFor_ = state_.get();
-        running_ = std::async(std::launch::async, [job]() { return edit::SolveBoolean(job); });
-        runningValid_ = true;
+    // What the worker finished is shown, and what is wanted next is started:
+    // at a drag's end, not at each of its frames.
+    if (state_ && state_->shownSerial != state_->serial && !dragging_) {
+        const auto solved = solved_.Latest(
+            state_->serial, session.Workers(), [&] { return edit::JobOf(session, *state_); },
+            [](const edit::BooleanJob& job) { return edit::SolveBoolean(job); });
+        if (solved.fresh)
+            edit::ShowBoolean(session, *state_, *solved.value, state_->serial);
     }
 
     Resync(session);
@@ -273,7 +268,7 @@ void BooleanTool::Pick(edit::EditSession& session, const Matrix44f& toRender, st
         Vector3f origin;
         Vector3f direction;
         tools::ScreenToRay(camera_, io.MousePos, &origin, &direction);
-        const edit::MeshHit hit = edit::PickMesh(model, toRender, origin, direction, can);
+        const edit::MeshHit hit = edit::PickMesh(session, toRender, origin, direction, can);
         if (hit.Hit())
             hovered_ = hit.mesh;
     }

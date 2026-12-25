@@ -43,6 +43,7 @@
 // from a shipped one. Where the catalog says nothing, nothing is attached.
 // ============================================================================
 
+#include "io/install_ref.h"
 #include "whiteout/flakes/content_ref.h"
 #include "whiteout/flakes/types.h"
 
@@ -61,12 +62,6 @@ class ProgressMonitor;
 namespace whiteout::flakes::renderer::profiles::sc2_heroes {
 
 struct Sc2EventData;
-
-/// What decides a provider's answer: which install it reads and as which
-/// product. Two providers that agree here read the same GameData, whichever
-/// objects they are. Empty for a provider that cannot say, which then caches
-/// nothing rather than sharing an answer it cannot vouch for.
-std::string Sc2InstallKey(io::IContentProvider* provider);
 
 /// @brief The `.m3` → `.m3a` map the GameData catalog spells, for one install.
 ///
@@ -124,13 +119,12 @@ public:
     /// built its own meanwhile; a spawn that came first built it on the spot,
     /// and the late read is dropped (it is still cached for its install).
     struct Prepared {
-        io::IContentProvider* provider = nullptr;
-        std::string installKey;
+        io::InstallRef from;
         std::shared_ptr<const Index> index;
         std::shared_ptr<const Sc2EventData> events;
     };
     Prepared Prepare() const {
-        return {provider_, installKey_, nullptr, nullptr};
+        return {from_, nullptr, nullptr};
     }
     static void Read(Prepared& prepared, io::ProgressMonitor* progress = nullptr);
     void Adopt(Prepared&& prepared);
@@ -190,11 +184,9 @@ private:
     void Remember(const std::string& installKey, std::shared_ptr<const Index> index,
                   std::shared_ptr<const Sc2EventData> events);
 
-    io::IContentProvider* provider_ = nullptr;
-    /// Which install @ref byModel_ was built for — the provider's install
-    /// paths and product, which is what decides the answer. Empty for a
-    /// provider that cannot say, and then nothing is cached.
-    std::string installKey_;
+    /// Which install @ref byModel_ was built for. Without a key nothing is
+    /// cached.
+    io::InstallRef from_;
     Index byModel_;
     std::shared_ptr<const Sc2EventData> events_;
     bool loaded_ = false;

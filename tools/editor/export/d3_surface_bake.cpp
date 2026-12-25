@@ -567,8 +567,8 @@ void BakeD3FacingRim(wem::Document& document, io::IContentProvider* provider,
                 const u32 section = f < sectionOf.size() ? sectionOf[f] : 0;
                 if (section >= uvOf.size() || !uvOf[section])
                     continue;
-                const std::span<Vector2f> uv =
-                    mesh.attributes.get<Vector2f>(geom::names::uv(*uvOf[section]), geom::Domain::Halfedge);
+                const auto uv =
+                    mesh.attributes.edit<Vector2f>(geom::names::uv(*uvOf[section]), geom::Domain::Halfedge);
                 geom::HalfedgeId h = topology.halfedge(geom::FaceId(static_cast<u32>(f)));
                 for (u32 k = 0; k < faces.faceValence[f] && h.index() < uv.size(); ++k) {
                     const Vector3f n = normals[h.index()];

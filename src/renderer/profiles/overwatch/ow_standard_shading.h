@@ -12,6 +12,7 @@
 // fits and this model owns.
 // ============================================================================
 
+#include "renderer/assets/asset_claim.h"
 #include "core/debug_view.h"
 #include "core/surface_vocabulary.h"
 #include "gfx/gfx.h"
@@ -168,7 +169,7 @@ private:
     /// What this pass's colour draws sample: the map, or the fallback.
     gfx::TextureHandle passShadow_ = gfx::TextureHandle::Invalid;
     std::string reflectionsPath_;
-    u32 reflectionsSlot_ = 0; ///< Of the asset manager, for that path.
+    assets::AssetClaim reflections_;
     gfx::TextureHandle passReflections_ = gfx::TextureHandle::Invalid;
     std::map<PsoKey, gfx::PipelineHandle> psos_;
     core::DebugFrame passDebug_;

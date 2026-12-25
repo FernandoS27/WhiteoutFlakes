@@ -370,8 +370,14 @@ ToolOutcome RunHistory(ToolContext& context) {
         const usize now = session->JournalCursor();
         if (c->cursor > now)
             return Done(ErrorResult("That checkpoint is ahead of the journal; history redo reaches it."));
+        // The steps before the oldest one kept were dropped to save memory.
+        // What the checkpoint itself keeps (clips, nodes) is still there.
+        const std::string gone =
+            c->cursor < session->JournalOldest()
+                ? "The undo list no longer reaches " + c->id + ": its oldest steps were dropped to save memory. "
+                : std::string();
         if (action == "diff")
-            return HistoryDiff(*session, *c);
+            return gone.empty() ? HistoryDiff(*session, *c) : Done(ErrorResult(gone + "Take a new checkpoint."));
         // Scoped: what the agent names, put back as new edits; nothing the
         // user did since is undone (7.5).
         const std::vector<std::string> clips = HandleArgs(args, "clips");
@@ -405,6 +411,8 @@ ToolOutcome RunHistory(ToolContext& context) {
                 text += " " + note + ".";
             return Done(TextResult(std::move(text), std::move(out)));
         }
+        if (!gone.empty())
+            return Done(ErrorResult(gone + "restore {checkpoint, clips, nodes} still puts back what you name."));
         bool userEdits = false;
         bool userSelections = false;
         for (usize i = c->cursor; i < now; ++i)
@@ -428,13 +436,13 @@ ToolOutcome RunHistory(ToolContext& context) {
     const u32 count = args.find("count") ? args.u32Of("count") : 10u;
     json::Value list = json::Value::array();
     usize i = session->JournalCursor();
-    while (i > 0 && list.size() < count) {
+    while (i > session->JournalOldest() && list.size() < count) {
         const u32 group = session->JournalGroupAt(i - 1);
         json::Value row = json::Value::object();
         if (group != 0) {
             row.set("label", Str(session->JournalLabelAt(i - 1)));
             row.set("by", Str(IsMcpLabel(session->JournalLabelAt(i - 1)) ? "agent" : "user"));
-            while (i > 0 && session->JournalGroupAt(i - 1) == group)
+            while (i > session->JournalOldest() && session->JournalGroupAt(i - 1) == group)
                 --i;
         } else {
             row.set("label", Str(session->JournalSelectionAt(i - 1) ? "a selection" : "an edit"));

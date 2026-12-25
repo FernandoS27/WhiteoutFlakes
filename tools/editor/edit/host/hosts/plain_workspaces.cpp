@@ -37,12 +37,6 @@ public:
                                                                     renderer::core::kMeshElementFlagged);
     }
 
-    ActorWants Wants(const HostFrame& frame) const override {
-        ActorWants wants = WorkspaceHost::Wants(frame);
-        wants.elements = true;
-        return wants;
-    }
-
 private:
     renderer::RenderService& service_;
 };
@@ -83,12 +77,6 @@ private:
 class Normals final : public WorkspaceHost {
 public:
     Normals() : WorkspaceHost(Workspace::Normals) {}
-
-    ActorWants Wants(const HostFrame& frame) const override {
-        ActorWants wants = WorkspaceHost::Wants(frame);
-        wants.elements = true;
-        return wants;
-    }
 
     BuildView Builds(const DocumentState& state) const override {
         BuildView view;

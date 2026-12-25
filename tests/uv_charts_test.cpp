@@ -48,7 +48,7 @@ wem::Mesh Sheet(u32 n, bool twoSections, u32 split) {
     }
     wem::Mesh mesh;
     mesh.setFaceSet(faces);
-    const std::span<Vector3f> positions = mesh.attributes.getOrCreate<Vector3f>(
+    const auto positions = mesh.attributes.getOrCreate<Vector3f>(
         geom::names::kPosition, geom::Domain::Vertex, geom::AttrType::F32x3);
     for (u32 x = 0; x <= n; ++x) {
         for (u32 y = 0; y <= n; ++y) {
@@ -56,7 +56,7 @@ wem::Mesh Sheet(u32 n, bool twoSections, u32 split) {
         }
     }
     REQUIRE(mesh.ensureConnectivity().ok());
-    const std::span<u32> faceSections = mesh.faceSections();
+    const auto faceSections = mesh.editFaceSections();
     std::copy(sections.begin(), sections.end(), faceSections.begin());
     mesh.sections.emplace_back();
     if (twoSections) {
@@ -98,8 +98,8 @@ std::vector<geom::EdgeId> ColumnBorder(const wem::Mesh& mesh, u32 n, u32 split) 
 /// Bends a `Sheet` so that no chart can be one flat piece: column `x` climbs
 /// in z as the square of its distance from the middle.
 void Bend(wem::Mesh& mesh, u32 n) {
-    const std::span<Vector3f> positions =
-        mesh.attributes.get<Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
+    const auto positions =
+        mesh.attributes.edit<Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
     for (Vector3f& p : positions) {
         const f32 d = p.x - static_cast<f32>(n) * 0.5f;
         p.z = 0.25f * d * d;

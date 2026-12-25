@@ -3,7 +3,7 @@
 #include "edit/anim_curve_keys.h"
 #include "edit/anim_key_ops.h"
 #include "edit/anim_sample.h"
-#include "edit/bone_display.h"
+#include "edit/conform.h"
 #include "edit/edit_session_impl.h"
 #include "edit/edit_step.h"
 #include "edit/element_view.h"
@@ -14,7 +14,6 @@
 #include "edit/pose_stage_edits.h"
 #include "edit/tvanim.h"
 
-#include <whiteout/models/wem/rigging/detect.h>
 #include <whiteout/models/wem/skinning/points.h>
 #include <whiteout/models/wem/geometry/select.h>
 #include <whiteout/models/wem/reflect_bytes.h>
@@ -45,18 +44,10 @@ EditSession::EditSession(wem::Document document, wem::ProfileId profile)
     : document_(std::move(document)), profile_(profile), builtProfile_(profile), impl_(std::make_unique<Impl>()) {
     static std::atomic<u64> next{0};
     serial_ = ++next;
-    // EDIT_MODE_AUTO_IK_PLAN.md P3: every model enters the editor here, whether
-    // it was converted, a `.wem` or glTF, so its rig record is detected here
-    // once when it has none. This is before anyone marks the save point, so an
-    // old `.wem` opened here does not read as changed.
-    for (u32 m = 0; m < document_.models.size(); ++m) {
-        wem::RigDetectOptions options;
-        options.poses = RigPosesOf(document_, m);
-        wem::EnsureRig(document_.models[m], options);
-        // EDIT_MODE_RIGGING_DESIGN.md §3-§4: how each bone is drawn, read off
-        // the skin once, here for the same reason.
-        EnsureDisplay(document_.models[m]);
-    }
+    // Every model enters the editor here, so one whose document was not
+    // conformed where it was made still gets its rig. This is before anyone
+    // marks the save point, so an old `.wem` does not read as changed.
+    ConformRigs(document_);
     OpenSymmetry(*this);
 }
 
@@ -205,6 +196,9 @@ bool EditSession::Commit(EditStep edit) {
     if (auto* geometry = std::get_if<MeshGeometryEdit>(&edit.kind))
         for (MeshGeometryEdit::Change& change : geometry->changes)
             change.prepared.reset();
+    if (auto* uv = std::get_if<UvEdit>(&edit.kind))
+        for (MeshGeometryEdit::Change& change : uv->changes)
+            change.prepared.reset();
     const bool presence = MovesPresence(edit);
     StampRevisions(edit, revision_ + 1);
     impl_->journal.Push(std::move(edit));
@@ -216,332 +210,9 @@ bool EditSession::Commit(EditStep edit) {
     return true;
 }
 
-// ---- The open gesture (EDIT_MODE_MODELLING_DESIGN.md §5.4, §7.1) --------------
-
-namespace {
+// ---- What is drawn, and what it is behind by ----------------------------------
 
 namespace geom = ::whiteout::models::wem::geom;
-
-/// @p picks' selection of @p mesh after a tool that renumbered it (§4.3): the
-/// active level's is the plan's output, the other levels' are cleared. A
-/// vertex selects its whole point; an output with no list at the level is
-/// converted from its vertices, by the enclosed rule.
-void SelectOutput(ElementSelections& picks, u32 mesh, MeshLevel level, const geom::ElementSet& output,
-                  const wem::Mesh& after) {
-    ElementSelection& selection = picks.Of(mesh);
-    selection.Clear();
-    if (level == MeshLevel::Mesh || !after.hasConnectivity())
-        return;
-    const geom::PointTable points = wem::skinning::BuildPointTable(after);
-    const geom::ElementLevel at = level == MeshLevel::Vertex   ? geom::ElementLevel::Vertex
-                                  : level == MeshLevel::Edge   ? geom::ElementLevel::Edge
-                                  : level == MeshLevel::Border ? geom::ElementLevel::Border
-                                                               : geom::ElementLevel::Face;
-    const auto listOf = [&](const geom::ElementSet& set) -> const std::vector<u32>& {
-        return level == MeshLevel::Vertex ? set.vertices : level == MeshLevel::Polygon ? set.faces : set.edges;
-    };
-    std::vector<u32> list = listOf(output);
-    if (list.empty() && level != MeshLevel::Vertex && !output.vertices.empty()) {
-        geom::ElementSet vertices;
-        vertices.vertices = output.vertices;
-        list = listOf(geom::Convert(after, points, vertices, geom::ElementLevel::Vertex, at,
-                                    geom::ConvertRule::Enclosed));
-        // A lone survivor encloses nothing -- an Edge-level Collapse's point:
-        // what touches it is where the selection went (COL-9).
-        if (list.empty())
-            list = listOf(geom::Convert(after, points, vertices, geom::ElementLevel::Vertex, at,
-                                        geom::ConvertRule::Touching));
-    }
-    if (level == MeshLevel::Vertex) {
-        std::vector<u32> whole;
-        for (const u32 v : list) {
-            const u32 p = points.pointOfVertex(v);
-            if (p == wem::kInvalidIndex) {
-                whole.push_back(v);
-                continue;
-            }
-            for (const u32 member : points.membersOf(p))
-                whole.push_back(member);
-        }
-        std::sort(whole.begin(), whole.end());
-        whole.erase(std::unique(whole.begin(), whole.end()), whole.end());
-        list = std::move(whole);
-    }
-    // A strip a cap closed has a far side still, but no border there.
-    if (level == MeshLevel::Border)
-        std::erase_if(list, [&](u32 e) { return !after.topology().isBoundary(geom::EdgeId(e)); });
-    selection.At(level).SetAll(list);
-}
-
-/// Whether @p changes, stepped @p forward, keep the actor (`DrawnStands`).
-bool KeepsActor(const EditSession::DrawnStands& stands, std::span<const MeshGeometryEdit::Change> changes,
-                bool forward) {
-    if (!stands || changes.empty())
-        return false;
-    for (const MeshGeometryEdit::Change& change : changes) {
-        if (!change.before || !change.after)
-            return false;
-        // A first edit's actor was drawn again welded when its gesture began
-        // (EDIT_MODE_LIVE_GEOMETRY_DESIGN.md §4.6): what it draws is the mesh
-        // the gesture prepared, not the file's.
-        const wem::Mesh& from = forward ? (change.prepared ? *change.prepared : *change.before) : *change.after;
-        const wem::Mesh& to = forward ? *change.after : *change.before;
-        // A first edit's weld renumbers the mesh, and so does its undo.
-        if (!geom::IsModelled(from) || !geom::IsModelled(to) || !stands(change.mesh, from, to))
-            return false;
-    }
-    return true;
-}
-
-} // namespace
-
-std::shared_ptr<const wem::Mesh> EditSession::CaptureMesh(u32 mesh) const {
-    if (model_ >= document_.models.size() || mesh >= document_.models[model_].meshes.size())
-        return nullptr;
-    if (mesh < shared_.size() && shared_[mesh])
-        return shared_[mesh];
-    return std::make_shared<const wem::Mesh>(document_.models[model_].meshes[mesh]);
-}
-
-void EditSession::MoveCounters(u32 mesh, bool renumbered) {
-    const usize size = std::max<usize>(mesh + 1, meshTopology_.size());
-    meshTopology_.resize(size, 0);
-    meshPositions_.resize(size, 0);
-    selectionStamps_.resize(size, {~0u, ~0u});
-    if (renumbered) {
-        ++meshTopology_[mesh];
-        NoteReshaped(mesh);
-    }
-    ++meshPositions_[mesh];
-    selectionStamps_[mesh] = {meshTopology_[mesh], meshPositions_[mesh]};
-}
-
-void EditSession::BeginLive(LiveGesture gesture, bool reshaped) {
-    // Every gesture finishes at the Shading section's angle, whichever path
-    // opened it (X7).
-    gesture.creaseAngle = ElementToolState().creaseAngle * 0.0174532925f;
-    // A click that picked and opened this gesture on one frame: the pick is a
-    // step of its own, before the gesture's, as a held press's is (UND-3). It
-    // is read as the gesture opened on it, before a tool selected its own.
-    if (impl_->recording && !impl_->live) {
-        ElementSelections now = std::move(impl_->elementPicks);
-        impl_->elementPicks = gesture.selectionBefore;
-        RecordSelection(/*acted=*/true, /*held=*/false);
-        impl_->elementPicks = std::move(now);
-    }
-    bool rebuild = reshaped;
-    for (const MeshGeometryEdit::Change& change : gesture.captured) {
-        // A first edit wrote the prepared mesh over the file's: its elements
-        // are the view's now, which is a renumbering of the document's, and
-        // the actor has other vertices.
-        const bool first = change.before && !geom::IsModelled(*change.before);
-        MoveCounters(change.mesh, reshaped || first);
-        rebuild = rebuild || first;
-        if (change.mesh < shared_.size())
-            shared_[change.mesh].reset();
-    }
-    impl_->live = std::move(gesture);
-    ++generation_;
-    ++selectionSerial_;
-    ++selectionFollowed_;
-    if (rebuild)
-        RequestReshape();
-}
-
-void EditSession::NoteLiveWrite(u32 mesh) {
-    const usize size = std::max<usize>(mesh + 1, meshPositions_.size());
-    meshTopology_.resize(size, 0);
-    meshPositions_.resize(size, 0);
-    selectionStamps_.resize(size, {~0u, ~0u});
-    ++meshPositions_[mesh];
-    ++generation_;
-}
-
-void EditSession::NoteLiveReshape(u32 mesh) {
-    MoveCounters(mesh, true);
-    ++generation_;
-    ++selectionSerial_;
-    ++selectionFollowed_;
-    RequestReshape();
-}
-
-f32 FinishAngle(const EditSession& session, const LiveGesture& gesture) {
-    const bool hard = gesture.tool == LiveTool::Chamfer && gesture.level == MeshLevel::Edge &&
-                      session.ElementToolState().chamferHard;
-    return hard ? 0.0f : gesture.creaseAngle;
-}
-
-bool EditSession::ApplyLive() {
-    if (!impl_->live)
-        return false;
-    if (impl_->live->picture)
-        return CancelLive();
-    // Taken out first: the commit below must not settle it again.
-    LiveGesture gesture = std::move(*impl_->live);
-    impl_->live.reset();
-    MeshGeometryEdit edit;
-    edit.level = gesture.level;
-    edit.renumbers = gesture.renumbers;
-    edit.selectionBefore = std::move(gesture.selectionBefore);
-    edit.symmetry = std::move(gesture.symmetry);
-    ElementSelections after = impl_->elementPicks;
-    std::vector<wem::Mesh>& meshes = document_.models[model_].meshes;
-    bool refused = false;
-    for (usize i = 0; i < gesture.captured.size(); ++i) {
-        const u32 mesh = gesture.captured[i].mesh;
-        if (mesh >= meshes.size())
-            continue;
-        wem::Mesh& target = meshes[mesh];
-        if (i < gesture.plans.size()) {
-            target.ensureConnectivity();
-            // A finish can refuse -- a Chamfer at 0 -- and put the mesh back
-            // as it began: its output names nothing then.
-            if (!gesture.finished) {
-                const auto& change = gesture.captured[i];
-                if (gesture.mapWalls && change.before)
-                    MapWalls(target, gesture.plans[i], (change.prepared ? change.prepared : change.before)->faceCount());
-                geom::FinishTool(target, gesture.plans[i], FinishAngle(*this, gesture));
-                refused = refused || gesture.plans[i].refused();
-            }
-            edit.renumbers = edit.renumbers || gesture.plans[i].renumbers;
-            if (gesture.places.empty() && gesture.planSelects && gesture.plans[i].renumbers &&
-                !gesture.plans[i].refused())
-                SelectOutput(after, mesh, gesture.level, gesture.plans[i].selection, target);
-        }
-        // A tool that keeps the selection through its renumbering finds it
-        // again where it stood (cause 11).
-        if (i < gesture.places.size() && !refused)
-            SelectAt(after.Of(mesh), gesture.places[i], target);
-        // A renumbered mesh's primary names an element of the level, or
-        // nothing (XFM-1).
-        const bool renumbered = i < gesture.plans.size() ? gesture.plans[i].renumbers : gesture.renumbers;
-        if (renumbered && gesture.level != MeshLevel::Mesh && after.primaryMesh == mesh &&
-            !after.Of(mesh).At(gesture.level).Contains(after.primaryElement)) {
-            const std::vector<u32>& left = after.Of(mesh).At(gesture.level).Items();
-            after.primaryElement = left.empty() ? wem::kInvalidIndex : left.front();
-        }
-        edit.changes.push_back({mesh, gesture.captured[i].before, std::make_shared<const wem::Mesh>(target),
-                                gesture.captured[i].prepared});
-    }
-    std::optional<ElementSelections> restore;
-    if (refused)
-        restore = edit.selectionBefore;
-    edit.selectionAfter = std::move(after);
-    const std::vector<MeshGeometryEdit::Change> changes = edit.changes;
-    LiveApplied applied;
-    for (const wem::geom::ModelPlan& plan : gesture.plans)
-        if (plan.refused() && applied.refused == wem::geom::ModelRefusal::None)
-            applied.refused = plan.refusal;
-    applied.journalled = Commit(EditStep(std::move(edit)));
-    State<LiveApplied>() = applied;
-    if (!applied.journalled) {
-        // Nothing to journal: whatever the gesture left is the document's. A
-        // mesh it left where it began is drawn as its live writes left it,
-        // which the last of them may not be: it is written once more. A
-        // refused finish gives the selection back as it began.
-        if (restore)
-            impl_->elementPicks = std::move(*restore);
-        ++generation_;
-        ++selectionSerial_;
-        ++selectionFollowed_;
-        if (builtRevision_ == revision_ && KeepsActor(impl_->drawnStands, changes, true)) {
-            for (const MeshGeometryEdit::Change& change : changes)
-                impl_->keptWrites.push_back(change.mesh);
-        } else {
-            for (const MeshGeometryEdit::Change& change : changes)
-                NoteReshaped(change.mesh);
-            RequestReshape();
-        }
-    }
-    return true;
-}
-
-void EditSession::BeginHostGesture(HostGesture gesture) {
-    Settle();
-    host_ = std::move(gesture);
-}
-
-void EditSession::EndHostGesture(const void* token) {
-    if (host_ && host_->token == token)
-        host_.reset();
-}
-
-bool EditSession::ApplyHost() {
-    if (!host_)
-        return false;
-    HostGesture gesture = std::move(*host_);
-    host_.reset();
-    if (gesture.apply)
-        gesture.apply(*this);
-    return true;
-}
-
-bool EditSession::CancelHost() {
-    if (!host_)
-        return false;
-    HostGesture gesture = std::move(*host_);
-    host_.reset();
-    if (gesture.cancel)
-        gesture.cancel(*this);
-    return true;
-}
-
-bool EditSession::CancelLive() {
-    if (!impl_->live)
-        return false;
-    std::vector<wem::Mesh>& meshes = document_.models[model_].meshes;
-    for (const MeshGeometryEdit::Change& change : impl_->live->captured) {
-        if (change.mesh >= meshes.size() || !change.before)
-            continue;
-        meshes[change.mesh] = *change.before;
-        MoveCounters(change.mesh, true);
-        shared_.resize(std::max<usize>(shared_.size(), change.mesh + 1));
-        shared_[change.mesh] = change.before;
-    }
-    impl_->elementPicks = std::move(impl_->live->selectionBefore);
-    impl_->live.reset();
-    ++selectionSerial_;
-    ++selectionFollowed_;
-    ++generation_;
-    RequestReshape();
-    return true;
-}
-
-void EditSession::DropUnchanged(MeshGeometryEdit& edit) {
-    std::vector<wem::Mesh>& meshes = document_.models[model_].meshes;
-    bool restored = false;
-    std::erase_if(edit.changes, [&](const MeshGeometryEdit::Change& change) {
-        if (!change.before && change.after)
-            return false; // a mesh this entry added (§3.16): there is nothing to compare
-        if (!change.before || !change.after || change.mesh >= meshes.size())
-            return true;
-        if (geom::IsModelled(*change.before))
-            return wem::SameReflected(*change.before, *change.after);
-        // A first edit is compared with its mesh untouched, the one its gesture
-        // wrote where it kept it. Equal, and the file's mesh goes back: a mesh
-        // nobody modified is never left welded (U2).
-        const bool same = change.prepared
-                              ? wem::SameReflected(*change.prepared, *change.after)
-                              : wem::SameReflected(UntouchedMesh(*change.before), *change.after);
-        // Live Symmetry keeps the numbering its copies are found by, which the
-        // file's own mesh does not have.
-        const bool kept = std::any_of(edit.symmetry.begin(), edit.symmetry.end(), [&](const SymmetryChange& one) {
-            return one.mesh == change.mesh && one.after;
-        });
-        if (!same || kept)
-            return false;
-        meshes[change.mesh] = *change.before;
-        MoveCounters(change.mesh, true);
-        shared_.resize(std::max<usize>(shared_.size(), change.mesh + 1));
-        shared_[change.mesh] = change.before;
-        restored = true;
-        return true;
-    });
-    if (restored) {
-        ++generation_;
-        RequestReshape();
-    }
-}
 
 void EditSession::SetDrawnStands(DrawnStands stands) {
     impl_->drawnStands = std::move(stands);
@@ -664,11 +335,12 @@ void EditSession::FollowGeometry(const EditStep& step, bool forward) {
         // So did a rescale, a merge and a placement, to the meshes they name.
         if (std::holds_alternative<SceneImageEdit>(step.kind) || std::holds_alternative<ScenePlaceEdit>(step.kind)) {
             for (const u32 mesh : ReshapesMeshes(step))
-                MoveCounters(mesh, true);
+                MoveReshaped(mesh);
             RequestRebuild();
         }
         return;
     }
+    const std::vector<u32> noted = std::exchange(impl_->swapsNoted, {});
     const bool renumbers = geometry && geometry->renumbers;
     const u32 count = static_cast<u32>(document_.models[model_].meshes.size());
     shared_.resize(std::max<usize>(shared_.size(), count));
@@ -678,20 +350,23 @@ void EditSession::FollowGeometry(const EditStep& step, bool forward) {
     // selection is the step's, as below.
     if (!sets && !renumbers && builtRevision_ == revision_ && KeepsActor(impl_->drawnStands, *changes, forward)) {
         for (const MeshGeometryEdit::Change& change : *changes) {
-            MoveCounters(change.mesh, false);
+            // A first edit swaps the file's mesh for the prepared one, which
+            // renumbers it, unless its gesture did as it began; its undo swaps
+            // them back.
+            const bool first = !geom::IsModelled(*change.before) && geom::IsModelled(*change.after);
+            const bool begun = forward && std::find(noted.begin(), noted.end(), change.mesh) != noted.end();
+            MoveCounters(change.mesh, first && !begun);
             if (change.mesh < shared_.size())
                 shared_[change.mesh] = forward ? change.after : change.before;
-            // A first edit's weld renumbered the mesh when it began, and Skin
-            // holds vertices (§7.3).
-            if (!geom::IsModelled(*change.before) && change.mesh < impl_->skinPicks.meshes.size()) {
+            // Skin holds vertices (§7.3).
+            if (first && change.mesh < impl_->skinPicks.meshes.size()) {
                 impl_->skinPicks.meshes[change.mesh].Clear();
                 if (impl_->skinPicks.primaryMesh == change.mesh) {
                     impl_->skinPicks.primaryMesh = wem::kInvalidIndex;
                     impl_->skinPicks.primaryVertex = wem::kInvalidIndex;
                 }
             }
-            if (std::find(impl_->keptWrites.begin(), impl_->keptWrites.end(), change.mesh) == impl_->keptWrites.end())
-                impl_->keptWrites.push_back(change.mesh);
+            OweWrite(change.mesh);
         }
         if (geometry)
             impl_->elementPicks = forward ? geometry->selectionAfter : geometry->selectionBefore;
@@ -719,7 +394,7 @@ void EditSession::FollowGeometry(const EditStep& step, bool forward) {
         // edit, either way, swaps the file's mesh and the welded one.
         const bool first = change.before && !geom::IsModelled(*change.before);
         const bool renumbered = renumbers || first;
-        MoveCounters(change.mesh, true);
+        MoveReshaped(change.mesh);
         if (change.mesh < shared_.size())
             shared_[change.mesh] = forward ? change.after : change.before;
         // Skin holds vertices, and a renumbering moved them (§7.3).
@@ -1127,6 +802,8 @@ void EditSession::FollowMeshList(const std::vector<u32>& through, u32 count, u32
         views->drawn.clear();
         views->drawnKeys.clear();
         views->drawnGeneration = ~0u;
+        carry(views->seen, none);
+        carry(views->contents, none);
         views->printGeneration = ~0u;
         views->meshNumbering = meshNumbering_;
         if (changed < count)
@@ -1137,7 +814,7 @@ void EditSession::FollowMeshList(const std::vector<u32>& through, u32 count, u32
             impl_->elementPicks.meshes[changed].Clear();
         if (changed < impl_->uvPicks.meshes.size())
             impl_->uvPicks.meshes[changed] = {};
-        MoveCounters(changed, true);
+        MoveReshaped(changed);
     }
 }
 
@@ -1331,10 +1008,9 @@ void EditSession::AbortGroup() {
     }
     // Only the group's own entries go: a group that pushed nothing leaves the
     // redo branch past it, which is the user's.
-    const bool pushed = impl_->journal.GroupAt(impl_->groupStart) == impl_->journal.OpenGroupId();
-    impl_->journal.CloseGroup();
-    if (pushed)
+    if (impl_->journal.GroupAt(impl_->groupStart) == impl_->journal.OpenGroupId())
         impl_->journal.Truncate(impl_->groupStart);
+    impl_->journal.CloseGroup();
 }
 
 void EditSession::SetSelectionAsStep(const std::function<void()>& change) {
@@ -1451,7 +1127,7 @@ bool EditSession::RedoOne() {
 namespace {
 
 bool Same(const IndexSelection& a, const IndexSelection& b) {
-    return a.Primary() == b.Primary() && a.Items() == b.Items();
+    return a == b;
 }
 
 /// Per-mesh lists compared as long as the longer: a mesh a list has not grown
@@ -1506,9 +1182,9 @@ bool EditSession::SelectionIs(const SelectionState& state) const {
     return Same(selection_, state.nodes) && Same(meshPicks_, state.meshes) && Same(impl_->elementPicks, state.elements) &&
            Same(impl_->uvPicks, state.uv) && Same(impl_->skinPicks, state.skin) && primaryBone_ == state.primaryBone &&
            impl_->timeline.keys == state.keys && impl_->physicsPicks == state.physics &&
-           TestPoseOf(impl_->poseStrip) == state.pose && impl_->view.hidden.Items() == state.hiding.nodes.Items() &&
-           impl_->view.frozen.Items() == state.hiding.frozenNodes.Items() &&
-           impl_->view.seeThrough.Items() == state.hiding.seeThroughNodes.Items() &&
+           TestPoseOf(impl_->poseStrip) == state.pose && impl_->view.hidden.Held() == state.hiding.nodes.Held() &&
+           impl_->view.frozen.Held() == state.hiding.frozenNodes.Held() &&
+           impl_->view.seeThrough.Held() == state.hiding.seeThroughNodes.Held() &&
            impl_->physicsView.hidden == state.hiding.physics && impl_->hiddenGeosets == state.hiding.geosets &&
            impl_->frozenGeosets == state.hiding.frozenGeosets &&
            impl_->seeThroughGeosets == state.hiding.seeThroughGeosets;
@@ -1539,11 +1215,11 @@ void EditSession::StepSelection(const SelectionStep& step, bool undo) {
         SetTestPose(impl_->poseStrip, to.pose);
     const ViewHiding& was = from.hiding;
     const ViewHiding& now = to.hiding;
-    if (was.nodes.Items() != now.nodes.Items())
+    if (was.nodes.Held() != now.nodes.Held())
         impl_->view.hidden = now.nodes;
-    if (was.frozenNodes.Items() != now.frozenNodes.Items())
+    if (was.frozenNodes.Held() != now.frozenNodes.Held())
         impl_->view.frozen = now.frozenNodes;
-    if (was.seeThroughNodes.Items() != now.seeThroughNodes.Items())
+    if (was.seeThroughNodes.Held() != now.seeThroughNodes.Held())
         impl_->view.seeThrough = now.seeThroughNodes;
     if (was.physics != now.physics)
         impl_->physicsView.hidden = now.physics;

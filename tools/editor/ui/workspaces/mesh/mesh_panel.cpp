@@ -1,5 +1,6 @@
 #include "ui/hotkeys.h"
 #include "ui/pick_lists.h"
+#include "ui/shown.h"
 #include "ui/text_layout.h"
 #include "ui/widgets.h"
 #include "ui/workspaces/mesh/mesh_panel.h"
@@ -840,28 +841,22 @@ void MeshPanel::BuildAnimationSection(edit::EditSession& session) {
 }
 
 void MeshPanel::BuildStatistics(edit::EditSession& session, const std::vector<u32>& meshes) {
-    const wem::Model& model = session.Document().models[session.ModelIndex()];
     if (!ui::Section("edit.mesh.section.stats", ui::Icon::List, false))
         return;
-    // What the file gets: the document's profile, or the drawn one where it
-    // edits Generic, which is no `.mdx` profile (C54).
-    const wem::ProfileId profile =
-        session.Profile() == wem::ProfileId::Generic ? session.DrawnProfile() : session.Profile();
-    const edit::MeshStats stats = edit::CountMeshes(model, meshes, false);
-    // What `toMdx` writes after splitting at seams: the export's own path,
-    // once per selection change or commit, and not on every frame of a drag.
-    if ((statsFor_ != meshes || statsRevision_ != session.Generation()) && !elements_.Dragging()) {
-        statsFor_ = meshes;
-        statsRevision_ = session.Generation();
-        writtenVertices_ = edit::WrittenVertices(session.Document(), session.ModelIndex(), meshes, profile);
+    const auto numbers = edit::LatestMeshNumbers(session, meshes, elements_.Dragging());
+    const ui::StaleDim dim(numbers.late);
+    if (!numbers) {
+        ImGui::TextUnformatted(ui::Awaited(numbers.late));
+        return;
     }
+    const edit::MeshStats& stats = numbers->stats;
     char line[160];
     const auto stat = [](const char* key, const std::string& value) {
         ImGui::TextUnformatted(i18n::Formatted("app.label_value", T(key), value).c_str());
     };
     stat("edit.mesh.stats.vertices", std::to_string(stats.vertices));
     std::snprintf(line, sizeof(line), T("edit.mesh.stats.vertices_written"),
-                  static_cast<int>(writtenVertices_));
+                  static_cast<int>(numbers->written));
     ImGui::SameLine();
     ImGui::TextDisabled("%s", line);
     stat("edit.mesh.stats.triangles", std::to_string(stats.triangles));

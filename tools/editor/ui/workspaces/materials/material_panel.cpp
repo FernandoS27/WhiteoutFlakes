@@ -339,7 +339,7 @@ void MaterialPanel::CastHover(edit::EditSession& session, const renderer::model:
     const Matrix44f toRender = edit::DocumentToRender(actor.worldTransform, actor.worldScale, document.space);
     Vector3f origin, direction;
     tools::ScreenToRay(camera, ImGui::GetIO().MousePos, &origin, &direction);
-    const edit::MeshHit hit = edit::PickMesh(model, toRender, origin, direction, pickable, posed_, drawn);
+    const edit::MeshHit hit = edit::PickMesh(session, toRender, origin, direction, pickable, posed_, drawn);
     if (!hit.Hit())
         return;
     const wem::Mesh& mesh = model.meshes[hit.mesh];

@@ -6,13 +6,16 @@
 #include "documents/repose_state.h"
 #include "documents/workshop_state.h"
 #include "documents/workspace_traits.h"
+#include "edit/conform.h"
 #include "edit/drawn_file.h"
 #include "edit/edit_defaults.h"
 #include "edit/edit_units.h"
 #include "edit/element_selection.h"
+#include "edit/element_view.h"
 #include "edit/extents_tool.h"
 #include "edit/facefx_edit.h"
 #include "edit/host/edit_document_impl.h"
+#include "edit/host/entry_host.h"
 #include "features/face_files.h"
 #include "edit/host/feed_host.h"
 #include "edit/host/fracture_host.h"
@@ -37,6 +40,7 @@
 #include "export/profile_crossing.h"
 #include "export/sc2_corn_build.h"
 #include "export/wc3_to_sc2_export.h"
+#include "io/worker_pool.h"
 #include "io/file_content_provider.h"
 #include "io/load_task.h"
 #include "io/mdx_model_adapter.h"
@@ -61,6 +65,7 @@
 #include <chrono>
 #include <cstdio>
 #include <filesystem>
+#include <iterator>
 #include <optional>
 #include <string>
 #include <system_error>
@@ -113,6 +118,46 @@ wem::ProfileId PickProfile(const wem::Document& document, bool hd) {
         if (wem::IsWc3Hd(wanted) == hd && document.carries(wanted) && wem::GameOf(wanted) == game)
             return wanted;
     return document.defaultProfile;
+}
+
+/// The entry's conversion, on any thread.
+EntryMade ConvertForEntry(const EntryInput& input) {
+    EntryMade made;
+    auto* source = dynamic_cast<model::IModelSource*>(input.source.get());
+    if (!source)
+        return made;
+    // No provider: neither of the formats that are edited reads a file here.
+    io::WemExportResult exported = io::ExportModelToWem(*source, nullptr, input.options);
+    made.error = std::move(exported.error);
+    made.diagnostics = std::move(exported.diagnostics);
+    made.optimized = std::move(exported.optimized);
+    if (!exported.ok())
+        return made;
+    made.profile = PickProfile(*exported.document, input.hd);
+    // The gate's predicate again, now against what the converter actually
+    // produced. It can only fail if `fromMdx` stopped declaring what it drew,
+    // which is worth reporting rather than drawing a model from a document
+    // nobody holds.
+    made.refusal = edit::EditRefusalFor(*exported.document, made.profile);
+    if (made.refusal != edit::EditRefusal::None)
+        return made;
+    made.document = std::move(exported.document);
+    // A shipped `.m3` is prepared by its own set instead: Max's dead helpers,
+    // its keys, and the limbs Max held by IK (EDIT_MODE_SC2_RIG_REBUILD_PLAN.md
+    // R5, R6). Still before anything journals, as the optimize above.
+    if (wem::IsStarCraft(made.profile) && input.sc2.any()) {
+        edit::Sc2EntryReport& sum = made.prepared.emplace();
+        for (u32 m = 0; m < made.document->models.size(); ++m) {
+            edit::Sc2EntryReport one = edit::PrepareSc2Entry(*made.document, m, input.sc2);
+            sum.helpersDropped += one.helpersDropped;
+            sum.keysBefore += one.keysBefore;
+            sum.keysAfter += one.keysAfter;
+            sum.limbs.rebuilt += one.limbs.rebuilt;
+            std::move(one.limbs.limbs.begin(), one.limbs.limbs.end(), std::back_inserter(sum.limbs.limbs));
+        }
+    }
+    edit::ConformForEditing(*made.document);
+    return made;
 }
 
 /// Behind by bodies, joints and rigs alone while the actor's rigid stage
@@ -245,48 +290,50 @@ DocumentState* StateOf(DocumentManager& documents, const edit::EditSession* sess
     return nullptr;
 }
 
+/// Whether the actor on screen draws the document as it stood at the last
+/// build, and nothing else is owed: not a preview level, a game preview's bake
+/// or the Workshop's draft.
+bool DrawsDocument(const DocumentState& state) {
+    const edit::EditSession& session = *state.edit;
+    return state.lodPreview == 0 && !session.Timeline().gamePreview && state.workshop->builtPreview == 0 &&
+           state.focusActor != 0 && session.RebuildSerial() == state.builtRequest &&
+           edit::DrawnProfile(session.BuiltProfile()) == session.DrawnProfile() &&
+           state.drawn->MeshNumbering() == session.MeshNumbering();
+}
+
+/// The view the levels hold of mesh @p mesh, if any.
+const edit::PreparedMesh* ViewOf(const DocumentState& state, u32 mesh) {
+    const edit::ElementViews* views = state.edit->ElementCache().Get<edit::ElementViews>();
+    return views ? views->Of(mesh) : nullptr;
+}
+
+/// `edit::AsDrawn` of the document's mesh @p mesh, for @p workspace.
+const wem::Mesh* AsDrawnIn(const DocumentState& state, Workspace workspace, u32 mesh) {
+    const wem::Model& model = state.edit->Document().models[state.edit->ModelIndex()];
+    return mesh < model.meshes.size() ? edit::AsDrawn(*state.drawn, ViewOf(state, mesh), TraitsOf(workspace).drawn, mesh,
+                                                      model.meshes[mesh])
+                                      : nullptr;
+}
+
 /// Whether the actor on screen stays through a step that takes mesh @p mesh
-/// from @p from to @p to (EDIT_MODE_LIVE_GEOMETRY_DESIGN.md §4.3, T0): it
-/// draws the document, through elements mapped at the mesh's numbering, and
-/// the file would cut the same vertices and triangles from @p to.
+/// from @p from to @p to (EDIT_MODE_LIVE_GEOMETRY_DESIGN.md §4.3, T0).
 bool KeepsActor(const DocumentState& state, u32 mesh, const wem::Mesh& from, const wem::Mesh& to) {
     const edit::EditSession& session = *state.edit;
-    // A view of other geometry than the document's -- a preview level, a game
-    // preview's bake, the Workshop's draft -- or a rebuild already owed.
-    if (state.lodPreview != 0 || session.Timeline().gamePreview || state.workshop->builtPreview != 0 ||
-        state.focusActor == 0 || session.RebuildSerial() != state.builtRequest ||
-        edit::DrawnProfile(session.BuiltProfile()) != session.DrawnProfile() ||
-        !state.drawn->Live(edit::LiveKind::Geometry))
-        return false;
-    const edit::DrawnFile& drawn = *state.drawn;
-    if (drawn.ElementsMeshNumbering() != session.MeshNumbering() || mesh >= drawn.ElementsTopology().size() ||
-        drawn.ElementsTopology()[mesh] != session.TopologyNumbering(mesh) || mesh >= drawn.Parts().size() ||
-        drawn.Parts()[mesh].empty())
-        return false;
-    for (const u32 part : drawn.Parts()[mesh])
-        if (part >= drawn.Elements().size())
-            return false;
-    return edit::DrawnElementsStand(session.Document().models[session.ModelIndex()], mesh, session.DrawnProfile(),
-                                    state.builtSecondUvSet, from, to);
+    return DrawsDocument(state) && state.drawn->Live(edit::LiveKind::Geometry) &&
+           edit::ActorStands(*state.drawn, ViewOf(state, mesh), TraitsOf(state.workspace).drawn,
+                             session.Document().models[session.ModelIndex()], mesh, session.DrawnProfile(),
+                             state.builtSecondUvSet, from, to);
 }
 
 /// The meshes a step kept the actor for, written onto it as they now stand.
 /// False when one could not be: the actor is owed the rebuild then.
 bool WriteKept(const DocumentState& state, renderer::RenderService& service, const model::Actor* actor,
                std::span<const u32> meshes) {
-    const edit::EditSession& session = *state.edit;
-    const wem::Model& model = session.Document().models[session.ModelIndex()];
-    if (!actor)
-        return false;
     const u32 second = state.builtSecondUvSet.value_or(1);
-    for (const u32 mesh : meshes) {
-        if (mesh >= model.meshes.size() || mesh >= state.drawn->Parts().size())
-            return false;
-        for (const u32 part : state.drawn->Parts()[mesh])
-            if (!state.drawn->WriteGeometry(service, actor->handle, part, model.meshes[mesh], second))
-                return false;
-    }
-    return true;
+    return actor && std::all_of(meshes.begin(), meshes.end(), [&](u32 mesh) {
+               const wem::Mesh* as = AsDrawnIn(state, state.workspace, mesh);
+               return as && state.drawn->WriteMesh(service, actor->handle, mesh, *as, second);
+           });
 }
 
 /// The view's hidden, frozen and see-through geosets, carried from the old
@@ -381,7 +428,7 @@ bool NativeBodiesHeld(const model::Actor& actor) {
 }
 
 EditService::Impl::Impl()
-    : feed(std::make_unique<FeedHost>()), physics(std::make_unique<PhysicsHost>()), fracture(std::make_unique<FractureHost>()), timeline(std::make_unique<TimelineHost>()), soft(std::make_unique<SoftHost>()), offFrame(std::make_unique<OffFrameHost>()) {}
+    : feed(std::make_unique<FeedHost>()), physics(std::make_unique<PhysicsHost>()), fracture(std::make_unique<FractureHost>()), timeline(std::make_unique<TimelineHost>()), soft(std::make_unique<SoftHost>()), offFrame(std::make_unique<OffFrameHost>()), entry(std::make_unique<EntryHost>()) {}
 EditService::Impl::~Impl() = default;
 
 EditService::EditService(renderer::RenderService& service, DocumentManager& documents,
@@ -392,6 +439,7 @@ EditService::EditService(renderer::RenderService& service, DocumentManager& docu
       defaults_(std::make_unique<edit::EditDefaults>(edit::LoadEditDefaults())), impl_(std::make_unique<Impl>()) {
     impl_->optimize = LoadConversionOptimize();
     impl_->sc2Entry = LoadSc2EntryChoices();
+    impl_->workers = io::SharedWorkerPool();
     impl_->MakeHosts(*this);
 }
 
@@ -443,122 +491,173 @@ bool EditService::Enter(const ConversionOptimize& optimize) {
 }
 
 bool EditService::Enter() {
+    DropEntry();
     Document* doc = documents_.Active();
     if (!doc)
         return false;
-    DocumentState& state = doc->state;
     // Already in, which a `.wem` is from the moment it opened: the line that
     // said so stands.
-    if (state.edit)
+    if (doc->state.edit)
         return true;
-    SetStatus({});
+    EntryMade made;
+    if (const std::shared_ptr<const EntryInput> input = BeginEntry(doc->state, made))
+        made = ConvertForEntry(*input);
+    else if (!made.document)
+        return false;
+    return OpenBuffer(*doc, std::move(made));
+}
 
-    model::Actor* actor = playback_.FocusActor();
+void EditService::EnterOffFrame() {
+    if (!impl_->workers || !EnterConverts()) {
+        Enter();
+        return;
+    }
+    DropEntry();
+    const Document& doc = *documents_.Active();
+    EntryMade none;
+    const std::shared_ptr<const EntryInput> input = BeginEntry(doc.state, none);
+    if (!input)
+        return;
+    EntryHost::Run job{.scene = doc.scene,
+                       .input = input,
+                       .made = std::make_shared<EntryMade>(),
+                       .run = ::whiteout::utils::TaskChain(impl_->workers.get())};
+    job.run.then([input, made = job.made] { *made = ConvertForEntry(*input); });
+    impl_->entry->out = std::move(job);
+    SetStatus(i18n::tr("edit.entering"));
+}
+
+bool EditService::Entering() const {
+    const Document* doc = documents_.Active();
+    return doc && impl_->entry->out && impl_->entry->out->scene == doc->scene;
+}
+
+void EditService::DropEntry() {
+    std::optional<EntryHost::Run>& out = impl_->entry->out;
+    if (!out)
+        return;
+    out->run.wait();
+    out.reset();
+    SetStatus({});
+}
+
+void EditService::LandEntry() {
+    std::optional<EntryHost::Run>& out = impl_->entry->out;
+    if (!out || !out->run.done())
+        return;
+    Document* doc = documents_.Active();
+    if (!doc || doc->scene != out->scene) {
+        // It waits for its tab to be up again, while there is one.
+        for (i32 i = 0; i < documents_.Count(); ++i)
+            if (const Document* other = documents_.At(i); other && other->scene == out->scene)
+                return;
+        out.reset();
+        return;
+    }
+    const EntryHost::Run job = std::move(*out);
+    out.reset();
+    SetStatus({});
+    // Entered some other way since, or another model by now.
+    const model::Actor* actor = playback_.FocusActor();
+    if (doc->state.edit || !actor || actor->animation.Source() != job.input->source)
+        return;
+    // Looked at in the other mode by now, which decides the set it is edited as.
+    if (job.input->hd != IsHd())
+        EnterOffFrame();
+    else
+        OpenBuffer(*doc, std::move(*job.made));
+}
+
+std::shared_ptr<const EntryInput> EditService::BeginEntry(const DocumentState& state, EntryMade& made) {
+    SetStatus({});
+    const model::Actor* actor = playback_.FocusActor();
     wem::ProfileId profile = wem::ProfileId::Count;
     const edit::EditRefusal refusal = edit::EditRefusalForLoaded(state, actor, IsHd(), &profile);
     if (refusal != edit::EditRefusal::None) {
         SetStatus(i18n::tr(edit::EditRefusalKey(refusal)));
         std::fprintf(stderr, "[viewer] Edit Mode refused: %s\n", status_.c_str());
-        return false;
+        return nullptr;
     }
-
-    std::optional<wem::Document> buffer;
-    std::string optimized;
     if (state.interchangeDocument) {
         // A `.wem` already IS a document, so the buffer is a copy of the one
         // the tab was opened from: every profile and every name in it.
         // Converting the actor back would go through the `toMdx` it was drawn
         // by — one profile, and none of what MDX has no field for.
-        buffer = state.interchangeDocument->document;
-    } else {
-        auto* source = dynamic_cast<model::IModelSource*>(actor->animation.Source().get());
-        if (!source)
-            return false;
+        made.document = state.interchangeDocument->document;
+        made.profile = profile;
+        return nullptr;
+    }
+    auto input = std::make_shared<EntryInput>();
+    input->source = actor->animation.Source();
+    input->sc2 = impl_->sc2Entry;
+    input->hd = IsHd();
+    io::WemExportOptions& options = input->options;
+    options.documentName = io::PathToUtf8(state.modelPath.stem());
+    // A shipped `.m3` is not optimized: its rig and its regions are what the
+    // game reads back, and what an export must write as they were (S3.1).
+    // It is laid out to be edited, which the export writes back as the file.
+    if (!wem::IsStarCraft(profile))
+        options.optimize = WithActorBones(edit::OptimizeOptionsOf(impl_->optimize, true),
+                                          service_.Scene().ActiveContentProvider(), FaceFolderOf(state));
+    options.m3ForEditing = true;
+    // The tier the model is being read from: a Definitive model enters as
+    // the Definitive profile, and keeps its art when it is saved.
+    options.artTier = service_.EffectiveArtTier();
+    // A `.m3` enters as the game of the install it came out of; a loose
+    // one goes by its version (EDIT_MODE_SC2_PROFILE_PLAN.md P8).
+    if (state.sourceGame != wem::ProfileId::Count)
+        options.m3Profile = state.sourceGame;
+    return input;
+}
 
-        // Synchronous, unlike a file open: a Warcraft III conversion is
-        // milliseconds, and running it on the task thread would have the converter
-        // reading the very adapter the render thread is drawing.
-        io::WemExportOptions options;
-        options.documentName = io::PathToUtf8(state.modelPath.stem());
-        // A shipped `.m3` is not optimized: its rig and its regions are what the
-        // game reads back, and what an export must write as they were (S3.1).
-        // It is laid out to be edited, which the export writes back as the file.
-        if (!wem::IsStarCraft(profile))
-            options.optimize = WithActorBones(edit::OptimizeOptionsOf(impl_->optimize, true),
-                                              service_.Scene().ActiveContentProvider(), FaceFolderOf(state));
-        options.m3ForEditing = true;
-        // The tier the model is being read from: a Definitive model enters as
-        // the Definitive profile, and keeps its art when it is saved.
-        options.artTier = service_.EffectiveArtTier();
-        // A `.m3` enters as the game of the install it came out of; a loose
-        // one goes by its version (EDIT_MODE_SC2_PROFILE_PLAN.md P8).
-        if (state.sourceGame != wem::ProfileId::Count)
-            options.m3Profile = state.sourceGame;
-        io::WemExportResult exported =
-            io::ExportModelToWem(*source, service_.Scene().ActiveContentProvider(), options);
-        if (!exported.ok()) {
-            SetStatus(exported.error);
-            std::fprintf(stderr, "[viewer] Edit Mode: conversion FAILED: %s\n", exported.error.c_str());
-            return false;
-        }
-        // Said even when nothing went: a model whose FaceFX actor could not be
-        // read keeps every node, and that is the line that says why.
-        if (const std::string said = exported.optimized ? io::DescribeOptimizeReport(*exported.optimized)
-                                                         : std::string();
-            !said.empty())
-            std::printf("[viewer] Edit Mode: optimized: %s\n", said.c_str());
-        if (exported.optimized && exported.optimized->changed()) {
-            const wem::OptimizeReport& report = *exported.optimized;
+bool EditService::OpenBuffer(Document& doc, EntryMade made) {
+    DocumentState& state = doc.state;
+    if (!made.error.empty()) {
+        SetStatus(made.error);
+        std::fprintf(stderr, "[viewer] Edit Mode: conversion FAILED: %s\n", made.error.c_str());
+        return false;
+    }
+    std::string optimized;
+    // Said even when nothing went: a model whose FaceFX actor could not be
+    // read keeps every node, and that is the line that says why.
+    if (const std::string said = made.optimized ? io::DescribeOptimizeReport(*made.optimized) : std::string();
+        !said.empty())
+        std::printf("[viewer] Edit Mode: optimized: %s\n", said.c_str());
+    if (made.optimized && made.optimized->changed()) {
+        const wem::OptimizeReport& report = *made.optimized;
+        char line[256];
+        i18n::Format(line, sizeof(line), "edit.optimized", report.meshesMerged,
+                     report.meshesRemoved, report.nodesRemoved, report.slotsMerged + report.slotsRemoved,
+                     report.keysRemoved);
+        optimized = line;
+    }
+    // A lossy conversion that succeeded and one that failed are different
+    // states, and this is the one the user can act on. Said at the moment the
+    // conversion was asked for, which is the only moment it can be explained.
+    if (!made.diagnostics.empty())
+        std::fprintf(stderr, "[viewer] Edit Mode: %zu conversion diagnostic(s)\n%s", made.diagnostics.size(),
+                     io::DescribeWemDiagnostics(made.diagnostics).c_str());
+    if (made.refusal != edit::EditRefusal::None) {
+        SetStatus(i18n::tr(edit::EditRefusalKey(made.refusal)));
+        std::fprintf(stderr, "[viewer] Edit Mode refused after conversion: %s\n", status_.c_str());
+        return false;
+    }
+    if (!made.document)
+        return false;
+    if (made.prepared) {
+        const edit::Sc2EntryReport& sum = *made.prepared;
+        for (const edit::IkRebuiltLimb& limb : sum.limbs.limbs)
+            std::printf("[viewer] Edit Mode: limb '%s': %s\n", limb.name.c_str(),
+                        limb.skipped.empty() ? "rebuilt" : limb.skipped.c_str());
+        if (sum.helpersDropped + sum.limbs.rebuilt != 0 || sum.keysAfter != sum.keysBefore) {
             char line[256];
-            i18n::Format(line, sizeof(line), "edit.optimized", report.meshesMerged,
-                         report.meshesRemoved, report.nodesRemoved, report.slotsMerged + report.slotsRemoved,
-                         report.keysRemoved);
+            i18n::Format(line, sizeof(line), "edit.sc2_prepared", sum.helpersDropped, sum.limbs.rebuilt,
+                         static_cast<u32>(sum.keysBefore > sum.keysAfter ? sum.keysBefore - sum.keysAfter : 0));
             optimized = line;
         }
-        // A lossy conversion that succeeded and one that failed are different
-        // states, and this is the one the user can act on. Said at the moment the
-        // conversion was asked for, which is the only moment it can be explained.
-        if (!exported.diagnostics.empty())
-            std::fprintf(stderr, "[viewer] Edit Mode: %zu conversion diagnostic(s)\n%s",
-                         exported.diagnostics.size(),
-                         io::DescribeWemDiagnostics(exported.diagnostics).c_str());
-
-        profile = PickProfile(*exported.document, IsHd());
-        // The predicate again, now against what the converter actually produced.
-        // It can only fail if `fromMdx` stopped declaring what it drew, which is
-        // worth reporting rather than drawing a model from a document nobody holds.
-        const edit::EditRefusal after = edit::EditRefusalFor(*exported.document, profile);
-        if (after != edit::EditRefusal::None) {
-            SetStatus(i18n::tr(edit::EditRefusalKey(after)));
-            std::fprintf(stderr, "[viewer] Edit Mode refused after conversion: %s\n", status_.c_str());
-            return false;
-        }
-        buffer = std::move(*exported.document);
-        // A shipped `.m3` is prepared by its own set instead: Max's dead
-        // helpers, its keys, and the limbs Max held by IK
-        // (EDIT_MODE_SC2_RIG_REBUILD_PLAN.md R5, R6). Still before anything
-        // journals, as the optimize above.
-        if (wem::IsStarCraft(profile) && impl_->sc2Entry.any()) {
-            edit::Sc2EntryReport sum;
-            for (u32 m = 0; m < buffer->models.size(); ++m) {
-                const edit::Sc2EntryReport one = edit::PrepareSc2Entry(*buffer, m, impl_->sc2Entry);
-                sum.helpersDropped += one.helpersDropped;
-                sum.keysBefore += one.keysBefore;
-                sum.keysAfter += one.keysAfter;
-                sum.limbs.rebuilt += one.limbs.rebuilt;
-                for (const edit::IkRebuiltLimb& limb : one.limbs.limbs)
-                    std::printf("[viewer] Edit Mode: limb '%s': %s\n", limb.name.c_str(),
-                                limb.skipped.empty() ? "rebuilt" : limb.skipped.c_str());
-            }
-            if (sum.helpersDropped + sum.limbs.rebuilt != 0 || sum.keysAfter != sum.keysBefore) {
-                char line[256];
-                i18n::Format(line, sizeof(line), "edit.sc2_prepared", sum.helpersDropped,
-                             sum.limbs.rebuilt,
-                             static_cast<u32>(sum.keysBefore > sum.keysAfter ? sum.keysBefore - sum.keysAfter : 0));
-                optimized = line;
-            }
-        }
     }
+    std::optional<wem::Document> buffer = std::move(made.document);
+    const wem::ProfileId profile = made.profile;
 
     // A `.wem` shown as a profile the editor does not edit — opened as
     // StarCraft II beside a Warcraft III set — is drawn as another file from
@@ -572,17 +671,11 @@ bool EditService::Enter() {
     // Named the document's default, as Make Active names it, so a saved `.wem`
     // opens as what was being edited. Always within one game: nothing converts.
     buffer->defaultProfile = profile;
-    // One bind frame per node, and no rest turn left in `local.rotation`,
-    // which no pivot rig writer reads (EDIT_MODE_BIND_ORIENTATION_PLAN.md BO2).
-    // The buffer conformed, before the session journals anything.
-    for (wem::Model& model : buffer->models) {
-        wem::SeedBindFrames(model.nodes);
-        wem::FoldPivotRotations(model.nodes);
-        // And the frames the model's own FaceFX actor fits at (BO7): its bind,
-        // until a re-bind in Nodes moves one under it.
-        edit::SeedFaceFxFit(model.nodes);
-    }
+    // Before the session journals anything. Most were conformed on the task
+    // that made them.
+    edit::ConformBinds(*buffer);
     state.edit = std::make_unique<edit::EditSession>(std::move(*buffer), profile);
+    state.edit->SetWorkers(impl_->workers.get());
     edit::SeedSession(*state.edit, *defaults_);
     // The Workshop opens on the tool it was left on, where this game has it.
     const auto tool = static_cast<WorkshopState::Tool>(defaults_->workshopTool);
@@ -630,7 +723,7 @@ bool EditService::Enter() {
     state.workspace = Workspace::Preview;
     state.autoRebuild = true;
     state.sinceLastEdit = 0.0f;
-    if (!RebuildActor(*doc)) {
+    if (!RebuildActor(doc, /*forced=*/false, /*entering=*/true)) {
         state.edit.reset();
         state.mode = ViewerMode::Preview;
         return false;
@@ -640,7 +733,7 @@ bool EditService::Enter() {
     std::printf("[viewer] %s\n", status_.c_str());
     if (!optimized.empty())
         SetStatus(status_ + "  " + optimized);
-    FitCurvesAfterEntry(*doc, profile);
+    FitCurvesAfterEntry(doc, profile);
     return true;
 }
 
@@ -765,29 +858,20 @@ void EditService::LeaveWorkspace(DocumentState& state, Workspace workspace) {
         SyncIfStale();
 }
 
-void EditService::EnsureGeosetElements() {
-    Document* doc = documents_.Active();
-    if (!doc || !doc->state.edit || !doc->state.drawn->Elements().empty())
-        return;
-    const edit::EditSession& session = *doc->state.edit;
-    edit::DrawnFile& drawn = *doc->state.drawn;
-    drawn.MapElements(session.Document(), session.ModelIndex(), session.DrawnProfile());
-    drawn.TouchElements();
-    // Of the actor on screen, which is the document's only while it is not
-    // stale; else it is the rebuild's to make.
-    if (session.Stale()) {
-        drawn.ClearElements();
-        return;
-    }
-    drawn.StampElements(session);
-}
-
 void EditService::EnterWorkspace(Document& doc, Workspace workspace) {
     DocumentState& state = doc.state;
     // Preview level is Mesh's and Preview's (§8.3).
     if (!TraitsOf(workspace).keepsLodPreview && state.lodPreview != 0 && state.edit) {
         state.lodPreview = 0;
         state.edit->RequestRebuild();
+    }
+    // A mesh whose picture this workspace cannot be read off is drawn again.
+    if (state.edit && DrawsDocument(state)) {
+        std::vector<u32> again;
+        for (u32 m = 0; m < state.drawn->Parts().size(); ++m)
+            if (!state.drawn->Parts()[m].empty() && !AsDrawnIn(state, workspace, m))
+                again.push_back(m);
+        state.edit->Redraw(again);
     }
     HostFrame frame{state, state.edit.get(), playback_.FocusActor()};
     impl_->HostOf(workspace).Enter(frame);
@@ -854,6 +938,7 @@ void EditService::Tick(f32 dt) {
     SettleSwitchedAway();
     PollBake();
     DropBakes();
+    LandEntry();
     Document* doc = documents_.Active();
     ApplyTimelineSpeed(doc);
     if (!doc)
@@ -902,13 +987,13 @@ void EditService::Tick(f32 dt) {
     const bool preview = view.preview != state.workshop->builtPreview;
     // Written as ▸ Classic: the actor is rebuilt from the file it asks for --
     // the toggle either way, and leaving the workspace with it on (§12.6). Clay:
-    // on or off, or left behind with the workspace. The same for the pose
-    // stages, on a model that has one.
-    const bool restaged = (state.mode == ViewerMode::Edit && view.skinAs != state.builtSkinAs) ||
-                          view.clay != state.builtClay ||
-                          (BakesStages(state) != state.builtStagesBaked && PlaysStages(state));
+    // on or off, or left behind with the workspace.
+    const bool redressed =
+        (state.mode == ViewerMode::Edit && view.skinAs != state.builtSkinAs) || view.clay != state.builtClay;
+    // The same for the pose stages, on a model that has one.
+    const bool restaged = BakesStages(state) != state.builtStagesBaked && PlaysStages(state);
     // The stages are baked off the frame first, the actor on screen playing on.
-    if ((preview || restaged) && AwaitBake(*doc))
+    if ((preview || redressed || restaged) && AwaitBake(*doc))
         return;
     // The Workshop's preview: built when it changes, dropped when the workspace
     // goes.
@@ -924,6 +1009,13 @@ void EditService::Tick(f32 dt) {
             PlayOn(state, *playing);
         impl_->offFrame->waited = false;
         return;
+    }
+    // Off the frame, as a full rebuild below; what is out was staged for the
+    // view left behind.
+    if (redressed) {
+        if (impl_->offFrame->build)
+            impl_->offFrame->build->voided = true;
+        state.edit->RequestRebuild();
     }
     // A geometry change's rebuild, at once (§6.4), and one a document left
     // with when it was switched away from. Where it reshaped meshes and
@@ -1020,7 +1112,7 @@ bool EditService::StageCopy(DocumentState& state, io::WemDocument& staged) {
 }
 
 bool EditService::StageBuild(DocumentState& state, io::WemDocument& staged, io::WemMdxOptions& mdx,
-                             const wem::StageHooks& hooks) {
+                             const wem::StageHooks& hooks, bool bake) {
     edit::EditSession* session = state.edit.get();
     const wem::ProfileId drawn = session->DrawnProfile();
     if (!StageCopy(state, staged))
@@ -1029,6 +1121,8 @@ bool EditService::StageBuild(DocumentState& state, io::WemDocument& staged, io::
     mdx.bakeStages = BakesStages(state);
     if (mdx.bakeStages)
         mdx.baked = KeptBake(state);
+    if (!bake && !mdx.baked && PlaysStages(state))
+        mdx.bakeStages = false;
     mdx.stageHooks = &hooks;
     // The host skins a soft body's geosets itself, through its lumps.
     mdx.expandSoft = false;
@@ -1046,7 +1140,7 @@ bool EditService::StageBuild(DocumentState& state, io::WemDocument& staged, io::
     return true;
 }
 
-bool EditService::RebuildActor(Document& doc, bool forced) {
+bool EditService::RebuildActor(Document& doc, bool forced, bool entering) {
     DocumentState& state = doc.state;
     edit::EditSession* session = state.edit.get();
     if (!session)
@@ -1095,7 +1189,7 @@ bool EditService::RebuildActor(Document& doc, bool forced) {
     io::WemMdxOptions mdx;
     StagePhysics spawnPhysics;
     const wem::StageHooks spawnHooks = spawnPhysics.Hooks();
-    if (!StageBuild(state, staged, mdx, spawnHooks))
+    if (!StageBuild(state, staged, mdx, spawnHooks, /*bake=*/!entering))
         return false;
     // Every mesh of the buffer, every skin profile of a World of Warcraft
     // document included: the picture is the buffer (EDIT_MODE §1.1). Its
@@ -1157,41 +1251,27 @@ bool EditService::LandActor(Document& doc, model::Actor* hero, const wem::Docume
     // across: the view's hidden set is by geoset id, and a merge since the last
     // build renumbered the meshes those ids were (EDIT_MODE_MESH_DESIGN.md §8).
     edit::DrawnFile built;
-    built.Map(session->Document(), session->ModelIndex(), drawn, hero);
+    built.Map(session->Document(), session->ModelIndex(), drawn, hero, &stagedDocument);
+    built.SetMeshNumbering(session->MeshNumbering());
+    built.SetNodeNumbering(session->Numbering());
     up.MapPreview(frame, stagedDocument, state.workshop->previewDrawn);
     FollowMeshNumbering(state, session->MeshRemapSinceBuild(), built.Parts());
-    state.drawn->SetParts(built.Parts(), built.PartSections());
-    state.drawn->AdoptArm(built);
+    // Reposing's preview reads the node map too, so a rebuild while it is armed
+    // keeps it (EDIT_MODE_REPOSING_DESIGN.md §3).
+    if (!wants.nodes && !state.repose->open)
+        built.SetNodes({});
+    state.drawn->Land(std::move(built));
+    const edit::DrawnFile& now = *state.drawn;
     // A preview level draws the ladder's geosets, which this map does not number.
     state.geosetsWithoutMaterial =
         state.lodPreview == 0
-            ? edit::GeosetsWithoutMaterial(session->Document().models[session->ModelIndex()], built.Parts(),
-                                           built.PartSections())
+            ? edit::GeosetsWithoutMaterial(session->Document().models[session->ModelIndex()], now.Parts(),
+                                           now.PartSections())
             : std::vector<u32>{};
     state.unseenAtStand = state.lodPreview == 0 ? edit::GeosetsUnseenAtStand(session->Document(),
-                                                                               session->ModelIndex(), built.Parts())
+                                                                               session->ModelIndex(), now.Parts())
                                                 : std::vector<i32>{};
     PaintNoMaterial(state, *hero);
-    // The maps the workspace reads, made at a rebuild and never per frame
-    // (EDIT_MODE_SKIN_DESIGN.md §12.4, EDIT_MODE_MODELLING_DESIGN.md §4.2).
-    if (wants.vertices)
-        state.drawn->MapVertices(session->Document(), session->ModelIndex(), drawn);
-    else
-        state.drawn->ClearVertices();
-    // Reposing's preview reads the node map too, so a rebuild while it is armed
-    // keeps it (EDIT_MODE_REPOSING_DESIGN.md §3).
-    const bool posing = wants.nodes || state.repose->open;
-    state.drawn->SetNodes(posing ? std::vector<u32>(built.NodeHandles().begin(), built.NodeHandles().end())
-                                 : std::vector<u32>{});
-    state.drawn->SetNodeNumbering(session->Numbering());
-    // The same option the actor was built with, or the map would be the map of
-    // geosets that were not drawn (EDIT_MODE_UV_PLAN.md C5).
-    if (wants.elements)
-        state.drawn->MapElements(session->Document(), session->ModelIndex(), drawn, state.builtSecondUvSet);
-    else
-        state.drawn->ClearElements();
-    state.drawn->TouchElements();
-    state.drawn->StampElements(*session);
     ++state.rebuildSerial;
 
     const auto elapsed = std::chrono::steady_clock::now() - started;
@@ -1225,7 +1305,7 @@ bool EditService::RedrawReshaped(Document& doc) {
     const wem::ProfileId drawn = session ? session->DrawnProfile() : wem::ProfileId::Count;
     if (!actor || !reshaped || reshaped->empty() || state.lodPreview != 0 || session->Timeline().gamePreview ||
         state.workshop->builtPreview != 0 || edit::DrawnProfile(session->BuiltProfile()) != drawn ||
-        !state.drawn->Live(edit::LiveKind::Geometry) || state.drawn->ElementsMeshNumbering() != session->MeshNumbering())
+        !state.drawn->Live(edit::LiveKind::Geometry) || state.drawn->MeshNumbering() != session->MeshNumbering())
         return false;
     const u32 modelIndex = session->ModelIndex();
     const wem::Model& model = session->Document().models[modelIndex];
@@ -1249,8 +1329,8 @@ bool EditService::RedrawReshaped(Document& doc) {
     // The parts must be the actor's: the same geosets of each mesh, as the
     // same regions.
     edit::DrawnFile next;
-    next.MapSource(session->Document(), modelIndex, drawn, built.source.get());
-    if (!state.drawn->SameParts(next))
+    next.MapSource(session->Document(), modelIndex, drawn, built.source.get(), &staged.document);
+    if (!state.drawn->SameParts(next, *reshaped))
         return false;
     std::vector<model::MeshData> meshes = built.source->GetMeshes();
     std::vector<model::SkinWeightData> skins = built.source->GetSkinWeights();
@@ -1275,28 +1355,7 @@ bool EditService::RedrawReshaped(Document& doc) {
                 return false;
         }
     }
-    // The maps of what is drawn now, where they were made.
-    if (!state.drawn->Elements().empty() || !state.drawn->Vertices().empty()) {
-        std::vector<wem::DrawnElements> m3Elements;
-        if (!edit::MapsElementsPerMesh(drawn))
-            m3Elements = next.ElementsOf(session->Document(), modelIndex, drawn);
-        for (const u32 mesh : *reshaped) {
-            const std::vector<u32>& parts = state.drawn->Parts()[mesh];
-            std::vector<wem::DrawnElements> elements =
-                edit::MapsElementsPerMesh(drawn)
-                    ? wem::MdxMeshElements(session->Document(), modelIndex, mesh, drawn, state.builtSecondUvSet)
-                    : std::vector<wem::DrawnElements>{};
-            for (usize k = 0; k < parts.size(); ++k) {
-                if (!edit::MapsElementsPerMesh(drawn) && parts[k] < m3Elements.size())
-                    state.drawn->ReplacePart(parts[k], std::move(m3Elements[parts[k]]));
-                else if (k < elements.size())
-                    state.drawn->ReplacePart(parts[k], std::move(elements[k]));
-            }
-        }
-    }
-    state.drawn->AdoptArm(next);
-    state.drawn->TouchElements();
-    state.drawn->StampElements(*session);
+    state.drawn->LandMeshes(next, *reshaped);
     ++state.rebuildSerial;
     const auto elapsed = std::chrono::steady_clock::now() - started;
     state.lastRebuildMs = std::chrono::duration_cast<std::chrono::duration<f32, std::milli>>(elapsed).count();

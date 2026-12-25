@@ -50,13 +50,10 @@ CornEffectsEmitter::CornEffectsEmitter(assets::AssetManager& assets, std::string
     // model pointer swaps in via CommitPrepared. TrySpawn polls
     // ParticleAssetOf each tick until it's non-null.
     if (!pkbPath_.empty())
-        assetSlot_ = assets_.Acquire(assets::AssetKind::Effect, assets::kSoleSubKind, pkbPath_);
+        asset_ = assets_.Acquire(assets::AssetKind::Effect, assets::kSoleSubKind, pkbPath_);
 }
 
-CornEffectsEmitter::~CornEffectsEmitter() {
-    if (assetSlot_ != 0)
-        assets_.Release(assetSlot_);
-}
+CornEffectsEmitter::~CornEffectsEmitter() = default;
 
 void CornEffectsEmitter::SetSimFrame(const Matrix44f& simAxesToWorld, f32 worldUnitsPerSimUnit) {
     simFrame_ = SimFrame{simAxesToWorld, simAxesToWorld.transpose(), worldUnitsPerSimUnit};
@@ -204,10 +201,10 @@ namespace {
 // generation bumps and we see the model. No retry storm — Acquire was a
 // one-time op in the constructor; here we just observe the slot.
 const ::whiteout::cornflakes::EffectAssetModel* CornEffectsEmitter::PollAssetModel() {
-    if (assetSlot_ != 0) {
-        const u32 g = assets_.GenerationOf(assetSlot_);
+    if (asset_) {
+        const u32 g = assets_.GenerationOf(asset_.Slot());
         if (g != lastAssetGen_) {
-            assetModel_ = assets_.ParticleAssetOf(assetSlot_);
+            assetModel_ = assets_.ParticleAssetOf(asset_.Slot());
             lastAssetGen_ = g;
         }
     }
@@ -219,11 +216,12 @@ bool CornEffectsEmitter::TrySpawn() {
         return false;
     if (live_.runtime)
         return true;
-    if (!frameArena_)
-        return false;
 
     auto bindArena =
         std::make_unique<::whiteout::cornflakes::ExpandingArena>(std::size_t{1U} << 16);
+    // It grows to what the effect draws: most draw little, and a scene has hundreds.
+    auto frameArena =
+        std::make_unique<::whiteout::cornflakes::ExpandingArena>(std::size_t{1U} << 12);
 
     ::whiteout::cornflakes::IssueBag issues;
     const auto effectId = NextEffectId();
@@ -233,7 +231,7 @@ bool CornEffectsEmitter::TrySpawn() {
         fixedSeed_ ? *fixedSeed_ : static_cast<u32>(effectId.value * 2654435761ull) ^ 0xC0FFEE00u;
     // Another game's effect plays in its own frame (D2R's Y-up one).
     auto rt = std::make_unique<::whiteout::cornflakes::EffectRuntime>(
-        *assetModel_, effectId, *bindArena, *frameArena_, issues, meshProvider_,
+        *assetModel_, effectId, *bindArena, *frameArena, issues, meshProvider_,
         textureProvider_, vectorFieldProvider_, simFrame_.has_value());
     if (!rt->isValid()) {
         std::fprintf(stderr, "[corn_fx] ERR: TrySpawn '%s' produced invalid runtime:\n",
@@ -305,6 +303,7 @@ bool CornEffectsEmitter::TrySpawn() {
     RecordIssues(issues, 0.0f);
 
     live_.bindArena = std::move(bindArena);
+    live_.frameArena = std::move(frameArena);
     live_.runtime = std::move(rt);
     live_.backend = std::move(backend);
     live_.rngSeed = rngSeed;
@@ -433,8 +432,14 @@ void CornEffectsEmitter::RetireLive(bool drawn) {
     live_ = RuntimeBundle{};
 }
 
-void CornEffectsEmitter::TickBundle(RuntimeBundle& bundle, bool running, f32 dt, f32 quadScale,
-                                    bool drawn) {
+std::size_t CornEffectsEmitter::StepParticles(std::size_t i, std::size_t threads) const {
+    return steps_[i].bundle->runtime->particlesInARow(threads);
+}
+
+void CornEffectsEmitter::RunStep(std::size_t i, f32 dt, const ::whiteout::cornflakes::Spread& spread) {
+    Step& step = steps_[i];
+    RuntimeBundle& bundle = *step.bundle;
+    bundle.frameArena->reset();
     const f32 s = gameToCornEffectsScale_;
 
     ::whiteout::cornflakes::EffectFrameInputs inputs;
@@ -462,7 +467,7 @@ void CornEffectsEmitter::TickBundle(RuntimeBundle& bundle, bool running, f32 dt,
         inputs.emitterL2W.m[2][3] = simPosition.z;
     }
     inputs.baseRngSeed = bundle.rngSeed;
-    inputs.effectIsRunning = running;
+    inputs.effectIsRunning = step.running;
 
     if (bundle.backend) {
         CornEffectsFrameInputs fi = frameInputs_;
@@ -475,7 +480,7 @@ void CornEffectsEmitter::TickBundle(RuntimeBundle& bundle, bool running, f32 dt,
                 fi.view.data[3][c] *= s;
         }
         bundle.backend->SetFrameInputs(fi);
-        bundle.backend->SetInstancePivot({simPosition.x, simPosition.y, simPosition.z, quadScale});
+        bundle.backend->SetInstancePivot({simPosition.x, simPosition.y, simPosition.z, step.quadScale});
     }
 
     inputs.view.viewport = {frameInputs_.viewportRect.x, frameInputs_.viewportRect.y,
@@ -494,16 +499,14 @@ void CornEffectsEmitter::TickBundle(RuntimeBundle& bundle, bool running, f32 dt,
     // to land in the same space the particles live in.
     inputs.renderUnitsPerSimUnit = s > 0.0f ? (1.0f / s) : 1.0f;
 
-    ::whiteout::cornflakes::IssueBag issues;
-    bundle.runtime->setSpawnerEnabled(running);
+    bundle.runtime->setSpawnerEnabled(step.running);
     PushAttributes(*bundle.runtime);
-    bundle.runtime->tick(inputs, issues);
-    RecordIssues(issues, bundle.effectAge);
-    if (running)
+    bundle.runtime->tick(inputs, step.issues, spread);
+    if (step.running)
         bundle.effectAge += dt;
 
     // Hidden, it still simulates; the game draws it at scale 0.
-    if (!drawn && bundle.backend)
+    if (!step.drawn && bundle.backend)
         bundle.backend->Pending().Clear();
 }
 
@@ -514,6 +517,13 @@ void CornEffectsEmitter::TickBundle(RuntimeBundle& bundle, bool running, f32 dt,
 // one the guide or a pause stops retires to the dying list, so what it already
 // emitted lives out.
 void CornEffectsEmitter::Update(f32 dt, bool paused) {
+    BeginUpdate(paused);
+    for (std::size_t i = 0; i < steps_.size(); ++i)
+        RunStep(i, dt);
+    EndUpdate(dt);
+}
+
+void CornEffectsEmitter::BeginUpdate(bool paused) {
     const bool hadPrevPos = (simFlags_ & SimFlag_UpdatedByAnim) != 0;
 
     if (paused)
@@ -570,17 +580,27 @@ void CornEffectsEmitter::Update(f32 dt, bool paused) {
 
     // A dying instance is scaled by the node whatever popcornScaling says, as
     // `InternalUpdate` passes it.
+    steps_.clear();
+    for (RuntimeBundle& b : dying_)
+        steps_.push_back({&b, false, hostScale_, visible || b.forceVisible, b.effectAge, {}});
+    if (live_.runtime)
+        steps_.push_back({&live_, true, GetQuadScale(), visible, live_.effectAge, {}});
+}
+
+void CornEffectsEmitter::EndUpdate(f32 dt) {
+    for (const Step& step : steps_)
+        RecordIssues(step.issues, step.age);
+    steps_.clear();
+
+    const bool visible = (simFlags_ & SimFlag_OwningAgentIsVisible) != 0;
     // A zero step simulates nothing, so it is no evidence an instance is done:
     // a paused view renders any number of them.
     const bool stepped = dt > 0.0f;
-    for (RuntimeBundle& b : dying_) {
-        TickBundle(b, false, dt, hostScale_, visible || b.forceVisible);
-        if (stepped)
+    if (stepped)
+        for (RuntimeBundle& b : dying_)
             b.emptyTicks = HasDrawnParticles(*b.runtime) ? 0 : static_cast<u8>(b.emptyTicks + 1);
-    }
 
     if (live_.runtime) {
-        TickBundle(live_, true, dt, GetQuadScale(), visible);
         if (stepped)
             live_.emptyTicks = HasAnyParticles(*live_.runtime) ? 0 : static_cast<u8>(live_.emptyTicks + 1);
         if (live_.emptyTicks >= kEmptyTicksToFinish) {

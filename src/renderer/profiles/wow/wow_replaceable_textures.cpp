@@ -225,10 +225,14 @@ std::vector<SkinVariation> GroupSiblings(const std::vector<std::string>& sibling
 } // namespace
 
 void WowReplaceableTextures::SetContentProvider(io::IContentProvider* provider) {
-    if (provider_ == provider)
-        return;
+    // Each tab opened from a storage has a provider of its own, and the tables
+    // are the install's.
+    const io::InstallRef from(provider);
+    const bool same = from.Same(install_);
+    install_ = from;
     provider_ = provider;
-    Clear();
+    if (!same)
+        Clear();
 }
 
 u32 WowReplaceableTextures::ModelFileId(const ContentRef& ref) const {
@@ -282,12 +286,12 @@ bool WowReplaceableTextures::Prewarm(io::ProgressMonitor* progress) {
 }
 
 bool WowReplaceableTextures::Read(Prepared& prepared, io::ProgressMonitor* progress) {
-    return prepared.provider && LoadSkinTables(*prepared.provider, prepared.table,
-                                               prepared.particleColors, prepared.items, progress);
+    return prepared.from.provider && LoadSkinTables(*prepared.from.provider, prepared.table,
+                                                    prepared.particleColors, prepared.items, progress);
 }
 
 void WowReplaceableTextures::Adopt(Prepared&& prepared) {
-    if (provider_ != prepared.provider)
+    if (!install_.Same(prepared.from))
         return;
     if (!table_.Loaded() && prepared.table.Loaded())
         table_ = std::move(prepared.table);

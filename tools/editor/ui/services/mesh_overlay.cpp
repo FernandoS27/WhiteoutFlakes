@@ -187,7 +187,7 @@ void MeshOverlay::Interact(edit::EditSession& session, bool blocked) {
             session.MeshNumbering() != castNumbering_ || posedKey_ != castPose_ || view != castView_) {
             Vector3f origin, direction;
             tools::ScreenToRay(camera_, mouse, &origin, &direction);
-            const edit::MeshHit hit = edit::PickMesh(model, toRender, origin, direction, pickable_, posed_);
+            const edit::MeshHit hit = edit::PickMesh(session, toRender, origin, direction, pickable_, posed_);
             hovered_ = hit.Hit() ? hit.mesh : kNoMesh;
             castAt_ = mouse;
             castGeneration_ = session.Generation();

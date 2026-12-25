@@ -40,6 +40,7 @@
 #include <whiteout/models/wem/skinning/generate.h>
 #include <whiteout/models/wem/skinning/mirror.h>
 #include <whiteout/utils/simple_thread_pool.h>
+#include <whiteout/utils/task_chain.h>
 
 #include <algorithm>
 #include <bit>
@@ -148,17 +149,9 @@ bool SkinOverlay::Prepare(edit::EditSession& session) {
                            : 0;
     }
 
-    // The on-screen map is refilled at every rebuild, and on entering; the
-    // derived state follows it. By the rebuild's serial, not the map's size:
-    // an undo of a geometry edit in Skin rebuilds with the same geoset count
-    // and other vertices (EDIT_MODE_MODELLING_DESIGN.md §7.2).
-    if (state.drawn->Vertices().size() != mapSize_ || state.rebuildSerial != mapBuild_) {
-        mapSize_ = state.drawn->Vertices().size();
-        mapBuild_ = state.rebuildSerial;
-        ++mapRevision_;
-    }
-    frame_.Refresh(session, *state.drawn, mapRevision_,
-                   app.Edit().SkinAs(state), ClassicOffered());
+    // The derived state follows what is on screen (EDIT_MODE_MODELLING_DESIGN.md
+    // §7.2).
+    frame_.Refresh(session, *state.drawn, app.Edit().SkinAs(state), ClassicOffered());
 
     // Where the strip, the hand moves and Flex put the model (§11.2). At Rest
     // with nothing moved by hand the pose is EMPTY, not an identity one, and
@@ -570,7 +563,7 @@ void SkinOverlay::SetClassicPin(u16 k) {
         const std::vector<u32> scope = edit::ScopeOf(picks, m, points);
         if (scope.empty())
             continue;
-        const std::span<u16> pins = mdl.meshes[m].attributes.getOrCreate<u16>(
+        const auto pins = mdl.meshes[m].attributes.getOrCreate<u16>(
             wem::geom::names::kClassicBones, wem::geom::Domain::Vertex, wem::geom::AttrType::U16);
         // Every member, because the group is a property of the POINT and a
         // seam whose two halves pin differently is a seam that opens (§3.2).
@@ -1056,8 +1049,7 @@ void SkinOverlay::RefreshForShot() {
     edit::EditSession* session = ctx_.app.Edit().Session();
     if (!InSkin(state) || !session)
         return;
-    frame_.Refresh(*session, *state.drawn, mapRevision_,
-                   ctx_.app.Edit().SkinAs(state), ClassicOffered());
+    frame_.Refresh(*session, *state.drawn, ctx_.app.Edit().SkinAs(state), ClassicOffered());
 }
 
 edit::EditSession* SkinOverlay::SessionOf(u64 serial) const {
@@ -1090,8 +1082,6 @@ void SkinOverlay::SwitchSession(edit::EditSession* session) {
     poseKey_ = ~0ull;
     writtenPoseKey_ = ~0ull;
     nodePose_ = {};
-    ++mapRevision_;
-    mapSize_ = ~usize{0};
     statesKey_ = ~0ull;
     stepSerial_ = session ? session->StepSerial() : 0;
     hoverMesh_ = hoverPoint_ = kNone;
@@ -2311,14 +2301,24 @@ void SkinOverlay::SendLiveSkin(std::span<const u32> meshes) {
 
     // The WRITTEN influences, per MDX vertex: the same function `toMdx` calls,
     // so the live picture is the rebuilt picture rather than a second opinion
-    // about what the file will hold (§11.6, §12.3).
-    for (const u32 mesh : meshes) {
-        if (mesh >= state.drawn->Parts().size())
-            continue;
-        // Written as ▸ Classic sends the classic groups, as §12.6 says the
-        // whole picture follows it: the actor was built that way too.
-        const wem::WrittenSkin written = state.drawn->WrittenSkin(
-            session->Document(), session->ModelIndex(), session->DrawnProfile(), mesh, app.Edit().SkinAs(state));
+    // about what the file will hold (§11.6, §12.3). By the drawn vertices of the
+    // document's own mesh: one drawn from another numbering waits for its redraw.
+    const std::vector<wem::Mesh>& held = session->Document().models[session->ModelIndex()].meshes;
+    std::vector<u32> sent;
+    for (const u32 mesh : meshes)
+        if (mesh < state.drawn->Parts().size() && mesh < held.size() && state.drawn->IsOf(mesh, held[mesh]))
+            sent.push_back(mesh);
+    // Written as ▸ Classic sends the classic groups, as §12.6 says the whole
+    // picture follows it: the actor was built that way too.
+    const std::optional<wem::ProfileId> skinAs = app.Edit().SkinAs(state);
+    std::vector<wem::WrittenSkin> skins(sent.size());
+    ::whiteout::utils::parallelFor(session->Workers(), sent.size(), [&](usize n) {
+        skins[n] = state.drawn->WrittenSkin(session->Document(), session->ModelIndex(), session->DrawnProfile(),
+                                            sent[n], skinAs);
+    });
+    for (usize n = 0; n < sent.size(); ++n) {
+        const u32 mesh = sent[n];
+        const wem::WrittenSkin& written = skins[n];
         const std::vector<u32>& geosets = state.drawn->Parts()[mesh];
         for (usize g = 0; g < written.geosets.size() && g < geosets.size(); ++g) {
             const wem::WrittenGeosetSkin& geoset = written.geosets[g];
@@ -2744,7 +2744,7 @@ void SkinOverlay::SaveSet(const std::string& name) {
             model.meshes[m].attributes.remove(layer, wem::geom::Domain::Vertex);
             continue;
         }
-        const std::span<u8> flags = model.meshes[m].attributes.getOrCreate<u8>(
+        const auto flags = model.meshes[m].attributes.getOrCreate<u8>(
             layer, wem::geom::Domain::Vertex, wem::geom::AttrType::Bool);
         std::fill(flags.begin(), flags.end(), static_cast<u8>(0));
         // Every member of each point, so a set recalled later is the same

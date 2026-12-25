@@ -1,5 +1,6 @@
 #include "face/face_library.h"
 
+#include "io/read_files.h"
 #include "whiteout/flakes/content_provider.h"
 #include "whiteout/flakes/event_data.h"
 #include "whiteout/flakes/util/path_utf8.h"
@@ -26,8 +27,6 @@ namespace {
 
 // A window of reads at a time: a task thread's ReadFile waits for the host's
 // next pump, so asking for one file at a time costs a frame a file.
-constexpr usize kReadWindow = 128;
-
 std::string Lower(std::string_view s) {
     std::string out(s);
     for (char& c : out)
@@ -277,41 +276,18 @@ std::shared_ptr<FaceRigFile> MakeRigFile(FaceGame game, std::string path,
     return file;
 }
 
-/// Reads @p paths a window at a time, handing each to @p each with its bytes,
-/// or null when it does not open.
-void ReadWindowed(io::IContentProvider& provider, std::span<const std::string> paths,
-                  const LineIndex::Cancelled& cancelled,
-                  const std::function<void(usize, const std::vector<u8>*)>& each) {
-    for (usize base = 0; base < paths.size(); base += kReadWindow) {
-        struct Slot {
-            io::RequestId id = io::kInvalidRequestId;
-            std::shared_ptr<std::vector<u8>> bytes;
-            std::shared_ptr<bool> ok;
-        };
-        std::vector<Slot> window;
-        const usize end = (std::min)(paths.size(), base + kReadWindow);
-        window.reserve(end - base);
-        for (usize i = base; i < end; ++i) {
-            Slot slot;
-            slot.bytes = std::make_shared<std::vector<u8>>();
-            slot.ok = std::make_shared<bool>(false);
-            slot.id = provider.Request(paths[i], [bytes = slot.bytes, ok = slot.ok](io::RequestResult&& r) {
-                if (r.ok) {
-                    *bytes = std::move(r.data);
-                    *ok = true;
-                }
-            });
-            window.push_back(std::move(slot));
-        }
-        for (usize k = 0; k < window.size(); ++k) {
-            if (window[k].id != io::kInvalidRequestId)
-                provider.Wait(window[k].id);
-            each(base + k, *window[k].ok ? window[k].bytes.get() : nullptr);
-        }
-        // Between windows: a cancel must retire the requests in flight first.
-        if (cancelled && cancelled())
-            return;
-    }
+/// Reads @p paths several at once, handing each to @p each with its bytes, or
+/// null when it does not open.
+void ReadInOrder(io::IContentProvider& provider, std::span<const std::string> paths,
+                 const LineIndex::Cancelled& cancelled,
+                 const std::function<void(usize, const std::vector<u8>*)>& each) {
+    std::vector<ContentRef> refs;
+    refs.reserve(paths.size());
+    for (const std::string& path : paths)
+        refs.push_back(ContentRef::FromPath(path));
+    io::ReadFiles(provider, refs,
+                  [&](usize i, io::RequestResult&& r) { each(i, r.ok ? &r.data : nullptr); },
+                  {.window = 128, .cancelled = cancelled});
 }
 
 } // namespace
@@ -602,7 +578,7 @@ LineIndex LineIndex::BuildWarcraft3(io::IContentProvider& provider, const Cancel
     // The voices still to find, by the line's name.
     std::unordered_map<std::string, std::vector<std::string>> voices;
     usize done = 0;
-    ReadWindowed(provider, paths, cancelled, [&](usize i, const std::vector<u8>* bytes) {
+    ReadInOrder(provider, paths, cancelled, [&](usize i, const std::vector<u8>* bytes) {
         if (progress)
             progress(++done, paths.size());
         const std::optional<wfd::GameFile> kind = bytes ? wfd::gameFileFromPath(paths[i]) : std::nullopt;
@@ -684,7 +660,7 @@ LineIndex LineIndex::BuildStarCraft2(io::IContentProvider& provider, std::string
 
     // A rig's own lines, which the game speaks by name.
     std::vector<std::pair<std::string, std::string>> ownLines; // lowercase line, its rig file
-    ReadWindowed(provider, rigs, cancelled, [&](usize i, const std::vector<u8>* bytes) {
+    ReadInOrder(provider, rigs, cancelled, [&](usize i, const std::vector<u8>* bytes) {
         if (progress)
             progress(++done, total);
         if (!bytes)
@@ -721,7 +697,7 @@ LineIndex LineIndex::BuildStarCraft2(io::IContentProvider& provider, std::string
                 index.voices_.emplace(line, std::move(voice));
 
     std::map<std::string, std::vector<FaceLine>> byRig; // lowercase rig name
-    ReadWindowed(provider, sets, cancelled, [&](usize i, const std::vector<u8>* bytes) {
+    ReadInOrder(provider, sets, cancelled, [&](usize i, const std::vector<u8>* bytes) {
         if (progress)
             progress(++done, total);
         if (!bytes)

@@ -25,7 +25,7 @@ public:
     // `error` says why.
     static std::unique_ptr<MpqSource> Open(std::string file, std::string& error);
 
-    bool Read(const std::string& path, SourceRead& out) const override;
+    bool Read(const std::string& path, Wc3ArtTier tier, SourceRead& out) const override;
     void ForEach(const std::function<void(std::string_view)>& each) const override;
     const std::string& Root() const override {
         return file_;

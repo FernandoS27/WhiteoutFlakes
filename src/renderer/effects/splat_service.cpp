@@ -44,7 +44,6 @@ void SplatService::Tick(f32 dtSec) {
     while (it != splats_.end()) {
         it->age += dt;
         if (it->isUbr && it->age >= it->total) {
-            ReleaseSplat(*it);
             it = splats_.erase(it);
         } else {
             ++it;
@@ -54,8 +53,6 @@ void SplatService::Tick(f32 dtSec) {
 
 void SplatService::Clear() {
     std::lock_guard<std::mutex> lk(mutex_);
-    for (auto& s : splats_)
-        ReleaseSplat(s);
     splats_.clear();
 }
 
@@ -81,7 +78,7 @@ void SplatService::SpawnSpl(const io::SplEntry& entry, const Vector3f& worldOrig
                             const Vector3f& worldRight, const Vector3f& worldForward) {
     Splat s;
     BuildCorners(s.corners, worldOrigin, worldRight, worldForward);
-    s.textureSlot = AcquireTexture(entry.file);
+    s.texture = AcquireTexture(entry.file);
     s.blendMode = entry.blendMode;
     s.isUbr = false;
     s.t0 = entry.lifespan;
@@ -89,11 +86,8 @@ void SplatService::SpawnSpl(const io::SplEntry& entry, const Vector3f& worldOrig
     s.t2 = 0.f;
     s.total = s.t0 + s.t1;
 
-    if (s.total <= 0.f) {
-        if (s.textureSlot != AssetManager::kInvalidSlot && assets_)
-            assets_->Release(s.textureSlot);
+    if (s.total <= 0.f)
         return;
-    }
     std::memcpy(s.c[0], entry.startC, sizeof(f32) * 4);
     std::memcpy(s.c[1], entry.midC, sizeof(f32) * 4);
     std::memcpy(s.c[2], entry.endC, sizeof(f32) * 4);
@@ -114,17 +108,16 @@ void SplatService::SpawnSpl(const io::SplEntry& entry, const Vector3f& worldOrig
     if (static_cast<usize>(std::count_if(splats_.begin(), splats_.end(), sameRing)) >=
         kSplatsPerBlendMode) {
         const auto oldest = std::find_if(splats_.begin(), splats_.end(), sameRing);
-        ReleaseSplat(*oldest);
         splats_.erase(oldest);
     }
-    splats_.push_back(s);
+    splats_.push_back(std::move(s));
 }
 
 void SplatService::SpawnUbr(const io::UbrEntry& entry, const Vector3f& worldOrigin,
                             const Vector3f& worldRight, const Vector3f& worldForward) {
     Splat s;
     BuildCorners(s.corners, worldOrigin, worldRight, worldForward);
-    s.textureSlot = AcquireTexture(entry.file);
+    s.texture = AcquireTexture(entry.file);
     s.blendMode = entry.blendMode;
     s.isUbr = true;
     s.t0 = entry.birthTime;
@@ -132,11 +125,8 @@ void SplatService::SpawnUbr(const io::UbrEntry& entry, const Vector3f& worldOrig
     s.t2 = entry.decay;
     s.total = s.t0 + s.t1 + s.t2;
 
-    if (s.total <= 0.f) {
-        if (s.textureSlot != AssetManager::kInvalidSlot && assets_)
-            assets_->Release(s.textureSlot);
+    if (s.total <= 0.f)
         return;
-    }
     std::memcpy(s.c[0], entry.c[0], sizeof(f32) * 4);
     std::memcpy(s.c[1], entry.c[1], sizeof(f32) * 4);
     std::memcpy(s.c[2], entry.c[2], sizeof(f32) * 4);
@@ -148,7 +138,7 @@ void SplatService::SpawnUbr(const io::UbrEntry& entry, const Vector3f& worldOrig
     s.age = 0.f;
 
     std::lock_guard<std::mutex> lk(mutex_);
-    splats_.push_back(s);
+    splats_.push_back(std::move(s));
 }
 
 namespace {
@@ -264,7 +254,7 @@ void SplatService::BuildGeometry(std::vector<Vertex>& outVertices,
     std::lock_guard<std::mutex> lk(mutex_);
     if (splats_.empty()) return;
 
-    // Emit in (textureSlot, blendMode) order, the splat vector staying in spawn
+    // Emit in (texture slot, blendMode) order, the splat vector staying in spawn
     // order, so N same-material splats are ONE draw. M2_PARTICLE_DESIGN.md §11.15.
     std::vector<u32> order(splats_.size());
     for (u32 i = 0; i < splats_.size(); ++i) order[i] = i;
@@ -275,7 +265,7 @@ void SplatService::BuildGeometry(std::vector<Vertex>& outVertices,
     std::sort(order.begin(), order.end(), [&](u32 a, u32 b) {
         const auto& sa = splats_[a];
         const auto& sb = splats_[b];
-        if (sa.textureSlot != sb.textureSlot) return sa.textureSlot < sb.textureSlot;
+        if (sa.texture.Slot() != sb.texture.Slot()) return sa.texture.Slot() < sb.texture.Slot();
         if (sa.blendMode != sb.blendMode) return sa.blendMode < sb.blendMode;
         return a < b;
     });
@@ -317,15 +307,15 @@ void SplatService::BuildGeometry(std::vector<Vertex>& outVertices,
         outVertices.push_back({s.corners[2], n, c, {u1, v1}});
         outVertices.push_back({s.corners[3], n, c, {u1, v0}});
 
-        if (runOpen && s.textureSlot == runTexSlot && s.blendMode == runBlendMode) {
+        if (runOpen && s.texture.Slot() == runTexSlot && s.blendMode == runBlendMode) {
             run.vertexCount += 6;
         } else {
             flushRun();
             run.vertexOffset = base;
             run.vertexCount = 6;
-            run.texture = assets_ ? assets_->TextureOf(s.textureSlot) : gfx::TextureHandle::Invalid;
+            run.texture = assets_ ? assets_->TextureOf(s.texture.Slot()) : gfx::TextureHandle::Invalid;
             run.blendMode = s.blendMode;
-            runTexSlot = s.textureSlot;
+            runTexSlot = s.texture.Slot();
             runBlendMode = s.blendMode;
             runOpen = true;
         }
@@ -333,17 +323,10 @@ void SplatService::BuildGeometry(std::vector<Vertex>& outVertices,
     flushRun();
 }
 
-u32 SplatService::AcquireTexture(const std::string& path) {
+assets::AssetClaim SplatService::AcquireTexture(const std::string& path) {
     if (path.empty() || !assets_)
-        return AssetManager::kInvalidSlot;
+        return {};
     return assets_->Acquire(AssetKind::Texture, assets::kSoleSubKind, path);
-}
-
-void SplatService::ReleaseSplat(Splat& s) {
-    if (s.textureSlot != AssetManager::kInvalidSlot && assets_) {
-        assets_->Release(s.textureSlot);
-        s.textureSlot = AssetManager::kInvalidSlot;
-    }
 }
 
 } // namespace whiteout::flakes::renderer::effects

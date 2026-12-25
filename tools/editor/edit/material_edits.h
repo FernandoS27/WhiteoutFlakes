@@ -27,6 +27,7 @@
 #include <whiteout/models/wem/native/mdx_native.h>
 #include <whiteout/models/wem/profile.h>
 
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -291,7 +292,7 @@ struct MaterialAddEdit {
 struct MaterialBindEdit {
     u32 slot = wem::kInvalidIndex;
     wem::ProfileId profile = wem::ProfileId::Generic;
-    wem::Material material;
+    std::shared_ptr<const wem::Material> material; ///< Shared, never null once filled.
     std::vector<wem::TextureRef> textures;
 
     bool empty() const {
@@ -314,7 +315,7 @@ struct MaterialRenameEdit {
 struct MaterialValueEdit {
     wem::ProfileId profile = wem::ProfileId::Generic;
     u32 material = wem::kInvalidIndex; ///< In that set's `materials`.
-    wem::Material before, after;
+    std::shared_ptr<const wem::Material> before, after; ///< Shared, never null once filled.
     std::vector<wem::TrackTarget> targetsBefore, targetsAfter;
     /// Textures the edit interned — a Stock neutral the document did not have —
     /// at the end of the table, so undo pops them.

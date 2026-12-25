@@ -407,13 +407,13 @@ OcclusionResult UnwrapForOcclusion(wem::Mesh& view, u32 set, u32 padding, f32 de
     for (const std::string& name : {geom::names::uvSeam(set), geom::names::uvPin(set)}) {
         for (const geom::Domain domain : {geom::Domain::Edge, geom::Domain::Halfedge}) {
             if (view.attributes.has(name, domain)) {
-                const std::span<u8> bits = view.attributes.get<u8>(name, domain);
+                const auto bits = view.attributes.edit<u8>(name, domain);
                 std::fill(bits.begin(), bits.end(), static_cast<u8>(0));
             }
         }
     }
     {
-        const std::span<Vector2f> uvs = view.attributes.getOrCreate<Vector2f>(
+        const auto uvs = view.attributes.getOrCreate<Vector2f>(
             geom::names::uv(set), geom::Domain::Halfedge, geom::AttrType::F32x2);
         std::fill(uvs.begin(), uvs.end(), Vector2f{0.0f, 0.0f});
     }
@@ -438,7 +438,7 @@ OcclusionResult UnwrapForOcclusion(wem::Mesh& view, u32 set, u32 padding, f32 de
 
     // 5. Free every face, so the pack may place all of them: an occlusion map
     //    is made here and now and has nothing already painted to respect.
-    const std::span<u8> free = view.attributes.getOrCreate<u8>(
+    const auto free = view.attributes.getOrCreate<u8>(
         geom::names::uvFree(set), geom::Domain::Face, geom::AttrType::Bool);
     std::fill(free.begin(), free.end(), static_cast<u8>(1));
 

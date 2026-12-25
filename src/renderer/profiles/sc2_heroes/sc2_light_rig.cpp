@@ -188,37 +188,45 @@ std::shared_ptr<const Sc2LightRigs::Set> Sc2LightRigs::ReadSet(io::IContentProvi
 
 void Sc2LightRigs::SetContentProvider(io::IContentProvider* provider, bool heroes) {
     heroes_ = heroes;
-    // The provider as well as the key: one that cannot name its install is
-    // read once, and never shared through the cache.
-    const std::string key = Sc2InstallKey(provider);
-    if (provider == provider_ && key == key_)
+    const io::InstallRef from(provider);
+    const bool same = from.Same(from_);
+    from_ = from;
+    if (same)
         return;
-    provider_ = provider;
-    key_ = key;
     install_.reset();
-    if (!provider)
-        return;
-    const bool cacheable = !key.empty();
-    for (const auto& [k, install] : cache_) {
-        if (cacheable && k == key_) {
+    for (const auto& [key, install] : cache_) {
+        if (key == from_.key) {
             install_ = install;
             return;
         }
     }
+    if (provider)
+        Adopt(Read(*provider));
+}
+
+Sc2LightRigs::Prepared Sc2LightRigs::Read(io::IContentProvider& provider) {
     // Both games, whichever the model is: the host lists either's tilesets.
     auto install = std::make_shared<Install>();
-    install->games[0] = ReadSet(*provider, false);
-    install->games[1] = ReadSet(*provider, true);
+    install->games[0] = ReadSet(provider, false);
+    install->games[1] = ReadSet(provider, true);
     if (!install->games[0] && !install->games[1])
+        install.reset();
+    return {io::InstallRef(&provider), std::move(install)};
+}
+
+void Sc2LightRigs::Adopt(Prepared&& prepared) {
+    if (!prepared.install)
         return;
-    install_ = install;
-    if (!cacheable)
+    if (!install_ && prepared.from.Same(from_))
+        install_ = prepared.install;
+    if (prepared.from.key.empty())
         return;
     // Bounded as the catalog's is: a session reaches two installs.
     constexpr std::size_t kMaxCached = 4;
+    std::erase_if(cache_, [&](const auto& kept) { return kept.first == prepared.from.key; });
     if (cache_.size() >= kMaxCached)
         cache_.pop_back();
-    cache_.insert(cache_.begin(), {key_, install_});
+    cache_.insert(cache_.begin(), {std::move(prepared.from.key), std::move(prepared.install)});
 }
 
 // The other game's rigs answer for an install that has only that game.

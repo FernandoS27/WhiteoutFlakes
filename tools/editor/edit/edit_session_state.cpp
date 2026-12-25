@@ -263,6 +263,10 @@ usize EditSession::JournalCursor() const {
     return impl_->journal.Cursor();
 }
 
+usize EditSession::JournalOldest() const {
+    return impl_->journal.Oldest();
+}
+
 bool EditSession::Unsaved() const {
     // A preview is an edit the file lacks (C47), a host's open projector too.
     return !impl_->journal.AtSavePoint() || HasLive() || host_.has_value();

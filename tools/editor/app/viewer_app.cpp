@@ -37,6 +37,7 @@
 #include "renderer/frame_ticker.h"
 #include "renderer/model/model_instance.h"
 #include "renderer/model/model_loader.h"
+#include "io/worker_pool.h"
 #include "renderer/render_pipeline.h"
 #include "renderer/render_service.h"
 #include "renderer/scene_manager.h"
@@ -60,10 +61,20 @@ namespace whiteout::flakes {
 using namespace whiteout::flakes::renderer;
 using namespace whiteout::flakes::renderer::model;
 
+namespace {
+
+std::shared_ptr<utils::SimpleThreadPool> MakeWorkers() {
+    io::SetWorkerThreads(io::MostWorkerThreads());
+    return io::SharedWorkerPool();
+}
+
+} // namespace
+
 /// The subsystems, which the header only names.
 struct ViewerApp::Impl {
     Impl(RenderService& service)
-        : window(service),
+        : workers(MakeWorkers()),
+          window(service),
           session(service, tasks),
           documents(service),
           playback(service, documents),
@@ -79,6 +90,7 @@ struct ViewerApp::Impl {
 
     // Declaration order is construction order, and each subsystem takes the
     // ones above it. Destruction runs the other way.
+    std::shared_ptr<utils::SimpleThreadPool> workers;
     PlatformWindow window;
     StorageSession session;
     DocumentManager documents;
@@ -115,6 +127,7 @@ struct ViewerApp::Impl {
 };
 
 ViewerApp::ViewerApp(RenderService& service) : service_(service), impl_(std::make_unique<Impl>(service)) {
+    service_.SetWorkers(impl_->workers.get());
     // A different install has different items.
     impl_->session.SetOnProfileApplying([this](ProductId game) {
         if (auto* d3 = impl_->features.D3(); d3 && game == ProductId::D3)
@@ -125,12 +138,12 @@ ViewerApp::ViewerApp(RenderService& service) : service_(service), impl_(std::mak
             wow->OnProfileApplying();
     });
     // The client databases landed behind a model spawned before them.
-    impl_->session.SetOnWowTablesReady([this] {
-        if (auto* wow = impl_->features.Wow())
+    impl_->session.SetOnCatalogRead([this](ProductId game) {
+        if (auto* wow = impl_->features.Wow(); wow && game == ProductId::Wow)
             wow->RestyleActiveModel();
     });
     // A `.wem` opens in Edit Mode when it can (EDIT_MODE_DESIGN.md §1.1).
-    impl_->loader.SetOnInterchangeOpened([this] { impl_->edit.EnterOpened(); });
+    impl_->loader.SetOnInterchangeOpened([this] { return impl_->edit.EnterOpened(); });
     impl_->loader.SetOnOpenRefused([this](const std::filesystem::path& path, const std::string& why) {
         if (impl_->ui)
             impl_->ui->SayOpenRefused(path, why);
@@ -141,6 +154,7 @@ ViewerApp::ViewerApp(RenderService& service) : service_(service), impl_(std::mak
 
 ViewerApp::~ViewerApp() {
     Close();
+    service_.SetWorkers(nullptr);
 }
 
 bool ViewerApp::Open(i32 width, i32 height, const tools::BackendChoice& backend, bool visible) {

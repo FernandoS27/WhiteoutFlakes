@@ -82,27 +82,16 @@ std::shared_ptr<ModelTemplate> ModelTemplateManager::ParseAndBuild(const std::st
     if (!contentProvider_)
         return nullptr;
 
-    // Main-actor MDX bytes are needed in-hand to build the template, so this
-    // is an explicit Request + Wait. Compared to ReadFile, the explicit form
-    // documents the wait point and lets us write straight into a local
-    // rather than allocate a heap-owned shared_ptr<RequestResult>. The
-    // callback fires on the host's Pump thread; Wait() returns once it has.
-    io::RequestResult fileResult;
-    const io::RequestId reqId = contentProvider_->Request(
-        mdxPath, [&fileResult](io::RequestResult&& r) { fileResult = std::move(r); });
-    if (reqId == io::kInvalidRequestId) {
-        std::fprintf(stderr, "[model] ERR: MDX request rejected '%s'\n", mdxPath.c_str());
-        return nullptr;
-    }
-    contentProvider_->Wait(reqId);
-    if (!fileResult.ok || fileResult.data.empty()) {
+    std::string foundExt;
+    const auto bytes = contentProvider_->ReadFile(mdxPath, &foundExt);
+    if (!bytes || bytes->empty()) {
         std::fprintf(stderr, "[model] ERR: MDX read FAIL '%s'\n", mdxPath.c_str());
         return nullptr;
     }
     return BuildFromBytes(
         mdxPath,
-        std::span<const u8>(fileResult.data.data(), fileResult.data.size()),
-        fileResult.actualExt);
+        std::span<const u8>(bytes->data(), bytes->size()),
+        foundExt);
 }
 
 std::shared_ptr<ModelTemplate> ModelTemplateManager::BuildFromBytes(

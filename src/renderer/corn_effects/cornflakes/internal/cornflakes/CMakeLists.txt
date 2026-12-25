@@ -5,11 +5,8 @@
 # the target links cleanly and proves the build pipeline end-to-end.
 
 add_library(cornflakes_core STATIC
-    version.cpp
     core/arena.cpp
     diagnostics/issue.cpp
-    scheduler/serial_worker_pool.cpp
-    service/cornflakes_service.cpp
     asset/asset_reader.cpp
     asset/pkb_reader.cpp
     asset/pkmm_reader.cpp
@@ -40,37 +37,18 @@ add_library(cornflakes_core STATIC
     sampler/texture.cpp
     sampler/turbulence.cpp
     sampler/vector_field.cpp
-    sim/particle_page.cpp
-    sim/spawn_processor.cpp
-    sim/spawn_evaluator_driver.cpp
-    sim/evolve_page_task.cpp
-    sim/simulation_runtime.cpp
-    sim/layer_tick_harness.cpp
     sim/particle_pool.cpp
+    sim/layer_scripts.cpp
     sim/effect_runtime.cpp
     sim/state_digest.cpp
-    sim/state_compare.cpp
-    simt/layer_stream_store.cpp
     simt/scratch_validator.cpp
-    simt/register_census.cpp
     simt/packet_register_file.cpp
-    simt/stream_extract.cpp
     simt/simt_interpreter.cpp
     sim/lod.cpp
-    events/payload_cache_store.cpp
-    events/payload_builder.cpp
-    events/event_generator.cpp
-    events/event_router.cpp
-    events/kick_processor.cpp
     render/semantic_slot_reader.cpp
-    render/renderer_class_bucket.cpp
-    render/render_extractor.cpp
     render/pool_extractor.cpp
     render/ribbon_geometry.cpp
     render/shader_perm.cpp
-    render/instance_stream.cpp
-    diagnostics/frame_trace.cpp
-    validation/batch_resource_tracker.cpp
 )
 add_library(cornflakes::core ALIAS cornflakes_core)
 

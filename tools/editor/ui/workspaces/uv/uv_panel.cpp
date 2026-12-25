@@ -15,6 +15,7 @@
 #include "ui/button_grid.h"
 #include "ui/form_kit.h"
 #include "ui/hotkeys.h"
+#include "ui/shown.h"
 #include "ui/text_layout.h"
 #include "ui/ui_context.h"
 #include "ui/ui_layout.h"
@@ -85,6 +86,7 @@ void UvPanel::Build() {
         return;
     // The Nodes inspector's frame, as every workspace's panel.
     if (ui::BeginSidePanel(app, Workspace::Uv, T("ribbon.mode.uv"))) {
+        Measure(*session);
         BuildHeader(*session);
         overlay_.DrawNoticeRow();
         if (edit::AnySymmetry(*session))
@@ -105,20 +107,24 @@ void UvPanel::Build() {
 
 // ---- What the rows read ----------------------------------------------------------------
 
-const UvPanel::Stats& UvPanel::StatsOf(edit::EditSession& session) {
+void UvPanel::Measure(edit::EditSession& session) {
     const edit::UvViewOptions& options = session.UvView();
+    const edit::ElementScope scope = overlay_.Scope(session);
+    const auto measures = edit::LatestMeasures(scope);
+    const std::optional<u32> measured = measures ? std::optional(measures.key->generation) : std::nullopt;
+    stats_.late = measures.late;
     const u64 key = (static_cast<u64>(session.Generation()) << 32) ^
                     (static_cast<u64>(session.SelectionSerial()) << 8) ^ options.set ^
                     (static_cast<u64>(options.packResolution) << 48);
-    if (key == stats_.key)
-        return stats_;
+    if (key == stats_.key && measured == stats_.measured)
+        return;
     Stats out;
     out.key = key;
-    const edit::ElementScope scope = overlay_.Scope(session);
-    const u32 resolution = options.packResolution != 0 ? options.packResolution : 1024;
+    out.measured = measured;
+    out.late = measures.late;
+    if (measures)
+        out.of = edit::Summarise(scope, *measures.value);
     const wem::Document& document = session.Document();
-    f64 stretchSum = 0.0;
-    u32 stretchCount = 0;
     for (const u32 m : edit::UvMeshes(scope)) {
         const edit::UvPickTarget* target = edit::CachedUvTarget(scope, m);
         const edit::PreparedMesh* prepared = scope.views.Of(m);
@@ -128,24 +134,8 @@ const UvPanel::Stats& UvPanel::StatsOf(edit::EditSession& session) {
         out.islands += target->islands.count;
         for (u32 island = 0; island < target->islands.count; ++island)
             out.touched += uv::IslandIsFree(view, target->islands, island, options.set) ? 1u : 0u;
-        const std::span<const u8> marks =
-            view.attributes.get<const u8>(geom::names::uvSeam(options.set), geom::Domain::Edge);
-        for (const u8 bit : marks)
-            out.marks += bit != 0 ? 1u : 0u;
-        // Stretch over the islands the selection reaches, else every one.
-        const edit::UvSelection* picks = edit::ActiveUvPicks(session).Find(m);
-        std::set<u32> reached;
-        if (picks)
-            for (const u32 f : picks->faces.Items())
-                reached.insert(target->islands.islandOf(f));
-        const std::vector<f32> stretch = uv::FaceStretch(view, target->islands, options.set);
-        for (u32 f = 0; f < stretch.size(); ++f) {
-            if (stretch[f] <= 0.0f || (!reached.empty() && !reached.count(target->islands.islandOf(f))))
-                continue;
-            stretchSum += stretch[f];
-            ++stretchCount;
-            out.stretchWorst = std::max(out.stretchWorst, stretch[f]);
-        }
+        for (const u8 state : target->meshEdges)
+            out.marks += (state & edit::UvPickTarget::kEdgeMarked) != 0 ? 1u : 0u;
         if (out.image.empty()) {
             const u32 image = edit::UvImageOf(document, session.ModelIndex(), session.Profile(), m, options.set);
             if (image < document.textures.size()) {
@@ -154,10 +144,7 @@ const UvPanel::Stats& UvPanel::StatsOf(edit::EditSession& session) {
             }
         }
     }
-    out.stretchMean = stretchCount != 0 ? static_cast<f32>(stretchSum / stretchCount) : 0.0f;
-    out.density = edit::SelectionDensity(scope, resolution);
     stats_ = std::move(out);
-    return stats_;
 }
 
 // ---- The header and what is wrong ----------------------------------------------------
@@ -181,7 +168,7 @@ void UvPanel::BuildHeader(edit::EditSession& session) {
         if (active)
             ImGui::PopStyleColor();
     }
-    const Stats& stats = StatsOf(session);
+    const Stats& stats = stats_;
     const u32 resolution = options.packResolution != 0 ? options.packResolution : 1024;
     if (stats.imageIndex != ~0u) {
         ui::GoToButton(ctx_, "##gototexture", UiContext::GoToRequest::Kind::Texture, stats.imageIndex);
@@ -202,11 +189,19 @@ bool UvPanel::Step(const char* key, ui::Icon icon, const std::string& status, bo
 }
 
 void UvPanel::BuildCheck(edit::EditSession& session) {
-    const edit::UvProblems& problems = edit::CachedProblems(overlay_.Scope(session));
-    const u32 wrong = problems.Problems();
-    if (!Step("uv.card.check", ui::Icon::ViewProblems, wrong == 0 ? std::string(T("uv.panel.no_problems"))
-                                                                  : std::to_string(wrong)))
+    const auto shown = edit::LatestProblems(overlay_.Scope(session));
+    if (!shown) {
+        Step("uv.card.check", ui::Icon::ViewProblems, shown.late ? ui::Awaited(true) : std::string());
         return;
+    }
+    const edit::UvProblems& problems = *shown.value;
+    const u32 wrong = problems.Problems();
+    {
+        const ui::StaleDim dim(shown.late);
+        if (!Step("uv.card.check", ui::Icon::ViewProblems, wrong == 0 ? std::string(T("uv.panel.no_problems"))
+                                                                      : std::to_string(wrong)))
+            return;
+    }
     // Run past the rows: a fix moves the session, and these with it.
     std::optional<edit::UvCheckRow> select, fix;
     // What is wrong first; density and flat colour are only worth knowing.
@@ -218,10 +213,13 @@ void UvPanel::BuildCheck(edit::EditSession& session) {
         ImGui::PushID(static_cast<int>(row));
         ImGui::AlignTextToFramePadding();
         const std::string text = Titled(kRowKeys[row], std::to_string(count));
-        if (which >= edit::UvCheckRow::Density)
-            ImGui::TextDisabled("%s", text.c_str());
-        else
-            ImGui::TextColored(ui::ChromeInk(kWarn), "%s", text.c_str());
+        {
+            const ui::StaleDim dim(shown.late);
+            if (which >= edit::UvCheckRow::Density)
+                ImGui::TextDisabled("%s", text.c_str());
+            else
+                ImGui::TextColored(ui::ChromeInk(kWarn), "%s", text.c_str());
+        }
         ImGui::SameLine();
         if (ImGui::SmallButton(Id("uv.panel.select").c_str()))
             select = which;
@@ -297,7 +295,7 @@ void UvPanel::BuildQuickUnwrap() {
 
 void UvPanel::BuildCut(edit::EditSession& session) {
     edit::UvViewOptions& options = session.UvView();
-    if (!Step("uv.card.cut", ui::Icon::SeamMark, Say("uv.card.cut.status", static_cast<int>(StatsOf(session).marks))))
+    if (!Step("uv.card.cut", ui::Icon::SeamMark, Say("uv.card.cut.status", static_cast<int>(stats_.marks))))
         return;
     const auto run = [this](auto command, const char* key, bool needs) { overlay_.Run(command, T(key), needs); };
     ui::ButtonGrid verb;
@@ -389,12 +387,15 @@ void UvPanel::BuildUnwrap(edit::EditSession& session) {
 
 void UvPanel::BuildStraighten(edit::EditSession& session) {
     edit::UvViewOptions& options = session.UvView();
-    const Stats& stats = StatsOf(session);
-    if (!Step("uv.card.straighten", ui::Icon::Straighten,
-              stats.stretchWorst > 0.0f ? Say("uv.card.straighten.status", static_cast<f64>(stats.stretchMean),
-                                              static_cast<f64>(stats.stretchWorst))
-                                        : std::string()))
-        return;
+    const edit::UvSummary& stats = stats_.of;
+    {
+        const ui::StaleDim dim(stats_.late);
+        if (!Step("uv.card.straighten", ui::Icon::Straighten,
+                  stats.stretchWorst > 0.0f ? Say("uv.card.straighten.status", static_cast<f64>(stats.stretchMean),
+                                                  static_cast<f64>(stats.stretchWorst))
+                                            : std::string()))
+            return;
+    }
     const auto run = [this](auto command, const char* key, bool needs) { overlay_.Run(command, T(key), needs); };
     if (ui::VerbWithAmount("uv.tool.relax", ui::Icon::Smooth, "uv.tool.relax.tip", hotkeys::Hotkey::UvRelax)) {
         const u32 passes = options.relaxPasses;
@@ -415,12 +416,15 @@ void UvPanel::BuildStraighten(edit::EditSession& session) {
 
 void UvPanel::BuildPack(edit::EditSession& session) {
     edit::UvViewOptions& options = session.UvView();
-    const Stats& stats = StatsOf(session);
-    if (setDensity_ <= 0.0f && stats.density > 0.0f)
-        setDensity_ = stats.density;
-    if (!Step("uv.card.pack", ui::Icon::Pack,
-              stats.density > 0.0f ? Say("uv.card.pack.status", static_cast<f64>(stats.density)) : std::string()))
-        return;
+    const f32 density = stats_.of.density;
+    if (setDensity_ <= 0.0f && density > 0.0f)
+        setDensity_ = density;
+    {
+        const ui::StaleDim dim(stats_.late);
+        if (!Step("uv.card.pack", ui::Icon::Pack,
+                  density > 0.0f ? Say("uv.card.pack.status", static_cast<f64>(density)) : std::string()))
+            return;
+    }
     const auto run = [this](auto command, const char* key, bool needs) { overlay_.Run(command, T(key), needs); };
     if (ui::VerbWithAmount("uv.tool.pack", ui::Icon::Pack, "uv.tool.pack.tip", hotkeys::Hotkey::UvPack))
         overlay_.RunAdjustable(UvOverlay::Adjust::Pack);

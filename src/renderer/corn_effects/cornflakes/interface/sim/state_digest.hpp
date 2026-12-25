@@ -75,6 +75,8 @@ private:
     u64 value_ = kDigestOffsetBasis;
 };
 
+/// What of a layer the next step or the picture depends on: its living
+/// particles and the births it still owes.
 struct LayerStateDigest {
     u64 particles = kDigestOffsetBasis;
 

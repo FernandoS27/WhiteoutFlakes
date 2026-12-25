@@ -74,18 +74,18 @@ geom::OperandFaces FacesFor(const wem::Model& model, const BooleanSetup& setup) 
 
 wem::Mesh MovedMesh(const wem::Mesh& mesh, const Matrix44f& move) {
     wem::Mesh out = mesh;
-    for (Vector3f& p : out.attributes.get<Vector3f>(geom::names::kPosition, geom::Domain::Vertex))
+    for (Vector3f& p : out.attributes.edit<Vector3f>(geom::names::kPosition, geom::Domain::Vertex))
         p = ::whiteout::transform_point(p, move);
     // A normal goes through the inverse transpose, which keeps it square to its
     // face under a scale that is not uniform (BOO-10); a tangent lies in the
     // face, and goes through the move itself.
     const Matrix44f square = Matrix44f::inverse(move).transpose();
-    for (Vector3f& n : out.attributes.get<Vector3f>(geom::names::kNormal, geom::Domain::Halfedge)) {
+    for (Vector3f& n : out.attributes.edit<Vector3f>(geom::names::kNormal, geom::Domain::Halfedge)) {
         const Vector3f turned = ::whiteout::transform_normal(n, square);
         const f32 length = turned.length();
         n = length > 1e-12f && std::isfinite(length) ? turned * (1.0f / length) : n;
     }
-    for (Vector4f& t : out.attributes.get<Vector4f>(geom::names::kTangent, geom::Domain::Halfedge)) {
+    for (Vector4f& t : out.attributes.edit<Vector4f>(geom::names::kTangent, geom::Domain::Halfedge)) {
         const Vector3f turned = ::whiteout::transform_normal(Vector3f{t.x, t.y, t.z}, move);
         const f32 length = turned.length();
         if (length > 1e-12f)

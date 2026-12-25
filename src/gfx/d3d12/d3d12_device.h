@@ -112,6 +112,9 @@ public:
     UploadRing& Upload() {
         return uploadRing_;
     }
+    BufferBlocks& Blocks() {
+        return bufferBlocks_;
+    }
 
     BufferEntry* GetBuffer(BufferHandle h) {
         return buffers_.Get(static_cast<u64>(h));
@@ -179,6 +182,10 @@ private:
     // The next slot of a buffer's own upload ring (C33), past any the GPU has
     // yet to read.
     UploadRing::Allocation NextSlot(BufferEntry& e);
+    // Records staged bytes into the start of a buffer that only the card reads;
+    // one with a resource of its own is in the state @p after from then on.
+    void RecordWrite(BufferEntry& e, const UploadRing::Allocation& from, u64 size,
+                     D3D12_RESOURCE_STATES after);
 
     void RefreshProxyTexture(SwapChainEntry& sc);
 
@@ -210,6 +217,7 @@ private:
 
     UploadRing uploadRing_;
     ConstantArena constantArena_;
+    BufferBlocks bufferBlocks_;
     u64 ownRingBytes_ = 0;
 
     D3D12_CPU_DESCRIPTOR_HANDLE nullSrv_{0};

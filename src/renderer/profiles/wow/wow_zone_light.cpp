@@ -1511,7 +1511,11 @@ void WowStepCloudLayers(WowZoneState& state, std::span<const WowWorldShadow, kWo
         WowCloudLayer c;
         c.key = e.key;
         c.textureFileId = e.textureFileId;
-        c.texture = textures ? textures->Acquire(e.textureFileId) : 0;
+        if (textures) {
+            WowCloudTexture texture = textures->Acquire(e.textureFileId);
+            c.texture = texture.handle;
+            c.held = std::move(texture.held);
+        }
         c.target = e.intensity;
         c.scale = e.scale;
         c.speed = e.speed;
@@ -1525,11 +1529,8 @@ void WowStepCloudLayers(WowZoneState& state, std::span<const WowWorldShadow, kWo
         WowCloudLayer& c = layers[i];
         if (c.keepalive < 60)
             c.target = 0.0f;
-        if (--c.keepalive <= 0) {
-            if (textures && c.texture != 0)
-                textures->Release(c.texture);
+        if (--c.keepalive <= 0)
             gone[i] = true;
-        }
     }
     const f32 rate = dt * 0.5f;
     for (usize i = 0; i < layers.size(); ++i) {

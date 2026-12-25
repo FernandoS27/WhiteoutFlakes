@@ -121,6 +121,7 @@ private:
     void ShowPicker(PickKind kind, ::whiteout::models::wem::ProfileId profile, bool many);
     /// Where a product's storage lives, as both panels are told.
     void ApplyGameKeys(tools::StorageExplorer& panel);
+    void PrepareWhatItOpens(tools::StorageExplorer& panel);
     void MakePicker();
     /// Whether the picker shows the game the armed pick is for.
     bool PickerOnGame() const;

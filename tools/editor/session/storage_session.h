@@ -5,8 +5,8 @@
 //
 // A profile is a settings page and an ini section; nothing about it opens
 // anything. The provider's active product is a separate fact, moved only by
-// content that needs it (FollowModelGame). Storage opens and the client-table
-// prewarms run on the task thread behind the progress UI.
+// content that needs it (FollowModelGame). A storage and its game's catalog
+// (game_catalogs.h) are read on the task thread, whoever asked for them.
 // ============================================================================
 
 #include "whiteout/flakes/enums.h"
@@ -16,14 +16,16 @@
 
 #include <filesystem>
 #include <functional>
+#include <map>
 #include <memory>
 #include <set>
+#include <string>
+#include <utility>
 
 namespace whiteout::flakes::io {
 class FileContentProvider;
 class IContentProvider;
 class LoadTaskRunner;
-class OwCatalog;
 } // namespace whiteout::flakes::io
 namespace whiteout::flakes::renderer {
 class RenderService;
@@ -70,44 +72,33 @@ public:
     void FollowModelGame(const std::filesystem::path& path, ::whiteout::models::wem::ProfileId wemProfile);
 
     // ---- Storage opens ----
-    /// Open the active game's storages as a background task; a no-op when they
-    /// are open. @p onDone runs on the host thread once they are up or failed.
-    void OpenStoragesAsync(std::function<void(bool ok)> onDone = {});
-    /// The open on its own, for any provider — the Storage Explorer has its own.
-    void RunStorageOpenTask(io::FileContentProvider& provider, std::function<void(bool ok)> onDone);
-    /// Whether a document open would wait: the storage is not settled, or World
-    /// of Warcraft's client tables are still to read.
-    bool DocumentOpenWouldWait();
-    /// Everything a document needs before the host thread can open it without
-    /// stalling, as ONE task so the bar covers both: the install, and for World
-    /// of Warcraft the client tables the spawn reads synchronously.
-    void PreloadForDocumentAsync(std::function<void()> then);
-
-    // ---- Client-table prewarms ----
-    /// World of Warcraft's client databases, so the first character of a session
-    /// does not pay for fourteen CASC reads on the render thread. Restyles what
-    /// is loaded when they land.
-    void PrewarmWowTablesAsync();
-    void SetOnWowTablesReady(std::function<void()> fn) {
-        onWowTablesReady_ = std::move(fn);
+    /// Open the active game's storages as a background task, then read its
+    /// catalog behind no bar.
+    void OpenStoragesAsync();
+    /// Whether opening a model through @p provider would wait: its storage is
+    /// not settled, or its game's catalog is not in hand.
+    bool WouldWait(const std::shared_ptr<io::IContentProvider>& provider);
+    /// What a model needs before this thread can open it through @p provider
+    /// without stalling, the storage and its game's catalog, as ONE task so
+    /// that one bar covers both. @p then runs on this thread whatever came of
+    /// it.
+    void PrepareAsync(std::shared_ptr<io::IContentProvider> provider, std::function<void()> then);
+    /// The same behind no bar, for a storage the user only looks at.
+    void PrepareQuietly(std::shared_ptr<io::IContentProvider> provider, std::function<void()> then);
+    /// Runs on the host thread when a game's catalog was read, behind models
+    /// that may have been spawned without it.
+    void SetOnCatalogRead(std::function<void(ProductId)> fn) {
+        onCatalogRead_ = std::move(fn);
     }
-    /// StarCraft II / Heroes: which `.m3a` a model wants is in the GameData
-    /// catalog, ~5,700 CASC reads.
-    void PrewarmSc2CatalogAsync();
-    /// Diablo IV: the CoreTOC and reader every spawn reads first, 0.5-0.9 s.
-    void PrewarmD4GameAsync();
-    /// Overwatch: which entities, looks and clips go with a model, about 55,000
-    /// small files, 1-3 s.
-    void PrewarmOwCatalogAsync();
-    /// The same for what @p provider reads, behind a progress bar and then
-    /// @p then. False, with @p then not called, when there is nothing to wait
-    /// for: it is in hand, or that is another game.
-    bool ReadOwCatalogFirst(std::shared_ptr<io::IContentProvider> provider, std::function<void()> then);
 
 private:
-#if WDX_ENABLE_OVERWATCH
-    void AdoptOwCatalog(std::unique_ptr<io::OwCatalog> catalog);
-#endif
+    enum class Behind : u8 {
+        Bar,   ///< The user asked for what waits.
+        NoBar, ///< Nobody did; the status line says what runs.
+    };
+    void Prepare(std::shared_ptr<io::IContentProvider> provider, bool catalogToo, Behind behind,
+                 std::function<void()> then);
+
     void AdoptNearbyWowKeys(const std::filesystem::path& modelPath);
 
     renderer::RenderService& service_;
@@ -119,16 +110,13 @@ private:
     /// Products whose ini settings were loaded into their slot this session.
     std::set<ProductId> appliedProfiles_;
     std::function<void(ProductId)> onProfileApplying_;
-    std::function<void()> onWowTablesReady_;
+    std::function<void(ProductId)> onCatalogRead_;
 
-    /// The client tables have been read, or tried, for the install now
-    /// configured. Not asked of the tables themselves: an install that cannot
-    /// serve them leaves them un-Loaded forever, and that would re-run the
-    /// prewarm on every model opened.
-    bool wowTablesPrewarmed_ = false;
-    bool sc2CatalogPrewarmed_ = false;
-    bool d4GamePrewarmed_ = false;
-    bool owCatalogPrewarmed_ = false;
+    /// The catalogs asked for, by game and install: false while a task reads
+    /// one, true when it was read, or tried. Not asked of the tables
+    /// themselves: an install that cannot serve them leaves them empty forever,
+    /// and that would read them again for every model opened.
+    std::map<std::pair<ProductId, std::string>, bool> catalogs_;
 };
 
 } // namespace whiteout::flakes

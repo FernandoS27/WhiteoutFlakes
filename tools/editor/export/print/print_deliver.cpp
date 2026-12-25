@@ -333,7 +333,7 @@ bool DeliverForPrint(PrintDraft& draft) {
         for (const wem::geom::FaceRecord& record : mesh.repairLog.droppedFaces)
             if (record.index < dropped.size())
                 dropped[record.index] = 1;
-        const std::span<u32> filament =
+        const auto filament =
             mesh.attributes.getOrCreate<u32>(wem::kPrintFilamentLayer, wem::geom::Domain::Face, wem::geom::AttrType::U32);
         usize f = 0;
         for (u32 t = 0; t < surface.triangleCount() && f < filament.size(); ++t)

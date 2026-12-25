@@ -10,10 +10,10 @@
 
 #include "camera_project.h"
 #include "edit/boolean_edits.h"
+#include "edit/derived_value.h"
 #include "ui/drag_select.h"
 #include "ui/tool_caddy.h"
 
-#include <future>
 #include <memory>
 #include <span>
 #include <vector>
@@ -67,13 +67,9 @@ private:
     /// What the tool holds when no gesture is open yet: the targets and the
     /// operands picked so far, the operands' move.
     edit::BooleanSetup setup_;
-    /// The worker. It is never dropped while it runs (a dropped `std::async`
-    /// future waits for it): a result for a gesture that is gone is let land
-    /// and thrown away.
-    std::future<::whiteout::models::wem::geom::BooleanResult> running_;
-    u32 runningSerial_ = 0;
-    const void* runningFor_ = nullptr;
-    bool runningValid_ = false;
+    /// The result for the gesture's serial, worked out on a worker; forgotten
+    /// with the gesture.
+    edit::DerivedValue<u32, ::whiteout::models::wem::geom::BooleanResult> solved_;
     ui::DragSelect region_;
     u32 hovered_ = ~0u;
     bool dragging_ = false;

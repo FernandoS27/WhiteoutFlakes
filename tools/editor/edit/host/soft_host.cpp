@@ -208,13 +208,13 @@ void EditService::FeedSoftDeforms(DocumentState& state, renderer::model::Actor& 
     // the actor: the lanes as a file for the drawn profile holds them.
     const std::vector<std::vector<u32>>& parts = state.drawn->Parts();
     const std::vector<std::vector<u32>>& partSections = state.drawn->PartSections();
-    const edit::SessionKey key = tool ? edit::AtGeneration(session, parts.size(), actor.handle)
-                                      : edit::AtRevision(session, parts.size(), actor.handle);
+    const u64 drawnAs = (static_cast<u64>(actor.handle) << 32) | state.drawn->Serial();
+    const edit::SessionKey key = tool ? edit::AtGeneration(session, parts.size(), drawnAs)
+                                      : edit::AtRevision(session, parts.size(), drawnAs);
     if (soft.builtFor.Stale(key) || !soft.deformer) {
         soft.builtFor.Mark(key);
         soft.deformer = std::make_unique<wem::SoftDeformer>(owner, wem::SoftWeightsFor(session.DrawnProfile()));
         soft.maps.clear();
-        const std::vector<wem::DrawnElements> drawn = state.drawn->ElementsOf(document, model, session.DrawnProfile());
         const std::vector<std::vector<u8>> sections = wem::SoftSections(owner);
         // Every part of a soft section: an `.m3` region split at its bone
         // budget, or a composite's further pass, draws it too.
@@ -223,10 +223,11 @@ void EditService::FeedSoftDeforms(DocumentState& state, renderer::model::Actor& 
                 const u32 s = m < partSections.size() && k < partSections[m].size() ? partSections[m][k] : k;
                 const u32 geoset = parts[m][k];
                 // A cloth's faces are the cloth's to move; a point of them is never soft.
-                if (s >= owner.meshes[m].sections.size() || sections[m][s] == 0 || geoset >= drawn.size() ||
+                if (s >= owner.meshes[m].sections.size() || sections[m][s] == 0 ||
                     wem::hasFlag(owner.meshes[m].sections[s].flags, wem::SectionFlags::ClothInfluenced))
                     continue;
-                soft.maps.push_back({m, static_cast<i32>(geoset), drawn[geoset].vertices, drawn[geoset].halfedges});
+                if (const auto drawn = state.drawn->Elements(m, geoset, owner.meshes[m]))
+                    soft.maps.push_back({m, static_cast<i32>(geoset), drawn->vertices, drawn->halfedges});
             }
     }
     // An actor staged before the body was made has no geoset a host may move:

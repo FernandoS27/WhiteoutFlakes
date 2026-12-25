@@ -5,6 +5,7 @@
 #include "edit/uv_edit.h"
 
 #include <whiteout/models/wem/geometry/modelling.h>
+#include <whiteout/models/wem/reflect_bytes.h>
 #include <whiteout/models/wem/skinning/deform.h>
 
 namespace whiteout::flakes::edit {
@@ -35,8 +36,19 @@ RefreshOutcome RefreshElementViews(EditSession& session, ElementViews& views, st
     if (views.printGeneration != session.Generation() || views.prints.size() != meshCount) {
         const u64 skeleton = SkeletonPrint(model.nodes);
         views.prints.resize(meshCount);
-        for (u32 m = 0; m < meshCount; ++m)
-            views.prints[m] = SkinPrint(model.meshes[m], skeleton, session.TopologyNumbering(m));
+        views.seen.resize(meshCount);
+        views.contents.resize(meshCount, 0);
+        for (u32 m = 0; m < meshCount; ++m) {
+            const wem::Mesh& mesh = model.meshes[m];
+            views.prints[m] = SkinPrint(mesh, skeleton, session.TopologyNumbering(m));
+            // A modelled mesh has no copy to fall behind.
+            if (wem::geom::IsModelled(mesh)) {
+                views.seen[m] = {};
+            } else if (!wem::SameReflected(mesh, views.seen[m])) {
+                views.seen[m] = mesh;
+                ++views.contents[m];
+            }
+        }
         views.printGeneration = session.Generation();
     }
     // A view made again keeps its mesh's selection only where §4.3 says so.
@@ -56,7 +68,7 @@ RefreshOutcome RefreshElementViews(EditSession& session, ElementViews& views, st
         if (!offered[m])
             continue;
         const ViewKey key{session.MeshNumbering(), session.TopologyNumbering(m), session.PositionNumbering(m),
-                          views.prints[m]};
+                          views.prints[m], views.contents[m]};
         views.wanted[m] = key;
         std::unique_ptr<PreparedMesh>& have = views.views[m];
         if (have && have->key == key)
@@ -65,22 +77,39 @@ RefreshOutcome RefreshElementViews(EditSession& session, ElementViews& views, st
         // A live drag moved only positions: the cast is refit and the point
         // table kept, since the drag's points were fixed at its start (§4.2).
         // So did a step that kept the actor (EDIT_MODE_LIVE_GEOMETRY_DESIGN.md
-        // §4.3), whose points are joined again where they now stand.
-        if (have && !have->copy && wem::geom::IsModelled(document) &&
-            have->key.meshNumbering == key.meshNumbering && have->key.topology == key.topology &&
-            have->key.skinPrint == key.skinPrint) {
-            RefitElementCast(have->cast, document);
-            if (!session.HasLive())
-                have->points = wem::skinning::BuildPointTable(document);
-            have->key = key;
-            have->posedAt = 0;
-            continue;
+        // §4.3), whose points are joined again where they now stand. A first
+        // edit wrote the view's copy, and takes the view with it.
+        if (have && wem::geom::IsModelled(document) && have->key.meshNumbering == key.meshNumbering) {
+            const bool taken = TakeOver(*have, document);
+            if (taken || (!have->copy && have->key.topology == key.topology && have->key.skinPrint == key.skinPrint)) {
+                RefitElementCast(have->cast, document);
+                if (!session.HasLive() && !have->joins.follow(have->points, document))
+                    have->points = wem::skinning::BuildPointTable(document, &have->joins);
+                have->key = key;
+                have->posedAt = 0;
+                outcome.changed |= taken;
+                continue;
+            }
         }
         if (wem::geom::IsModelled(document)) {
             // Its own view, at once: nothing is prepared.
             std::unique_ptr<PreparedMesh> had = std::move(have);
             have = std::make_unique<PreparedMesh>(ModelledView(document, key));
+            if (had && had->key.meshNumbering == key.meshNumbering)
+                have->origin = had->origin;
             made(m, had.get(), key, true);
+            continue;
+        }
+        // The file's mesh again, a first edit undone or given back before the
+        // view followed it: it has been prepared.
+        if (have && have->PreparedOf(document)) {
+            const PreparedMesh had{.key = have->key};
+            const bool swapped = !have->copy;
+            if (swapped)
+                GiveBack(*have);
+            have->key = key;
+            if (swapped)
+                made(m, &had, key, false);
             continue;
         }
         // Unmodelled: the view's numbering is the weld's, so a selection in it

@@ -13,6 +13,15 @@
 
 namespace whiteout::flakes {
 
+/// Which numbering of a mesh the actor on screen has to be readable in
+/// (edit/drawn_file.h). A first edit swaps the file's mesh for the copy it was
+/// prepared as and its undo swaps them back, and the picture is both's.
+enum class DrawnAs : u8 {
+    Document, ///< The document's, whichever it holds.
+    Either,   ///< That, or the copy's: the levels edit the copy.
+    Exactly,  ///< Drawn from the document's own mesh: its vertices are written one by one.
+};
+
 struct WorkspaceTraits {
     Workspace workspace;
     /// Pins the actor at its bind unless its host says otherwise, holds its
@@ -32,33 +41,34 @@ struct WorkspaceTraits {
     /// The pose feed shows a body edit, so a rebuild the actor is behind by
     /// bodies alone for waits for the way out while its rigid stage does.
     bool bodiesWait;
+    DrawnAs drawn;
 };
 
 /// In the enum's order.
 inline constexpr std::array<WorkspaceTraits, kWorkspaceCount> kWorkspaceTraits{{
-    //                     rests  bakes  lod    leave  holds  bodies
-    {Workspace::Preview,    false, true,  true,  false, false, false},
-    {Workspace::Nodes,      true,  false, false, true,  false, false},
+    //                     rests  bakes  lod    leave  holds  bodies drawn
+    {Workspace::Preview,    false, true,  true,  false, false, false, DrawnAs::Document},
+    {Workspace::Nodes,      true,  false, false, true,  false, false, DrawnAs::Document},
     // Materials animate, and an edit is judged in motion
     // (EDIT_MODE_MATERIALS_DESIGN.md §2.2); Profiles judges a set the same way.
-    {Workspace::Materials,  false, true,  false, true,  false, false},
-    {Workspace::Animations, false, false, false, true,  false, false},
+    {Workspace::Materials,  false, true,  false, true,  false, false, DrawnAs::Document},
+    {Workspace::Animations, false, false, false, true,  false, false, DrawnAs::Document},
     // At rest a pivot rig is drawn at its stored positions, which is what the
     // pick is cast against (EDIT_MODE_MESH_DESIGN.md §2.2); UV and Normals pick
     // on the same cast.
-    {Workspace::Mesh,       true,  false, true,  true,  false, false},
+    {Workspace::Mesh,       true,  false, true,  true,  false, false, DrawnAs::Either},
     // Skin opens at Rest, where every skin matrix of a pivot rig is the
     // identity and the posed cast is the stored positions; the pose strip moves
     // it from there (EDIT_MODE_SKIN_DESIGN.md §2.2, §11.1).
-    {Workspace::Skin,       true,  false, false, true,  false, false},
-    {Workspace::Profiles,   false, true,  false, true,  false, false},
-    {Workspace::Uv,         true,  false, false, true,  false, false},
+    {Workspace::Skin,       true,  false, false, true,  false, false, DrawnAs::Exactly},
+    {Workspace::Profiles,   false, true,  false, true,  false, false, DrawnAs::Document},
+    {Workspace::Uv,         true,  false, false, true,  false, false, DrawnAs::Either},
     // The Workshop plays: its preview is a donor animation in motion.
-    {Workspace::Workshop,   false, true,  false, true,  false, false},
+    {Workspace::Workshop,   false, true,  false, true,  false, false, DrawnAs::Document},
     // Physics fits and previews from rest (WEM_PHYSICS_DESIGN.md §9).
-    {Workspace::Physics,    true,  false, false, true,  false, true},
-    {Workspace::Effects,    false, true,  false, true,  true,  false},
-    {Workspace::Normals,    true,  false, false, true,  false, false},
+    {Workspace::Physics,    true,  false, false, true,  false, true,  DrawnAs::Document},
+    {Workspace::Effects,    false, true,  false, true,  true,  false, DrawnAs::Document},
+    {Workspace::Normals,    true,  false, false, true,  false, false, DrawnAs::Either},
 }};
 
 static_assert(

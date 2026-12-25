@@ -4,6 +4,7 @@
 #include "documents/document_manager.h"
 #include "documents/model_formats.h"
 #include "documents/playback_controller.h"
+#include "edit/conform.h"
 #include "edit/edit_scope.h"
 #include "localization.h"
 #include "session/storage_session.h"
@@ -87,7 +88,7 @@ bool DocumentLoader::OpenModelAsync(const fs::path& path) {
     if (format && IsInterchangeKind(format->kind)) {
         ReadWemDocumentAsync(path, [this, path](std::shared_ptr<io::WemDocument> document) {
             if (document)
-                OpenWemAs(path, std::move(document), ProfileId::Count);
+                OpenWemWhenReady(path, std::move(document), ProfileId::Count);
         });
         return true;
     }
@@ -96,10 +97,11 @@ bool DocumentLoader::OpenModelAsync(const fs::path& path) {
     // The game FIRST: which storage this load needs is decided by the file, so
     // asking about the slot before this would ask about the wrong one.
     session_.FollowModelGame(path, pendingWemProfile_);
-    if (!session_.DocumentOpenWouldWait())
+    const auto provider = session_.SharedProvider();
+    if (!session_.WouldWait(provider))
         return OpenDocument(path, effect);
 
-    session_.PreloadForDocumentAsync([this, path, effect] {
+    session_.PrepareAsync(provider, [this, path, effect] {
         // Opened, failed or cancelled, the document opens either way: a model
         // that needs no storage still loads, and one that does reports its own
         // miss rather than being silently dropped.
@@ -146,11 +148,13 @@ namespace wem = ::whiteout::models::wem;
 /// An FBX, OBJ or glTF states its rig with explicit binds, which the editor
 /// does not edit (edit_scope.h). Restated once here, as the profile its
 /// `Generic` set is drawn as, the tab holds the skeleton every spawn draws; a
-/// model with no nodes has nothing to restate but still names a rig.
+/// model with no nodes has nothing to restate but still names a rig. The tab
+/// opens in Edit Mode, so what the editor adds is found on this task too.
 void RestateAsDrawn(wem::Document& document) {
     wem::RetargetSkeleton(document, edit::DrawnProfile(ProfileId::Generic));
     for (wem::Model& model : document.models)
         model.nodes.rig = wem::RigConvention::PivotRelative;
+    edit::ConformForEditing(document);
 }
 
 /// The document an interchange file opens as, by its format, its numbers read
@@ -220,6 +224,26 @@ void DocumentLoader::Refuse(const fs::path& path, const std::string& why) {
         onOpenRefused_(path, why);
 }
 
+ProfileId DocumentLoader::SettledProfile(const io::WemDocument& document, ProfileId profile) const {
+    if (profile == ProfileId::Count)
+        profile = preferredWemProfile_;
+    return profile == ProfileId::Count ? io::DefaultWemProfile(document.document) : profile;
+}
+
+void DocumentLoader::OpenWemWhenReady(const fs::path& path, std::shared_ptr<io::WemDocument> document,
+                                      ProfileId profile) {
+    profile = SettledProfile(*document, profile);
+    session_.FollowModelGame(path, profile);
+    const auto provider = session_.SharedProvider();
+    if (!session_.WouldWait(provider)) {
+        OpenWemAs(path, std::move(document), profile);
+        return;
+    }
+    session_.PrepareAsync(provider, [this, path, document = std::move(document), profile] {
+        OpenWemAs(path, document, profile);
+    });
+}
+
 bool DocumentLoader::OpenWemAs(const fs::path& path, std::shared_ptr<io::WemDocument> document,
                                ProfileId profile) {
     std::string why;
@@ -229,10 +253,7 @@ bool DocumentLoader::OpenWemAs(const fs::path& path, std::shared_ptr<io::WemDocu
         Refuse(path, why);
         return false;
     }
-    if (profile == ProfileId::Count)
-        profile = preferredWemProfile_;
-    if (profile == ProfileId::Count)
-        profile = io::DefaultWemProfile(document->document);
+    profile = SettledProfile(*document, profile);
 
     // Both before OpenDocument: the game follow inside it needs the profile to
     // know which storage to point the shared provider at. A `.wem` whose textures
@@ -294,36 +315,23 @@ bool DocumentLoader::OpenDocument(const fs::path& path, bool effect, std::string
         title = TitleOf(path);
     // All documents share one configured game provider, so the CASC/MPQ/install
     // set is identical across tabs.
-    const bool opened =
-        documents_.Open(session_.SharedProvider(), std::move(title), [&](Document& doc) {
+    return documents_.Open(session_.SharedProvider(), std::move(title), [&](Document& doc) {
             // SetPE1BasePath on a scene with an external provider updates only the
             // template cache's base path, not the shared provider's: set its local
             // file root directly so sibling textures resolve.
             session_.Provider().SetBasePath(path.parent_path());
-            return effect ? LoadEffectInto(doc, path) : LoadModelInto(doc, path);
+            return effect ? LoadEffectInto(doc, path)
+                          : LoadModelInto(doc, path, /*opening=*/true);
         });
-    if (opened && onInterchangeOpened_ && documents_.ActiveState().interchangeDocument)
-        onInterchangeOpened_();
-    return opened;
 }
 
 bool DocumentLoader::OpenStorageDocument(const std::string& archivePath, bool effect,
                                          std::shared_ptr<io::IContentProvider> provider,
                                          std::optional<bool> heroes) {
-    const auto open = [=, this] { return OpenStorageDocumentNow(archivePath, effect, provider, heroes); };
-    // The Storage Explorer's provider opens its storage on first read, and for a
-    // double-clicked model that read is this load: put a bar in front of it.
-    if (auto* fp = dynamic_cast<io::FileContentProvider*>(provider.get())) {
-        const io::StorageState state = fp->StoragesState();
-        if (state != io::StorageState::Open && state != io::StorageState::Failed) {
-            session_.RunStorageOpenTask(*fp, [this, open, provider](bool) {
-                if (!session_.ReadOwCatalogFirst(provider, open))
-                    open();
-            });
-            return true;
-        }
-    }
-    return session_.ReadOwCatalogFirst(provider, open) || open();
+    if (!session_.WouldWait(provider))
+        return OpenStorageDocumentNow(archivePath, effect, provider, heroes);
+    session_.PrepareAsync(provider, [=, this] { OpenStorageDocumentNow(archivePath, effect, provider, heroes); });
+    return true;
 }
 
 bool DocumentLoader::OpenStorageDocumentNow(const std::string& archivePath, bool effect,
@@ -425,7 +433,7 @@ RenderMode DocumentLoader::ProbeWc3RenderMode(io::IContentProvider& provider,
     return RenderMode::SD;
 }
 
-bool DocumentLoader::LoadModelInto(Document& doc, const fs::path& path) {
+bool DocumentLoader::LoadModelInto(Document& doc, const fs::path& path, bool opening) {
     doc.state.modelPath = path;
     service_.Scene().SetPE1BasePath(path.parent_path());
 
@@ -454,7 +462,21 @@ bool DocumentLoader::LoadModelInto(Document& doc, const fs::path& path) {
                          io::PathToUtf8(path).c_str());
             return false;
         }
-        model::Actor* hero = service_.Loader().SpawnWemDocument(*document, drawn);
+        // Kept on the document because Edit Mode's gate asks what the tab was
+        // OPENED from rather than what adapter is drawing it: a `.wem` of an
+        // `.m3` opened as Warcraft III is drawn through an `MdxModelAdapter`
+        // too, and that is the retarget EDIT_MODE_DESIGN.md §1.1 forbids.
+        // Resolved the same way SpawnWemDocument resolves it, so the two agree.
+        doc.state.interchangeDocument = document;
+        doc.state.interchangeProfile =
+            pendingWemProfile_ == ::whiteout::models::wem::ProfileId::Count
+                ? io::DefaultWemProfile(document->document)
+                : pendingWemProfile_;
+        // Edit Mode draws what it edits from its own copy: only what it leaves
+        // to be viewed is drawn here.
+        const bool edited = opening && onInterchangeOpened_ && onInterchangeOpened_();
+        model::Actor* hero =
+            edited ? playback_.FocusActor() : service_.Loader().SpawnWemDocument(*document, drawn);
         if (!hero) {
             // A new model has no path to name, so it is named by what it calls
             // itself, which is the only name it has.
@@ -462,16 +484,6 @@ bool DocumentLoader::LoadModelInto(Document& doc, const fs::path& path) {
                          path.empty() ? document->name.c_str() : io::PathToUtf8(path).c_str());
             return false;
         }
-        // Kept on the document because Edit Mode's gate asks what the tab was
-        // OPENED from rather than what adapter is drawing it: a `.wem` of an
-        // `.m3` opened as Warcraft III is drawn through an `MdxModelAdapter`
-        // too, and that is the retarget EDIT_MODE_DESIGN.md §1.1 forbids.
-        // Resolved the same way SpawnWemDocument resolved it, so the two agree.
-        doc.state.interchangeDocument = document;
-        doc.state.interchangeProfile =
-            pendingWemProfile_ == ::whiteout::models::wem::ProfileId::Count
-                ? io::DefaultWemProfile(document->document)
-                : pendingWemProfile_;
         playback_.OnModelLoaded(doc.state, hero, path);
         return true;
     }

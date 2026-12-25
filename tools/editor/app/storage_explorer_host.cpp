@@ -85,6 +85,7 @@ void StorageExplorerHost::SetOpen(bool on) {
         // provider: the viewer wants the path, not the bytes.
         explorer_->SetOnActivate([this](const tools::ActivatedFile& file) { Route(file); });
         ApplyGameKeys(*explorer_);
+        PrepareWhatItOpens(*explorer_);
         // Before Sync, which prefers the restored game over the settings
         // profile: where the panel points is the user's own setting.
         explorer_->RestoreState(LoadStorageExplorerState());
@@ -119,6 +120,16 @@ void StorageExplorerHost::ApplyGameKeys(tools::StorageExplorer& panel) {
     });
 }
 
+// The panel's listing is there at once; the thumbnails, whose models read their
+// game's catalog as any model does, wait for it.
+void StorageExplorerHost::PrepareWhatItOpens(tools::StorageExplorer& panel) {
+    panel.SetOnOpened([this, &panel] {
+        const auto reading = std::make_shared<bool>(true);
+        panel.HoldThumbnailsFor(reading);
+        session_.PrepareQuietly(panel.Provider(), [reading] {});
+    });
+}
+
 void StorageExplorerHost::Shutdown() {
     pick_ = nullptr;
     pickMany_ = nullptr;
@@ -134,6 +145,7 @@ void StorageExplorerHost::MakePicker() {
     picker_->SetOnActivate([this](const tools::ActivatedFile& file) { RoutePick(file); });
     picker_->SetOnActivateMany([this](const std::vector<tools::ActivatedFile>& files) { RoutePickMany(files); });
     ApplyGameKeys(*picker_);
+    PrepareWhatItOpens(*picker_);
     picker_->SetGameLocked(true);
     picker_->SetTypesLocked(true);
     // Walked once for every kind, so a texture pick after an effect pick

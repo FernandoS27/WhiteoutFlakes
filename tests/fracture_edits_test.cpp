@@ -311,7 +311,7 @@ TEST_CASE("G-F5 a hand edit is carried, and a deleted whole mesh rejoined", "[fr
     {
         Broken broken = Break(16, true, false);
         Mesh& outside = broken.document.models[0].meshes[0];
-        auto positions = outside.attributes.get<Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
+        auto positions = outside.attributes.edit<Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
         const Vector3f corner(kWidth / 2, kDepth / 2, kHeight);
         const Vector3f moved = corner + Vector3f(25.0f, 0.0f, 0.0f);
         u32 found = 0;

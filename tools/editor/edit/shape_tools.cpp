@@ -542,7 +542,7 @@ void MarkCopiedEdges(const wem::Mesh& before, wem::Mesh& mesh,
     const geom::Topology& topology = std::as_const(mesh).topology();
     for (const char* name : {geom::names::kSharp, geom::names::kSeam}) {
         const auto from = before.attributes.get<const u8>(name, geom::Domain::Edge);
-        const auto to = mesh.attributes.get<u8>(name, geom::Domain::Edge);
+        const auto to = mesh.attributes.edit<u8>(name, geom::Domain::Edge);
         for (u32 e = 0; !from.empty() && e < topology.edgeCount() && e < to.size(); ++e) {
             const auto h = geom::Topology::halfedge(geom::EdgeId(e), 0);
             const auto &a = made[topology.from(h).value()], &b = made[topology.to(h).value()];

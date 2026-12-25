@@ -388,7 +388,7 @@ void ModelLoader::PreloadD4ParticleModel(Actor& owner, i32 snoId, u32 lookHash, 
         return;
     for (const auto& tex : m->adapter->GetTextures()) {
         if (!tex.sharedKey.empty())
-            owner.assetSlots.push_back(
+            owner.assetClaims.push_back(
                 rs_.Assets().Acquire(AssetKind::Texture, assets::kSoleSubKind, ContentRef::FromPath(tex.sharedKey)));
     }
 }
@@ -736,7 +736,7 @@ void ModelLoader::SetupD3Actor(Actor& actor, const std::shared_ptr<io::D3ModelAd
     // the shading model's later Acquire lands on these already-loaded slots.
     for (u32 k = 1; k < static_cast<u32>(io::D3CoreTexture::Count); ++k) {
         const auto kind = static_cast<io::D3CoreTexture>(k);
-        actor.assetSlots.push_back(rs_.Assets().Acquire(
+        actor.assetClaims.push_back(rs_.Assets().Acquire(
             AssetKind::Texture, profiles::diablo3::D3CoreTextureSubKind(kind),
             profiles::diablo3::D3CoreTextureRef(rs_.Scene().ActiveContentProvider(), kind)));
     }
@@ -1402,24 +1402,6 @@ void ModelLoader::DestroyActor(u32 handle) {
     if (a.role == ActorRole::PE1)
         rs_.Scene().DecrementPE1Instances();
 
-    // Release any AssetManager slots the actor holds — both the
-    // per-attachment slots populated by UpdateAttachments and the
-    // template-prefetched ones in `assetSlots`. Without these
-    // releases each model load leaks one ChildModel slot per child
-    // path, and (because ChildModel slots own a parsed ModelTemplate
-    // with GPU geosets + texture refs) memory grows without bound
-    // across model switches.
-    for (auto& aslot : a.attachmentSlots) {
-        if (aslot.assetSlot != 0) {
-            rs_.Assets().Release(aslot.assetSlot);
-            aslot.assetSlot = 0;
-        }
-    }
-    for (auto slot : a.assetSlots) {
-        if (slot != 0)
-            rs_.Assets().Release(slot);
-    }
-    a.assetSlots.clear();
     rs_.Replaceables().UnregisterModel(a);
     if (rs_.Pipeline().Gfx())
         a.ReleaseGPU(*rs_.Pipeline().Gfx());
@@ -1555,7 +1537,7 @@ void ModelLoader::SetAttachmentConfigs(u32 handle, const std::vector<AttachmentC
         Actor::AttachmentSlot slot;
         slot.config = cfg;
         slot.loaded = cfg.modelPath.empty();
-        mi->attachmentSlots.push_back(slot);
+        mi->attachmentSlots.push_back(std::move(slot));
     }
 }
 
@@ -1589,7 +1571,7 @@ void ModelLoader::PreloadChildTemplates(Actor& a, const ModelTemplate& tmpl) {
             continue;
         if (!seenPkb.insert(ce.pkbPath).second)
             continue;
-        a.assetSlots.push_back(
+        a.assetClaims.push_back(
             rs_.Assets().Acquire(assets::AssetKind::Effect, assets::kSoleSubKind, ce.pkbPath));
     }
 }
@@ -1597,20 +1579,17 @@ void ModelLoader::PreloadChildTemplates(Actor& a, const ModelTemplate& tmpl) {
 void ModelLoader::PreloadChildTemplates(Actor& a, const std::vector<PE1EmitterConfig>& pe1Cfgs,
                                         const std::vector<AttachmentConfig>& attachCfgs) {
     // Acquire one ChildModel slot per unique path the actor's template
-    // references. The SlotId stays on `a.assetSlots` for the actor's
+    // references. The claim stays on `a.assetClaims` for the actor's
     // lifetime so the host pump's fetch + parse work is amortized
-    // across every birth / attachment-load. DestroyActor releases the
-    // refs. Attachment paths share with the per-slot
-    // attachmentSlots[i].assetSlot (set later in UpdateAttachments) —
-    // both refs point at the same slot via pathToSlot_ dedup, so the
-    // refcount math is correct.
+    // across every birth / attachment-load. Attachment paths share the
+    // slot with attachmentSlots[i].asset (set later in UpdateAttachments).
     std::unordered_set<std::string> seen;
     auto hold = [&](const std::string& path) {
         if (path.empty())
             return;
         if (!seen.insert(path).second)
             return;
-        a.assetSlots.push_back(
+        a.assetClaims.push_back(
             rs_.Assets().Acquire(assets::AssetKind::Model, assets::kSoleSubKind, path));
     };
     for (const auto& cfg : pe1Cfgs)
@@ -2868,7 +2847,7 @@ void ModelLoader::FinishNativeActor(Actor& actor, const std::shared_ptr<IModelSo
         // What it reflects, with the model rather than on the first draw
         // (SetupD3Actor's note).
         if (const std::string& cube = OwCache().Environment().reflections; !cube.empty())
-            actor.assetSlots.push_back(rs_.Assets().Acquire(
+            actor.assetClaims.push_back(rs_.Assets().Acquire(
                 AssetKind::Texture, assets::kTextureCubeSubKind, ContentRef::FromPath(cube)));
         actor.shadingModel = core::ShadingModelId::OwStandard;
         return;
@@ -3398,7 +3377,7 @@ void ModelLoader::PreloadModelParticleGeometry(u32 handle, const std::string& ke
                                    ? ContentRef::FromFileId(static_cast<u32>(
                                          std::strtoul(tex.sharedKey.c_str() + 1, nullptr, 10)))
                                    : ContentRef::FromPath(tex.sharedKey);
-        a->assetSlots.push_back(
+        a->assetClaims.push_back(
             rs_.Assets().Acquire(AssetKind::Texture, assets::kSoleSubKind, ref));
     }
 #else
@@ -3454,7 +3433,7 @@ void ModelLoader::PreloadSc2ModelParticle(Actor& owner, const std::string& key) 
         const assets::AssetSubKind subKind = tex.cubeMap      ? assets::kTextureCubeSubKind
                                              : tex.linearData ? assets::kTextureLinearSubKind
                                                               : assets::kSoleSubKind;
-        owner.assetSlots.push_back(rs_.Assets().Acquire(AssetKind::Texture, subKind, ref));
+        owner.assetClaims.push_back(rs_.Assets().Acquire(AssetKind::Texture, subKind, ref));
     }
 }
 #endif
@@ -3644,8 +3623,7 @@ void ModelLoader::UploadStagedTextures(Actor& mi) {
             const assets::AssetSubKind subKind = st.cubeMap      ? assets::kTextureCubeSubKind
                                                  : st.linearData ? assets::kTextureLinearSubKind
                                                                  : assets::kSoleSubKind;
-            const auto slot = rs_.Assets().Acquire(AssetKind::Texture, subKind, ref);
-            mi.render.textures->BindSlot(id, slot, st.wrapFlags);
+            mi.render.textures->BindSlot(id, rs_.Assets().Acquire(AssetKind::Texture, subKind, ref), st.wrapFlags);
             continue;
         }
         // Synthetic (no path, just CPU-side pixels — e.g. the 4x4 white

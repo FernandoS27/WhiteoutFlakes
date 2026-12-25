@@ -27,7 +27,7 @@ wem::Mesh Box(f32 half, const Vector3f& at, const char* name) {
     geom::PrimitiveParams p;
     p.size = Vector3f(half, half, half);
     wem::Mesh mesh = geom::MakeBox(p);
-    for (Vector3f& v : mesh.attributes.get<Vector3f>(geom::names::kPosition, geom::Domain::Vertex))
+    for (Vector3f& v : mesh.attributes.edit<Vector3f>(geom::names::kPosition, geom::Domain::Vertex))
         v = Vector3f(v.x + at.x, v.y + at.y, v.z + at.z);
     mesh.name = name;
     mesh.recomputeBounds();

@@ -566,6 +566,9 @@ i32 RunViewer(renderer::RenderService& renderer, renderer::SceneManager& scene,
     ViewerApp app(renderer);
     if (!interactive)
         app.Edit().UseBuiltInDefaults();
+    // A bench measures what a person sees, and an agent's instance is used like theirs.
+    if (!interactive && mode != RunMode::FrameBench && mode != RunMode::McpStdio)
+        app.Edit().AnswerOnTheSpot();
     if (options.optimize) {
         ConversionOptimize every;
         every.ask = false;

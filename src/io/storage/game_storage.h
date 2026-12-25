@@ -15,7 +15,6 @@
 #include "storage_source.h"
 #include "whiteout/flakes/enums.h" // ProductId
 
-#include <atomic>
 #include <memory>
 #include <string>
 #include <vector>
@@ -36,9 +35,9 @@ public:
 
     // First hit wins. False leaves `out` untouched. @p root, when given,
     // receives the root of the source that answered.
-    bool Read(const std::string& path, SourceRead& out, std::string* root = nullptr) const;
+    bool Read(const std::string& path, Wc3ArtTier tier, SourceRead& out, std::string* root = nullptr) const;
     // The source opened at @p root alone, however it is spelled.
-    bool ReadFrom(const std::string& root, const std::string& path, SourceRead& out) const;
+    bool ReadFrom(const std::string& root, const std::string& path, Wc3ArtTier tier, SourceRead& out) const;
     bool ReadById(u32 fileId, SourceRead& out) const;
     // First source that recognises the name wins, 0 when none does.
     u32 FileIdForPath(const std::string& path) const;
@@ -90,9 +89,9 @@ class StorageBuilder {
 public:
     explicit StorageBuilder(ProductId game) : game_(game) {}
 
-    // Warcraft III's TVFS mod chain, led by the overlay that the tier
-    // `artTier` points at selects. Only this product has one.
-    StorageBuilder& ModChain(const std::atomic<Wc3ArtTier>* artTier);
+    // Warcraft III's TVFS mod chain, led by the overlay of the tier a read
+    // asks for. Only this product has one.
+    StorageBuilder& ModChain();
 
     // Read by fileDataID. World of Warcraft's root is keyed that way.
     StorageBuilder& FileIds();
@@ -135,7 +134,7 @@ public:
 
 private:
     ProductId game_;
-    const std::atomic<Wc3ArtTier>* artTier_ = nullptr;
+    bool modChain_ = false;
     bool fileIds_ = false;
     bool frameSuffixFallback_ = false;
     bool assetPrefixes_ = false;

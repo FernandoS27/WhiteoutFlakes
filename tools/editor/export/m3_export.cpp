@@ -844,7 +844,7 @@ public:
     /// The decoded copy named @p name, or nothing when the mod ships none.
     std::optional<tx::Texture> Read(const std::string& name) const {
         io::SourceRead read;
-        if (!storage_->Read(kWar3ModTextureDir + export_text::Lower(name), read) ||
+        if (!storage_->Read(kWar3ModTextureDir + export_text::Lower(name), Wc3ArtTier::Classic, read) ||
             read.data.empty())
             return std::nullopt;
         return DecodeTexture(read.data, ".dds").texture;

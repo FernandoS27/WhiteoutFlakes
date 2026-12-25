@@ -43,10 +43,15 @@ CollectionsBinding BindCollectionsPiece(const ::whiteout::m2::Model& character,
 }
 
 void WowCharacterAppearance::SetContentProvider(io::IContentProvider* provider) {
-    if (provider_ == provider)
-        return;
+    // Each tab opened from a storage has a provider of its own: the tables are
+    // the install's, and what a character has on is the tab's.
+    const io::InstallRef from(provider);
+    if (!from.Same(install_))
+        Clear();
+    else if (provider_ != provider)
+        byModel_.clear();
+    install_ = from;
     provider_ = provider;
-    Clear();
 }
 
 u32 WowCharacterAppearance::ModelFileId(const ContentRef& ref) const {
@@ -84,11 +89,11 @@ bool WowCharacterAppearance::Prewarm(io::ProgressMonitor* progress) {
 }
 
 bool WowCharacterAppearance::Read(Prepared& prepared, io::ProgressMonitor* progress) {
-    return prepared.provider && prepared.tables.Load(*prepared.provider, progress);
+    return prepared.from.provider && prepared.tables.Load(*prepared.from.provider, progress);
 }
 
 void WowCharacterAppearance::Adopt(Prepared&& prepared) {
-    if (provider_ == prepared.provider && !tables_.Loaded() && prepared.tables.Loaded())
+    if (install_.Same(prepared.from) && !tables_.Loaded() && prepared.tables.Loaded())
         tables_ = std::move(prepared.tables);
 }
 

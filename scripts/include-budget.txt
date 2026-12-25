@@ -94,7 +94,9 @@ forbid tools/editor/edit/edit_document.h  externals/WhiteoutLib/include/whiteout
 # 341 (295): C, T.
 # 342: edit/envelope_preview.cpp: the envelope preview as a gesture of the session, which a save applies and an undo takes back (INTEGRATION_FIX_PLAN.md, B1).
 # 343: edit/host/off_frame_host.cpp: the bake of the pose stages off the frame, cut from edit/host/edit_document.cpp (INTEGRATION_FIX_PLAN.md, F1).
-reach tools/editor/edit/edit_session.h    343
+# 346: edit/mesh_pick.cpp and edit/mesh_stats.cpp: the pick tree and the counts as values derived from the session; edit/held_memory.cpp: what an undo step holds, measured over every kind of edit, for the undo limit in bytes (PERFORMANCE_FIX_DESIGN.md).
+# 348: edit/edit_session_live.cpp, the open gesture out of edit/edit_session.cpp; and edit/element_answers.cpp, what a selection is asked over and over, out of edit/element_edits.cpp: both were over their line ceilings.
+reach tools/editor/edit/edit_session.h    348
 # 37: M1's shot scenarios, harness/shots/*.cpp: ViewerUI's members, which include ui/viewer_ui.h and what their scenarios name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.2).
 # 47: M3's key files, ui/*_keys.cpp: ViewerUI's members, which include ui/viewer_ui.h and what their sections name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.3).
 # 53: M5's files cut along the panels' sections (ui/physics_inspector_*, node_*_form, material_forms_*, curve_window_*, soft_effect_forms), which include what their methods name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.5).
@@ -158,7 +160,8 @@ reach tools/editor/documents/document.h   232
 # 165 (158): C, T.
 # 166: edit/host/off_frame_host.cpp: the bake of the pose stages off the frame, cut from edit/host/edit_document.cpp (INTEGRATION_FIX_PLAN.md, F1).
 # 167: the Wardrobe asks which workspace is up, ui/workspaces/preview/wardrobe_kit.cpp (specs/D4_WARDROBE_MODE_DESIGN.md).
-reach tools/editor/edit/edit_document.h     167
+# 168: ui/animation_window.cpp: an animation file attached or detached drops the entry being converted from the model (PERFORMANCE_FIX_DESIGN.md).
+reach tools/editor/edit/edit_document.h     168
 # 104: the Soft Body's panel, view and strip (ui/soft_*.cpp).
 # 105: the game's name pickers read the tab's storage (ui/game_names_ui.cpp, EDIT_MODE_SC2_PROFILE_PLAN.md S6.0).
 # 106: the test ground and aim marker, ui/workspaces/workshop/pose_stages/game_stage_preview_overlay.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S7.4-S7.5).
@@ -295,7 +298,9 @@ reach tools/editor/edit/mesh_edits.h          64
 # 153: ui/workspaces/materials/material_forms_sc2_layer.cpp: the SC2 layer list, source and form, out of material_forms_sc2.cpp, which was over its line ceiling.
 # 154 (153): C, T.
 # 155: edit/envelope_preview.cpp: the envelope preview as a gesture of the session, which a save applies and an undo takes back (INTEGRATION_FIX_PLAN.md, B1).
-reach tools/editor/edit/node_edits.h          155
+# 157: edit/conform.cpp: what a document is given before it is edited, on the task that makes it; edit/held_memory.cpp: what an undo step holds, measured over every kind of edit, for the undo limit in bytes (PERFORMANCE_FIX_DESIGN.md).
+# 158: edit/edit_session_live.cpp, the open gesture out of edit/edit_session.cpp: it was over its line ceiling.
+reach tools/editor/edit/node_edits.h          158
 # 63: the Soft Body's sources: its edits are PhysicsEdits (edit/soft_edits.h).
 # 64: the StarCraft material verbs and forms, material_sc2.cpp and material_forms_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4).
 # 65: X9's Pushed by, now ui/sc2_forces_form.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X9).
@@ -425,7 +430,8 @@ reach tools/editor/edit/node_view.h           66
 # 43: ui/workspaces/animations/animation_dope_names.cpp: the dope sheet's names column, whose title gives the track bar back.
 # 46 (43): C, T.
 # 47: edit/host/off_frame_host.cpp: the bake of the pose stages off the frame, cut from edit/host/edit_document.cpp (INTEGRATION_FIX_PLAN.md, F1).
-reach tools/editor/edit/timeline_state.h      47
+# 48: edit/edit_session_live.cpp, the open gesture out of edit/edit_session.cpp: it was over its line ceiling.
+reach tools/editor/edit/timeline_state.h      48
 # 48: the Soft Body's panel, view and strip read the Workshop's state.
 # 54 (51): R, A.
 # 57: G3's gates, harness/key_map_check.cpp, workspace_tour_check.cpp and settings_round_trip.cpp (MAINTAINABILITY_REDESIGN_PLAN.md section 3.3).
@@ -464,7 +470,9 @@ reach tools/editor/documents/workshop_state.h  63
 # 150 (146): C, T.
 # 151: edit/envelope_preview.cpp: the envelope preview as a gesture of the session, which a save applies and an undo takes back (INTEGRATION_FIX_PLAN.md, B1).
 # 152: edit/host/off_frame_host.cpp: the bake of the pose stages off the frame, cut from edit/host/edit_document.cpp (INTEGRATION_FIX_PLAN.md, F1).
-reach externals/WhiteoutLib/include/whiteout/models/wem/converters.h           152
+# 153: edit/held_memory.cpp: what an undo step holds, measured over every kind of edit, for the undo limit in bytes (PERFORMANCE_FIX_DESIGN.md).
+# 155: edit/edit_session_live.cpp, the open gesture out of edit/edit_session.cpp; and edit/element_answers.cpp, what a selection is asked over and over, out of edit/element_edits.cpp: both were over their line ceilings.
+reach externals/WhiteoutLib/include/whiteout/models/wem/converters.h           155
 # 109: the Soft Body's sources, by scene_edits.h.
 # 110: the StarCraft material verbs and forms, material_sc2.cpp and material_forms_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4).
 # 112: the StarCraft half of the effect overlay, ui/workspaces/effects/effect_overlay_sc2.cpp (EDIT_MODE_SC2_EFFECTS_PLAN.md X0), and one source already past the line before it.
@@ -603,7 +611,9 @@ reach externals/WhiteoutLib/include/whiteout/models/wem/optimize.h             2
 # 322: edit/envelope_preview.cpp: the envelope preview as a gesture of the session, which a save applies and an undo takes back (INTEGRATION_FIX_PLAN.md, B1).
 # 323: edit/host/off_frame_host.cpp: the bake of the pose stages off the frame, cut from edit/host/edit_document.cpp (INTEGRATION_FIX_PLAN.md, F1).
 # 324: edit/rig_edits.cpp asks the library's nodes/remove.h whether one rig already rides the other (INTEGRATION_FIX_PLAN.md, B5).
-reach externals/WhiteoutLib/include/whiteout/models/wem/diagnostics.h         324
+# 325: edit/held_memory.cpp: what an undo step holds, measured over every kind of edit, for the undo limit in bytes (PERFORMANCE_FIX_DESIGN.md).
+# 327: edit/edit_session_live.cpp, the open gesture out of edit/edit_session.cpp; and edit/element_answers.cpp, what a selection is asked over and over, out of edit/element_edits.cpp: both were over their line ceilings.
+reach externals/WhiteoutLib/include/whiteout/models/wem/diagnostics.h         327
 # 120: the StarCraft material verbs and forms, material_sc2.cpp and material_forms_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4).
 # 128 (126): P, R.
 # 129: G3's gates, harness/key_map_check.cpp, workspace_tour_check.cpp and settings_round_trip.cpp (MAINTAINABILITY_REDESIGN_PLAN.md section 3.3).
@@ -635,7 +645,9 @@ reach externals/WhiteoutLib/include/whiteout/models/m2/structures.h           17
 # 158 (155): C, T.
 # 159: edit/envelope_preview.cpp: the envelope preview as a gesture of the session, which a save applies and an undo takes back (INTEGRATION_FIX_PLAN.md, B1).
 # 160: edit/host/off_frame_host.cpp: the bake of the pose stages off the frame, cut from edit/host/edit_document.cpp (INTEGRATION_FIX_PLAN.md, F1).
-reach externals/WhiteoutLib/include/whiteout/models/m3/structures.h           160
+# 161: edit/held_memory.cpp: what an undo step holds, measured over every kind of edit, for the undo limit in bytes (PERFORMANCE_FIX_DESIGN.md).
+# 163: edit/edit_session_live.cpp, the open gesture out of edit/edit_session.cpp; and edit/element_answers.cpp, what a selection is asked over and over, out of edit/element_edits.cpp: both were over their line ceilings.
+reach externals/WhiteoutLib/include/whiteout/models/m3/structures.h           163
 # 105: the StarCraft material verbs and forms, material_sc2.cpp and material_forms_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4).
 # 114 (112): P, R.
 # 115: G3's gates, harness/key_map_check.cpp, workspace_tour_check.cpp and settings_round_trip.cpp (MAINTAINABILITY_REDESIGN_PLAN.md section 3.3).
@@ -649,7 +661,9 @@ reach externals/WhiteoutLib/include/whiteout/models/m3/structures.h           16
 # 153 (149): C, T.
 # 154: edit/envelope_preview.cpp: the envelope preview as a gesture of the session, which a save applies and an undo takes back (INTEGRATION_FIX_PLAN.md, B1).
 # 155: edit/host/off_frame_host.cpp: the bake of the pose stages off the frame, cut from edit/host/edit_document.cpp (INTEGRATION_FIX_PLAN.md, F1).
-reach externals/WhiteoutLib/include/whiteout/models/mdx/structures.h          155
+# 156: edit/held_memory.cpp: what an undo step holds, measured over every kind of edit, for the undo limit in bytes (PERFORMANCE_FIX_DESIGN.md).
+# 158: edit/edit_session_live.cpp, the open gesture out of edit/edit_session.cpp; and edit/element_answers.cpp, what a selection is asked over and over, out of edit/element_edits.cpp: both were over their line ceilings.
+reach externals/WhiteoutLib/include/whiteout/models/mdx/structures.h          158
 # 102: the drawn file (EDIT_MODE_SC2_PROFILE_PLAN.md S2), which crosses to the .mdx actor.
 # 104: the StarCraft material verbs and forms, material_sc2.cpp and material_forms_sc2.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S4).
 # 112 (110): P, R.
@@ -664,7 +678,9 @@ reach externals/WhiteoutLib/include/whiteout/models/mdx/structures.h          15
 # 151 (147): C, T.
 # 152: edit/envelope_preview.cpp: the envelope preview as a gesture of the session, which a save applies and an undo takes back (INTEGRATION_FIX_PLAN.md, B1).
 # 153: edit/host/off_frame_host.cpp: the bake of the pose stages off the frame, cut from edit/host/edit_document.cpp (INTEGRATION_FIX_PLAN.md, F1).
-reach externals/WhiteoutLib/include/whiteout/models/gltf/gltf.h               153
+# 154: edit/held_memory.cpp: what an undo step holds, measured over every kind of edit, for the undo limit in bytes (PERFORMANCE_FIX_DESIGN.md).
+# 156: edit/edit_session_live.cpp, the open gesture out of edit/edit_session.cpp; and edit/element_answers.cpp, what a selection is asked over and over, out of edit/element_edits.cpp: both were over their line ceilings.
+reach externals/WhiteoutLib/include/whiteout/models/gltf/gltf.h               156
 
 # ---- The whole picture --------------------------------------------------------
 # Headers under tools/ that reach 100 viewer sources or more.

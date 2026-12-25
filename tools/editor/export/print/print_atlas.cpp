@@ -175,7 +175,7 @@ std::optional<PrintAtlas> BakePrintAtlas(wem::Mesh& mesh, u32 resolution, f32 mm
         mesh.attributes.get<const Vector3f>(names::kPosition, geom::Domain::Vertex);
     {
         // One material's island never shares texels with another's.
-        const std::span<u8> seam = mesh.attributes.getOrCreate<u8>(names::uvSeam(0), geom::Domain::Edge, geom::AttrType::Bool);
+        const auto seam = mesh.attributes.getOrCreate<u8>(names::uvSeam(0), geom::Domain::Edge, geom::AttrType::Bool);
         std::fill(seam.begin(), seam.end(), u8{0});
         for (u32 e = 0; e < topology.edgeCount() && e < seam.size(); ++e) {
             const geom::EdgeId edge(e);
@@ -238,8 +238,8 @@ std::optional<PrintAtlas> BakePrintAtlas(wem::Mesh& mesh, u32 resolution, f32 mm
                 chart.push_back(i);
         }
         if (!chart.empty()) {
-            const std::span<Vector2f> atlas = mesh.attributes.get<Vector2f>(names::uv(0), geom::Domain::Halfedge);
-            const std::span<u8> seam = mesh.attributes.get<u8>(names::uvSeam(0), geom::Domain::Edge);
+            const auto atlas = mesh.attributes.edit<Vector2f>(names::uv(0), geom::Domain::Halfedge);
+            const auto seam = mesh.attributes.edit<u8>(names::uvSeam(0), geom::Domain::Edge);
             for (const u32 i : chart) {
                 for (const u32 f : islands.facesOf(i)) {
                     std::array<geom::HalfedgeId, 3> h;

@@ -14,6 +14,7 @@
 // Device-free.
 // ============================================================================
 
+#include "edit/derived_value.h"
 #include "edit/element_edits.h"
 #include "edit/uv_edit.h"
 #include "edit/uv_pick.h"
@@ -98,6 +99,9 @@ void InvalidateUvTargets(EditSession& session);
 /// Drops @p meshes' targets only, and leaves the checks until the release
 /// journals the drag: a drag frame rebuilds what it moved and nothing else.
 void InvalidateUvTargets(EditSession& session, std::span<const u32> meshes);
+/// A drag frame moved @p corners[i] of @p meshes[i]: their targets follow, and
+/// one is dropped only where the move cut or joined an island.
+void MoveUvTargets(const ElementScope& scope, std::span<const u32> meshes, std::span<const std::vector<u32>> corners);
 
 // ---- The chokepoint -----------------------------------------------------------
 
@@ -119,10 +123,9 @@ inline bool CommitUvEdit(const ElementScope& scope, UvEdit& edit) {
     return CommitUvEdit(scope.session, edit);
 }
 
-/// A drag or a projection that changed nothing had the file's mesh put back
-/// over the weld by `CommitUvEdit`: each of @p welded that is unmodelled again
-/// is reshaped live, so the actor goes back to it too.
-void FollowPutBack(EditSession& session, std::span<const u32> welded);
+/// A cancelled gesture: every mesh of @p edit as it was, on screen too, which
+/// its live writes reached.
+void GiveBackUvEdit(EditSession& session, const UvEdit& edit);
 
 // ---- Seams (§5) ------------------------------------------------------------------
 
@@ -276,9 +279,6 @@ struct UvTransformGesture {
     /// its island's; empty otherwise, and every corner uses @ref pivot.
     std::vector<std::vector<Vector2f>> pivots;
     bool open = false;
-    /// The meshes this gesture welded, which the actor is rebuilt from at
-    /// once so the drag is live from the next frame (EDIT_MODE_UV_AUDIT.md S6).
-    std::vector<u32> welded;
 };
 /// Opens @p gesture over the selection's corners, pivoting as
 /// `UvViewOptions::pivot` says.
@@ -384,9 +384,53 @@ struct UvProblems {
     }
 };
 
-/// The checks, cached on the session against its generation and the set, so
-/// the panel, the ribbon's badge and the wheel read one result.
+/// What the checks are of.
+struct UvProblemsKey {
+    u32 generation = 0;
+    u32 set = 0;
+    u32 resolution = 0;
+    f32 stretchThreshold = 0.0f;
+    std::vector<u32> meshes; ///< A large mesh's view joins some frames later.
+    bool operator==(const UvProblemsKey&) const = default;
+};
+/// The checks of the document as it stands, for a command: one result for all
+/// who ask.
 const UvProblems& CachedProblems(const ElementScope& scope);
+/// The same result for what is drawn every frame: the last one, while the next
+/// is worked out beside the frame.
+Shown<UvProblemsKey, UvProblems> LatestProblems(const ElementScope& scope);
+/// What the panel's rows say of the layout, island by island: a selection adds
+/// up the ones it reaches, so picking another measures nothing.
+struct UvMeasures {
+    struct Island {
+        f64 stretch = 0.0; ///< Summed over the faces that have one...
+        u32 faces = 0;     ///< ...and how many do.
+        f32 worst = 0.0f;
+        f32 density = 0.0f; ///< Texels a unit; 0 where it has none.
+    };
+    struct Mesh {
+        std::vector<u32> islandOfFace; ///< As `islands` numbers them.
+        std::vector<Island> islands;
+    };
+    std::vector<Mesh> meshes; ///< By mesh; empty for one not offered.
+};
+struct UvMeasuresKey {
+    u32 generation = 0;
+    u32 set = 0;
+    u32 resolution = 0;
+    std::vector<u32> meshes;
+    bool operator==(const UvMeasuresKey&) const = default;
+};
+/// The last measures, while the next are worked out beside the frame.
+Shown<UvMeasuresKey, UvMeasures> LatestMeasures(const ElementScope& scope);
+/// @p measures added up: the stretch over the islands the selected faces are in,
+/// or every one, and the median density of the selected islands.
+struct UvSummary {
+    f32 stretchMean = 0.0f;
+    f32 stretchWorst = 0.0f;
+    f32 density = 0.0f;
+};
+UvSummary Summarise(const ElementScope& scope, const UvMeasures& measures);
 /// Whether Unwrap with nothing selected has anything to do: a mark no solve
 /// has opened yet, or an island with no map (R§4.4).
 bool UnwrapHasWork(const ElementScope& scope);

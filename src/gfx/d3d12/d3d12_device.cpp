@@ -156,6 +156,7 @@ D3D12Device::~D3D12Device() {
 
     uploadRing_.Release();
     constantArena_.Release();
+    bufferBlocks_.Release();
     cbvSrvUavRing_.Release();
     samplerRing_.Release();
     samplerTables_.clear();
@@ -698,6 +699,7 @@ void D3D12Device::DeferredRelease(IUnknown* obj) {
 
 void D3D12Device::FlushPendingDeletes(u64 completedFenceValue) {
     constantArena_.Retire(completedFenceValue);
+    bufferBlocks_.Retire(completedFenceValue);
     usize keep = 0;
     for (usize i = 0; i < pendingDeletes_.size(); ++i) {
         PendingDelete& d = pendingDeletes_[i];
@@ -752,13 +754,7 @@ UploadRing::Allocation D3D12Device::Stage(u64 size, u64 alignment) {
 }
 
 bool D3D12Device::ReplaceSamplerHeap() {
-    D3D12_DESCRIPTOR_HEAP_DESC hd = samplerRing_.Heap()->GetDesc();
-    ID3D12DescriptorHeap* heap = nullptr;
-    if (FAILED(device_->CreateDescriptorHeap(&hd, IID_PPV_ARGS(&heap))))
-        return false;
-    DeferredRelease(samplerRing_.Heap());
-    samplerRing_.Adopt(heap);
-    return true;
+    return samplerRing_.Renew(device_, fenceValue_ + 1, fence_->GetCompletedValue());
 }
 
 UploadRing::Allocation D3D12Device::NextSlot(BufferEntry& e) {
@@ -805,17 +801,12 @@ UploadRing::Allocation D3D12Device::NextSlot(BufferEntry& e) {
 bool D3D12Device::ReplaceCbvSrvUavHeap() {
     // The tables already recorded keep reading the old heap until the GPU has
     // run them.
-    D3D12_DESCRIPTOR_HEAP_DESC hd = cbvSrvUavRing_.Heap()->GetDesc();
-    ID3D12DescriptorHeap* heap = nullptr;
-    if (FAILED(device_->CreateDescriptorHeap(&hd, IID_PPV_ARGS(&heap))))
-        return false;
-    DeferredRelease(cbvSrvUavRing_.Heap());
-    cbvSrvUavRing_.Adopt(heap);
-    return true;
+    return cbvSrvUavRing_.Renew(device_, fenceValue_ + 1, fence_->GetCompletedValue());
 }
 
 void D3D12Device::FlushGpu() {
     if (cmdListOpen_) {
+        bufferBlocks_.EndWrites(cmdList_);
         cmdList_->Close();
         ID3D12CommandList* lists[] = {cmdList_};
         queue_->ExecuteCommandLists(1, lists);
@@ -858,6 +849,13 @@ BufferHandle D3D12Device::CreateBuffer(const BufferDesc& desc, const void* initi
         return static_cast<BufferHandle>(buffers_.Insert(std::move(entry)));
     }
 
+    // A constant's root view has no size, so one read past its end would find
+    // its neighbour in a block.
+    const bool inBlock = !cpuWritable && !cpuReadable && !hasFlag(desc.usage, BufferUsage::UnorderedAccess) &&
+                         !hasFlag(desc.usage, BufferUsage::Constant) && desc.size > 0 &&
+                         desc.size <= BufferBlocks::kMaxRange &&
+                         bufferBlocks_.Allocate(device_, desc.size, RingAlignment(desc), entry.range);
+
     // Every CPU-writable buffer but a per-frame constant keeps a ring of its
     // own (C33); the transient ring keeps the constants.
     const bool ownRing =
@@ -891,10 +889,14 @@ BufferHandle D3D12Device::CreateBuffer(const BufferDesc& desc, const void* initi
                                          : cpuReadable ? D3D12_RESOURCE_STATE_COPY_DEST
                                                        : D3D12_RESOURCE_STATE_COMMON;
 
-    HRESULT hr = device_->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &rd, initialState,
-                                                  nullptr, IID_PPV_ARGS(&entry.resource));
-    if (FAILED(hr))
+    if (inBlock) {
+        entry.resource = entry.range.block->resource;
+        entry.offset = entry.range.offset;
+    } else if (FAILED(device_->CreateCommittedResource(&hp, D3D12_HEAP_FLAG_NONE, &rd, initialState,
+                                                       nullptr, IID_PPV_ARGS(&entry.resource)))) {
         return BufferHandle::Invalid;
+    }
+    entry.gpu = entry.resource->GetGPUVirtualAddress() + entry.offset;
     entry.currentState = initialState;
 
     if (ownRing) {
@@ -907,7 +909,7 @@ BufferHandle D3D12Device::CreateBuffer(const BufferDesc& desc, const void* initi
             return BufferHandle::Invalid;
         }
         entry.slotBase = static_cast<u8*>(p);
-        entry.slotBaseVA = entry.resource->GetGPUVirtualAddress();
+        entry.slotBaseVA = entry.gpu;
         entry.cpuWritableVA = entry.slotBaseVA;
         entry.cpuWritablePtr = entry.slotBase;
         ownRingBytes_ += entry.slotStride * entry.slots;
@@ -917,20 +919,12 @@ BufferHandle D3D12Device::CreateBuffer(const BufferDesc& desc, const void* initi
 
         auto alloc = Stage(desc.size);
         if (!alloc.cpu) {
-            SafeRelease(entry.resource);
+            if (inBlock)
+                bufferBlocks_.Free(entry.range, fenceValue_ + 1);
+            entry.Release();
             return BufferHandle::Invalid;
         }
         std::memcpy(alloc.cpu, initial, desc.size);
-
-        D3D12_RESOURCE_BARRIER b{};
-        b.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
-        b.Transition.pResource = entry.resource;
-        b.Transition.StateBefore = entry.currentState;
-        b.Transition.StateAfter = D3D12_RESOURCE_STATE_COPY_DEST;
-        b.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
-        cmdList_->ResourceBarrier(1, &b);
-
-        cmdList_->CopyBufferRegion(entry.resource, 0, alloc.resource, alloc.offset, desc.size);
 
         D3D12_RESOURCE_STATES postState = D3D12_RESOURCE_STATE_COMMON;
         if (hasFlag(desc.usage, BufferUsage::Vertex) || hasFlag(desc.usage, BufferUsage::Index) ||
@@ -940,10 +934,7 @@ BufferHandle D3D12Device::CreateBuffer(const BufferDesc& desc, const void* initi
             postState = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE |
                         D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
 
-        b.Transition.StateBefore = D3D12_RESOURCE_STATE_COPY_DEST;
-        b.Transition.StateAfter = postState;
-        cmdList_->ResourceBarrier(1, &b);
-        entry.currentState = postState;
+        RecordWrite(entry, alloc, desc.size, postState);
     } else if (initial && cpuWritable && desc.size > 0) {
 
         if (entry.slotBase) {
@@ -954,7 +945,7 @@ BufferHandle D3D12Device::CreateBuffer(const BufferDesc& desc, const void* initi
             if (SUCCEEDED(entry.resource->Map(0, &nr, &p))) {
                 std::memcpy(p, initial, desc.size);
                 entry.resource->Unmap(0, nullptr);
-                entry.cpuWritableVA = entry.resource->GetGPUVirtualAddress();
+                entry.cpuWritableVA = entry.gpu;
             }
         }
     }
@@ -965,7 +956,7 @@ BufferHandle D3D12Device::CreateBuffer(const BufferDesc& desc, const void* initi
         sd.Format = DXGI_FORMAT_UNKNOWN;
         sd.ViewDimension = D3D12_SRV_DIMENSION_BUFFER;
         sd.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
-        sd.Buffer.FirstElement = 0;
+        sd.Buffer.FirstElement = entry.offset / desc.elementStride;
         sd.Buffer.NumElements = static_cast<UINT>(desc.size / desc.elementStride);
         sd.Buffer.StructureByteStride = desc.elementStride;
         device_->CreateShaderResourceView(entry.resource, &sd, entry.srvCpu);
@@ -1002,7 +993,10 @@ void D3D12Device::Destroy(BufferHandle h) {
         e->slotBase = nullptr;
         if (e->inArena)
             constantArena_.Free(e->arena, fenceValue_ + 1);
-        DeferredRelease(e->resource);
+        if (e->range.block)
+            bufferBlocks_.Free(e->range, fenceValue_ + 1);
+        else
+            DeferredRelease(e->resource);
         e->resource = nullptr;
         e->cpuWritableVA = 0;
         e->cpuWritablePtr = nullptr;
@@ -1043,20 +1037,36 @@ void D3D12Device::UpdateBuffer(BufferHandle h, const void* data, usize size) {
             return;
         std::memcpy(alloc.cpu, data, size);
 
-        D3D12_RESOURCE_BARRIER b{};
-        b.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
-        b.Transition.pResource = e->resource;
-        b.Transition.StateBefore = e->currentState;
-        b.Transition.StateAfter = D3D12_RESOURCE_STATE_COPY_DEST;
-        b.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
-        if (e->currentState != D3D12_RESOURCE_STATE_COPY_DEST)
-            cmdList_->ResourceBarrier(1, &b);
-        cmdList_->CopyBufferRegion(e->resource, 0, alloc.resource, alloc.offset, size);
-        b.Transition.StateBefore = D3D12_RESOURCE_STATE_COPY_DEST;
-        b.Transition.StateAfter = e->currentState;
-        if (e->currentState != D3D12_RESOURCE_STATE_COPY_DEST)
-            cmdList_->ResourceBarrier(1, &b);
+        // A write recorded before this one may be to the same bytes, and only
+        // a barrier keeps the two in order.
+        bufferBlocks_.EndWrites(cmdList_);
+        RecordWrite(*e, alloc, size, e->currentState);
     }
+}
+
+void D3D12Device::RecordWrite(BufferEntry& e, const UploadRing::Allocation& from, u64 size,
+                              D3D12_RESOURCE_STATES after) {
+    if (e.range.block) {
+        assert(size <= e.range.size); // The next bytes are another buffer's.
+        bufferBlocks_.BeginWrites(cmdList_, *e.range.block);
+        cmdList_->CopyBufferRegion(e.resource, e.offset, from.resource, from.offset,
+                                   std::min(size, e.range.size));
+        return;
+    }
+    D3D12_RESOURCE_BARRIER b{};
+    b.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+    b.Transition.pResource = e.resource;
+    b.Transition.StateBefore = e.currentState;
+    b.Transition.StateAfter = D3D12_RESOURCE_STATE_COPY_DEST;
+    b.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+    if (e.currentState != D3D12_RESOURCE_STATE_COPY_DEST)
+        cmdList_->ResourceBarrier(1, &b);
+    cmdList_->CopyBufferRegion(e.resource, 0, from.resource, from.offset, size);
+    b.Transition.StateBefore = D3D12_RESOURCE_STATE_COPY_DEST;
+    b.Transition.StateAfter = after;
+    if (after != D3D12_RESOURCE_STATE_COPY_DEST)
+        cmdList_->ResourceBarrier(1, &b);
+    e.currentState = after;
 }
 
 void* D3D12Device::MapBuffer(BufferHandle h) {
@@ -1829,6 +1839,7 @@ void D3D12Device::Present(SwapChainHandle h) {
             twin->currentState = D3D12_RESOURCE_STATE_PRESENT;
     }
 
+    bufferBlocks_.EndWrites(cmdList_);
     cmdList_->Close();
     cmdListOpen_ = false;
     ID3D12CommandList* lists[] = {cmdList_};

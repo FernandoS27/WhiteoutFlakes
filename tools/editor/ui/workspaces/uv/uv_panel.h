@@ -59,19 +59,21 @@ private:
     bool Step(const char* key, ui::Icon icon, const std::string& status = {}, bool open = true);
 
     /// What the rows' statuses read, made again only when the document, the
-    /// selection or the set moved.
+    /// selection or the set moved, or the islands' measures landed.
     struct Stats {
         u32 islands = 0;
         u32 touched = 0;
         u32 marks = 0;
-        f32 stretchMean = 0.0f;
-        f32 stretchWorst = 0.0f;
-        f32 density = 0.0f;
+        edit::UvSummary of;
         std::string image;
         u32 imageIndex = ~0u;
         u64 key = ~0ull;
+        /// The generation `of` was measured at, and that it has been another one
+        /// for a while: its numbers are drawn dim.
+        std::optional<u32> measured;
+        bool late = false;
     };
-    const Stats& StatsOf(edit::EditSession& session);
+    void Measure(edit::EditSession& session);
 
     UiContext& ctx_;
     UvOverlay& overlay_;

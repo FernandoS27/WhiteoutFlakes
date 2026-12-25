@@ -296,8 +296,8 @@ TEST_CASE("S6 a command writes every member of a point, not only what was picked
     // Weld two of mesh 0's corners into one point by placing them together, the
     // way a UV seam does, and pick only one of the two.
     wem::Mesh& mesh = f.Model().meshes[0];
-    const std::span<Vector3f> positions =
-        mesh.attributes.get<Vector3f>(wem::geom::names::kPosition, wem::geom::Domain::Vertex);
+    const auto positions =
+        mesh.attributes.edit<Vector3f>(wem::geom::names::kPosition, wem::geom::Domain::Vertex);
     REQUIRE(positions.size() == 4u);
     positions[3] = positions[0];
     f.Rebuild();
@@ -402,7 +402,7 @@ TEST_CASE("S6 every setup kind undoes and redoes to the same reflection",
         roundTrip([&](edit::SkinSetupCapture& capture) {
             const std::string layer = wem::geom::selectionLayer("left arm");
             edit::CaptureSkinLayer(capture, model, 1, layer);
-            const std::span<u8> flags = model.meshes[1].attributes.getOrCreate<u8>(
+            const auto flags = model.meshes[1].attributes.getOrCreate<u8>(
                 layer, wem::geom::Domain::Vertex, wem::geom::AttrType::Bool);
             REQUIRE(flags.size() == 4u);
             flags[2] = 1;
@@ -411,7 +411,7 @@ TEST_CASE("S6 every setup kind undoes and redoes to the same reflection",
     SECTION("a classic pin, which is the layer a file DOES read") {
         roundTrip([&](edit::SkinSetupCapture& capture) {
             edit::CaptureSkinLayer(capture, model, 0, wem::geom::names::kClassicBones);
-            const std::span<u16> pins = model.meshes[0].attributes.getOrCreate<u16>(
+            const auto pins = model.meshes[0].attributes.getOrCreate<u16>(
                 wem::geom::names::kClassicBones, wem::geom::Domain::Vertex,
                 wem::geom::AttrType::U16);
             REQUIRE(pins.size() == 4u);
@@ -568,7 +568,7 @@ TEST_CASE("S6 a lock and a saved set survive a .wem round trip", "[skin_edits]")
     {
         edit::SkinSetupCapture capture;
         edit::CaptureSkinLayer(capture, f.Model(), 1, layer);
-        const std::span<u8> flags = f.Model().meshes[1].attributes.getOrCreate<u8>(
+        const auto flags = f.Model().meshes[1].attributes.getOrCreate<u8>(
             layer, wem::geom::Domain::Vertex, wem::geom::AttrType::Bool);
         flags[0] = 1;
         flags[2] = 1;
@@ -702,7 +702,7 @@ TEST_CASE("S6 a pin changes the classic groups and only those", "[skin_edits]") 
 
     // Pin that vertex to its two heaviest bones. A pin counts bones instead of
     // naming them, so it cannot go stale (§12.6).
-    const std::span<u16> pins = f.Model().meshes[0].attributes.getOrCreate<u16>(
+    const auto pins = f.Model().meshes[0].attributes.getOrCreate<u16>(
         wem::geom::names::kClassicBones, wem::geom::Domain::Vertex, wem::geom::AttrType::U16);
     REQUIRE(pins.size() == 4u);
     pins[1] = 2;

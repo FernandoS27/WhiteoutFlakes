@@ -1,11 +1,13 @@
 #pragma once
 
 #include "../gfx/gfx.h"
+#include "renderer/assets/asset_claim.h"
 #include "renderer/bls/bls_cb_layout.h"
 #include "renderer/bls/bls_frame.h"
 #include "renderer/bls/bls_mat_params.h"
 #include "renderer/corn_effects/corn_effects_vertex.h"
 #include "renderer/corn_effects/d2r_fx_material.h"
+#include "renderer/corn_effects/depth_order.h"
 #include "renderer/types.h"
 #include "whiteout/flakes/types.h"
 
@@ -75,10 +77,10 @@ struct CornEffectsFrameInputs {
 
 // Slot acquirer hook — corn_fx invokes it once per layer during
 // prepare() to get a stable AssetManager slot for that layer's
-// diffuse texture. Returning 0 means "no slot, render white fallback".
+// diffuse texture. Returning none means "no slot, render white fallback".
 // @p linear names data the game loads without an sRGB view
 // (`pkMaterialCacheEntry::LoadTexture`'s last flag), whatever the file is called.
-using TextureSlotAcquirer = std::function<std::uint32_t(std::string_view path, bool linear)>;
+using TextureSlotAcquirer = std::function<assets::AssetClaim(std::string_view path, bool linear)>;
 
 class CornEffectsGfxBackend final : public ::whiteout::cornflakes::IRenderBackend {
 public:
@@ -241,8 +243,8 @@ public:
         bool lit = false;
         bool soft = false;
         f32 softnessDistance = 0.0f;
-        std::uint32_t normalSlot = 0;
-        std::uint32_t ormSlot = 0;
+        assets::AssetClaim normalMap;
+        assets::AssetClaim ormMap;
         u32 vsPerm[2] = {};
         u32 psPerm[2][2] = {};
     };
@@ -255,7 +257,7 @@ public:
     // ---- Diablo II Resurrected: drawn by d2r_fx.slang, not the BLS popcorn program ----
     struct D2rFxState {
         D2rFxMaterial material;
-        std::array<std::uint32_t, D2rFxMaterial::MapCount> slots{};
+        std::array<assets::AssetClaim, D2rFxMaterial::MapCount> maps;
     };
     /// Draw this batch as D2R's materials. The simulation runs in the game's
     /// own axes and units; @p simToWorld (a rotation times @p worldUnitsPerSimUnit)
@@ -287,15 +289,15 @@ private:
     // rendererIndex. State is therefore keyed by (layer, renderer), not
     // by layer alone.
     struct RendererState {
-        // AssetManager slot for the diffuse. Acquired once during
+        // The diffuse. Acquired once during
         // prepare(); resolved live at submit() time via TextureOf().
         // When the slot's payload hasn't arrived yet the resolution
         // returns the shared white placeholder — no per-frame retry
         // needed, no missing-list spam.
-        std::uint32_t diffuseSlot = 0;
-        // AlphaRemap LUT, sampled at (postVcAlpha, random.x) in the PS. Zero
+        assets::AssetClaim diffuse;
+        // AlphaRemap LUT, sampled at (postVcAlpha, random.x) in the PS. None
         // when this renderer has no remap curve.
-        std::uint32_t alphaLutSlot = 0;
+        assets::AssetClaim alphaLut;
         bool isDistortion = false;
         bool renderable = false;
         bool isRibbon = false;
@@ -356,7 +358,6 @@ private:
     bool d2r_ = false;
     Matrix44f simToWorld_ = Matrix44f::identity();
     f32 worldPerSim_ = 1.0f;
-    void ReleaseSlots();
     // A D2R Mesh renderer's particles into pending_.d2rMeshes.
     void SubmitD2rMeshes(const ::whiteout::cornflakes::RenderPacket& pkt);
     // D2R Light renderers' particles into pending_.d2rLights.
@@ -366,6 +367,7 @@ private:
     // The D2R side of prepare(): each renderer's material and its maps' slots.
     void PrepareD2r(std::span<const ::whiteout::cornflakes::LayerProgram> layers);
     PendingBatch pending_;
+    DepthOrder depthOrder_;
 
     CornEffectsFrameInputs frame_;
     Vector4f instancePivot_ = {0.0f, 0.0f, 0.0f, 1.0f};

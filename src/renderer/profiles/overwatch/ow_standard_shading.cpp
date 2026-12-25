@@ -166,12 +166,11 @@ gfx::TextureHandle OwStandardShading::Reflections(const std::string& path) {
         return gfx::TextureHandle::Invalid;
     if (path != reflectionsPath_) {
         // The loader took it with the model, so this finds it there.
-        reflectionsSlot_ = rs_.Assets().Acquire(assets::AssetKind::Texture,
-                                                assets::kTextureCubeSubKind,
-                                                ContentRef::FromPath(path));
+        reflections_ = rs_.Assets().Acquire(assets::AssetKind::Texture, assets::kTextureCubeSubKind,
+                                            ContentRef::FromPath(path));
         reflectionsPath_ = path;
     }
-    return rs_.Assets().TextureOf(reflectionsSlot_);
+    return rs_.Assets().TextureOf(reflections_.Slot());
 }
 
 bool OwStandardShading::IsAvailable() const {

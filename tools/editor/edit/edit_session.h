@@ -42,6 +42,10 @@
 #include <utility>
 #include <vector>
 
+namespace whiteout::interfaces {
+class WorkerPool;
+}
+
 namespace whiteout::models::wem::skinning {
 enum class MirrorAxis : std::uint8_t;
 struct PointTable;
@@ -232,6 +236,14 @@ public:
         if (T* held = slot.Get<T>())
             return *held;
         return slot.Set(new T());
+    }
+    /// Where the session's derived answers are worked out (derived_value.h):
+    /// the host's pool, or null for on the spot, which is every gate and shot.
+    interfaces::WorkerPool* Workers() const {
+        return workers_;
+    }
+    void SetWorkers(interfaces::WorkerPool* workers) {
+        workers_ = workers;
     }
     ElementTools& ElementToolState();
     const ElementTools& ElementToolState() const;
@@ -447,7 +459,9 @@ public:
     /// Whether the actor on screen draws mesh @p mesh as @p to the way it drew
     /// it as @p from, once a live write has carried @p to's values: a geometry
     /// step whose every mesh says yes keeps the actor, and moves positions
-    /// counters alone (EDIT_MODE_LIVE_GEOMETRY_DESIGN.md §4.3, T0). Asked only
+    /// counters alone, but for a first edit or its undo, which swaps the file's
+    /// mesh and its prepared copy (EDIT_MODE_LIVE_GEOMETRY_DESIGN.md §4.3, T0).
+    /// Asked only
     /// while the actor is built at the revision the step starts from. The host
     /// sets it; without one every geometry step rebuilds.
     using DrawnStands = std::function<bool(u32 mesh, const wem::Mesh& from, const wem::Mesh& to)>;
@@ -477,6 +491,13 @@ public:
     /// A re-plan of the open gesture wrote other topology into @p mesh: its
     /// counters move and a rebuild is asked for.
     void NoteLiveReshape(u32 mesh);
+    /// Mesh @p mesh, which was @p was, written over outside a step: a gesture's
+    /// first edit put the prepared copy there, or a mesh went back as it was.
+    /// The actor stays and is owed a write where it draws the mesh so too
+    /// (`DrawnStands`); else the mesh is drawn again.
+    void NoteWritten(u32 mesh, const wem::Mesh& was);
+    /// @p meshes drawn again as they stand; none asks for nothing.
+    void Redraw(std::span<const u32> meshes);
     /// `FinishTool` per mesh and ONE `MeshGeometryEdit` for the gesture.
     bool ApplyLive();
     /// The captured meshes written back, the selection restored, a rebuild
@@ -612,6 +633,9 @@ public:
     /// Whether anything has been committed at all.
     usize JournalSize() const;
     usize JournalCursor() const;
+    /// The first place Undo still reaches; the steps before it were dropped to
+    /// save memory (`JournalLimit`).
+    usize JournalOldest() const;
 
     // ---- Saving ----
     /// Whether the document holds edits no file has: what the tab's dot and
@@ -672,8 +696,7 @@ private:
     /// @p revision, the one it is about to take; one nothing there reads
     /// (`ReadsNothing`) keeps a built actor built (`SettleKept`).
     void StampRevisions(const EditStep& step, u32 revision);
-    /// A rebuild for the meshes whose counters `MoveCounters` moved, which
-    /// `ReshapedSinceBuild` names.
+    /// A rebuild for the meshes `ReshapedSinceBuild` names.
     void RequestReshape() {
         ++rebuildSerial_;
     }
@@ -689,6 +712,10 @@ private:
     /// @p mesh's counters: the positions one always, the topology one when
     /// @p renumbered; and the selection stamped at them.
     void MoveCounters(u32 mesh, bool renumbered);
+    /// The same of a mesh of other elements, owed a redraw of its own.
+    void MoveReshaped(u32 mesh);
+    /// A write of @p mesh onto the kept actor (`TakeKeptWrites`).
+    void OweWrite(u32 mesh);
     /// A geometry edit's meshes that did not change, dropped (§7.1); a first
     /// edit that changed nothing but the weld puts the file's mesh back.
     void DropUnchanged(MeshGeometryEdit& edit);
@@ -711,6 +738,7 @@ private:
     NodeSelection selection_;
     MeshSelection meshPicks_;
     PhysicsCommit physicsCommit_ = nullptr;
+    interfaces::WorkerPool* workers_ = nullptr;
     MeshLevel level_{}; ///< `MeshLevel::Mesh`, its first.
     u32 selectionSerial_ = 0;
     std::vector<u32> meshTopology_;

@@ -10,6 +10,7 @@
 // one closed surface, and says so.
 // ============================================================================
 
+#include "edit/derived_value.h"
 #include "whiteout/flakes/types.h"
 
 #include <whiteout/models/wem/document.h>
@@ -20,6 +21,8 @@
 namespace whiteout::flakes::edit {
 
 namespace wem = ::whiteout::models::wem;
+
+class EditSession;
 
 /// An edge of the welded surface: where its two ends are, and the faces that
 /// hold it, by their ids (`select`'s `ids` at the mesh's topology_rev).
@@ -64,5 +67,22 @@ u32 TriangleCount(const wem::Mesh& mesh);
 /// The vertices `toMdx` writes for @p meshes once it splits at seams, through
 /// the export's own geoset check.
 u32 WrittenVertices(const wem::Document& document, u32 model, std::span<const u32> meshes, wem::ProfileId profile);
+
+/// What a panel says of @p meshes every frame: @ref CountMeshes without the
+/// surface, and @ref WrittenVertices for the profile drawn. `Generic` is no
+/// `.mdx` profile of its own (C54).
+struct MeshNumbers {
+    MeshStats stats;
+    u32 written = 0;
+};
+struct MeshNumbersKey {
+    u32 generation = 0;
+    std::vector<u32> meshes;
+    bool operator==(const MeshNumbersKey&) const = default;
+};
+/// The last ones, while the next are counted beside the frame. With @p held, a
+/// drag under way, no count is started.
+Shown<MeshNumbersKey, MeshNumbers> LatestMeshNumbers(EditSession& session, const std::vector<u32>& meshes,
+                                                     bool held = false);
 
 } // namespace whiteout::flakes::edit

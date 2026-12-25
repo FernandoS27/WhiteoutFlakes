@@ -14,6 +14,8 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstring>
+#include <span>
 #include <vector>
 
 using namespace whiteout;
@@ -34,12 +36,12 @@ wem::Mesh Quads(const std::vector<Vector3f>& positions, const std::vector<std::v
         set.addFace(f);
     wem::Mesh mesh;
     mesh.setFaceSet(set);
-    const std::span<Vector3f> at =
+    const auto at =
         mesh.attributes.getOrCreate<Vector3f>(geom::names::kPosition, geom::Domain::Vertex, geom::AttrType::F32x3);
     std::copy(positions.begin(), positions.end(), at.begin());
     REQUIRE(mesh.ensureConnectivity().ok());
     mesh.sections.emplace_back();
-    const std::span<Vector2f> uv0 =
+    const auto uv0 =
         mesh.attributes.getOrCreate<Vector2f>(geom::names::uv(0), geom::Domain::Halfedge, geom::AttrType::F32x2);
     const geom::Topology& topology = std::as_const(mesh).topology();
     for (u32 f = 0; f < faces.size(); ++f) {
@@ -183,6 +185,152 @@ TEST_CASE("uv pick: the grid picks what a walk over every face picks", "[edit][u
                 }
             }
     CHECK(hits > 1000u);
+}
+
+namespace {
+
+/// Sheets of 4 x 4 quads apart in 3D, each a map of its own: the first two the
+/// same map, a stack, the third beside them with a block of its quads lifted
+/// off. A mark no solve has opened runs half way through the first.
+wem::Mesh Sheets() {
+    std::vector<Vector3f> positions;
+    std::vector<std::vector<u32>> faces;
+    std::vector<std::vector<Vector2f>> uvs;
+    for (u32 sheet = 0; sheet < 3; ++sheet) {
+        const u32 first = static_cast<u32>(positions.size());
+        for (u32 y = 0; y <= 4; ++y)
+            for (u32 x = 0; x <= 4; ++x)
+                positions.push_back({static_cast<f32>(sheet) * 10.0f + static_cast<f32>(x), static_cast<f32>(y), 0});
+        for (u32 y = 0; y < 4; ++y)
+            for (u32 x = 0; x < 4; ++x) {
+                const u32 a = first + y * 5 + x;
+                faces.push_back({a, a + 1, a + 6, a + 5});
+                const f32 left = sheet == 2 ? 0.5f : 0.0f;
+                const f32 lift = sheet == 2 && x >= 2 && y < 2 ? 0.125f : 0.0f;
+                const auto at = [&](u32 cx, u32 cy) {
+                    return Vector2f{left + static_cast<f32>(cx) * 0.1f, lift + static_cast<f32>(cy) * 0.1f};
+                };
+                uvs.push_back({at(x, y), at(x + 1, y), at(x + 1, y + 1), at(x, y + 1)});
+            }
+    }
+    wem::Mesh mesh = Quads(positions, faces, uvs);
+    uv::EnsureUvSet(mesh, 0);
+    std::vector<geom::EdgeId> marks;
+    for (u32 y = 0; y < 2; ++y)
+        marks.push_back(geom::Topology::edge(
+            mesh.topology().findHalfedge(geom::VertexId(y * 5 + 2), geom::VertexId(y * 5 + 7))));
+    uv::ApplyMarks(mesh, 0, marks, true);
+    return mesh;
+}
+
+template <class T>
+bool SameBits(const std::vector<T>& a, const std::vector<T>& b) {
+    return a.size() == b.size() && (a.empty() || std::memcmp(a.data(), b.data(), a.size() * sizeof(T)) == 0);
+}
+
+/// Everything a target holds but its serials.
+bool SameTarget(const edit::UvPickTarget& a, const edit::UvPickTarget& b) {
+    return a.mesh == b.mesh && SameBits(a.wedgeUv, b.wedgeUv) && a.edgeHalfedge == b.edgeHalfedge &&
+           a.edgeWedges == b.edgeWedges && a.faceOffsets == b.faceOffsets && a.faceWedges == b.faceWedges &&
+           a.islands.count == b.islands.count && a.islands.islandOfFace == b.islands.islandOfFace &&
+           a.islands.boundary == b.islands.boundary && a.islands.wedgeOfCorner == b.islands.wedgeOfCorner &&
+           a.islands.wedgeCorners == b.islands.wedgeCorners && a.islands.wedgeIsland == b.islands.wedgeIsland &&
+           a.stackOf == b.stackOf && a.meshEdges == b.meshEdges && a.faceEdges == b.faceEdges &&
+           a.gridLow.x == b.gridLow.x && a.gridLow.y == b.gridLow.y && a.gridCell == b.gridCell &&
+           a.gridColumns == b.gridColumns && a.gridRows == b.gridRows && a.gridOffsets == b.gridOffsets &&
+           a.gridFaces == b.gridFaces && a.faceTwin == b.faceTwin && a.edgeTwin == b.edgeTwin &&
+           a.wedgeTwin == b.wedgeTwin;
+}
+
+} // namespace
+
+TEST_CASE("uv pick: a target moved with a drag is the one made again", "[edit][uv][pick][move]") {
+    wem::Mesh mesh = Sheets();
+    edit::UvPickTarget target = edit::MakeUvPickTarget(mesh, 0, 0);
+    REQUIRE(target.islands.count == 4u);
+    REQUIRE(target.stackOf[0] == target.stackOf[1]);
+    REQUIRE(std::any_of(target.meshEdges.begin(), target.meshEdges.end(),
+                        [](u8 state) { return (state & edit::UvPickTarget::kEdgePending) != 0; }));
+
+    const auto cornersOfIsland = [&](u32 island) {
+        std::vector<u32> out;
+        for (u32 c = 0; c < target.islands.wedgeOfCorner.size(); ++c)
+            if (const u32 w = target.islands.wedgeOfCorner[c];
+                w != wem::kInvalidIndex && target.islands.wedgeIsland[w] == island)
+                out.push_back(c);
+        return out;
+    };
+    // Moves @p corners by @p by and brings the target along; whether it could be.
+    u32 kept = 0;
+    u32 refused = 0;
+    const auto move = [&](const std::vector<u32>& corners, Vector2f by) {
+        const auto uvs =
+            mesh.attributes.getOrCreate<Vector2f>(geom::names::uv(0), geom::Domain::Halfedge, geom::AttrType::F32x2);
+        for (const u32 c : corners)
+            uvs[c] = uvs[c] + by;
+        const edit::UvPickTarget before = target;
+        const edit::UvPickTarget again = edit::MakeUvPickTarget(mesh, 0, 0);
+        const bool moved = edit::MoveUvPickTarget(target, mesh, corners);
+        CHECK(SameTarget(target, moved ? again : before));
+        ++(moved ? kept : refused);
+        target = again;
+        return moved;
+    };
+
+    // An island over, and back onto its twin: no edge is cut or joined, and the
+    // stack parts and meets again.
+    const std::vector<u32> twin = cornersOfIsland(1);
+    CHECK(move(twin, {1.0f, 0.0f}));
+    CHECK(target.stackOf[0] != target.stackOf[1]);
+    CHECK(move(twin, {-1.0f, 0.0f}));
+    CHECK(target.stackOf[0] == target.stackOf[1]);
+    // One side of the unopened mark: it is open now, and dashed no more.
+    const u32 side = geom::Topology::halfedge(
+                         geom::Topology::edge(mesh.topology().findHalfedge(geom::VertexId(2), geom::VertexId(7))), 0)
+                         .value();
+    CHECK_FALSE(move(edit::UvElementsOf(target, edit::UvLevel::Vertex, side), {0.01f, 0.0f}));
+    // One corner of a wedge alone tears it.
+    u32 shared = 0;
+    while (target.islands.cornersOf(shared).size() < 2)
+        ++shared;
+    CHECK_FALSE(move({target.islands.cornersOf(shared).front()}, {0.0f, 0.25f}));
+
+    // And whatever a drag may do, at every size, over and over.
+    u32 seed = 20261225;
+    const auto next = [&](u32 below) {
+        seed = seed * 1664525u + 1013904223u;
+        return (seed >> 8) % below;
+    };
+    for (u32 round = 0; round < 400; ++round) {
+        // Torn to pieces nothing is left to tear.
+        if (round % 8 == 0) {
+            mesh = Sheets();
+            target = edit::MakeUvPickTarget(mesh, 0, 0);
+        }
+        std::vector<u32> corners;
+        if (const u32 kind = next(4); kind == 0) {
+            corners = cornersOfIsland(next(target.islands.count));
+        } else if (kind == 1) {
+            for (u32 n = 1 + next(6); n != 0; --n) {
+                const std::span<const u32> of = target.islands.cornersOf(next(target.islands.wedgeCount));
+                corners.insert(corners.end(), of.begin(), of.end());
+            }
+        } else if (kind == 2) {
+            for (u32 i = 0; i < target.islands.count; ++i) {
+                const std::vector<u32> of = cornersOfIsland(i);
+                corners.insert(corners.end(), of.begin(), of.end());
+            }
+        } else {
+            const std::vector<u32> of = cornersOfIsland(next(target.islands.count));
+            corners = {of[next(static_cast<u32>(of.size()))]};
+        }
+        std::sort(corners.begin(), corners.end());
+        corners.erase(std::unique(corners.begin(), corners.end()), corners.end());
+        // Sixteenths, so sides that part can meet again to the bit.
+        move(corners, {(static_cast<f32>(next(5)) - 2.0f) * 0.0625f, (static_cast<f32>(next(5)) - 2.0f) * 0.0625f});
+    }
+    CHECK(kept > 50u);
+    CHECK(refused > 50u);
 }
 
 TEST_CASE("uv pick: a mark that separates is a cut, one that slits waits dashed", "[edit][uv][pick]") {

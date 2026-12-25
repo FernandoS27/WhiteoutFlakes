@@ -3,6 +3,8 @@
 #include "io/file_content_provider.h"
 #include "io/m3/m3_model_adapter.h"
 #include "io/progress.h"
+#include "io/read_files.h"
+#include "io/storage/storage_paths.h"
 #include "renderer/profiles/sc2_heroes/sc2_event_data.h"
 #include "whiteout/flakes/content_provider.h"
 
@@ -364,16 +366,6 @@ void Resolve(const std::unordered_map<std::string, RawEntry>& raw, const std::st
 
 } // namespace
 
-std::string Sc2InstallKey(io::IContentProvider* provider) {
-    const auto* file = dynamic_cast<const io::FileContentProvider*>(provider);
-    if (!file)
-        return {};
-    // Both roots: ProductId::Sc2 covers two installs and a provider may carry
-    // either or both, and an index built over one is not the other's.
-    return Normalize(file->InstallPath()) + "|" + Normalize(file->HotsInstallPath()) + "|" +
-           std::to_string(static_cast<int>(file->Game()));
-}
-
 namespace {
 
 // Enough for the two a session reaches, and a bound rather than a budget.
@@ -382,22 +374,18 @@ constexpr usize kMaxCachedIndexes = 4;
 } // namespace
 
 void Sc2ModelCatalog::SetContentProvider(io::IContentProvider* provider) {
-    std::string key = Sc2InstallKey(provider);
-    // The KEY, not just the pointer. A host keeps one provider and repoints it
-    // — the viewer's settings page switches its product, and its install path
-    // with it — so an unchanged pointer is no promise the install is the same
-    // one. Comparing pointers alone left the previous game's catalog standing.
-    if (provider_ == provider && key == installKey_)
+    const io::InstallRef from(provider);
+    const bool same = from.Same(from_);
+    from_ = from;
+    if (same)
         return;
-    provider_ = provider;
-    installKey_ = std::move(key);
     byModel_ = {};
     events_.reset();
     loaded_ = false;
-    if (installKey_.empty())
+    if (from_.key.empty())
         return;
     for (const Cached& cached : cache_) {
-        if (cached.installKey != installKey_)
+        if (cached.installKey != from_.key)
             continue;
         // Already read for this install — by the other provider, or by this one
         // before the host pointed it elsewhere and back.
@@ -420,16 +408,16 @@ bool Sc2ModelCatalog::Prewarm(io::ProgressMonitor* progress) {
 }
 
 void Sc2ModelCatalog::Read(Prepared& prepared, io::ProgressMonitor* progress) {
-    if (prepared.provider)
+    if (prepared.from.provider)
         prepared.index =
-            std::make_shared<const Index>(ReadIndex(*prepared.provider, progress, &prepared.events));
+            std::make_shared<const Index>(ReadIndex(*prepared.from.provider, progress, &prepared.events));
 }
 
 void Sc2ModelCatalog::Adopt(Prepared&& prepared) {
     if (!prepared.index)
         return;
-    Remember(prepared.installKey, prepared.index, prepared.events);
-    if (loaded_ || provider_ != prepared.provider || installKey_ != prepared.installKey)
+    Remember(prepared.from.key, prepared.index, prepared.events);
+    if (loaded_ || !prepared.from.Same(from_))
         return;
     byModel_ = *prepared.index;
     events_ = prepared.events;
@@ -456,14 +444,14 @@ void Sc2ModelCatalog::Remember(const std::string& installKey, std::shared_ptr<co
 bool Sc2ModelCatalog::Build(io::ProgressMonitor* progress) {
     if (loaded_)
         return !byModel_.empty();
-    if (!provider_)
+    if (!from_.provider)
         return false;
     // Set before the work, not after: a storage with no catalog in it must not
     // re-walk its whole listing on every model that misses.
     loaded_ = true;
-    byModel_ = ReadIndex(*provider_, progress, &events_);
+    byModel_ = ReadIndex(*from_.provider, progress, &events_);
     if (!byModel_.empty())
-        Remember(installKey_, std::make_shared<const Index>(byModel_), events_);
+        Remember(from_.key, std::make_shared<const Index>(byModel_), events_);
     return !byModel_.empty();
 }
 
@@ -477,24 +465,33 @@ Sc2ModelCatalog::Index Sc2ModelCatalog::ReadIndex(io::IContentProvider& provider
     if (progress)
         progress->Begin("Reading the model catalog");
 
-    // One listing, filtered down. The provider cannot enumerate by pattern, so
-    // this pays for the whole file list once — 316k entries on Heroes — to keep
-    // ~5,700 of them. That is why Prewarm exists and why it runs on a task.
+    // Every name of the install, 316k of them on Heroes, to keep ~5,700: a name
+    // is only copied once it is known to be one. That is why a host reads it
+    // on a task (Sc2ModelCatalog::Read).
     const auto t0 = std::chrono::steady_clock::now();
     std::vector<std::string> catalogs;
-    for (std::string& p : provider.ListFiles({}, /*recursive*/ true)) {
-        // ListFiles answers lowercased with `/` separators, so both tests are
-        // plain. `.sc2data` and `.stormdata` differ; `/gamedata/` does not.
-        if (p.size() > 4 && p.compare(p.size() - 4, 4, ".xml") == 0 &&
-            p.find("/gamedata/") != std::string::npos)
-            catalogs.push_back(std::move(p));
-    }
+    const auto consider = [&](std::string_view stored) {
+        constexpr std::string_view kXml = ".xml";
+        if (stored.size() < kXml.size() ||
+            !std::equal(kXml.begin(), kXml.end(), stored.end() - kXml.size(), [](char want, char c) {
+                return want == static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+            }))
+            return;
+        // `.sc2data` and `.stormdata` differ; `/gamedata/` does not.
+        if (std::string path = io::ToListingPath(stored); path.find("/gamedata/") != std::string::npos)
+            catalogs.push_back(std::move(path));
+    };
+    if (const auto* files = dynamic_cast<const io::FileContentProvider*>(&provider))
+        files->ForEachStoredFile(consider);
+    else
+        for (const std::string& path : provider.ListFiles({}, /*recursive*/ true))
+            consider(path);
     if (catalogs.empty())
         return index; // no GameData here — a Warcraft III root, or a loose folder
     // Read order is the override order for an id declared twice, so it has to be
-    // stable across runs — ListFiles answers from a std::set, but the filter
-    // above does not promise to keep that.
+    // stable across runs, and the names came in none.
     std::sort(catalogs.begin(), catalogs.end());
+    catalogs.erase(std::unique(catalogs.begin(), catalogs.end()), catalogs.end());
 
     if (progress)
         progress->Begin("Reading the model catalog", catalogs.size());
@@ -515,61 +512,24 @@ Sc2ModelCatalog::Index Sc2ModelCatalog::ReadIndex(io::IContentProvider& provider
         return events && (path.ends_with("/sounddata.xml") || path.ends_with("/lightdata.xml"));
     };
 
-    // Submitted in windows rather than read one at a time. `ReadFile` is
-    // Request+Wait, and Wait's `doneCv` has a 10 ms backstop it reaches on
-    // every one of these — 5,477 files came to 85 seconds that way, which is
-    // not a wait anyone would sit through. Submitting a window first gives the
-    // provider's worker pool something to run ahead on, and the retire order is
-    // still `catalogs` order, which is what makes an id declared twice resolve
-    // the same way every run.
-    //
-    // The window bounds what is in memory at once: the whole Heroes catalog is
-    // ~90 MB of XML, and none of it needs to be resident after it is parsed.
-    constexpr usize kWindow = 256;
-    struct Slot {
-        io::RequestId id = io::kInvalidRequestId;
-        // Shared, not a reference into `window`, so the callback's target
-        // stays put whatever happens to `window` while a read is in flight.
-        std::shared_ptr<std::vector<u8>> bytes;
-    };
-    std::vector<Slot> window;
-    window.reserve(kWindow);
-
-    for (usize base = 0; base < catalogs.size(); base += kWindow) {
-        const usize end = std::min(base + kWindow, catalogs.size());
-        window.clear();
-        for (usize i = base; i < end; ++i) {
-            Slot slot;
-            slot.bytes = std::make_shared<std::vector<u8>>();
-            auto sink = slot.bytes;
-            slot.id = provider.Request(ContentRef::FromPath(catalogs[i]),
-                                         [sink = std::move(sink)](io::RequestResult&& r) {
-                                             if (r.ok)
-                                                 *sink = std::move(r.data);
-                                         });
-            window.push_back(std::move(slot));
-        }
-        for (usize k = 0; k < window.size(); ++k) {
-            Slot& slot = window[k];
-            if (slot.id != io::kInvalidRequestId)
-                provider.Wait(slot.id);
-            if (progress)
-                progress->Worked(1);
-            if (slot.bytes->empty())
-                continue;
-            ++read;
-            ParseCatalog(std::string_view(reinterpret_cast<const char*>(slot.bytes->data()),
-                                          slot.bytes->size()),
-                         raw[gameOf(catalogs[base + k])]);
-            if (keepsEvents(catalogs[base + k]))
-                eventFiles.emplace(catalogs[base + k], std::move(*slot.bytes));
-            slot.bytes.reset();
-        }
-        // Checked between windows, not between files: a cancel has to retire
-        // the requests already in flight or their callbacks outlive `window`.
-        if (progress && progress->Cancelled())
-            break;
-    }
+    // In `catalogs` order, which is what makes an id declared twice resolve the
+    // same way every run. A window bounds what is in memory at once: the whole
+    // Heroes catalog is ~90 MB of XML, and none of it is needed once parsed.
+    std::vector<ContentRef> refs;
+    refs.reserve(catalogs.size());
+    for (const std::string& path : catalogs)
+        refs.push_back(ContentRef::FromPath(path));
+    io::ReadFiles(provider, refs,
+                  [&](usize i, io::RequestResult&& r) {
+                      if (r.data.empty())
+                          return;
+                      ++read;
+                      ParseCatalog(std::string_view(reinterpret_cast<const char*>(r.data.data()), r.data.size()),
+                                   raw[gameOf(catalogs[i])]);
+                      if (keepsEvents(catalogs[i]))
+                          eventFiles.emplace(catalogs[i], std::move(r.data));
+                  },
+                  {.window = 256, .progress = progress});
 
     // Basenames that two different models share are dropped rather than
     // guessed at. None do in either shipped catalog, which is what makes the
@@ -729,7 +689,7 @@ std::string Sc2ModelCatalog::FacialControllerFor(const ContentRef& modelRef) {
 }
 
 usize Sc2ModelCatalog::Apply(io::M3ModelAdapter& adapter, const ContentRef& modelRef) {
-    if (!provider_ || !modelRef.IsPath() || modelRef.path.empty())
+    if (!from_.provider || !modelRef.IsPath() || modelRef.path.empty())
         return 0;
     // A host that never prewarmed still gets the right answer, just on this
     // thread. Cheap on the second model: Build sets loaded_ before it works.
@@ -744,7 +704,7 @@ usize Sc2ModelCatalog::Apply(io::M3ModelAdapter& adapter, const ContentRef& mode
         // The catalog path as it stands: CascSource retries a relative
         // `assets\...` read under every mod root it learned, which is the same
         // mechanism that resolves an `.m3`'s own texture names.
-        auto bytes = provider_->ReadFile(ContentRef::FromPath(rel));
+        auto bytes = from_.provider->ReadFile(ContentRef::FromPath(rel));
         if (!bytes || bytes->empty()) {
             // A flat extraction has the file but not the path. The catalog
             // named it exactly; only where to look for it is in question.
@@ -752,11 +712,11 @@ usize Sc2ModelCatalog::Apply(io::M3ModelAdapter& adapter, const ContentRef& mode
             const std::string norm = Normalize(modelRef.path);
             const usize slash = norm.rfind('/');
             if (slash != std::string::npos) {
-                bytes = provider_->ReadFile(
+                bytes = from_.provider->ReadFile(
                     ContentRef::FromPath(norm.substr(0, slash + 1) + std::string(name)));
             }
             if (!bytes || bytes->empty())
-                bytes = provider_->ReadFile(ContentRef::FromPath(std::string(name)));
+                bytes = from_.provider->ReadFile(ContentRef::FromPath(std::string(name)));
         }
         if (!bytes || bytes->empty())
             continue;

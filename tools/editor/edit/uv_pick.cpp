@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <limits>
 #include <unordered_map>
 
@@ -171,182 +172,82 @@ std::vector<u32> WedgeCorners(const UvPickTarget& t, u32 wedge) {
     return out;
 }
 
-} // namespace
-
-bool UvSidesAgree(const wem::Mesh& view, u32 set, u32 edge) {
-    const geom::Topology& topology = view.topology();
-    const std::span<const Vector2f> uvs =
-        view.attributes.get<const Vector2f>(geom::names::uv(set), geom::Domain::Halfedge);
-    const geom::HalfedgeId h0 = geom::Topology::halfedge(geom::EdgeId(edge), 0);
-    const geom::HalfedgeId h1 = geom::Topology::halfedge(geom::EdgeId(edge), 1);
-    if (!topology.face(h0).valid() || !topology.face(h1).valid())
-        return false;
-    const auto same = [&](geom::HalfedgeId a, geom::HalfedgeId b) {
-        return a.index() < uvs.size() && b.index() < uvs.size() && uvs[a.index()].x == uvs[b.index()].x &&
-               uvs[a.index()].y == uvs[b.index()].y;
-    };
-    return same(h0, topology.next(h1)) && same(topology.next(h0), h1);
-}
-
-bool UvMarkPending(const wem::Mesh& view, const uv::UvIslands& islands, u32 set, u32 edge) {
-    const std::span<const u8> marks = view.attributes.get<const u8>(geom::names::uvSeam(set), geom::Domain::Edge);
-    if (edge >= marks.size() || marks[edge] == 0)
-        return false;
-    const geom::Topology& topology = view.topology();
-    const geom::HalfedgeId h0 = geom::Topology::halfedge(geom::EdgeId(edge), 0);
-    const geom::HalfedgeId h1 = geom::Topology::halfedge(geom::EdgeId(edge), 1);
-    const geom::FaceId a = topology.face(h0);
-    const geom::FaceId b = topology.face(h1);
-    const bool splits = islands.wedgeOf(h0) != islands.wedgeOf(topology.next(h1)) ||
-                        islands.wedgeOf(topology.next(h0)) != islands.wedgeOf(h1);
-    return a.valid() && b.valid() && islands.islandOf(a.value()) == islands.islandOf(b.value()) && splits &&
-           UvSidesAgree(view, set, edge);
-}
-
-u32 UvEdgeSide(const wem::Mesh& view, const uv::UvIslands& islands, u32 h) {
-    const geom::Topology& topology = view.topology();
-    if (h >= topology.halfedgeCount())
-        return h;
-    const geom::HalfedgeId side(h);
-    const geom::HalfedgeId other = topology.opposite(side);
-    if (!topology.face(other).valid() || !topology.face(side).valid())
-        return h;
-    const bool joined = islands.wedgeOf(side) == islands.wedgeOf(topology.next(other)) &&
-                        islands.wedgeOf(topology.next(side)) == islands.wedgeOf(other);
-    return joined ? std::min(h, other.value()) : h;
-}
-
-UvPickTarget MakeUvPickTarget(const wem::Mesh& view, u32 set, u32 mesh) {
-    UvPickTarget t;
-    t.mesh = mesh;
-    if (!view.hasConnectivity())
-        return t;
-    t.islands = uv::BuildUvIslands(view, set);
-    const geom::Topology& topology = view.topology();
-    const std::span<const Vector2f> uvs = view.attributes.get<const Vector2f>(geom::names::uv(set), geom::Domain::Halfedge);
-
-    t.wedgeUv.assign(t.islands.wedgeCount, Vector2f{0.0f, 0.0f});
-    for (u32 w = 0; w < t.islands.wedgeCount; ++w) {
-        const std::span<const u32> corners = t.islands.cornersOf(w);
-        if (!corners.empty() && corners.front() < uvs.size())
-            t.wedgeUv[w] = uvs[corners.front()];
-    }
-
-    t.faceOffsets.assign(1, 0);
-    for (u32 f = 0; f < topology.faceCount(); ++f) {
-        if (!topology.isDeleted(geom::FaceId(f)))
-            for (const geom::HalfedgeId h : topology.fh(geom::FaceId(f)))
-                t.faceWedges.push_back(t.islands.wedgeOf(h));
-        t.faceOffsets.push_back(static_cast<u32>(t.faceWedges.size()));
-    }
-
-    std::vector<u32> edgeOfSide(topology.halfedgeCount(), wem::kInvalidIndex);
-    for (u32 h = 0; h < topology.halfedgeCount(); ++h) {
-        const geom::HalfedgeId side(h);
-        if (topology.isDeleted(side) || !topology.face(side).valid() || UvEdgeSide(view, t.islands, h) != h)
-            continue;
-        edgeOfSide[h] = static_cast<u32>(t.edgeHalfedge.size());
-        t.edgeHalfedge.push_back(h);
-        t.edgeWedges.push_back(t.islands.wedgeOf(side));
-        t.edgeWedges.push_back(t.islands.wedgeOf(topology.next(side)));
-    }
-    t.faceEdges.reserve(t.faceWedges.size());
-    for (u32 f = 0; f < topology.faceCount(); ++f)
-        if (!topology.isDeleted(geom::FaceId(f)))
-            for (const geom::HalfedgeId h : topology.fh(geom::FaceId(f)))
-                t.faceEdges.push_back(edgeOfSide[UvEdgeSide(view, t.islands, h.value())]);
-
-    // The grid: square cells of about two faces each, at most 256 a side.
+/// The grid over the faces where their wedges stand: square cells of about two
+/// faces each, at most 256 a side.
+void LayGrid(UvPickTarget& t) {
+    t.gridLow = {0.0f, 0.0f};
+    t.gridCell = 1.0f;
+    t.gridColumns = t.gridRows = 0;
+    t.gridOffsets.clear();
+    t.gridFaces.clear();
+    const u32 faces = t.faceOffsets.empty() ? 0u : static_cast<u32>(t.faceOffsets.size() - 1);
+    u32 live = 0;
+    for (u32 f = 0; f < faces; ++f)
+        live += t.faceOffsets[f + 1] != t.faceOffsets[f] ? 1u : 0u;
+    // Every wedge is a face's.
     Vector2f low{1e30f, 1e30f};
     Vector2f high{-1e30f, -1e30f};
-    u32 live = 0;
-    for (u32 f = 0; f + 1 < t.faceOffsets.size(); ++f) {
+    for (const Vector2f& p : t.wedgeUv) {
+        low = {std::min(low.x, p.x), std::min(low.y, p.y)};
+        high = {std::max(high.x, p.x), std::max(high.y, p.y)};
+    }
+    if (live == 0 || !std::isfinite(low.x) || !std::isfinite(high.x) || !std::isfinite(low.y) || !std::isfinite(high.y))
+        return;
+    const f32 width = high.x - low.x;
+    const f32 height = high.y - low.y;
+    f32 cell = std::sqrt(std::max(width * height, 1e-12f) * 2.0f / static_cast<f32>(live));
+    cell = std::max({cell, width / 256.0f, height / 256.0f, 1e-9f});
+    t.gridLow = low;
+    t.gridCell = cell;
+    t.gridColumns = std::clamp(static_cast<u32>(std::ceil(width / cell)), 1u, 256u);
+    t.gridRows = std::clamp(static_cast<u32>(std::ceil(height / cell)), 1u, 256u);
+    const auto cellAt = [&](f32 v, f32 from, u32 count) {
+        return static_cast<u8>(std::clamp((v - from) / cell, 0.0f, static_cast<f32>(count - 1)));
+    };
+    struct Cells {
+        u8 c0, c1, r0, r1;
+    };
+    std::vector<Cells> over(faces);
+    t.gridOffsets.assign(static_cast<usize>(t.gridColumns) * t.gridRows + 1, 0);
+    for (u32 f = 0; f < faces; ++f) {
         if (t.faceOffsets[f + 1] == t.faceOffsets[f])
             continue;
-        ++live;
+        Vector2f a{1e30f, 1e30f}, b{-1e30f, -1e30f};
         for (const u32 w : FaceWedges(t, f)) {
-            low = {std::min(low.x, t.wedgeUv[w].x), std::min(low.y, t.wedgeUv[w].y)};
-            high = {std::max(high.x, t.wedgeUv[w].x), std::max(high.y, t.wedgeUv[w].y)};
+            a = {std::min(a.x, t.wedgeUv[w].x), std::min(a.y, t.wedgeUv[w].y)};
+            b = {std::max(b.x, t.wedgeUv[w].x), std::max(b.y, t.wedgeUv[w].y)};
         }
+        over[f] = {cellAt(a.x, low.x, t.gridColumns), cellAt(b.x, low.x, t.gridColumns),
+                   cellAt(a.y, low.y, t.gridRows), cellAt(b.y, low.y, t.gridRows)};
+        for (u32 r = over[f].r0; r <= over[f].r1; ++r)
+            for (u32 c = over[f].c0; c <= over[f].c1; ++c)
+                ++t.gridOffsets[r * t.gridColumns + c + 1];
     }
-    if (live != 0 && std::isfinite(low.x) && std::isfinite(high.x) && std::isfinite(low.y) && std::isfinite(high.y)) {
-        const f32 width = high.x - low.x;
-        const f32 height = high.y - low.y;
-        f32 cell = std::sqrt(std::max(width * height, 1e-12f) * 2.0f / static_cast<f32>(live));
-        cell = std::max({cell, width / 256.0f, height / 256.0f, 1e-9f});
-        t.gridLow = low;
-        t.gridCell = cell;
-        t.gridColumns = std::clamp(static_cast<u32>(std::ceil(width / cell)), 1u, 256u);
-        t.gridRows = std::clamp(static_cast<u32>(std::ceil(height / cell)), 1u, 256u);
-        const auto cellsOf = [&](u32 f, u32& c0, u32& c1, u32& r0, u32& r1) {
-            Vector2f a{1e30f, 1e30f}, b{-1e30f, -1e30f};
-            for (const u32 w : FaceWedges(t, f)) {
-                a = {std::min(a.x, t.wedgeUv[w].x), std::min(a.y, t.wedgeUv[w].y)};
-                b = {std::max(b.x, t.wedgeUv[w].x), std::max(b.y, t.wedgeUv[w].y)};
-            }
-            const auto at = [&](f32 v, f32 from, u32 count) {
-                return static_cast<u32>(std::clamp((v - from) / cell, 0.0f, static_cast<f32>(count - 1)));
-            };
-            c0 = at(a.x, low.x, t.gridColumns);
-            c1 = at(b.x, low.x, t.gridColumns);
-            r0 = at(a.y, low.y, t.gridRows);
-            r1 = at(b.y, low.y, t.gridRows);
-        };
-        t.gridOffsets.assign(static_cast<usize>(t.gridColumns) * t.gridRows + 1, 0);
-        for (u32 pass = 0; pass < 2; ++pass) {
-            std::vector<u32> cursor;
-            if (pass == 1) {
-                for (usize i = 1; i < t.gridOffsets.size(); ++i)
-                    t.gridOffsets[i] += t.gridOffsets[i - 1];
-                t.gridFaces.assign(t.gridOffsets.back(), 0);
-                cursor.assign(t.gridOffsets.begin(), t.gridOffsets.end() - 1);
-            }
-            for (u32 f = 0; f + 1 < t.faceOffsets.size(); ++f) {
-                if (t.faceOffsets[f + 1] == t.faceOffsets[f])
-                    continue;
-                u32 c0, c1, r0, r1;
-                cellsOf(f, c0, c1, r0, r1);
-                for (u32 r = r0; r <= r1; ++r)
-                    for (u32 c = c0; c <= c1; ++c) {
-                        const u32 at = r * t.gridColumns + c;
-                        if (pass == 0)
-                            ++t.gridOffsets[at + 1];
-                        else
-                            t.gridFaces[cursor[at]++] = f;
-                    }
-            }
-        }
-    }
-
-    const std::span<const u8> marks = view.attributes.get<const u8>(geom::names::uvSeam(set), geom::Domain::Edge);
-    t.meshEdges.assign(topology.edgeCount(), 0);
-    for (u32 e = 0; e < topology.edgeCount(); ++e) {
-        const geom::HalfedgeId h0 = geom::Topology::halfedge(geom::EdgeId(e), 0);
-        const geom::HalfedgeId h1 = geom::Topology::halfedge(geom::EdgeId(e), 1);
-        if (topology.isDeleted(geom::EdgeId(e)))
+    for (usize i = 1; i < t.gridOffsets.size(); ++i)
+        t.gridOffsets[i] += t.gridOffsets[i - 1];
+    t.gridFaces.assign(t.gridOffsets.back(), 0);
+    std::vector<u32> cursor(t.gridOffsets.begin(), t.gridOffsets.end() - 1);
+    for (u32 f = 0; f < faces; ++f) {
+        if (t.faceOffsets[f + 1] == t.faceOffsets[f])
             continue;
-        u8 state = 0;
-        if (!topology.face(h0).valid() || !topology.face(h1).valid()) {
-            state = UvPickTarget::kEdgeBorder;
-        } else if (t.islands.wedgeOf(h0) != t.islands.wedgeOf(topology.next(h1)) ||
-                   t.islands.wedgeOf(topology.next(h0)) != t.islands.wedgeOf(h1)) {
-            state = UvPickTarget::kEdgeCut;
-        }
-        if (e < marks.size() && marks[e] != 0) {
-            state |= UvPickTarget::kEdgeMarked;
-            // A mark cuts its wedges before any solve moves a corner: a slit
-            // whose sides still agree is pending, not open.
-            if (!(state & UvPickTarget::kEdgeBorder) && UvMarkPending(view, t.islands, set, e))
-                state |= UvPickTarget::kEdgePending;
-        }
-        t.meshEdges[e] = state;
+        for (u32 r = over[f].r0; r <= over[f].r1; ++r)
+            for (u32 c = over[f].c0; c <= over[f].c1; ++c)
+                t.gridFaces[cursor[r * t.gridColumns + c]++] = f;
     }
+}
 
+/// The islands' stacks, and the twins of every element in them.
+void PairStacks(UvPickTarget& t, const wem::Mesh& view) {
+    const geom::Topology& topology = view.topology();
     // A stack is named by its lowest island.
-    t.stackOf.resize(t.islands.count);
+    std::vector<u32> alone(t.islands.count);
     for (u32 i = 0; i < t.islands.count; ++i)
-        t.stackOf[i] = i;
-    const std::vector<std::vector<u32>> stacks = uv::FindStacks(view, t.islands, set);
+        alone[i] = i;
+    const std::vector<std::vector<u32>> stacks = uv::FindStacks(view, t.islands, t.islands.set);
+    // None, and none before: every element is still its own twin.
+    if (stacks.empty() && t.stackOf == alone && t.faceTwin.size() + 1 == t.faceOffsets.size())
+        return;
+    t.stackOf = std::move(alone);
     for (const std::vector<u32>& stack : stacks) {
         const u32 lowest = *std::min_element(stack.begin(), stack.end());
         for (const u32 i : stack)
@@ -453,7 +354,155 @@ UvPickTarget MakeUvPickTarget(const wem::Mesh& view, u32 set, u32 mesh) {
     t.faceTwin = faceRings.Next();
     t.edgeTwin = edgeRings.Next();
     t.wedgeTwin = wedgeRings.Next();
+}
+
+} // namespace
+
+bool UvSidesAgree(const wem::Mesh& view, u32 set, u32 edge) {
+    const geom::Topology& topology = view.topology();
+    const std::span<const Vector2f> uvs =
+        view.attributes.get<const Vector2f>(geom::names::uv(set), geom::Domain::Halfedge);
+    const geom::HalfedgeId h0 = geom::Topology::halfedge(geom::EdgeId(edge), 0);
+    const geom::HalfedgeId h1 = geom::Topology::halfedge(geom::EdgeId(edge), 1);
+    if (!topology.face(h0).valid() || !topology.face(h1).valid())
+        return false;
+    const auto same = [&](geom::HalfedgeId a, geom::HalfedgeId b) {
+        return a.index() < uvs.size() && b.index() < uvs.size() && uvs[a.index()].x == uvs[b.index()].x &&
+               uvs[a.index()].y == uvs[b.index()].y;
+    };
+    return same(h0, topology.next(h1)) && same(topology.next(h0), h1);
+}
+
+bool UvMarkPending(const wem::Mesh& view, const uv::UvIslands& islands, u32 set, u32 edge) {
+    const std::span<const u8> marks = view.attributes.get<const u8>(geom::names::uvSeam(set), geom::Domain::Edge);
+    if (edge >= marks.size() || marks[edge] == 0)
+        return false;
+    const geom::Topology& topology = view.topology();
+    const geom::HalfedgeId h0 = geom::Topology::halfedge(geom::EdgeId(edge), 0);
+    const geom::HalfedgeId h1 = geom::Topology::halfedge(geom::EdgeId(edge), 1);
+    const geom::FaceId a = topology.face(h0);
+    const geom::FaceId b = topology.face(h1);
+    const bool splits = islands.wedgeOf(h0) != islands.wedgeOf(topology.next(h1)) ||
+                        islands.wedgeOf(topology.next(h0)) != islands.wedgeOf(h1);
+    return a.valid() && b.valid() && islands.islandOf(a.value()) == islands.islandOf(b.value()) && splits &&
+           UvSidesAgree(view, set, edge);
+}
+
+u32 UvEdgeSide(const wem::Mesh& view, const uv::UvIslands& islands, u32 h) {
+    const geom::Topology& topology = view.topology();
+    if (h >= topology.halfedgeCount())
+        return h;
+    const geom::HalfedgeId side(h);
+    const geom::HalfedgeId other = topology.opposite(side);
+    if (!topology.face(other).valid() || !topology.face(side).valid())
+        return h;
+    const bool joined = islands.wedgeOf(side) == islands.wedgeOf(topology.next(other)) &&
+                        islands.wedgeOf(topology.next(side)) == islands.wedgeOf(other);
+    return joined ? std::min(h, other.value()) : h;
+}
+
+UvPickTarget MakeUvPickTarget(const wem::Mesh& view, u32 set, u32 mesh) {
+    UvPickTarget t;
+    t.mesh = mesh;
+    if (!view.hasConnectivity())
+        return t;
+    t.islands = uv::BuildUvIslands(view, set);
+    const geom::Topology& topology = view.topology();
+    const std::span<const Vector2f> uvs = view.attributes.get<const Vector2f>(geom::names::uv(set), geom::Domain::Halfedge);
+
+    t.wedgeUv.assign(t.islands.wedgeCount, Vector2f{0.0f, 0.0f});
+    for (u32 w = 0; w < t.islands.wedgeCount; ++w) {
+        const std::span<const u32> corners = t.islands.cornersOf(w);
+        if (!corners.empty() && corners.front() < uvs.size())
+            t.wedgeUv[w] = uvs[corners.front()];
+    }
+
+    t.faceOffsets.assign(1, 0);
+    for (u32 f = 0; f < topology.faceCount(); ++f) {
+        if (!topology.isDeleted(geom::FaceId(f)))
+            for (const geom::HalfedgeId h : topology.fh(geom::FaceId(f)))
+                t.faceWedges.push_back(t.islands.wedgeOf(h));
+        t.faceOffsets.push_back(static_cast<u32>(t.faceWedges.size()));
+    }
+
+    std::vector<u32> edgeOfSide(topology.halfedgeCount(), wem::kInvalidIndex);
+    for (u32 h = 0; h < topology.halfedgeCount(); ++h) {
+        const geom::HalfedgeId side(h);
+        if (topology.isDeleted(side) || !topology.face(side).valid() || UvEdgeSide(view, t.islands, h) != h)
+            continue;
+        edgeOfSide[h] = static_cast<u32>(t.edgeHalfedge.size());
+        t.edgeHalfedge.push_back(h);
+        t.edgeWedges.push_back(t.islands.wedgeOf(side));
+        t.edgeWedges.push_back(t.islands.wedgeOf(topology.next(side)));
+    }
+    t.faceEdges.reserve(t.faceWedges.size());
+    for (u32 f = 0; f < topology.faceCount(); ++f)
+        if (!topology.isDeleted(geom::FaceId(f)))
+            for (const geom::HalfedgeId h : topology.fh(geom::FaceId(f)))
+                t.faceEdges.push_back(edgeOfSide[UvEdgeSide(view, t.islands, h.value())]);
+
+    const std::span<const u8> marks = view.attributes.get<const u8>(geom::names::uvSeam(set), geom::Domain::Edge);
+    t.meshEdges.assign(topology.edgeCount(), 0);
+    for (u32 e = 0; e < topology.edgeCount(); ++e) {
+        const geom::HalfedgeId h0 = geom::Topology::halfedge(geom::EdgeId(e), 0);
+        const geom::HalfedgeId h1 = geom::Topology::halfedge(geom::EdgeId(e), 1);
+        if (topology.isDeleted(geom::EdgeId(e)))
+            continue;
+        u8 state = 0;
+        if (!topology.face(h0).valid() || !topology.face(h1).valid()) {
+            state = UvPickTarget::kEdgeBorder;
+        } else if (t.islands.wedgeOf(h0) != t.islands.wedgeOf(topology.next(h1)) ||
+                   t.islands.wedgeOf(topology.next(h0)) != t.islands.wedgeOf(h1)) {
+            state = UvPickTarget::kEdgeCut;
+        }
+        if (e < marks.size() && marks[e] != 0) {
+            state |= UvPickTarget::kEdgeMarked;
+            // A mark cuts its wedges before any solve moves a corner: a slit
+            // whose sides still agree is pending, not open.
+            if (!(state & UvPickTarget::kEdgeBorder) && UvMarkPending(view, t.islands, set, e))
+                state |= UvPickTarget::kEdgePending;
+        }
+        t.meshEdges[e] = state;
+    }
+
+    LayGrid(t);
+    PairStacks(t, view);
     return t;
+}
+
+bool MoveUvPickTarget(UvPickTarget& t, const wem::Mesh& view, std::span<const u32> corners) {
+    if (!view.hasConnectivity())
+        return false;
+    const geom::Topology& topology = view.topology();
+    const std::span<const Vector2f> uvs =
+        view.attributes.get<const Vector2f>(geom::names::uv(t.islands.set), geom::Domain::Halfedge);
+    const u32 count = topology.halfedgeCount();
+    if (t.islands.wedgeOfCorner.size() != count || uvs.size() < count)
+        return false;
+    const auto was = [&](geom::HalfedgeId h) { return t.wedgeUv[t.islands.wedgeOf(h)]; };
+    const auto now = [&](geom::HalfedgeId h) { return uvs[h.index()]; };
+    // To the bit, which is what cuts, and as numbers, which a mark waits on.
+    const auto agree = [](const Vector2f& a, const Vector2f& b) {
+        return (std::memcmp(&a, &b, sizeof(Vector2f)) == 0 ? 1 : 0) | (a.x == b.x && a.y == b.y ? 2 : 0);
+    };
+    const auto same = [&](geom::HalfedgeId a, geom::HalfedgeId b) {
+        return agree(was(a), was(b)) == agree(now(a), now(b));
+    };
+    for (const u32 c : corners) {
+        const geom::HalfedgeId corner(c);
+        if (c >= count || t.islands.wedgeOf(corner) == wem::kInvalidIndex)
+            return false;
+        for (const geom::HalfedgeId h : {corner, topology.prev(corner)}) {
+            const geom::HalfedgeId other = topology.opposite(h);
+            if (topology.face(other).valid() && !(same(h, topology.next(other)) && same(topology.next(h), other)))
+                return false;
+        }
+    }
+    for (const u32 c : corners)
+        t.wedgeUv[t.islands.wedgeOf(geom::HalfedgeId(c))] = uvs[c];
+    LayGrid(t);
+    PairStacks(t, view);
+    return true;
 }
 
 std::vector<u32> UvTwinRing(const UvPickTarget& t, UvLevel level, u32 element) {
@@ -518,14 +567,10 @@ std::vector<u32> UvElementsOf(const UvPickTarget& t, UvLevel level, u32 element)
 }
 
 void AddUvTwins(UvPickResult& pick, const UvPickTarget& target, UvLevel level) {
-    if (pick.empty())
+    if (pick.empty() || level == UvLevel::Island)
         return;
     std::vector<u32> out;
     for (const u32 element : pick.elements) {
-        if (level == UvLevel::Island) {
-            out.push_back(element);
-            continue;
-        }
         for (const u32 twin : UvTwinRing(target, level, element))
             for (const u32 e : UvElementsOf(target, level, twin))
                 out.push_back(e);

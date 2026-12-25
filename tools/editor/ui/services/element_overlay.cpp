@@ -1,3 +1,4 @@
+#include "ui/shown.h"
 #include "ui/hotkeys.h"
 #include "ui/services/element_overlay.h"
 #include "edit/drag_region.h"
@@ -47,7 +48,6 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
-#include <future>
 #include <optional>
 #include <limits>
 #include <memory>
@@ -127,9 +127,9 @@ core::MeshElementKind KindOf(edit::MeshLevel level) {
 
 /// The drawn ids of @p map whose prepared element is in @p selected (sorted).
 std::vector<u32> DrawnIds(const edit::DrawnMap& map, edit::MeshLevel level, const std::vector<u32>& selected) {
-    const std::vector<u32>& of = level == edit::MeshLevel::Vertex    ? map.vertexOf
-                                 : level == edit::MeshLevel::Polygon ? map.faceOf
-                                                                     : map.edgeOf;
+    const std::span<const u32> of = level == edit::MeshLevel::Vertex    ? map.vertexOf
+                                    : level == edit::MeshLevel::Polygon ? map.faceOf
+                                                                        : std::span<const u32>(map.edgeOf);
     std::vector<u32> ids;
     if (selected.empty())
         return ids;
@@ -449,9 +449,6 @@ void ElementOverlay::Build() {
     // Boolean is the Mesh level's alone.
     if (boolean_.IsOpen())
         boolean_.StandDown(session);
-    // The map for the actor on screen, made on entering a level (§4.2).
-    app.Edit().EnsureGeosetElements();
-
     SetOffered(OfferedAt(*session));
     // H, the Geosets checkboxes, Show ▸ Hidden Meshes: a change to the offered
     // meshes applies an open gesture, so no call site has to (§5.4).
@@ -841,7 +838,6 @@ void ElementOverlay::BuildMeshLevel(edit::EditSession& session, bool wheelBlocke
     // step a shape out and move whole meshes -- both project through the camera
     // and the second writes the model live, which needs the map and the views
     // that a live write is sent through (§6.1).
-    app.Edit().EnsureGeosetElements();
     // Only the SELECTED meshes, never every pickable one: a prepared view costs
     // tens of milliseconds per mesh, the gizmo moves what is selected and
     // nothing else, and standing on the Mesh level with nothing selected must
@@ -982,9 +978,7 @@ void ElementOverlay::SetOffered(const std::vector<u8>& offered) {
 
 edit::ElementScope ElementOverlay::UvScope(edit::EditSession& session) {
     ViewerApp& app = ctx_.app;
-    // The map for the actor on screen, and the views, exactly as a level
-    // makes them (§4.2).
-    app.Edit().EnsureGeosetElements();
+    // The views and the maps, exactly as a level makes them (§4.2).
     SetOffered(OfferedAt(session));
     UpdateViews(session, offered_);
     UpdateDrawn(session);
@@ -1208,43 +1202,46 @@ void ElementOverlay::UpdateDrawn(edit::EditSession& session) {
     const DocumentState& state = ctx_.app.Documents().ActiveState();
     const wem::Model& model = session.Document().models[session.ModelIndex()];
     const u32 meshCount = static_cast<u32>(views.views.size());
+    edit::DrawnFile& file = *state.drawn;
     views.drawn.resize(meshCount);
     views.drawnKeys.resize(meshCount);
-    // The maps are keyed on the actor's build, not on positions: a live write
-    // moves only the positions counter, so a drag never waits on its own
-    // writes (§6.1). A view the actor was not built from gets no map, and so
-    // nothing is published or live-written through it, until its rebuild lands.
-    const auto mapKey = [](edit::ViewKey key) {
-        key.positions = 0;
-        return key;
-    };
-    const auto built = [&](u32 m, const edit::ViewKey& key) {
-        return state.drawn->ElementsMeshNumbering() == key.meshNumbering && m < state.drawn->ElementsTopology().size() &&
-               state.drawn->ElementsTopology()[m] == key.topology;
-    };
-    bool moved = views.drawnGeneration != state.drawn->ElementsSerial();
-    for (u32 m = 0; m < meshCount && !moved; ++m) {
-        const edit::PreparedMesh* view = views.views[m].get();
-        const bool wantsMap = view && offered_[m] && built(m, view->key);
-        moved = wantsMap != !views.drawn[m].empty() || (view && !(views.drawnKeys[m] == mapKey(view->key)));
-    }
-    if (!moved)
-        return;
+    // A map is of the actor on screen, in the view's numbering, and not of any
+    // position: a drag never waits on its own writes (§6.1). Where the actor
+    // was drawn from other elements than the view's there is none, and so
+    // nothing is published or live-written, until its redraw lands.
+    const bool redrawn = std::exchange(views.drawnGeneration, file.Serial()) != file.Serial();
+    bool changed = redrawn;
     for (u32 m = 0; m < meshCount; ++m) {
-        views.drawn[m].clear();
         const edit::PreparedMesh* view = views.views[m].get();
-        if (!view)
+        std::optional<edit::ViewKey> key;
+        if (view && offered_[m] && file.MeshNumbering() == session.MeshNumbering()) {
+            key = view->key;
+            key->positions = 0;
+        }
+        if (!redrawn && key == views.drawnKeys[m])
             continue;
-        views.drawnKeys[m] = mapKey(view->key);
-        if (!offered_[m] || !built(m, view->key))
-            continue;
-        const wem::Mesh& viewMesh = view->View(model, m);
-        for (const u32 g : GeosetsOf(state, m))
-            if (g < state.drawn->Elements().size())
-                views.drawn[m].push_back(edit::MapDrawn(g, state.drawn->Elements()[g], *view, viewMesh));
+        views.drawnKeys[m] = key;
+        std::vector<edit::DrawnMap> had = std::exchange(views.drawn[m], {});
+        if (key) {
+            if (view->origin)
+                file.FollowPrepared(m, view->origin->source, view->origin->copy, view->origin->report);
+            const wem::Mesh& viewMesh = view->View(model, m);
+            for (const u32 g : GeosetsOf(state, m)) {
+                std::shared_ptr<const wem::DrawnElements> elements = file.Elements(m, g, viewMesh);
+                if (!elements)
+                    continue;
+                // A first edit or its undo changes the view, and not its map.
+                const auto kept = std::find_if(had.begin(), had.end(),
+                                               [&](const edit::DrawnMap& map) { return map.of == elements; });
+                views.drawn[m].push_back(kept != had.end() ? std::move(*kept)
+                                                           : edit::MapDrawn(g, std::move(elements), viewMesh));
+                changed = changed || kept == had.end();
+            }
+        }
+        changed = changed || had.size() != views.drawn[m].size();
     }
-    views.drawnGeneration = state.drawn->ElementsSerial();
-    ++mapsSerial_;
+    if (changed)
+        ++mapsSerial_;
 }
 
 std::vector<edit::PickTarget> ElementOverlay::Targets(edit::EditSession& session) const {
@@ -2582,9 +2579,15 @@ void ElementOverlay::TypeIn(const Matrix44f& delta) {
     Show(edit::EndMove(Scope(*session), drag, false));
 }
 
-bool ElementOverlay::MapsStand(const edit::EditSession& session, u32 mesh) const {
-    const std::vector<u32>& mapped = ctx_.app.Documents().ActiveState().drawn->ElementsTopology();
-    return mesh < mapped.size() && mapped[mesh] == session.TopologyNumbering(mesh);
+bool ElementOverlay::MapsStand(edit::EditSession& session, u32 mesh) const {
+    // By the document, not the view: it follows on the next frame.
+    const wem::Model& model = session.Document().models[session.ModelIndex()];
+    const edit::ElementViews* views = session.ElementCache().Get<edit::ElementViews>();
+    const edit::PreparedMesh* view = views ? views->Of(mesh) : nullptr;
+    if (!view || mesh >= model.meshes.size())
+        return false;
+    const wem::Mesh* prepared = view->PreparedOf(model.meshes[mesh]);
+    return ctx_.app.Documents().ActiveState().drawn->Reads(mesh, prepared ? *prepared : model.meshes[mesh]);
 }
 
 bool ElementOverlay::LiveWrite(edit::EditSession& session) {
@@ -2597,17 +2600,10 @@ bool ElementOverlay::LiveWrite(edit::EditSession& session) {
     const edit::ElementViews& views = Views(session);
     const wem::Model& model = session.Document().models[session.ModelIndex()];
     const auto write = [&](u32 mesh) {
-        // Only through a map of the actor on screen: until a first edit's
-        // rebuild lands, there is none, and nothing is written (§6.1).
-        if (mesh >= views.drawn.size() || views.drawn[mesh].empty() || !MapsStand(session, mesh)) {
-            landed = false;
-            return;
-        }
-        for (const edit::DrawnMap& map : views.drawn[mesh]) {
-            if (map.geoset >= state.drawn->Elements().size())
-                continue;
-            landed = state.drawn->WriteGeometry(app.Service(), actor->handle, map.geoset, model.meshes[mesh]) && landed;
-        }
+        // Only onto an actor whose elements are the mesh's: until a reshaped
+        // one's redraw lands nothing is written (§6.1).
+        landed = mesh < views.drawn.size() && !views.drawn[mesh].empty() &&
+                 state.drawn->WriteMesh(app.Service(), actor->handle, mesh, model.meshes[mesh]) && landed;
     };
     // A move writes the meshes its drag holds. An AMOUNT writes the ones the
     // gesture captured: `SetLiveAmount` places their vertices from the plan's
@@ -5689,13 +5685,16 @@ void ElementOverlay::DrawDissolveEdges(ImDrawList* dl, edit::EditSession& sessio
     // not there to light.
     if (session.HasLive())
         return;
-    const edit::JoinCount counts = tool == edit::ToolId::ToQuads ? JoinCounts() : DissolveCounts();
+    const ShownCount counts = tool == edit::ToolId::ToQuads ? JoinCounts() : DissolveCounts();
+    // A count of an earlier document names edges that may be others by now.
+    if (!counts || counts.key->generation != session.Generation())
+        return;
     constexpr ImU32 kGoing = IM_COL32(255, 138, 128, 235);
     const f32 dpi = ImGuiDpiScale();
     const edit::ElementViews& views = Views(session);
     usize drawn = 0;
     constexpr usize kMostEdges = 6000;
-    for (const edit::JoinCount::MeshEdges& mesh : counts.going) {
+    for (const edit::JoinCount::MeshEdges& mesh : counts->going) {
         const edit::PreparedMesh* view = views.Of(mesh.mesh);
         if (!view)
             continue;
@@ -6296,6 +6295,7 @@ void ElementOverlay::RunCaddy(edit::EditSession& session) {
     // an unreadable distance into a sentence (UX §5.3).
     char note[128];
     const char* line = nullptr;
+    bool lineLate = false;
     if (tool == edit::ToolId::Weld && !weldCount_.capped && weldCount_.of != 0) {
         i18n::Format(note, sizeof(note), "edit.mesh.tool.weld.count",
                      static_cast<int>(weldCount_.merging), static_cast<int>(weldCount_.of),
@@ -6303,10 +6303,12 @@ void ElementOverlay::RunCaddy(edit::EditSession& session) {
         line = note;
     } else if (tool == edit::ToolId::ToPolygons) {
         // The same line the panel's Topology section shows, where the tool is.
-        const edit::JoinCount counts = DissolveCounts();
-        i18n::Format(note, sizeof(note), "edit.mesh.tool.dissolved",
-                     static_cast<int>(counts.joined), static_cast<int>(counts.of));
-        line = note;
+        const ShownCount counts = DissolveCounts();
+        if (counts)
+            i18n::Format(note, sizeof(note), "edit.mesh.tool.dissolved",
+                         static_cast<int>(counts->joined), static_cast<int>(counts->of));
+        line = counts ? note : ui::Awaited(counts.late);
+        lineLate = counts && counts.late;
     } else if (tool == edit::ToolId::ControlGizmo && latticeOpen_) {
         // Points and not cells, since points are what the hand picks up.
         const wem::geom::Lattice& lattice = lattice_.lattice;
@@ -6323,7 +6325,7 @@ void ElementOverlay::RunCaddy(edit::EditSession& session) {
     const ui::Rect view = ui::ViewportRect(ctx_.app);
     caddy_.Within(view.min, view.max);
     const ToolCaddy::Outcome out =
-        caddy_.Build(session.Level(), session.ElementToolState(), amount, Refusal(), line);
+        caddy_.Build(session.Level(), session.ElementToolState(), amount, Refusal(), line, {}, lineLate);
     FieldEdited(out.edit);
     // A hand on the angle is asking which edges go (UX §7.5). An armed To
     // Polygons lights them anyway; this is what lets To Quads, which is a
@@ -6953,86 +6955,48 @@ void ElementOverlay::Triangulate() {
     Show(edit::RunTriangulate(Scope(*session), session->Level()));
 }
 
-struct ElementOverlay::CountRun {
-    u64 key = 0;
-    u64 session = 0;
-    u32 generation = 0;
-    std::future<edit::JoinCount> result;
-};
-
 namespace {
 
-/// What a count is planned for: the level, the Mesh level's picks, the
-/// element selection, the document and @p params.
-u64 CountKey(const edit::EditSession& session, std::initializer_list<f32> params) {
-    u64 key = static_cast<u64>(session.Level());
-    const auto mix = [&key](u64 part) { key = (key ^ part) * 0x100000001B3ull; };
-    for (const u32 mesh : session.MeshPicks().Items())
-        mix(mesh);
-    for (const f32 value : params) {
-        u32 bits = 0;
-        std::memcpy(&bits, &value, sizeof(bits));
-        mix(bits);
-    }
-    mix(session.SelectionSerial());
-    mix(session.Generation());
-    return key;
-}
+/// A document's counts lines (`EditSession::State`).
+struct CountsHeld {
+    edit::DerivedValue<ElementOverlay::CountKey, edit::JoinCount> join;
+    edit::DerivedValue<ElementOverlay::CountKey, edit::JoinCount> dissolve;
+    edit::DerivedValue<ElementOverlay::CountKey, u32> retopo;
+};
 
 } // namespace
 
 template <class Plan>
-const edit::JoinCount& ElementOverlay::Held(HeldCount& held, edit::EditSession& session, u64 key, Plan plan) {
-    using namespace std::chrono_literals;
-    if (held.run && held.run->result.wait_for(0s) == std::future_status::ready) {
-        // Shown when it is of this document; its lit edges only while they
-        // still number the views it was planned on.
-        edit::JoinCount landed = held.run->result.get();
-        if (held.run->session == session.Serial()) {
-            held.count = std::move(landed);
-            held.key = held.run->key;
-            if (held.run->generation != session.Generation())
-                held.count.going.clear();
-        }
-        held.run.reset();
-    }
-    if (held.session != session.Serial()) {
-        // Another tab's numbers say nothing of this one. A run still out for
-        // it is kept: dropping its future would wait for it here.
-        held.count = {};
-        held.key = ~0ull;
-        held.session = session.Serial();
-    }
+ElementOverlay::ShownCount ElementOverlay::Counted(edit::DerivedValue<CountKey, edit::JoinCount>& counts,
+                                                   edit::EditSession& session, const std::array<f32, 3>& params,
+                                                   Plan plan) {
+    const CountKey key{session.Generation(), session.SelectionSerial(), session.Level(),
+                       session.MeshPicks().Items(), params};
+    const ShownCount last = counts.Last(key);
     // None starts mid-drag: the count is of where the document comes to rest.
-    if (held.key == key || held.run || Dragging())
-        return held.count;
-    const edit::MeshLevel level = session.Level();
-    const edit::ElementScope scope = level == edit::MeshLevel::Mesh ? MeshLevelScope(session) : Scope(session);
-    edit::CountInput input = edit::TakeCountInput(scope, level);
-    if (countNow_) {
-        held.count = plan(std::move(input));
-        held.key = key;
-        return held.count;
-    }
-    held.run = std::make_shared<CountRun>();
-    held.run->key = key;
-    held.run->session = session.Serial();
-    held.run->generation = session.Generation();
-    held.run->result = std::async(std::launch::async, [plan, input = std::move(input)]() mutable {
-        return plan(std::move(input));
-    });
-    return held.count;
+    if (last.fresh || last.working || Dragging())
+        return last;
+    // Of the views, at the Mesh level too: prepared once, off the frame, for
+    // every count and for the level opened next.
+    const std::vector<u8> offered = OfferedAt(session);
+    UpdateViews(session, offered);
+    if (preparing_)
+        return last;
+    return counts.Latest(
+        key, session.Workers(),
+        [&] { return edit::TakeCountInput({session, Views(session), offered}, session.Level()); }, plan);
 }
 
-edit::JoinCount ElementOverlay::DissolveCounts() {
+ElementOverlay::ShownCount ElementOverlay::DissolveCounts() {
     edit::EditSession* session = ctx_.app.Edit().Session();
     if (!session)
         return {};
     const edit::ElementTools& tools = session->ElementToolState();
-    const u64 key = CountKey(*session, {tools.dissolveAngle, tools.dissolveFlagged ? 1.0f : 0.0f});
-    return Held(dissolveHeld_, *session, key, [params = edit::DissolveParamsOf(tools)](edit::CountInput input) {
-        return edit::CountToPolygons(std::move(input), params);
-    });
+    return Counted(session->State<CountsHeld>().dissolve, *session,
+                   {tools.dissolveAngle, tools.dissolveFlagged ? 1.0f : 0.0f},
+                   [params = edit::DissolveParamsOf(tools)](edit::CountInput input) {
+                       return edit::CountToPolygons(std::move(input), params);
+                   });
 }
 
 void ElementOverlay::Weld() {
@@ -7547,41 +7511,31 @@ u32 ElementOverlay::RetopoTriangles() {
         return 0;
     // The meshes the presses take, read without preparing a view: every one
     // offered at the Mesh level, those with picked polygons below it.
-    // The Mesh level's own picks move no element serial, and the generation
-    // is per session, so both key it too.
-    u64 key = session->Serial();
-    for (const u64 part : {static_cast<u64>(session->Generation()), static_cast<u64>(session->SelectionSerial()),
-                           static_cast<u64>(session->Level())})
-        key = (key ^ part) * 0x100000001B3ull;
-    for (const u32 mesh : session->MeshPicks().Items())
-        key = (key ^ mesh) * 0x100000001B3ull;
-    if (key == retopoTrianglesKey_)
-        return retopoTriangles_;
-    retopoTrianglesKey_ = key;
-    const std::vector<u8> offered = OfferedAt(*session);
-    const bool meshLevel = session->Level() == edit::MeshLevel::Mesh;
-    std::vector<u32> meshes;
-    for (u32 m = 0; m < offered.size(); ++m) {
-        const edit::ElementSelection* picks = session->ElementPicks().Find(m);
-        if (offered[m] && (meshLevel || (picks && !picks->At(edit::MeshLevel::Polygon).Empty())))
-            meshes.push_back(m);
-    }
-    retopoTriangles_ = edit::RetopoTriangles(session->Document().models[session->ModelIndex()], meshes);
-    return retopoTriangles_;
+    const CountKey key{session->Generation(), session->SelectionSerial(), session->Level(),
+                       session->MeshPicks().Items(), {}};
+    return session->State<CountsHeld>().retopo.Now(key, [&] {
+        const std::vector<u8> offered = OfferedAt(*session);
+        const bool meshLevel = session->Level() == edit::MeshLevel::Mesh;
+        std::vector<u32> meshes;
+        for (u32 m = 0; m < offered.size(); ++m) {
+            const edit::ElementSelection* picks = session->ElementPicks().Find(m);
+            if (offered[m] && (meshLevel || (picks && !picks->At(edit::MeshLevel::Polygon).Empty())))
+                meshes.push_back(m);
+        }
+        return edit::RetopoTriangles(session->Document().models[session->ModelIndex()], meshes);
+    });
 }
 
-edit::JoinCount ElementOverlay::JoinCounts() {
+ElementOverlay::ShownCount ElementOverlay::JoinCounts() {
     edit::EditSession* session = ctx_.app.Edit().Session();
     if (!session)
         return {};
     const edit::ElementTools& tools = session->ElementToolState();
-    // The Mesh level's own selection decides which meshes are counted, and it
-    // moves no element serial: `CountKey` takes it.
-    const u64 key =
-        CountKey(*session, {tools.joinFaceAngle, tools.joinShapeAngle, tools.joinFlagged ? 1.0f : 0.0f});
-    return Held(joinHeld_, *session, key, [params = edit::JoinParamsOf(tools)](edit::CountInput input) {
-        return edit::CountToQuads(std::move(input), params);
-    });
+    return Counted(session->State<CountsHeld>().join, *session,
+                   {tools.joinFaceAngle, tools.joinShapeAngle, tools.joinFlagged ? 1.0f : 0.0f},
+                   [params = edit::JoinParamsOf(tools)](edit::CountInput input) {
+                       return edit::CountToQuads(std::move(input), params);
+                   });
 }
 
 void ElementOverlay::ApplyGesture() {

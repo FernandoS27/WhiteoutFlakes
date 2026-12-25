@@ -64,6 +64,53 @@ TEST_CASE("Degenerate and out-of-range triangles give no bad edges", "[mesh_over
     CHECK(edges[0].faces[1] == kMeshNoFace);
 }
 
+TEST_CASE("The edge list is every edge once, where it is first met", "[mesh_overlay]") {
+    u32 seed = 11;
+    const auto next = [&](u32 below) {
+        seed = seed * 1664525u + 1013904223u;
+        return (seed >> 8) % below;
+    };
+    for (u32 round = 0; round < 40; ++round) {
+        const u32 vertices = 3 + next(60);
+        std::vector<u32> indices;
+        for (u32 t = next(200); t != 0; --t)
+            for (u32 k = 0; k < 3; ++k)
+                // Every third round is a fan about one point; an index past the end now and then.
+                indices.push_back(round % 3 == 0 && k == 0 ? 0 : next(vertices + (round % 2)));
+        std::vector<MeshEdge> expected;
+        for (u32 f = 0; f * 3 + 2 < indices.size(); ++f) {
+            const u32* tri = &indices[f * 3];
+            if (std::max({tri[0], tri[1], tri[2]}) >= vertices)
+                continue;
+            for (u32 k = 0; k < 3; ++k) {
+                const u32 a = std::min(tri[k], tri[(k + 1) % 3]);
+                const u32 b = std::max(tri[k], tri[(k + 1) % 3]);
+                if (a == b)
+                    continue;
+                const auto at = std::find_if(expected.begin(), expected.end(),
+                                             [&](const MeshEdge& e) { return e.a == a && e.b == b; });
+                if (at == expected.end()) {
+                    MeshEdge e;
+                    e.a = a;
+                    e.b = b;
+                    e.faces[0] = f;
+                    expected.push_back(e);
+                } else if (at->faces[0] != f && at->faces[1] == kMeshNoFace) {
+                    at->faces[1] = f;
+                }
+            }
+        }
+        const auto edges = BuildMeshEdges(indices, vertices);
+        REQUIRE(edges.size() == expected.size());
+        for (std::size_t e = 0; e < edges.size(); ++e) {
+            CHECK(edges[e].a == expected[e].a);
+            CHECK(edges[e].b == expected[e].b);
+            CHECK(edges[e].faces[0] == expected[e].faces[0]);
+            CHECK(edges[e].faces[1] == expected[e].faces[1]);
+        }
+    }
+}
+
 TEST_CASE("Flags apply under their mask and grow on first use", "[mesh_overlay]") {
     MeshElementStates s;
     const u32 ids[] = {1, 3, 7};

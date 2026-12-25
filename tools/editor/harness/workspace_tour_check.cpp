@@ -99,8 +99,8 @@ std::string Told(ViewerApp& app) {
                 app.Playback().ActiveSequence(), state.lodPreview);
     // The element map by its serial, which mapping and clearing both move.
     if (const edit::DrawnFile* drawn = state.drawn.get())
-        line += Fmt(" | maps: %zu vertices in %zu, %zu nodes, elements %u", CountOf(drawn->Vertices()),
-                    drawn->Vertices().size(), drawn->NodeHandles().size(), drawn->ElementsSerial());
+        line += Fmt(" | maps: %zu parts in %zu meshes, %zu nodes, drawn %u", CountOf(drawn->Parts()),
+                    drawn->Parts().size(), drawn->NodeHandles().size(), drawn->Serial());
     // In the document's own scene: between frames the service's active scene
     // need not be it, which is the one `FocusActor` looks in.
     const renderer::model::Actor* actor =

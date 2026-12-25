@@ -208,7 +208,7 @@ TEST_CASE("A storage built from nothing misses cleanly", "[storage]") {
     CHECK(storage->CascRoots().empty());
 
     SourceRead hit;
-    CHECK_FALSE(storage->Read("units/human/peasant.mdx", hit));
+    CHECK_FALSE(storage->Read("units/human/peasant.mdx", whiteout::flakes::Wc3ArtTier::Classic, hit));
     CHECK_FALSE(storage->ReadById(21, hit));
     CHECK(hit.data.empty());
 }
@@ -227,5 +227,5 @@ TEST_CASE("Roots and archives that are not there are skipped, not fatal", "[stor
     CHECK_FALSE(storage->HasArchives());
 
     SourceRead hit;
-    CHECK_FALSE(storage->Read("assets/units/marine/marine.m3", hit));
+    CHECK_FALSE(storage->Read("assets/units/marine/marine.m3", whiteout::flakes::Wc3ArtTier::Classic, hit));
 }

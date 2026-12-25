@@ -37,7 +37,7 @@ struct PacketMask {
 template <class B>
 concept CbemBackend = requires(typename B::State& s, typename B::Mask m, std::size_t lane,
                                u32 regId, RegisterValue& out, const RegisterValue& in,
-                               IssueBag& issues, const CBEMInstruction& ins) {
+                               IssueBag& issues) {
     { B::kLanes } -> std::convertible_to<std::size_t>;
     typename B::Value;
     typename B::Mask;
@@ -47,9 +47,6 @@ concept CbemBackend = requires(typename B::State& s, typename B::Mask m, std::si
 
     { B::readSrc(s, lane, regId, out, issues) } -> std::convertible_to<bool>;
     { B::writeDst(s, lane, regId, in, issues) } -> std::convertible_to<bool>;
-
-    { B::beforeCall(s, lane, ins) } -> std::same_as<void>;
-    { B::afterCall(s, lane, ins) } -> std::same_as<void>;
 };
 
 struct ScalarBackend {
@@ -74,9 +71,6 @@ struct ScalarBackend {
                          IssueBag& issues) noexcept {
         return whiteout::cornflakes::writeDst(s, regId, v, issues);
     }
-
-    static void beforeCall(State&, std::size_t, const CBEMInstruction&) noexcept {}
-    static void afterCall(State&, std::size_t, const CBEMInstruction&) noexcept {}
 };
 
 static_assert(CbemBackend<ScalarBackend>);

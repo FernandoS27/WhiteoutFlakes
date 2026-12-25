@@ -24,22 +24,19 @@ u32 D3CoreTextureSubKind(io::D3CoreTexture kind) {
     return io::D3CoreTextureIsCube(kind) ? assets::kTextureCubeSubKind : assets::kSoleSubKind;
 }
 
-D3CoreTextures::D3CoreTextures(RenderService& rs) : rs_(rs) {
-    slots_.fill(assets::AssetManager::kInvalidSlot);
-}
+D3CoreTextures::D3CoreTextures(RenderService& rs) : rs_(rs) {}
 
 gfx::TextureHandle D3CoreTextures::Get(io::D3CoreTexture kind) {
     const auto& defaults = rs_.Textures().GetDefaults();
     const bool cube = io::D3CoreTextureIsCube(kind);
     const gfx::TextureHandle placeholder = cube ? defaults.BlackCube : defaults.Black;
     const usize i = static_cast<usize>(kind);
-    if (kind == io::D3CoreTexture::None || i >= slots_.size())
+    if (kind == io::D3CoreTexture::None || i >= textures_.size())
         return placeholder;
-    if (slots_[i] == assets::AssetManager::kInvalidSlot) {
-        slots_[i] = rs_.Assets().Acquire(assets::AssetKind::Texture, D3CoreTextureSubKind(kind),
-                                         D3CoreTextureRef(rs_.Scene().ActiveContentProvider(), kind));
-    }
-    const gfx::TextureHandle tex = rs_.Assets().TextureOf(slots_[i]);
+    if (!textures_[i])
+        textures_[i] = rs_.Assets().Acquire(assets::AssetKind::Texture, D3CoreTextureSubKind(kind),
+                                            D3CoreTextureRef(rs_.Scene().ActiveContentProvider(), kind));
+    const gfx::TextureHandle tex = rs_.Assets().TextureOf(textures_[i].Slot());
     return tex != gfx::TextureHandle::Invalid ? tex : placeholder;
 }
 

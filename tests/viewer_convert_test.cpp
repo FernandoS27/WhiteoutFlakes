@@ -885,7 +885,7 @@ wem::Document ThreeProfiles() {
     for (u32 s = 0; s < 3; ++s) {
         wem::Mesh copy = quad;
         for (Vector3f& p :
-             copy.attributes.get<Vector3f>(wem::geom::names::kPosition, wem::geom::Domain::Vertex))
+             copy.attributes.edit<Vector3f>(wem::geom::names::kPosition, wem::geom::Domain::Vertex))
             p.x += 10.0f * static_cast<f32>(s);
         for (wem::MeshSection& section : copy.sections)
             section.native.set("m2SkinProfile", s);

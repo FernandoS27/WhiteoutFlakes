@@ -7,7 +7,9 @@
 #include <whiteout/models/wem/geometry/triangulation.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
+#include <cstring>
 #include <limits>
 
 namespace whiteout::flakes::edit {
@@ -259,10 +261,17 @@ std::pair<usize, usize> FaceRun(const ElementCast& c, u32 triangle) {
     return {first, end};
 }
 
+/// Views are made on tasks too.
+u64 NextStamp() {
+    static std::atomic<u64> last{0};
+    return ++last;
+}
+
 } // namespace
 
 ElementCast BuildElementCast(const wem::Mesh& view) {
     ElementCast cast;
+    cast.stamp = NextStamp();
     const auto positions = view.attributes.get<const Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
     cast.positions.assign(positions.begin(), positions.end());
     geom::TriangulateMesh(view, cast.triangleVertex, &cast.triangleFace);
@@ -390,10 +399,13 @@ void RefitElementCast(ElementCast& cast, const wem::Mesh& view) {
 }
 
 void RefitElementCast(ElementCast& cast, std::span<const Vector3f> positions) {
-    if (positions.size() != cast.positions.size())
+    // A UV edit's mesh stands where it stood: the same shape, stamp and all.
+    if (positions.size() != cast.positions.size() ||
+        std::memcmp(positions.data(), cast.positions.data(), positions.size_bytes()) == 0)
         return;
     cast.positions.assign(positions.begin(), positions.end());
     cast.bvh.refit(cast.positions);
+    cast.stamp = NextStamp();
 }
 
 ElementPick PickVertex(std::span<const PickTarget> targets, const PickView& view) {

@@ -205,8 +205,9 @@ struct WemMdxOptions {
     bool expandSoft = true;
 
     /// The host rewrites the actor's geometry in place (Edit Mode's live
-    /// write): a baked geoset keeps its upload bytes for the write to patch
-    /// (EDIT_MODE_LIVE_GEOMETRY_DESIGN.md §4.1). An `.mdx` needs none.
+    /// write): the source carries the map of its conversion, and an `.m3`'s
+    /// geoset keeps its upload bytes for the write to patch
+    /// (EDIT_MODE_LIVE_GEOMETRY_DESIGN.md §4.1).
     bool liveGeometry = false;
 };
 

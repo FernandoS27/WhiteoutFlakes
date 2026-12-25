@@ -4,6 +4,7 @@
 
 #include "compiled_shaders.h"
 #include "renderer/bls/bls_shader_cache.h"
+#include "renderer/imgui/flat_layer_pass.h"
 #include "renderer/perf_zone.h"
 
 #include <imgui.h>
@@ -50,6 +51,9 @@ static_assert(sizeof(ImGuiVsCb) == 192, "ImGuiVSPerDraw layout drift");
 
 constexpr u32 kVbMinFloor = 4096;
 constexpr u32 kIbMinFloor = 8192;
+/// Frames in a row a buffer is four times what the interface needs before it
+/// is made smaller: about two seconds, past any popup.
+constexpr u32 kFramesTooLarge = 120;
 
 } // namespace
 
@@ -89,14 +93,18 @@ struct ImGuiRenderer::Impl {
     gfx::TextureHandle fontAtlas = gfx::TextureHandle::Invalid;
     gfx::SamplerHandle sampler = gfx::SamplerHandle::Invalid;
 
-    gfx::BufferHandle vb = gfx::BufferHandle::Invalid;
-    gfx::BufferHandle ib = gfx::BufferHandle::Invalid;
-    u32 vbCap = 0;
-    u32 ibCap = 0;
+    /// A frame's vertices or indices. It grows at once and gives back what a
+    /// busy moment took.
+    struct Stream {
+        gfx::BufferHandle buffer = gfx::BufferHandle::Invalid;
+        u32 capacity = 0;
+        u32 tooLarge = 0; ///< Frames in a row it has been.
+    };
+    Stream vb;
+    Stream ib;
 
-    // Reusable transcode scratch.
-    std::vector<EngineImGuiVert> vertScratch;
-    std::vector<ImDrawIdx> idxScratch;
+    /// Draws the hosts' flat layers (flat_layer.h).
+    std::unique_ptr<FlatLayerPass> flat;
 
     // GPU state (PSO + CB + sampler + VB/IB) ready to bind. Set in the
     // ctor; doesn't depend on whether the host has created an ImGui
@@ -144,28 +152,21 @@ bool BuildFontAtlas(ImGuiRenderer::Impl& im) {
     return true;
 }
 
-bool EnsureVertexBuffer(ImGuiRenderer::Impl& im, u32 vertexCount) {
-    if (vertexCount <= im.vbCap && im.vb != gfx::BufferHandle::Invalid)
+bool EnsureStream(ImGuiRenderer::Impl& im, ImGuiRenderer::Impl::Stream& stream, u32 count, u32 floor,
+                  u32 stride, gfx::BufferUsage usage) {
+    const bool made = stream.buffer != gfx::BufferHandle::Invalid;
+    const bool tooLarge = stream.capacity > floor && count < stream.capacity / 4;
+    stream.tooLarge = tooLarge ? stream.tooLarge + 1 : 0;
+    if (made && count <= stream.capacity && stream.tooLarge < kFramesTooLarge)
         return true;
-    im.device->Destroy(im.vb);
-    im.vbCap = std::max(vertexCount, std::max<u32>(im.vbCap * 2u, kVbMinFloor));
+    im.device->Destroy(stream.buffer);
+    stream.capacity = std::max(tooLarge ? count * 2u : std::max(count, stream.capacity * 2u), floor);
+    stream.tooLarge = 0;
     gfx::BufferDesc bd;
-    bd.size = sizeof(EngineImGuiVert) * im.vbCap;
-    bd.usage = gfx::BufferUsage::Vertex | gfx::BufferUsage::CpuWritable;
-    im.vb = im.device->CreateBuffer(bd);
-    return im.vb != gfx::BufferHandle::Invalid;
-}
-
-bool EnsureIndexBuffer(ImGuiRenderer::Impl& im, u32 indexCount) {
-    if (indexCount <= im.ibCap && im.ib != gfx::BufferHandle::Invalid)
-        return true;
-    im.device->Destroy(im.ib);
-    im.ibCap = std::max(indexCount, std::max<u32>(im.ibCap * 2u, kIbMinFloor));
-    gfx::BufferDesc bd;
-    bd.size = sizeof(ImDrawIdx) * im.ibCap;
-    bd.usage = gfx::BufferUsage::Index | gfx::BufferUsage::CpuWritable;
-    im.ib = im.device->CreateBuffer(bd);
-    return im.ib != gfx::BufferHandle::Invalid;
+    bd.size = static_cast<u64>(stride) * stream.capacity;
+    bd.usage = usage | gfx::BufferUsage::CpuWritable;
+    stream.buffer = im.device->CreateBuffer(bd);
+    return stream.buffer != gfx::BufferHandle::Invalid;
 }
 
 } // namespace
@@ -175,6 +176,7 @@ ImGuiRenderer::ImGuiRenderer(gfx::IGFXDevice& device, bls::BlsShaderCache& shade
     : impl_(std::make_unique<Impl>()) {
     impl_->device = &device;
     impl_->shaderCache = &shaderCache;
+    impl_->flat = std::make_unique<FlatLayerPass>(device);
 
     impl_->vs = shaderCache.Acquire(gfx::ShaderStage::Vertex, "imgui");
     impl_->ps = shaderCache.Acquire(gfx::ShaderStage::Pixel, "imgui");
@@ -298,10 +300,10 @@ ImGuiRenderer::~ImGuiRenderer() {
         impl_->device->Destroy(impl_->fontAtlas);
     if (impl_->sampler != gfx::SamplerHandle::Invalid)
         impl_->device->Destroy(impl_->sampler);
-    if (impl_->vb != gfx::BufferHandle::Invalid)
-        impl_->device->Destroy(impl_->vb);
-    if (impl_->ib != gfx::BufferHandle::Invalid)
-        impl_->device->Destroy(impl_->ib);
+    if (impl_->vb.buffer != gfx::BufferHandle::Invalid)
+        impl_->device->Destroy(impl_->vb.buffer);
+    if (impl_->ib.buffer != gfx::BufferHandle::Invalid)
+        impl_->device->Destroy(impl_->ib.buffer);
     if (impl_->shaderCache) {
         impl_->shaderCache->Release(impl_->vs);
         impl_->shaderCache->Release(impl_->ps);
@@ -454,21 +456,26 @@ void ImGuiRenderer::Render(gfx::IGFXCommandList& cmd, i32 viewportW, i32 viewpor
         viewportH <= 0)
         return;
 
-    if (!EnsureVertexBuffer(im, static_cast<u32>(draw->TotalVtxCount)))
-        return;
-    if (!EnsureIndexBuffer(im, static_cast<u32>(draw->TotalIdxCount)))
+    if (!EnsureStream(im, im.vb, static_cast<u32>(draw->TotalVtxCount), kVbMinFloor, sizeof(EngineImGuiVert),
+                      gfx::BufferUsage::Vertex) ||
+        !EnsureStream(im, im.ib, static_cast<u32>(draw->TotalIdxCount), kIbMinFloor, sizeof(ImDrawIdx),
+                      gfx::BufferUsage::Index))
         return;
 
     // Transcode ImDrawVert (20 B) → EngineImGuiVert (48 B) per the format
-    // mismatch documented at the top of this file. Indices come through as
-    // ImDrawIdx with a per-drawlist vertex offset folded in so the merged
-    // VB+IB can issue one BindVertexBuffer / BindIndexBuffer for the whole
-    // frame.
-    im.vertScratch.resize(static_cast<usize>(draw->TotalVtxCount));
-    im.idxScratch.resize(static_cast<usize>(draw->TotalIdxCount));
-
-    EngineImGuiVert* vDst = im.vertScratch.data();
-    ImDrawIdx* iDst = im.idxScratch.data();
+    // mismatch documented at the top of this file, into the mapped buffer.
+    // Indices come through as ImDrawIdx with a per-drawlist vertex offset
+    // folded in so the merged VB+IB can issue one BindVertexBuffer /
+    // BindIndexBuffer for the whole frame.
+    auto* vDst = static_cast<EngineImGuiVert*>(im.device->MapBuffer(im.vb.buffer));
+    auto* iDst = static_cast<ImDrawIdx*>(im.device->MapBuffer(im.ib.buffer));
+    if (!vDst || !iDst) {
+        if (vDst)
+            im.device->UnmapBuffer(im.vb.buffer);
+        if (iDst)
+            im.device->UnmapBuffer(im.ib.buffer);
+        return;
+    }
     u32 vtxOffset = 0;
     u32 idxOffset = 0;
     struct ListRange {
@@ -485,20 +492,14 @@ void ImGuiRenderer::Render(gfx::IGFXCommandList& cmd, i32 viewportW, i32 viewpor
         const i32 vCount = list->VtxBuffer.Size;
         for (i32 i = 0; i < vCount; ++i) {
             const ImDrawVert& s = vSrc[i];
-            vDst[i].position[0] = s.pos.x;
-            vDst[i].position[1] = s.pos.y;
-            vDst[i].position[2] = 0.0f;
-            vDst[i].uv[0] = s.uv.x;
-            vDst[i].uv[1] = s.uv.y;
-            vDst[i]._unused[0] = 0.0f;
-            vDst[i]._unused[1] = 0.0f;
-            vDst[i]._unused[2] = 0.0f;
             const u32 c = s.col;
             // ImU32 is RGBA8 packed (R in low byte) per imconfig.h default.
-            vDst[i].vertColor[0] = ((c >> 0) & 0xFFu) / 255.0f;
-            vDst[i].vertColor[1] = ((c >> 8) & 0xFFu) / 255.0f;
-            vDst[i].vertColor[2] = ((c >> 16) & 0xFFu) / 255.0f;
-            vDst[i].vertColor[3] = ((c >> 24) & 0xFFu) / 255.0f;
+            // Every field, in order: the memory is write-combined.
+            vDst[i] = {{s.pos.x, s.pos.y, 0.0f},
+                       {0.0f, 0.0f, 0.0f},
+                       {((c >> 0) & 0xFFu) / 255.0f, ((c >> 8) & 0xFFu) / 255.0f, ((c >> 16) & 0xFFu) / 255.0f,
+                        ((c >> 24) & 0xFFu) / 255.0f},
+                       {s.uv.x, s.uv.y}};
         }
 
         const ImDrawIdx* iSrc = list->IdxBuffer.Data;
@@ -512,14 +513,8 @@ void ImGuiRenderer::Render(gfx::IGFXCommandList& cmd, i32 viewportW, i32 viewpor
         idxOffset += static_cast<u32>(iCount);
     }
 
-    if (void* p = im.device->MapBuffer(im.vb)) {
-        std::memcpy(p, im.vertScratch.data(), sizeof(EngineImGuiVert) * im.vertScratch.size());
-        im.device->UnmapBuffer(im.vb);
-    }
-    if (void* p = im.device->MapBuffer(im.ib)) {
-        std::memcpy(p, im.idxScratch.data(), sizeof(ImDrawIdx) * im.idxScratch.size());
-        im.device->UnmapBuffer(im.ib);
-    }
+    im.device->UnmapBuffer(im.vb.buffer);
+    im.device->UnmapBuffer(im.ib.buffer);
 
     // Column-major 2D orthographic. ImGui's DisplayPos / DisplaySize lets a
     // host (multi-viewport, retina, etc.) put the visible UI somewhere
@@ -560,16 +555,23 @@ void ImGuiRenderer::Render(gfx::IGFXCommandList& cmd, i32 viewportW, i32 viewpor
         im.device->UnmapBuffer(im.vsCb);
     }
 
-    cmd.BindPipeline(im.pso);
-    cmd.BindVertexBuffer(0, im.vb, sizeof(EngineImGuiVert));
-    cmd.BindIndexBuffer(im.ib,
-                        sizeof(ImDrawIdx) == 2 ? gfx::Format::R16_UINT : gfx::Format::R32_UINT);
-    // The retail VS reads the projection at b2; the convert VS (an engine
-    // shader with default slot assignment) reads the same buffer at b0. Both
-    // stay bound for the whole submit so pipeline swaps need no CB traffic.
-    cmd.BindConstantBuffer(gfx::ShaderStage::Vertex, 2, im.vsCb);
-    cmd.BindConstantBuffer(gfx::ShaderStage::Vertex, 0, im.vsCb);
-    cmd.BindSampler(gfx::ShaderStage::Pixel, 0, im.sampler);
+    gfx::TextureHandle lastTex = gfx::TextureHandle::Invalid;
+    gfx::PipelineHandle boundPso = im.pso;
+    const auto bindState = [&] {
+        cmd.BindPipeline(im.pso);
+        cmd.BindVertexBuffer(0, im.vb.buffer, sizeof(EngineImGuiVert));
+        cmd.BindIndexBuffer(im.ib.buffer,
+                            sizeof(ImDrawIdx) == 2 ? gfx::Format::R16_UINT : gfx::Format::R32_UINT);
+        // The retail VS reads the projection at b2; the convert VS (an engine
+        // shader with default slot assignment) reads the same buffer at b0. Both
+        // stay bound for the whole submit so pipeline swaps need no CB traffic.
+        cmd.BindConstantBuffer(gfx::ShaderStage::Vertex, 2, im.vsCb);
+        cmd.BindConstantBuffer(gfx::ShaderStage::Vertex, 0, im.vsCb);
+        cmd.BindSampler(gfx::ShaderStage::Pixel, 0, im.sampler);
+        boundPso = im.pso;
+        lastTex = gfx::TextureHandle::Invalid;
+    };
+    bindState();
 
     gfx::Viewport vp;
     vp.x = 0.0f;
@@ -580,20 +582,28 @@ void ImGuiRenderer::Render(gfx::IGFXCommandList& cmd, i32 viewportW, i32 viewpor
     vp.maxDepth = 1.0f;
     cmd.SetViewport(vp);
 
-    gfx::TextureHandle lastTex = gfx::TextureHandle::Invalid;
-    gfx::PipelineHandle boundPso = im.pso;
+    // What a draw callback finds, and what it leaves bound is bound over after.
+    FlatTarget target{cmd, *im.flat};
+    target.clip[0] = 2.0f / W;
+    target.clip[1] = -2.0f / H;
+    target.clip[2] = -1.0f - 2.0f * L / W;
+    target.clip[3] = 1.0f + 2.0f * T / H;
+    target.pixelScale = fbScaleX;
+    target.rtv = im.rtvFormat;
+    target.dsv = im.dsvFormat;
+    target.srgb = im.rtvIsSrgb;
+    void*& renderState = ImGui::GetPlatformIO().Renderer_RenderState;
+    renderState = &target;
 
     for (const ListRange& r : ranges) {
         const ImDrawList* list = r.list;
         for (int c = 0; c < list->CmdBuffer.Size; ++c) {
             const ImDrawCmd& dc = list->CmdBuffer[c];
-            if (dc.UserCallback) {
-                // ImGui callbacks (e.g. ImDrawCallback_ResetRenderState) are
-                // not supported — there's no notion of "reset render state"
-                // for the gfx layer to honour. Skip silently.
+            if (dc.UserCallback == ImDrawCallback_ResetRenderState) {
+                bindState();
                 continue;
             }
-            if (dc.ElemCount == 0)
+            if (!dc.UserCallback && dc.ElemCount == 0)
                 continue;
 
             // Clip rects are in display units, the scissor in framebuffer
@@ -613,6 +623,11 @@ void ImGuiRenderer::Render(gfx::IGFXCommandList& cmd, i32 viewportW, i32 viewpor
             if (sc.width <= 0 || sc.height <= 0)
                 continue;
             cmd.SetScissor(sc);
+            if (dc.UserCallback) {
+                dc.UserCallback(list, &dc);
+                bindState();
+                continue;
+            }
 
             const auto tex = static_cast<gfx::TextureHandle>(static_cast<u64>(dc.GetTexID()));
             const gfx::TextureHandle bind =
@@ -642,6 +657,8 @@ void ImGuiRenderer::Render(gfx::IGFXCommandList& cmd, i32 viewportW, i32 viewpor
                             static_cast<i32>(r.vtxBase + dc.VtxOffset));
         }
     }
+
+    renderState = nullptr;
 
     // Restore a full-target scissor so any work the pipeline does after
     // RenderFrame's tonemap + imgui block (none today, but hypothetically a

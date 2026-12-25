@@ -1,7 +1,7 @@
 #pragma once
 
-// What edit_session.cpp and edit_session_state.cpp implement `EditSession` with.
-// Private to them.
+// What the edit_session*.cpp files implement `EditSession` with. Private to
+// them.
 
 #include "edit/edit_journal.h"
 #include "edit/edit_session.h"
@@ -28,6 +28,7 @@
 #include <whiteout/models/wem/skinning/points.h>
 
 #include <optional>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -92,10 +93,17 @@ struct EditSession::Impl {
     EditSession::DrawnStands drawnStands;
     std::vector<u32> keptWrites;
     bool keptStep = false;
+    /// The meshes whose first edit moved their counters as its gesture began:
+    /// its step does not move them for that again.
+    std::vector<u32> swapsNoted;
     /// Since the last build: the meshes whose topology moved, and whether
     /// anything else the actor draws did (`ReshapedSinceBuild`).
     std::vector<u32> reshaped;
     bool wholeSinceBuild = false;
 };
+
+/// Whether @p changes, stepped @p forward, keep the actor (`DrawnStands`).
+bool KeepsActor(const EditSession::DrawnStands& stands, std::span<const MeshGeometryEdit::Change> changes,
+                bool forward);
 
 } // namespace whiteout::flakes::edit

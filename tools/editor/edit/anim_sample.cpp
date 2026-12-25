@@ -405,11 +405,13 @@ wem::RigPoses RigPosesOf(const wem::Document& document, u32 model) {
         times.erase(std::unique(times.begin(), times.end()), times.end());
         return times;
     };
-    poses.worldAt = [doc, model, animations](u32 index, f32 ms) {
+    poses.sampler = [doc, model, animations](u32 index) -> wem::RigPoses::Sampler {
         if (index >= animations.size())
-            return std::vector<Matrix44f>{};
-        const u32 at = static_cast<u32>(std::max(0.0f, ms));
-        return PoseNodes(*doc, model, PoseTime{animations[index], at, static_cast<i32>(at)}).frame;
+            return [](f32) { return std::vector<Matrix44f>{}; };
+        return [poser = std::make_shared<const NodePoser>(*doc, model), clip = animations[index]](f32 ms) {
+            const u32 at = static_cast<u32>(std::max(0.0f, ms));
+            return poser->At(PoseTime{clip, at, static_cast<i32>(at)}).frame;
+        };
     };
     return poses;
 }

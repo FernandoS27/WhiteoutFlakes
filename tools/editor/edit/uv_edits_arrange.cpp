@@ -85,9 +85,11 @@ UvRefusal BeginTransform(const ElementScope& scope, UvTransformGesture& gesture)
     // one's island, when each island has its own pivot.
     std::vector<std::vector<u32>> corners;
     std::vector<std::vector<u32>> islandOf;
+    const uv::UvIslands none;
     for (const u32 m : meshes) {
         const wem::Mesh* v = ViewMesh(scope, m);
-        const uv::UvIslands islands = v ? uv::BuildUvIslands(*v, set) : uv::UvIslands{};
+        const UvPickTarget* target = CachedUvTarget(scope, m);
+        const uv::UvIslands& islands = target ? target->islands : none;
         corners.push_back(v ? MovedCorners(scope, m, *v, islands) : std::vector<u32>{});
         islandOf.emplace_back();
         if (each && v)
@@ -121,14 +123,10 @@ UvRefusal BeginTransform(const ElementScope& scope, UvTransformGesture& gesture)
         gesture.start.push_back(std::move(start));
     }
     gesture.open = true;
-    // A mesh the file shipped is welded now, which renumbers what the actor
-    // draws: rebuilt at once, as a first geometry edit is, so the live write
-    // lands from the next frame instead of only on release (S6).
+    // A mesh the file shipped is welded now, as a first geometry edit's is.
     for (const MeshGeometryEdit::Change& change : gesture.edit.changes)
-        if (change.before && !geom::IsModelled(*change.before)) {
-            gesture.welded.push_back(change.mesh);
-            scope.session.NoteLiveReshape(change.mesh);
-        }
+        if (change.before && !geom::IsModelled(*change.before))
+            scope.session.NoteWritten(change.mesh, *change.before);
     return {};
 }
 
@@ -141,7 +139,7 @@ void TrackTransform(const ElementScope& scope, UvTransformGesture& gesture, cons
     const f32 s = std::sin(radians);
     wem::Model& model = ModelOf(scope.session);
     for (std::size_t i = 0; i < gesture.meshes.size(); ++i) {
-        const std::span<Vector2f> uvs = model.meshes[gesture.meshes[i]].attributes.getOrCreate<Vector2f>(
+        const auto uvs = model.meshes[gesture.meshes[i]].attributes.getOrCreate<Vector2f>(
             geom::names::uv(set), geom::Domain::Halfedge, geom::AttrType::F32x2);
         for (std::size_t k = 0; k < gesture.corners[i].size(); ++k) {
             const u32 corner = gesture.corners[i][k];
@@ -161,23 +159,14 @@ bool EndTransform(EditSession& session, UvTransformGesture& gesture) {
         return false;
     gesture.open = false;
     // Moving an island touches it (R§4.1); the commit says so.
-    const bool journalled = CommitUvEdit(session, gesture.edit);
-    FollowPutBack(session, gesture.welded);
-    return journalled;
+    return CommitUvEdit(session, gesture.edit);
 }
 
 void CancelTransform(EditSession& session, UvTransformGesture& gesture) {
     if (!gesture.open)
         return;
     gesture.open = false;
-    wem::Model& model = ModelOf(session);
-    for (const MeshGeometryEdit::Change& change : gesture.edit.changes)
-        if (change.before && change.mesh < model.meshes.size())
-            model.meshes[change.mesh] = *change.before;
-    for (const u32 m : gesture.welded)
-        session.NoteLiveReshape(m);
-    // The drag reached the actor by live writes, which only a rebuild takes back.
-    session.RequestRebuild();
+    GiveBackUvEdit(session, gesture.edit);
     InvalidateUvTargets(session, gesture.meshes);
 }
 
@@ -243,7 +232,7 @@ UvRefusal Align(const ElementScope& scope, UvAlign to) {
     const f32 line = target(bounds);
     return OverSelection(scope, [&](u32 m, wem::Mesh& mesh) -> UvRefusal {
         const uv::UvIslands islands = uv::BuildUvIslands(mesh, set);
-        const std::span<Vector2f> uvs =
+        const auto uvs =
             mesh.attributes.getOrCreate<Vector2f>(geom::names::uv(set), geom::Domain::Halfedge, geom::AttrType::F32x2);
         for (const u32 island : IslandsOfFaces(islands, SelectedFaces(scope, m, mesh))) {
             const u32 list[] = {island};
@@ -285,7 +274,7 @@ UvRefusal LockCmd(const ElementScope& scope) {
         uv::EnsureUvSet(mesh, set);
         const uv::UvIslands islands = uv::BuildUvIslands(mesh, set);
         const geom::Topology& topology = mesh.topology();
-        const std::span<u8> pins =
+        const auto pins =
             mesh.attributes.getOrCreate<u8>(geom::names::uvPin(set), geom::Domain::Halfedge, geom::AttrType::Bool);
         // Unlocking frees what a seam was waiting on (R§4.2): its pending marks.
         std::vector<u32> waiting;

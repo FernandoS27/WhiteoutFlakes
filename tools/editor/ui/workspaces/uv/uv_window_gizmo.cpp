@@ -213,7 +213,7 @@ bool UvWindow::RunGizmo(ImDrawList* dl, edit::EditSession& session, const edit::
     dragTurn_ = radians;
     dragScale_ = scale;
     edit::TrackTransform(scope, *gesture_, delta, radians, scale);
-    edit::InvalidateUvTargets(session, gesture_->meshes);
+    edit::MoveUvTargets(scope, gesture_->meshes, gesture_->corners);
     // On screen as it happens (§11.2); the release rebuilds.
     overlay_.LiveWrite(session, *gesture_);
     gizmoLayout_ = DragLayout();

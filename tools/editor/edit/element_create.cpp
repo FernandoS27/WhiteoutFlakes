@@ -92,14 +92,9 @@ std::vector<Vector3f> PlacesOf(const wem::Mesh& mesh, const skinning::PointTable
     const std::span<const Vector3f> at = mesh.attributes.get<const Vector3f>(geom::names::kPosition,
                                                                              geom::Domain::Vertex);
     std::vector<Vector3f> out;
-    std::vector<u32> seen;
-    for (const u32 v : vertices) {
-        const u32 p = points.pointOfVertex(v);
-        if (v >= at.size() || std::find(seen.begin(), seen.end(), p) != seen.end())
-            continue;
-        seen.push_back(p);
-        out.push_back(at[v]);
-    }
+    for (const u32 v : OnePerPoint(points, vertices))
+        if (v < at.size())
+            out.push_back(at[v]);
     return out;
 }
 
@@ -296,8 +291,8 @@ ToolRefusal RunMadeMesh(const ElementScope& scope, wem::Mesh made, const Vector3
         return {.model = wem::geom::ModelRefusal::WouldFold};
     // It is built round the origin and put where the gizmo is (§3.16).
     {
-        const std::span<Vector3f> places =
-            made.attributes.get<Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
+        const auto places =
+            made.attributes.edit<Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
         for (Vector3f& place : places)
             place = place + at;
         made.recomputeBounds();

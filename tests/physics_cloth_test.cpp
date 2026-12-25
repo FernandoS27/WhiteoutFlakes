@@ -1860,7 +1860,7 @@ TEST_CASE("C7 the cloth Problems rows say what is wrong and their Fixes mend it"
         wem::Document document = CapeCloth();
         wem::Mesh& mesh = document.models[0].meshes[0];
         const u32 v = wem::ClothDrawnVertices(document.models[0], document.models[0].physics.cloths[0]).front();
-        auto lanes = mesh.attributes.get<std::array<u32, 4>>(geom::names::kClothBindVertex, geom::Domain::Vertex);
+        auto lanes = mesh.attributes.edit<std::array<u32, 4>>(geom::names::kClothBindVertex, geom::Domain::Vertex);
         lanes[v] = {geom::kInvalidId, geom::kInvalidId, geom::kInvalidId, geom::kInvalidId};
         const std::vector<edit::PhysicsProblem> rows = RowsOf(document, edit::ProblemKind::ClothOutOfReach);
         REQUIRE(rows.size() == 1u);

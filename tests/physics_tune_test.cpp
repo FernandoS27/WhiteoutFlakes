@@ -650,7 +650,7 @@ TEST_CASE("G-M4 the strike shoves a figure by the same share of its height in ei
     sc2.defaultProfile = ProfileId::Sc2;
     for (Node& node : sc2.models[0].nodes.nodes)
         node.pivot = node.pivot * 0.01f;
-    for (Vector3f& v : sc2.models[0].meshes[0].attributes.get<Vector3f>(geom::names::kPosition, geom::Domain::Vertex))
+    for (Vector3f& v : sc2.models[0].meshes[0].attributes.edit<Vector3f>(geom::names::kPosition, geom::Domain::Vertex))
         v = v * 0.01f;
     const auto height = [](const Document& document) {
         f32 low = 1e30f, high = -1e30f;

@@ -91,9 +91,6 @@ public:
     /// Hide and Isolate take.
     std::vector<u32> MeshesInHand();
 
-    /// The numbers the panel and the ribbon show, as of this generation.
-    const edit::NormalsStatus& Status(edit::EditSession& session);
-
     /// The last command's sentence, or empty.
     const std::string& Notice() const {
         return notice_;
@@ -164,9 +161,6 @@ private:
     std::vector<edit::NormalLine> preview_;
 
     // What is published and drawn, made again when what it is made from moves.
-    u32 statusGeneration_ = ~0u;
-    std::vector<u8> statusOffered_;
-    edit::NormalsStatus status_;
     u32 hardGeneration_ = ~0u;
     std::vector<std::vector<u32>> hard_;
     // The angle's preview: the frame its slider was last held, the hard edges

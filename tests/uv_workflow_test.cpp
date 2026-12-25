@@ -896,7 +896,7 @@ TEST_CASE("uv workflow W13: Stack mirrored leaves a twin that differs, and names
 TEST_CASE("uv workflow W14: two meshes on one texture pack on one map", "[edit][uv][workflow]") {
     // The body's map and the cape's, both in the tile's lower-left quarter.
     const auto quarter = [](wem::Mesh mesh) {
-        for (Vector2f& p : mesh.attributes.get<Vector2f>(geom::names::uv(0), geom::Domain::Halfedge))
+        for (Vector2f& p : mesh.attributes.edit<Vector2f>(geom::names::uv(0), geom::Domain::Halfedge))
             p = p * 0.5f;
         return mesh;
     };
@@ -921,7 +921,7 @@ TEST_CASE("uv workflow W14: two meshes on one texture pack on one map", "[edit][
 
 TEST_CASE("uv workflow: a mesh picked alone packs round the others on its texture", "[edit][uv][workflow]") {
     const auto quarter = [](wem::Mesh mesh) {
-        for (Vector2f& p : mesh.attributes.get<Vector2f>(geom::names::uv(0), geom::Domain::Halfedge))
+        for (Vector2f& p : mesh.attributes.edit<Vector2f>(geom::names::uv(0), geom::Domain::Halfedge))
             p = p * 0.5f;
         return mesh;
     };

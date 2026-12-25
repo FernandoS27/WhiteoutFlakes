@@ -223,7 +223,7 @@ UvRefusal UnwrapPieces(const ElementScope& scope) {
             // alone cut them, and the spot they held is free for them. A piece
             // with a pin keeps its map, and is solved round its pins where
             // they are, as a pin has always held through Unwrap.
-            const std::span<Vector2f> uvs = mesh.attributes.getOrCreate<Vector2f>(
+            const auto uvs = mesh.attributes.getOrCreate<Vector2f>(
                 geom::names::uv(set), geom::Domain::Halfedge, geom::AttrType::F32x2);
             const std::span<const u8> pins =
                 mesh.attributes.get<const u8>(geom::names::uvPin(set), geom::Domain::Halfedge);
@@ -363,7 +363,7 @@ void ScaleProjection(wem::Mesh& mesh, std::span<const u32> faces, u32 set, const
     const geom::Topology& topology = std::as_const(mesh).topology();
     const std::span<const Vector3f> positions =
         std::as_const(mesh).attributes.get<const Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
-    const std::span<Vector2f> uvs =
+    const auto uvs =
         mesh.attributes.getOrCreate<Vector2f>(geom::names::uv(set), geom::Domain::Halfedge, geom::AttrType::F32x2);
     f64 world = 0.0;
     f64 area = 0.0;
@@ -679,7 +679,7 @@ UvRefusal Pin(const ElementScope& scope) {
         uv::EnsureUvSet(mesh, set);
         const uv::UvIslands islands = uv::BuildUvIslands(mesh, set);
         const std::vector<u32> corners = CornersOf(islands, SelectedWedges(scope, m, mesh, islands));
-        const std::span<u8> pins = mesh.attributes.getOrCreate<u8>(geom::names::uvPin(set), geom::Domain::Halfedge,
+        const auto pins = mesh.attributes.getOrCreate<u8>(geom::names::uvPin(set), geom::Domain::Halfedge,
                                                                    geom::AttrType::Bool);
         // A toggle over the whole selection: pinned when any was not.
         bool all = true;
@@ -698,7 +698,7 @@ UvRefusal UnpinAll(const ElementScope& scope) {
         scope,
         [&](u32, wem::Mesh& mesh) -> UvRefusal {
             if (mesh.attributes.has(geom::names::uvPin(set), geom::Domain::Halfedge)) {
-                const std::span<u8> pins = mesh.attributes.get<u8>(geom::names::uvPin(set), geom::Domain::Halfedge);
+                const auto pins = mesh.attributes.edit<u8>(geom::names::uvPin(set), geom::Domain::Halfedge);
                 std::fill(pins.begin(), pins.end(), static_cast<u8>(0));
             }
             return {};
@@ -716,13 +716,13 @@ UvRefusal ClearSetCmd(const ElementScope& scope) {
                  {geom::names::uvSeam(set), geom::names::uvPin(set), geom::names::uvFileSeam(set)})
                 for (const geom::Domain domain : {geom::Domain::Edge, geom::Domain::Halfedge})
                     if (mesh.attributes.has(name, domain)) {
-                        const std::span<u8> bits = mesh.attributes.get<u8>(name, domain);
+                        const auto bits = mesh.attributes.edit<u8>(name, domain);
                         std::fill(bits.begin(), bits.end(), static_cast<u8>(0));
                     }
-            const std::span<Vector2f> uvs = mesh.attributes.getOrCreate<Vector2f>(
+            const auto uvs = mesh.attributes.getOrCreate<Vector2f>(
                 geom::names::uv(set), geom::Domain::Halfedge, geom::AttrType::F32x2);
             std::fill(uvs.begin(), uvs.end(), Vector2f{0.0f, 0.0f});
-            const std::span<u8> free =
+            const auto free =
                 mesh.attributes.getOrCreate<u8>(geom::names::uvFree(set), geom::Domain::Face, geom::AttrType::Bool);
             std::fill(free.begin(), free.end(), static_cast<u8>(1));
             return {};

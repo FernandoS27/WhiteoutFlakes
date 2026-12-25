@@ -4,7 +4,6 @@
 #include "edit/element_selection.h"
 #include "edit/element_view.h"
 #include "edit/geometry_edits.h"
-#include "edit/mesh_stats.h"
 #include "edit/normals_state.h"
 #include "edit/uv_sets.h"
 
@@ -141,14 +140,19 @@ Views ViewsOf(const ElementScope& scope) {
     return out;
 }
 
-/// @p values per mesh of @p views, laid out per offered mesh.
+/// Whether @p mesh has the UVs tangents are made from, in @p set, and none.
+bool LacksTangents(const wem::Mesh& mesh, u32 set) {
+    return mesh.attributes.has(geom::names::uv(set), geom::Domain::Halfedge) &&
+           mesh.attributes.get<const Vector4f>(geom::names::kTangent, geom::Domain::Halfedge).empty();
+}
+
+/// @p values per mesh of @p ids, laid out per offered mesh.
 template <class T>
-std::vector<std::vector<T>> PerOffered(const ElementScope& scope, const Views& views,
-                                       std::vector<std::vector<T>> values) {
-    std::vector<std::vector<T>> out(scope.offered.size());
-    for (usize i = 0; i < views.ids.size() && i < values.size(); ++i)
-        if (views.ids[i] < out.size())
-            out[views.ids[i]] = std::move(values[i]);
+std::vector<std::vector<T>> PerOffered(usize offered, std::span<const u32> ids, std::vector<std::vector<T>> values) {
+    std::vector<std::vector<T>> out(offered);
+    for (usize i = 0; i < ids.size() && i < values.size(); ++i)
+        if (ids[i] < out.size())
+            out[ids[i]] = std::move(values[i]);
     return out;
 }
 
@@ -548,25 +552,59 @@ u32 ViewsStamp(const ElementScope& scope) {
     return stamp;
 }
 
-NormalsStatus StatusOf(const ElementScope& scope) {
-    NormalsStatus status;
-    status.groupOf.resize(scope.offered.size());
-    status.mirrored.resize(scope.offered.size());
+namespace {
+
+/// What the status and the rows of Check are read from, on its own: the meshes
+/// share their arrays with the views'.
+struct NormalsInput {
+    std::vector<wem::Mesh> meshes;
+    std::vector<u32> ids;
+    usize offered = 0;
+    u32 uvSet = 0;
+    u32 lackTangents = 0;    ///< Meshes with the UVs tangents are made from, and none.
+    bool normalMaps = false; ///< A material of the model samples a normal map.
+    bool classic = false;
+
+    shading::Surface Surface() const {
+        std::vector<const wem::Mesh*> read;
+        for (const wem::Mesh& mesh : meshes)
+            read.push_back(&mesh);
+        return shading::Surface::ReadOnly(read);
+    }
+};
+
+NormalsInput TakeNormalsInput(const ElementScope& scope) {
     const EditSession& session = scope.session;
     const Views views = ViewsOf(scope);
-    status.meshes = static_cast<u32>(views.meshes.size());
-    if (views.meshes.empty())
+    NormalsInput input;
+    input.ids = views.ids;
+    input.offered = scope.offered.size();
+    input.uvSet = TangentSet(session);
+    input.normalMaps = !NormalMapSets(session.Document(), session.ModelIndex()).empty();
+    input.classic = session.Profile() == wem::ProfileId::Wc3Classic;
+    for (const wem::Mesh* mesh : views.meshes) {
+        input.meshes.push_back(*mesh);
+        input.lackTangents += LacksTangents(*mesh, input.uvSet) ? 1 : 0;
+    }
+    return input;
+}
+
+/// Any thread.
+NormalsStatus CountStatus(const NormalsInput& input) {
+    NormalsStatus status;
+    status.groupOf.resize(input.offered);
+    status.mirrored.resize(input.offered);
+    status.meshes = static_cast<u32>(input.meshes.size());
+    if (input.meshes.empty())
         return status;
-    const shading::Surface surface = shading::Surface::ReadOnly(views.meshes);
-    shading::SmoothGroups groups = shading::GroupsOf(surface);
+    shading::SmoothGroups groups = shading::GroupsOf(input.Surface());
     status.groups = groups.groups;
     status.hardEdges = groups.hardEdges;
-    const bool normalMaps = !NormalMapSets(session.Document(), session.ModelIndex()).empty();
-    status.normalMaps = normalMaps;
-    const u32 set = TangentSet(session);
+    status.normalMaps = input.normalMaps;
+    status.tangentsUnbuilt = input.lackTangents;
     bool anyUvs = false;
-    for (usize i = 0; i < views.meshes.size(); ++i) {
-        const wem::Mesh& mesh = *views.meshes[i];
+    for (usize i = 0; i < input.meshes.size(); ++i) {
+        const wem::Mesh& mesh = input.meshes[i];
         status.adopted += shading::IsAdopted(mesh) ? 1 : 0;
         // A mesh nothing here has written yet: the weighting its normals fit,
         // which is the one adopting it will give it.
@@ -574,11 +612,8 @@ NormalsStatus StatusOf(const ElementScope& scope) {
                                                                       : shading::FitWeighting(mesh).weighting)];
         for (const u8 flag : mesh.attributes.get<const u8>(geom::names::kNormalCustom, geom::Domain::Halfedge))
             status.custom += flag != 0 ? 1 : 0;
-        const bool uvs = mesh.attributes.has(geom::names::uv(set), geom::Domain::Halfedge);
-        anyUvs = anyUvs || uvs;
+        anyUvs = anyUvs || mesh.attributes.has(geom::names::uv(input.uvSet), geom::Domain::Halfedge);
         const auto tangents = mesh.attributes.get<const Vector4f>(geom::names::kTangent, geom::Domain::Halfedge);
-        status.tangentsUnbuilt += uvs && tangents.empty() ? 1 : 0;
-        status.tangentsMissing += normalMaps && uvs && tangents.empty() ? 1 : 0;
         std::vector<u32> mirrored(mesh.topology().faceCount(), 0);
         if (!tangents.empty()) {
             for (u32 f = 0; f < mirrored.size(); ++f) {
@@ -588,15 +623,29 @@ NormalsStatus StatusOf(const ElementScope& scope) {
                 mirrored[f] = first.index() < tangents.size() && tangents[first.index()].w < 0.0f ? 1 : 0;
             }
         }
-        status.mirrored[views.ids[i]] = std::move(mirrored);
+        status.mirrored[input.ids[i]] = std::move(mirrored);
     }
-    status.groupOf = PerOffered(scope, views, std::move(groups.groupOf));
-    status.fileVertices = WrittenVertices(session.Document(), session.ModelIndex(), views.ids, session.Profile());
-    status.tangents = session.Profile() == wem::ProfileId::Wc3Classic && !normalMaps ? TangentState::Classic
-                      : !anyUvs                                                      ? TangentState::NoUvs
-                      : status.tangentsUnbuilt != 0                                  ? TangentState::Missing
-                                                                                     : TangentState::UpToDate;
+    status.groupOf = PerOffered(input.offered, input.ids, std::move(groups.groupOf));
+    status.tangents = input.classic && !input.normalMaps ? TangentState::Classic
+                      : !anyUvs                          ? TangentState::NoUvs
+                      : status.tangentsUnbuilt != 0      ? TangentState::Missing
+                                                         : TangentState::UpToDate;
     return status;
+}
+
+using StatusValue = DerivedValue<NormalsStatusKey, NormalsStatus>;
+
+} // namespace
+
+const NormalsStatus& StatusOf(const ElementScope& scope) {
+    return scope.session.State<StatusValue>().Now({scope.session.Generation(), NormalsMeshes(scope)},
+                                                  [&] { return CountStatus(TakeNormalsInput(scope)); });
+}
+
+Shown<NormalsStatusKey, NormalsStatus> LatestStatus(const ElementScope& scope) {
+    return scope.session.State<StatusValue>().Latest(
+        {scope.session.Generation(), NormalsMeshes(scope)}, scope.session.Workers(),
+        [&] { return TakeNormalsInput(scope); }, [](NormalsInput input) { return CountStatus(input); });
 }
 
 std::vector<NormalLine> NormalLines(const ElementScope& scope, MeshLevel level, bool tangents, u32 most,
@@ -710,7 +759,7 @@ std::vector<std::vector<u32>> GroupsOfFaces(const ElementScope& scope, const std
     std::vector<std::vector<u32>> faces;
     for (geom::ElementSet& set : shading::GroupFaces(surface, picked))
         faces.push_back(std::move(set.faces));
-    return PerOffered(scope, views, std::move(faces));
+    return PerOffered(scope.offered.size(), views.ids, std::move(faces));
 }
 
 } // namespace
@@ -757,47 +806,31 @@ const char* NormalsRowKey(NormalsRow row) {
 
 namespace {
 
-/// The rows as of one `ViewsStamp`, and of one set of offered meshes.
-struct ProblemCache {
-    u32 generation = ~0u;
-    std::vector<u8> offered;
-    f32 faintAngle = -1.0f;
+using ProblemsValue = DerivedValue<NormalsProblemsKey, std::vector<NormalsProblem>>;
+
+NormalsProblemsKey KeyOf(const ElementScope& scope) {
+    return {scope.session.Generation(), NormalsMeshes(scope), scope.session.State<NormalsViewOptions>().faintAngle};
+}
+
+/// Any thread.
+std::vector<NormalsProblem> CheckProblems(const NormalsInput& input, f32 faintAngle) {
     std::vector<NormalsProblem> rows;
-};
-
-} // namespace
-
-const std::vector<NormalsProblem>& NormalsProblems(const ElementScope& scope) {
-    EditSession& session = scope.session;
-    ProblemCache& cache = session.State<ProblemCache>();
-    const f32 faintAngle = session.State<NormalsViewOptions>().faintAngle;
-    const u32 stamp = ViewsStamp(scope);
-    if (cache.generation == stamp && cache.faintAngle == faintAngle &&
-        std::ranges::equal(cache.offered, scope.offered))
-        return cache.rows;
-    cache.generation = stamp;
-    cache.faintAngle = faintAngle;
-    cache.offered.assign(scope.offered.begin(), scope.offered.end());
-    cache.rows.clear();
-    const Views views = ViewsOf(scope);
-    if (views.meshes.empty())
-        return cache.rows;
-    const shading::Surface surface = shading::Surface::ReadOnly(views.meshes);
+    if (input.meshes.empty())
+        return rows;
     shading::CheckOptions options;
     options.faintAngle = faintAngle * kDegrees;
-    options.uvSet = TangentSet(session);
-    shading::CheckReport report = shading::CheckNormals(surface, options);
+    options.uvSet = input.uvSet;
+    shading::CheckReport report = shading::CheckNormals(input.Surface(), options);
     const auto add = [&](NormalsRow row, shading::CheckRow& found, bool edges, bool note) {
         NormalsProblem problem;
         problem.row = row;
         problem.count = found.count;
         problem.note = note;
         problem.level = edges ? MeshLevel::Edge : MeshLevel::Polygon;
-        std::vector<std::vector<u32>> lists;
-        for (geom::ElementSet& set : found.found)
-            lists.push_back(std::move(edges ? set.edges : set.faces));
-        problem.found = PerOffered(scope, views, std::move(lists));
-        cache.rows.push_back(std::move(problem));
+        problem.found.resize(input.offered);
+        for (usize i = 0; i < found.found.size() && i < input.ids.size(); ++i)
+            problem.found[input.ids[i]] = std::move(edges ? found.found[i].edges : found.found[i].faces);
+        rows.push_back(std::move(problem));
     };
     // Warnings are the rows Warcraft III's own models never show; the notes are
     // in nearly every one of them (tests/normals_census_test.cpp).
@@ -808,15 +841,29 @@ const std::vector<NormalsProblem>& NormalsProblems(const ElementScope& scope) {
         NormalsProblem missing;
         missing.row = NormalsRow::TangentsMissing;
         missing.level = MeshLevel::Mesh;
-        missing.count = StatusOf(scope).tangentsMissing;
-        cache.rows.push_back(std::move(missing));
+        missing.count = input.normalMaps ? input.lackTangents : 0;
+        rows.push_back(std::move(missing));
     }
     add(NormalsRow::TangentsBroken, report.tangentsBroken, false, false);
     add(NormalsRow::TangentsMirrored, report.tangentsMirrored, false, false);
     add(NormalsRow::FaintHard, report.faintHard, true, true);
     add(NormalsRow::Backwards, report.backwards, false, true);
     add(NormalsRow::Custom, report.custom, false, true);
-    return cache.rows;
+    return rows;
+}
+
+} // namespace
+
+const std::vector<NormalsProblem>& NormalsProblems(const ElementScope& scope) {
+    const NormalsProblemsKey key = KeyOf(scope);
+    return scope.session.State<ProblemsValue>().Now(key, [&] { return CheckProblems(TakeNormalsInput(scope), key.faintAngle); });
+}
+
+Shown<NormalsProblemsKey, std::vector<NormalsProblem>> LatestNormalsProblems(const ElementScope& scope) {
+    const NormalsProblemsKey key = KeyOf(scope);
+    return scope.session.State<ProblemsValue>().Latest(
+        key, scope.session.Workers(), [&] { return TakeNormalsInput(scope); },
+        [angle = key.faintAngle](NormalsInput input) { return CheckProblems(input, angle); });
 }
 
 u32 SelectProblem(const ElementScope& scope, const NormalsProblem& problem) {

@@ -305,7 +305,7 @@ std::vector<u32> DropFacelessSections(wem::Mesh& mesh) {
         if (parallel)
             bounds.push_back(mesh.sc2Bounds[s]);
     }
-    for (u32& s : mesh.faceSections())
+    for (u32& s : mesh.editFaceSections())
         s = s < remap.size() && remap[s] != kNone ? remap[s] : 0u;
     mesh.sections = std::move(sections);
     if (parallel)

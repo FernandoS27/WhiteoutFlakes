@@ -196,6 +196,8 @@ target_compile_definitions(lang_parity_test PRIVATE
 #
 # G0 — the scope gate and the edit buffer.
 wdx_add_edit_test(edit_session_test edit_session_test.cpp)
+# An answer kept with what it was made from, on a worker or on the spot.
+wdx_add_edit_test(derived_value_test derived_value_test.cpp)
 # The viewport bar's table: each workspace's rows, what its view remembers, and
 # the one function that resolves the two for the renderer
 # (VIEWPORT_MENU_REDESIGN.md §10).
@@ -747,6 +749,8 @@ wdx_add_edit_test(element_edits_test element_edits_test.cpp)
 # Live geometry (EDIT_MODE_LIVE_GEOMETRY_DESIGN.md §6): which steps keep the
 # actor and which rebuild it, and the shape-keeping move's re-shade.
 wdx_add_edit_test(live_geometry_test live_geometry_test.cpp)
+# The undo list's memory limit: what a step keeps, and which steps go.
+wdx_add_edit_test(undo_limit_test undo_limit_test.cpp)
 # U8: the UV workspace's commands through the chokepoint, over the element
 # levels' views (EDIT_MODE_UV_PLAN.md §13.2). Charts by shape reaches
 # xatlas through the converters.
@@ -892,7 +896,7 @@ foreach(_edit_test edit_session_test viewport_profile_test node_edit_test node_c
                    timeline_math_test anim_live_mesh_test mix_test anim_layers_test pose_stage_edits_test ik_goals_test physics_edits_test physics_select_test physics_fit_test physics_list_test physics_create_test physics_forces_test physics_wheel_test physics_modes_test physics_tune_test physics_problems_test physics_cloth_test extent_edits_test anim_track_test
                    mesh_edits_test mesh_pick_test skin_pick_test skin_view_test
                    skin_edits_test skin_pose_test skin_organic_test element_pick_test
-                   element_selection_test element_edits_test live_geometry_test tool_fields_test tool_caddy_test hotkeys_test mouse_setup_test
+                   element_selection_test element_edits_test live_geometry_test undo_limit_test tool_fields_test tool_caddy_test hotkeys_test mouse_setup_test
                    mesh_steps_test mesh_primitive_test model_create_test
                    uv_sets_test uv_transfer_test uv_edits_test uv_tools_test uv_workflow_test uv_pick_test
                    uv_gizmo_test ghost_outline_test sc2_rig_rebuild_test)
@@ -1066,6 +1070,19 @@ target_compile_definitions(sc2_curve_export_test PRIVATE WDX_SOURCE_DIR="${White
 wdx_add_test(corn_sc2_read_test corn_sc2_read_test.cpp corn_sim.cpp)
 target_link_libraries(corn_sc2_read_test PRIVATE WhiteoutFlakesConvert WhiteoutFlakesRecord)
 target_include_directories(corn_sc2_read_test PRIVATE
+                           "${WhiteoutFlakes_SOURCE_DIR}/src/renderer/corn_effects"
+                           "${WhiteoutFlakes_SOURCE_DIR}/src/renderer/corn_effects/cornflakes/internal")
+# Where the runtime keeps its particles: slots, pages, births.
+wdx_add_test(corn_particle_pool_test corn_particle_pool_test.cpp)
+target_include_directories(corn_particle_pool_test PRIVATE
+                           "${WhiteoutFlakes_SOURCE_DIR}/src/renderer/corn_effects"
+                           "${WhiteoutFlakes_SOURCE_DIR}/src/renderer/corn_effects/cornflakes/internal")
+# A frame's effects side by side: the same as one after the other.
+wdx_add_test(corn_steps_test corn_steps_test.cpp corn_sim.cpp)
+target_link_libraries(corn_steps_test PRIVATE WhiteoutFlakesConvert)
+target_compile_definitions(corn_steps_test PRIVATE
+    WDX_M2_CORN_GOLDENS="${CMAKE_CURRENT_SOURCE_DIR}/data/m2_corn")
+target_include_directories(corn_steps_test PRIVATE
                            "${WhiteoutFlakes_SOURCE_DIR}/src/renderer/corn_effects"
                            "${WhiteoutFlakes_SOURCE_DIR}/src/renderer/corn_effects/cornflakes/internal")
 # Its recorder: what an effect drew, frame by frame (P0.3).
@@ -1627,6 +1644,17 @@ wdx_add_test(bls_permuter_test      bls_permuter_test.cpp)
 # Shaders made on first use, once, shared by equal bytes (WEB_VIEWER_LOAD_TIME_PLAN.md L1).
 wdx_add_test(bls_shader_cache_test  bls_shader_cache_test.cpp)
 target_compile_definitions(bls_shader_cache_test PRIVATE WDX_SOURCE_DIR="${WhiteoutFlakes_SOURCE_DIR}")
+# A closed scene gives back every asset it held (PERFORMANCE_FIX_DESIGN.md 3).
+wdx_add_test(asset_claim_test       asset_claim_test.cpp)
+target_include_directories(asset_claim_test PRIVATE "${WhiteoutFlakes_SOURCE_DIR}/src/renderer/corn_effects")
+if(WIN32)
+    # Buffers sharing graphics memory blocks (PERFORMANCE_FIX_DESIGN.md 7.2).
+    wdx_add_test(buffer_blocks_test buffer_blocks_test.cpp)
+    target_link_libraries(buffer_blocks_test PRIVATE d3dcompiler.lib)
+endif()
+# What a scene needs is read side by side and committed in order (PERFORMANCE_FIX_DESIGN.md 7.1).
+wdx_add_test(asset_fetch_test       asset_fetch_test.cpp)
+target_include_directories(asset_fetch_test PRIVATE "${WhiteoutFlakes_SOURCE_DIR}/src/renderer/corn_effects")
 # The 3.0.0 HD lighting inputs: cull radius, cluster records, main light rows.
 wdx_add_test(wc3_lighting_frame_test wc3_lighting_frame_test.cpp)
 target_include_directories(bls_permuter_test PRIVATE

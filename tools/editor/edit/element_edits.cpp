@@ -78,32 +78,6 @@ std::vector<u32> SortedUnique(std::vector<u32> list) {
     return list;
 }
 
-/// Every vertex of @p mesh's selection at @p level, whole points: what a move
-/// takes and a weld merges.
-std::vector<u32> VerticesOf(const ElementScope& scope, u32 mesh, MeshLevel level) {
-    const PreparedMesh* view = scope.views.Of(mesh);
-    if (!view)
-        return {};
-    // The Mesh level selects MESHES, so its "elements" are every vertex of one:
-    // a gizmo up there moves the whole thing (§7.5).
-    if (level == MeshLevel::Mesh) {
-        const u32 count = view->View(ModelOf(scope.session), mesh).vertexCount();
-        std::vector<u32> all(count);
-        for (u32 v = 0; v < count; ++v)
-            all[v] = v;
-        return all;
-    }
-    const ElementSelection* picks = scope.session.ElementPicks().Find(mesh);
-    if (!picks)
-        return {};
-    if (level == MeshLevel::Vertex)
-        return picks->vertices.Items();
-    ElementSelection copy = *picks;
-    ConvertElementSelection(copy, level, MeshLevel::Vertex, false, view->View(ModelOf(scope.session), mesh),
-                            view->points);
-    return copy.vertices.Items();
-}
-
 /// The meshes a MOVE acts on: at an element level the ones with a selection at
 /// it, and at the Mesh level the selected meshes themselves (§7.5). Only this
 /// and `VerticesOf` know that the Mesh level has a selection at all; every
@@ -216,7 +190,7 @@ void Reshade(wem::Mesh& mesh, const std::vector<u32>& around, const std::vector<
     for (const u32 f : around)
         faces.push_back(geom::FaceId(f));
     if (!held.empty()) {
-        const std::span<Vector3f> normals = mesh.attributes.get<Vector3f>(geom::names::kNormal, geom::Domain::Halfedge);
+        const auto normals = mesh.attributes.edit<Vector3f>(geom::names::kNormal, geom::Domain::Halfedge);
         for (const auto& [h, normal] : held)
             if (h < normals.size())
                 normals[h] = normal;
@@ -327,8 +301,8 @@ std::optional<f32> ShapeKeepingScale(const Matrix44f& delta) {
 /// A shape-keeping move's re-shade (§4.5): the turned corners' frames from
 /// `began`, turned by @p delta, and the rim shaded again as `Reshade` would.
 void TurnFrames(wem::Mesh& mesh, const MoveDrag::Part& part, const Matrix44f& delta, f32 scale) {
-    const std::span<Vector3f> normals = mesh.attributes.get<Vector3f>(geom::names::kNormal, geom::Domain::Halfedge);
-    const std::span<Vector4f> tangents = mesh.attributes.get<Vector4f>(geom::names::kTangent, geom::Domain::Halfedge);
+    const auto normals = mesh.attributes.edit<Vector3f>(geom::names::kNormal, geom::Domain::Halfedge);
+    const auto tangents = mesh.attributes.edit<Vector4f>(geom::names::kTangent, geom::Domain::Halfedge);
     // A tangent turns where a recompute would write one: on a mapped mesh.
     const bool mapped = mesh.attributes.has(geom::names::uv(0), geom::Domain::Halfedge);
     const f32 inverse = 1.0f / scale;
@@ -592,139 +566,25 @@ ToolRefusal WriteView(const ElementScope& scope, u32 mesh) {
     const PreparedMesh* view = scope.views.Of(mesh);
     if (!view || !view->copy)
         return {.viewer = ViewerRefusal::MeshChanged};
-    // The prepare is deterministic, so the document mesh prepared now is the
-    // view exactly, unless a key this design missed let the two part (§4.2).
+    if (const wem::Mesh* made = view->PreparedOf(document)) {
+        document = *made;
+        return {};
+    }
+    // Changed since, and the next view is not made yet. A name or a material
+    // leaves the elements the user picked in this one; anything else does not.
     wem::Mesh prepared = document;
     geom::PrepareForModelling(prepared);
-    if (!wem::SameReflected(prepared, *view->copy))
+    const geom::AttrLayer* at = prepared.attributes.layer(geom::names::kPosition, geom::Domain::Vertex);
+    const geom::AttrLayer* shown = view->copy->attributes.layer(geom::names::kPosition, geom::Domain::Vertex);
+    if (!at || !shown || !(at->data == shown->data) ||
+        !(prepared.faceSet().faceValence == view->copy->faceSet().faceValence) ||
+        !(prepared.faceSet().cornerVertex == view->copy->faceSet().cornerVertex))
         return {.viewer = ViewerRefusal::MeshChanged};
     document = std::move(prepared);
     return {};
 }
 
 // ---- Move ------------------------------------------------------------------------
-
-SelectionFrame FrameOfSelection(const ElementScope& scope, MeshLevel level, bool local) {
-    SelectionFrame frame;
-    // Kept for the radius: the centroid is not known until every mesh has been
-    // walked, so the points it is measured from have to outlive the walk.
-    std::vector<Vector3f> sampled;
-    Vector3f sum{0, 0, 0};
-    Vector3f normal{0, 0, 0};
-    Vector3f longest{0, 0, 0};
-    f32 longestLength = 0.0f;
-    u32 points = 0;
-    for (const u32 m : MovedMeshes(scope, level)) {
-        const PreparedMesh& view = *scope.views.Of(m);
-        const wem::Mesh& mesh = view.View(ModelOf(scope.session), m);
-        const std::vector<u32> vertices = VerticesOf(scope, m, level);
-        const std::vector<Vector3f>& at = view.cast.positions;
-        // One sample per point, so a crease's twins do not count twice.
-        std::vector<u32> seen;
-        for (const u32 v : vertices) {
-            const u32 p = view.points.pointOfVertex(v);
-            if (v >= at.size() || std::find(seen.begin(), seen.end(), p) != seen.end())
-                continue;
-            seen.push_back(p);
-            sum = sum + at[v];
-            sampled.push_back(at[v]);
-            ++points;
-        }
-        if (!local || !mesh.hasConnectivity())
-            continue;
-        const geom::Topology& topology = mesh.topology();
-        for (const u32 f : FacesAround(mesh, vertices)) {
-            // The face's Newell normal, area-weighted.
-            Vector3f n{0, 0, 0};
-            for (const geom::HalfedgeId h : topology.fh(geom::FaceId(f))) {
-                const Vector3f& a = at[topology.from(h).value()];
-                const Vector3f& b = at[topology.to(h).value()];
-                n = n + Vector3f{(a.y - b.y) * (a.z + b.z), (a.z - b.z) * (a.x + b.x), (a.x - b.x) * (a.y + b.y)};
-            }
-            normal = normal + n;
-        }
-        for (u32 e = 0; e < topology.edgeCount(); ++e) {
-            const geom::HalfedgeId h = geom::Topology::halfedge(geom::EdgeId(e), 0);
-            if (topology.isDeleted(geom::EdgeId(e)))
-                continue;
-            const u32 a = topology.from(h).value(), b = topology.to(h).value();
-            if (!std::binary_search(vertices.begin(), vertices.end(), a) ||
-                !std::binary_search(vertices.begin(), vertices.end(), b))
-                continue;
-            const Vector3f d = at[b] - at[a];
-            if (d.length() > longestLength) {
-                longestLength = d.length();
-                longest = d;
-            }
-        }
-    }
-    if (points == 0)
-        return frame;
-    frame.any = true;
-    frame.origin = sum * (1.0f / static_cast<f32>(points));
-    f32 reach = 0.0f;
-    for (const Vector3f& p : sampled)
-        reach += (p - frame.origin).length();
-    frame.radius = reach / static_cast<f32>(sampled.size());
-    if (!local || !(normal.length() > 1e-12f))
-        return frame;
-    const Vector3f z = normal.normalized();
-    Vector3f x = longestLength > 0.0f ? longest : Vector3f{1, 0, 0};
-    x = x - z * x.dot(z);
-    if (!(x.length() > 1e-6f)) {
-        x = Vector3f{0, 1, 0} - z * z.y;
-        if (!(x.length() > 1e-6f))
-            return frame;
-    }
-    x = x.normalized();
-    frame.axis[0] = x;
-    frame.axis[1] = cross(z, x);
-    frame.axis[2] = z;
-    return frame;
-}
-
-bool AlignToBone(const ElementScope& scope, MeshLevel level, SelectionFrame& frame) {
-    const wem::Model& model = ModelOf(scope.session);
-    std::vector<f32> pull(model.nodes.size(), 0.0f);
-    for (const u32 m : MovedMeshes(scope, level)) {
-        const PreparedMesh& view = *scope.views.Of(m);
-        const wem::Mesh& mesh = view.View(model, m);
-        const std::vector<u32> vertices = VerticesOf(scope, m, level);
-        if (!mesh.skin.empty()) {
-            for (const u32 v : vertices)
-                if (v < mesh.skin.vertexCount())
-                    for (const geom::Influence& influence : mesh.skin.forVertex(v))
-                        if (influence.bone < pull.size())
-                            pull[influence.bone] += influence.weight;
-            continue;
-        }
-        // No skin: a rigid section binds every vertex of its faces to its node.
-        const std::span<const u32> sectionOf =
-            mesh.attributes.get<const u32>(geom::names::kSection, geom::Domain::Face);
-        for (const u32 f : FacesAround(mesh, vertices)) {
-            const u32 section = f < sectionOf.size() ? sectionOf[f] : 0u;
-            if (section < mesh.sections.size() && mesh.sections[section].rigidNode &&
-                *mesh.sections[section].rigidNode < pull.size())
-                pull[*mesh.sections[section].rigidNode] += 1.0f;
-        }
-    }
-    const auto most = std::max_element(pull.begin(), pull.end());
-    if (most == pull.end() || !(*most > 0.0f))
-        return false;
-    const u32 bone = static_cast<u32>(most - pull.begin());
-    Matrix44f bind = wem::ToMatrix(model.nodes.worldBind(bone));
-    // Posed, the bone's frame is where the pose has it, as the view shows it
-    // (POS-1): its bind carried by its skin matrix.
-    if (scope.pose && !scope.pose->Rest() && bone < scope.pose->skin.size())
-        bind = bind * scope.pose->skin[bone];
-    for (i32 a = 0; a < 3; ++a) {
-        const Vector3f axis{bind.data[a][0], bind.data[a][1], bind.data[a][2]};
-        if (!(axis.length() > 1e-9f))
-            return false;
-        frame.axis[a] = axis.normalized();
-    }
-    return true;
-}
 
 namespace {
 
@@ -899,7 +759,7 @@ void SlideCorners(EditSession& session, MeshLevel level, MoveDrag::Part& part, g
     const geom::StripSlides slides = geom::SlidesOf(*part.strip, *part.stripPlan, at, pinned);
     if (slides.shape != part.shape) {
         wem::Mesh next = *part.strip;
-        const auto places = next.attributes.get<Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
+        const auto places = next.attributes.edit<Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
         std::copy(at.begin(), at.end(), places.begin());
         geom::ModelPlan made = *part.stripPlan;
         part.slid = geom::SlideStrip(next, made, slides);
@@ -958,14 +818,14 @@ void JoinMove(const ElementScope& scope, LiveGesture& live, MoveDrag& drag, cons
         if (CaptureAndWrite(scope, {m}, written).Refused())
             continue;
         const std::ptrdiff_t i = at - live.captured.begin();
-        const bool first = written.front().prepared != nullptr;
+        const std::shared_ptr<const wem::Mesh> before = written.front().before;
         live.captured.insert(live.captured.begin() + i, std::move(written.front()));
         MoveDrag::Part part;
         part.mesh = m;
         live.plans.insert(live.plans.begin() + i, PlanOf(part));
         drag.parts.insert(drag.parts.begin() + i, std::move(part));
-        if (first)
-            scope.session.NoteLiveReshape(m);
+        if (before && !geom::IsModelled(*before))
+            scope.session.NoteWritten(m, *before);
         else
             scope.session.NoteLiveWrite(m);
     }
@@ -1075,7 +935,7 @@ void MoveTo(EditSession& session, MoveDrag& drag, const Matrix44f& delta, const 
         if (part.mesh >= model.meshes.size())
             continue;
         wem::Mesh& mesh = model.meshes[part.mesh];
-        const std::span<Vector3f> positions = mesh.attributes.get<Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
+        auto positions = mesh.attributes.edit<Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
         // Under a pose the delta is the posed view's: each point goes out to
         // the pose through its own matrix, moves, and comes back to rest. A
         // still delta skips the trip, whose rounding would read as a move
@@ -1116,6 +976,7 @@ void MoveTo(EditSession& session, MoveDrag& drag, const Matrix44f& delta, const 
                                                  : nullptr;
         const bool held = layout && geom::PlaceCopies(mesh, *layout);
         PlaceTwins(part, positions);
+        positions = {}; // Closed: the mesh may be copied or made again below.
         if (p < open->plans.size())
             SlideCorners(session, open->level, part, open->plans[p], mesh, landed);
         if (reshade) {
@@ -1163,7 +1024,7 @@ namespace {
 /// one takes that one's rest place, so the weld at rest finds them (WLD-7).
 void MeetAsShown(wem::Mesh& mesh, const MoveDrag::Part& part, const ViewPose& pose) {
     const std::vector<Matrix44f> skin = wem::skinning::VertexSkinMatrices(mesh, pose.skin);
-    const std::span<Vector3f> at = mesh.attributes.get<Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
+    const auto at = mesh.attributes.edit<Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
     const auto shown = [&](u32 v) { return v < skin.size() ? ::whiteout::transform_point(at[v], skin[v]) : at[v]; };
     std::vector<u8> moved(at.size(), 0);
     for (const u32 v : part.vertices)
@@ -1343,7 +1204,7 @@ void DeformLattice(EditSession& session, const LatticeDrag& drag, bool reshade) 
         if (part.mesh >= model.meshes.size())
             continue;
         wem::Mesh& mesh = model.meshes[part.mesh];
-        const std::span<Vector3f> positions = mesh.attributes.get<Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
+        const auto positions = mesh.attributes.edit<Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
         placed.resize(part.base.size());
         geom::DeformByLattice(drag.lattice, part.base, part.coordinates, placed);
         for (usize i = 0; i < part.vertices.size(); ++i)
@@ -1368,23 +1229,6 @@ void RefitLattice(EditSession& session, LatticeDrag& drag, const u32 (&divisions
 
 // ---- Presses ---------------------------------------------------------------------
 
-std::vector<Vector3f> SelectedPointPositions(const ElementScope& scope, MeshLevel level) {
-    std::vector<Vector3f> out;
-    for (const u32 m : SelectedMeshes(scope, level)) {
-        const PreparedMesh& view = *scope.views.Of(m);
-        const std::vector<u32> vertices = VerticesOf(scope, m, level);
-        std::vector<u32> seen;
-        for (const u32 v : vertices) {
-            const u32 p = view.points.pointOfVertex(v);
-            if (v >= view.cast.positions.size() || std::find(seen.begin(), seen.end(), p) != seen.end())
-                continue;
-            seen.push_back(p);
-            out.push_back(view.cast.positions[v]);
-        }
-    }
-    return out;
-}
-
 WeldCount CountWeld(const ElementScope& scope, MeshLevel level, f32 threshold) {
     WeldCount count;
     count.used = threshold;
@@ -1396,14 +1240,9 @@ WeldCount CountWeld(const ElementScope& scope, MeshLevel level, f32 threshold) {
         const f32 limit = threshold > 0.0f ? threshold : geom::DefaultWeldThreshold(mesh);
         count.used = limit;
         std::vector<Vector3f> at;
-        std::vector<u32> seen;
-        for (const u32 v : VerticesOf(scope, m, level)) {
-            const u32 p = view.points.pointOfVertex(v);
-            if (v >= view.cast.positions.size() || std::find(seen.begin(), seen.end(), p) != seen.end())
-                continue;
-            seen.push_back(p);
-            at.push_back(view.cast.positions[v]);
-        }
+        for (const u32 v : element_detail::OnePerPoint(view.points, VerticesOf(scope, m, level)))
+            if (v < view.cast.positions.size())
+                at.push_back(view.cast.positions[v]);
         count.of += static_cast<u32>(at.size());
         // A selection large enough for the pairwise walk to be felt per frame
         // is counted as nothing rather than stalling the view: the ring still

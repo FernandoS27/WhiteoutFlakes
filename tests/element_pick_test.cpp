@@ -179,6 +179,13 @@ bool DissolveBetween(wem::Mesh& mesh, Vector3f a, Vector3f b) {
 
 } // namespace
 
+/// @p drawn of the mesh @p view was prepared from, by the copy's elements.
+edit::DrawnMap MapOf(const wem::DrawnElements& drawn, const edit::PreparedMesh& view) {
+    const edit::PreparedElements made = edit::AsPrepared(drawn, *view.copy, view.report);
+    CHECK(made.whole);
+    return edit::MapDrawn(0, made.drawn, *view.copy);
+}
+
 TEST_CASE(
     "Partial loops and shortest paths connect endpoints without expanding disconnected selections",
     "[elements][pick]") {
@@ -328,7 +335,7 @@ TEST_CASE("An edge across a seam is one edge", "[elements][pick]") {
     // The two drawn edges the seam is, one each side, are that one edge.
     const std::vector<wem::DrawnElements> drawn = wem::MdxGeosetElements(document, 0, wem::ProfileId::Wc3Classic);
     REQUIRE(drawn.size() == 1);
-    const edit::DrawnMap map = edit::MapDrawn(0, drawn[0], view, *view.copy);
+    const edit::DrawnMap map = MapOf(drawn[0], view);
     const auto edges = renderer::core::BuildMeshEdges(drawn[0].triangles, static_cast<u32>(drawn[0].vertices.size()));
     CHECK(map.edgeOf.size() == edges.size());
     CHECK(std::count(map.edgeOf.begin(), map.edgeOf.end(), pick.element) == 2);
@@ -385,7 +392,7 @@ TEST_CASE("A diagonal is never picked and maps to no edge", "[elements][pick]") 
 
     const std::vector<wem::DrawnElements> drawn = wem::MdxGeosetElements(document, 0, wem::ProfileId::Wc3Classic);
     REQUIRE(drawn.size() == 1);
-    const edit::DrawnMap map = edit::MapDrawn(0, drawn[0], view, *view.copy);
+    const edit::DrawnMap map = MapOf(drawn[0], view);
     CHECK(std::count(map.edgeOf.begin(), map.edgeOf.end(), wem::kInvalidIndex) == 3);
     // The quad's two drawn triangles are its one face.
     CHECK(std::count(map.faceOf.begin(), map.faceOf.end(), face.element) == 2);
@@ -411,7 +418,7 @@ TEST_CASE("A twin point the weld kept apart comes with its point", "[elements][p
     // at their position: each drawn vertex keeps its own binding.
     const std::vector<wem::DrawnElements> drawn = wem::MdxGeosetElements(document, 0, wem::ProfileId::Wc3Classic);
     REQUIRE(drawn.size() == 1);
-    const edit::DrawnMap map = edit::MapDrawn(0, drawn[0], view, *view.copy);
+    const edit::DrawnMap map = MapOf(drawn[0], view);
     const auto groups = [](const wem::Mesh& m, u32 v) {
         const u32 begin = m.skin.offsets[v], end = m.skin.offsets[v + 1];
         std::vector<u32> bones;

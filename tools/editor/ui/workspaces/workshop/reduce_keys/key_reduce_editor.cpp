@@ -329,8 +329,8 @@ void MarkVertexErrors(UiContext& ctx, const edit::EditSession& session,
     std::vector<u32> counts;
     for (const wem::Mesh& mesh : mdl.meshes)
         counts.push_back(mesh.vertexCount());
-    const edit::SkinElementMap map = edit::BuildSkinElementMap(
-        docState.drawn->Parts(), docState.drawn->VerticesOf(document, model, session.DrawnProfile()), counts);
+    const edit::SkinElementMap map =
+        edit::BuildSkinElementMap(docState.drawn->Parts(), docState.drawn->Vertices(mdl), counts);
     renderer::RenderService& service = ctx.app.Service();
     service.ClearMeshElementFlags(actor->handle, core::kMeshElementFlagged);
     std::vector<core::GeosetElementDisplay> display;

@@ -9,6 +9,7 @@
 // the provider, because neither is a property of a storage.
 // ============================================================================
 
+#include "whiteout/flakes/enums.h" // Wc3ArtTier
 #include "whiteout/flakes/types.h"
 
 #include <functional>
@@ -35,8 +36,10 @@ public:
     virtual ~IStorageSource() = default;
 
     // `path` is as the caller wrote it; each source normalises to its own
-    // spelling. Returns false without touching `out` on a miss.
-    virtual bool Read(const std::string& path, SourceRead& out) const = 0;
+    // spelling. `tier` is the Warcraft III art the read leads with, which only
+    // a source with a mod chain has a use for. Returns false without touching
+    // `out` on a miss.
+    virtual bool Read(const std::string& path, Wc3ArtTier tier, SourceRead& out) const = 0;
 
     // The same in one language, by its locale ("deDE"). A miss is final: no
     // other language and no extension is tried.

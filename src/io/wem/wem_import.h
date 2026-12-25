@@ -335,6 +335,10 @@ struct WemSourceResult {
     }
 };
 
+/// @brief Whether @p document has a pose stage that is on: one a build bakes
+///        (`WemMdxOptions::bakeStages`).
+bool PlaysPoseStages(const wem::Document& document);
+
 /// @brief Build the native model source for @p profile out of @p document.
 ///
 /// @param profile `ProfileId::Count` means "decide" — @ref DefaultWemProfile.

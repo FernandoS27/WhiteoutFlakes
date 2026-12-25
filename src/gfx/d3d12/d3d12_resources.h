@@ -1,6 +1,7 @@
 #pragma once
 
 #include "d3d12_translate.h"
+#include "gfx/common/range_allocator.h"
 #include "gfx/common/slot_map.h"
 #include "gfx/gfx.h"
 #include "gfx/gfx_native.h"
@@ -9,6 +10,7 @@
 #include <cassert>
 #include <cstring>
 #include <map>
+#include <memory>
 #include <utility>
 #include <vector>
 
@@ -103,9 +105,65 @@ private:
     std::vector<std::pair<u64, Slice>> pending_;
 };
 
+// Where buffers that only the card reads keep their bytes: ranges of shared
+// DEFAULT blocks. A committed resource is a graphics allocation of its own, at
+// least 64 KB, that the driver stops for, and a large model has thousands of
+// buffers.
+//
+// A block is one resource, so its state is every buffer's in it: readable in
+// every way, except while writes are being recorded into it. Those are recorded
+// together, and EndWrites makes the blocks readable again before the next
+// command that reads.
+class BufferBlocks {
+public:
+    static constexpr u64 kSmallestBlock = 4ull << 20;
+    static constexpr u64 kLargestBlock = 32ull << 20;
+    /// A larger buffer is worth an allocation of its own.
+    static constexpr u64 kMaxRange = 8ull << 20;
+
+    struct Block {
+        explicit Block(u64 size) : bytes(size), ranges(size) {}
+        ID3D12Resource* resource = nullptr;
+        D3D12_GPU_VIRTUAL_ADDRESS gpu = 0;
+        u64 bytes = 0;
+        D3D12_RESOURCE_STATES state = D3D12_RESOURCE_STATE_COMMON;
+        RangeAllocator ranges;
+    };
+    struct Range {
+        Block* block = nullptr;
+        u64 offset = 0;
+        u64 size = 0;
+    };
+    /// False when no block can be made.
+    bool Allocate(ID3D12Device* device, u64 size, u64 alignment, Range& out);
+    /// Reusable once @p fenceValue has completed.
+    void Free(const Range& range, u64 fenceValue);
+    void Retire(u64 completedFenceValue);
+    void Release();
+
+    void BeginWrites(ID3D12GraphicsCommandList* cmd, Block& block);
+    void EndWrites(ID3D12GraphicsCommandList* cmd) {
+        if (!writing_.empty())
+            MakeReadable(cmd);
+    }
+
+private:
+    void MakeReadable(ID3D12GraphicsCommandList* cmd);
+
+    std::vector<std::unique_ptr<Block>> blocks_;
+    std::vector<Block*> writing_;
+    std::vector<std::pair<u64, Range>> pending_;
+};
+
 struct BufferEntry {
 
+    // Its own, or the block's it is in.
     ID3D12Resource* resource = nullptr;
+    // Where in `resource` it starts, and that address.
+    u64 offset = 0;
+    D3D12_GPU_VIRTUAL_ADDRESS gpu = 0;
+    // The block and range it has there; no block for a resource of its own.
+    BufferBlocks::Range range;
     D3D12_RESOURCE_STATES currentState = D3D12_RESOURCE_STATE_COMMON;
     BufferDesc desc{};
 
@@ -140,6 +198,8 @@ struct BufferEntry {
         if (resource && slotBase)
             resource->Unmap(0, nullptr);
         slotBase = nullptr;
+        if (range.block)
+            resource = nullptr;
         SafeRelease(resource);
         cpuWritableVA = 0;
         cpuWritablePtr = nullptr;
@@ -292,9 +352,11 @@ public:
     void Retire(u64 completedFenceValue);
     /// Frees the whole ring: only once the GPU has run everything recorded.
     void ReclaimAll();
-    /// Continues in @p heap, empty, of the same type and size; the caller
-    /// keeps the old one alive for the work already recorded against it.
-    void Adopt(ID3D12DescriptorHeap* heap);
+    /// Continues in an empty heap of the same type and size: one the GPU is
+    /// done with, or a new one. The full one rests until the GPU has passed
+    /// @p fenceValue, for the work already recorded against it. False when
+    /// none can be made.
+    bool Renew(ID3D12Device* device, u64 fenceValue, u64 completedFenceValue);
 
     struct Slice {
         D3D12_CPU_DESCRIPTOR_HANDLE cpu{0};
@@ -316,7 +378,13 @@ private:
         u64 head = 0;
     };
 
+    struct Resting {
+        u64 fenceValue = 0;
+        ID3D12DescriptorHeap* heap = nullptr;
+    };
+
     ID3D12DescriptorHeap* heap_ = nullptr;
+    std::vector<Resting> resting_;
     u32 stride_ = 0;
     u32 capacity_ = 0;
     // Running totals: 64 bits, as the capacity need not divide 2^32.

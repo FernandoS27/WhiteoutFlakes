@@ -474,6 +474,7 @@ CommandResult DocumentStatus(CommandContext& context, const json::Value&) {
     json::Value journal = json::Value::object();
     journal.set("entries", Num(static_cast<f64>(session.JournalSize())));
     journal.set("cursor", Num(static_cast<f64>(session.JournalCursor())));
+    journal.set("oldest", Num(static_cast<f64>(session.JournalOldest())));
     journal.set("can_undo", json::Value::boolean(session.CanUndo()));
     journal.set("can_redo", json::Value::boolean(session.CanRedo()));
     journal.set("revision", Num(static_cast<f64>(session.Revision())));

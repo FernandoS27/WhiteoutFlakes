@@ -202,18 +202,17 @@ void EditService::FeedClothDeforms(DocumentState& state, model::Actor& actor, co
     // actor: what the export slices them as.
     const std::vector<std::vector<u32>>& parts = state.drawn->Parts();
     edit::Keyed<std::vector<FeedHost::ClothMap>>& maps = impl_->feed->clothMaps;
-    if (const edit::SessionKey key = edit::AtGeneration(session, parts.size()); maps.mark.Stale(key)) {
+    if (const edit::SessionKey key = edit::AtGeneration(session, parts.size(), state.drawn->Serial());
+        maps.mark.Stale(key)) {
         maps.mark.Mark(key);
         maps.value.clear();
-        const std::vector<wem::DrawnElements> drawn = state.drawn->ElementsOf(document, model, session.DrawnProfile());
         for (u32 m = 0; m < owner.meshes.size() && m < parts.size(); ++m)
             for (u32 s = 0; s < owner.meshes[m].sections.size() && s < parts[m].size(); ++s) {
                 const u32 geoset = parts[m][s];
-                if (!wem::hasFlag(owner.meshes[m].sections[s].flags, wem::SectionFlags::ClothInfluenced) ||
-                    geoset >= drawn.size())
+                if (!wem::hasFlag(owner.meshes[m].sections[s].flags, wem::SectionFlags::ClothInfluenced))
                     continue;
-                maps.value.push_back(
-                    {m, static_cast<i32>(geoset), drawn[geoset].vertices, drawn[geoset].halfedges});
+                if (const auto drawn = state.drawn->Elements(m, geoset, owner.meshes[m]))
+                    maps.value.push_back({m, static_cast<i32>(geoset), drawn->vertices, drawn->halfedges});
             }
     }
     impl_->feed->clothDraw.resize(maps.value.size());

@@ -87,6 +87,10 @@ public:
     /// failing that the document's own default.
     bool OpenWemAs(const std::filesystem::path& path, std::shared_ptr<io::WemDocument> document,
                    ::whiteout::models::wem::ProfileId profile);
+    /// The same, behind the progress window first where the storage of
+    /// @p profile's game has yet to open.
+    void OpenWemWhenReady(const std::filesystem::path& path, std::shared_ptr<io::WemDocument> document,
+                          ::whiteout::models::wem::ProfileId profile);
     /// File ▸ New (EDIT_MODE_DESIGN.md §1.3): @p document opens in its own tab
     /// labelled @p title with NO FILE behind it — so the first Save asks where
     /// — and the interchange callback below takes it straight into Edit Mode.
@@ -94,10 +98,11 @@ public:
     /// Reforged derive (`edit::DrawnProfile`).
     bool OpenNewWemDocument(std::shared_ptr<io::WemDocument> document,
                             ::whiteout::models::wem::ProfileId profile, std::string title);
-    /// Called after a WEM or glTF file opens into a new tab — never after a
-    /// reload, which is how Close Editor leaves Edit Mode. The host enters Edit
-    /// Mode from here (EDIT_MODE_DESIGN.md §1.1).
-    void SetOnInterchangeOpened(std::function<void()> callback) {
+    /// Called while a WEM or glTF file opens into a new tab, before anything
+    /// draws it — never for a reload, which is how Close Editor leaves Edit
+    /// Mode. The host enters Edit Mode from here (EDIT_MODE_DESIGN.md §1.1) and
+    /// says whether it did: the actor is then its own.
+    void SetOnInterchangeOpened(std::function<bool()> callback) {
         onInterchangeOpened_ = std::move(callback);
     }
     /// Called when such a file is not opened because it could not be read, with
@@ -146,7 +151,11 @@ private:
     bool OpenDocument(const std::filesystem::path& path, bool effect, std::string title = {});
     bool OpenStorageDocumentNow(const std::string& archivePath, bool effect,
                                 std::shared_ptr<io::IContentProvider> provider, std::optional<bool> heroes);
-    bool LoadModelInto(Document& doc, const std::filesystem::path& path);
+    /// @p opening asks `SetOnInterchangeOpened` first who draws the document.
+    bool LoadModelInto(Document& doc, const std::filesystem::path& path, bool opening = false);
+    /// The profile @p document opens as when @p profile names none.
+    ::whiteout::models::wem::ProfileId SettledProfile(const io::WemDocument& document,
+                                                      ::whiteout::models::wem::ProfileId profile) const;
     bool LoadEffectInto(Document& doc, const std::filesystem::path& path);
     /// Whether a Warcraft III model has any HD layer, from a parse of the file.
     RenderMode ProbeWc3RenderMode(const std::filesystem::path& path) const;
@@ -170,7 +179,7 @@ private:
     ::whiteout::models::wem::ProfileId pendingWemProfile_ = ::whiteout::models::wem::ProfileId::Count;
     ::whiteout::models::wem::ProfileId preferredWemProfile_ = ::whiteout::models::wem::ProfileId::Count;
     std::optional<::whiteout::models::wem::LengthUnit> importUnits_;
-    std::function<void()> onInterchangeOpened_;
+    std::function<bool()> onInterchangeOpened_;
     std::function<void(const std::filesystem::path&, const std::string&)> onOpenRefused_;
 };
 

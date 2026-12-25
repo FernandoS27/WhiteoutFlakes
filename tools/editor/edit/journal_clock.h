@@ -20,11 +20,14 @@ struct JournalClock {
     u64 issued = 0; ///< The last serial given out.
     /// A gesture is open: Undo and Redo cancel it and step nothing.
     bool gesture = false;
-    /// The applied entries' serials, in order; good until the journal moves.
+    /// The last serial dropped for room: it and those before it stay applied,
+    /// since nothing can undo them any more.
+    u64 dropped = 0;
+    /// The other applied entries' serials, in order; good until the journal moves.
     std::span<const u64> applied;
 
     bool Applied(u64 serial) const {
-        return std::binary_search(applied.begin(), applied.end(), serial);
+        return (serial != 0 && serial <= dropped) || std::binary_search(applied.begin(), applied.end(), serial);
     }
 };
 

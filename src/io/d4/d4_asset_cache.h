@@ -14,6 +14,7 @@
 // Single-threaded, as D2rAssetCache is: the loader owns it and the spawn path
 // is its only caller. OpenGame touches no cache state and may run anywhere.
 
+#include "io/install_ref.h"
 #include "whiteout/flakes/types.h"
 
 #include <memory>
@@ -84,6 +85,7 @@ public:
 
 private:
     IContentProvider* provider_ = nullptr;
+    InstallRef install_; ///< The provider's when it was set: a host re-points one.
     bool gamePrograms_ = false;
     std::shared_ptr<const renderer::profiles::diablo4::D4GameLightPrograms> gameLights_;
     bool gameLightsTried_ = false;

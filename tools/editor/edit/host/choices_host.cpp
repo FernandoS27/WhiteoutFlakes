@@ -65,6 +65,10 @@ void EditService::UseBuiltInDefaults() {
     impl_->sc2Entry.rebuildLimbs = impl_->sc2Entry.ask = false;
 }
 
+void EditService::AnswerOnTheSpot() {
+    impl_->workers.reset();
+}
+
 void EditService::SetOptimize(const ConversionOptimize& optimize, bool save) {
     impl_->optimize = optimize;
     if (save)

@@ -1,6 +1,7 @@
 #include "ui/animation_window.h"
 
 #include "app/viewer_app.h"
+#include "edit/edit_document.h"
 #include "features/game_features.h"
 #include "features/sc2_animation_files.h"
 #include "imgui_window_chrome.h"
@@ -107,6 +108,7 @@ void AnimationWindow::Build() {
                 ImGui::TextDisabled("(%zu)", attached[i].sequenceCount);
                 ImGui::PopID();
                 if (drop) {
+                    ctx_.app.Edit().DropEntry();
                     sc2->Detach(i);
                     break;
                 }
@@ -255,6 +257,7 @@ void AnimationWindow::AttachFiles(Sc2AnimationFiles& sc2) {
     nfdpathsetsize_t count = 0;
     if (NFD::PathSet::Count(outPaths, count) != NFD_OKAY)
         return;
+    ctx_.app.Edit().DropEntry();
     for (nfdpathsetsize_t i = 0; i < count; ++i) {
         NFD::UniquePathSetPathU8 path;
         if (NFD::PathSet::GetPath(outPaths, i, path) != NFD_OKAY)

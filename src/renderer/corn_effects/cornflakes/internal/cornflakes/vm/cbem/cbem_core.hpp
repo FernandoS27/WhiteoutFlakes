@@ -573,15 +573,10 @@ CF_CBEM_OP inline bool execMathFunc1(const CBEMInstruction& ins, typename B::Sta
                 r = std::isinf(x) ? 1.0F : 0.0F;
                 break;
             default: {
-                static std::set<u32> reportedFns;
-                const auto [it, inserted] = reportedFns.insert(fn);
-                if (inserted) {
-                    static std::set<std::string> stubMessages;
-                    std::string msg = "IR: MathFunc1 sub-id not implemented (engine no-op): ";
-                    msg.append(std::to_string(fn));
-                    const auto [mit, unused] = stubMessages.insert(std::move(msg));
-                    issues.push(vmWarn(issues::vm::kUnknownMathFunc1, std::string_view{*mit}));
-                }
+                issues.pushOnce(vmWarn(
+                    issues::vm::kUnknownMathFunc1,
+                    issues.keep("IR: MathFunc1 sub-id not implemented (engine no-op): " +
+                                std::to_string(fn))));
                 r = x;
                 break;
             }
@@ -650,15 +645,10 @@ CF_CBEM_OP inline bool execMathFunc2(const CBEMInstruction& ins, typename B::Sta
                 return B::writeDst(s, lane, dstReg, out, issues);
             }
             default: {
-                static std::set<u32> reportedFns;
-                const auto [it, inserted] = reportedFns.insert(fn);
-                if (inserted) {
-                    static std::set<std::string> stubMessages;
-                    std::string msg = "IR: MathFunc2 sub-id not implemented (engine no-op): ";
-                    msg.append(std::to_string(fn));
-                    const auto [mit, unused] = stubMessages.insert(std::move(msg));
-                    issues.push(vmWarn(issues::vm::kUnknownMathFunc2, std::string_view{*mit}));
-                }
+                issues.pushOnce(vmWarn(
+                    issues::vm::kUnknownMathFunc2,
+                    issues.keep("IR: MathFunc2 sub-id not implemented (engine no-op): " +
+                                std::to_string(fn))));
                 r = x;
                 break;
             }
@@ -906,10 +896,7 @@ CF_CBEM_OP inline bool execFunctionCall(const CBEMInstruction& ins, typename B::
     }
 #endif
     return forEachLane<B>(s, mask, [&](std::size_t lane) {
-        B::beforeCall(s, lane, ins);
-        const bool ok = whiteout::cornflakes::execFunctionCall(ins, B::lane(s, lane), issues);
-        B::afterCall(s, lane, ins);
-        return ok;
+        return whiteout::cornflakes::execFunctionCall(ins, B::lane(s, lane), issues);
     });
 }
 

@@ -43,10 +43,8 @@ struct ActorWants {
     bool holdCloth = false;
     /// Its own rigid stage waits for the editor's bodies.
     bool holdBodies = false;
-    /// The drawn file's maps made at a rebuild.
-    bool vertices = false;
+    /// The drawn file's node handles kept at a rebuild.
     bool nodes = false;
-    bool elements = false;
 };
 
 /// What of a workspace the actor is built with: views, so they move no

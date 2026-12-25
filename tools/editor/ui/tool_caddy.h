@@ -118,9 +118,11 @@ public:
     /// while it is closed, and nothing returned.
     ///
     /// @p rows, when given, draws the caller's own rows after the fields: Boolean's
-    /// mesh lists, which are the gesture's and not a setting.
+    /// mesh lists, which are the gesture's and not a setting. @p noteLate dims a
+    /// note whose numbers are outdated (ui/shown.h).
     Outcome Build(edit::MeshLevel level, edit::ElementTools& tools, const AmountRange& amount,
-                  const std::string& refusal, const char* note, const std::function<void()>& rows = {});
+                  const std::string& refusal, const char* note, const std::function<void()>& rows = {},
+                  bool noteLate = false);
 
 private:
     edit::ToolId tool_ = edit::ToolId::None;

@@ -29,6 +29,7 @@
 #include <whiteout/models/wem/skinning/points.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstring>
 #include <limits>
@@ -114,7 +115,7 @@ void PartClosedMarks(wem::Mesh& mesh, const uv::UvIslands& islands, u32 island, 
                 return true;
         return false;
     };
-    const std::span<Vector2f> uvs =
+    const auto uvs =
         mesh.attributes.getOrCreate<Vector2f>(geom::names::uv(set), geom::Domain::Halfedge, geom::AttrType::F32x2);
     // The island's wedges by vertex, made when the first closed mark needs it.
     std::unordered_map<u32, std::vector<u32>> wedgesAt;
@@ -398,7 +399,7 @@ void MarkTouched(const wem::Mesh& before, wem::Mesh& after, u32 set) {
     if (changed.empty())
         return;
     const uv::UvIslands islands = uv::BuildUvIslands(after, set);
-    const std::span<u8> flags =
+    const auto flags =
         after.attributes.getOrCreate<u8>(geom::names::uvFree(set), geom::Domain::Face, geom::AttrType::Bool);
     for (const u32 island : IslandsOfFaces(islands, changed))
         for (const u32 f : islands.facesOf(island))
@@ -516,12 +517,12 @@ Bounds2 SelectionBounds(const ElementScope& scope, u32 set) {
     Bounds2 b;
     for (const u32 m : SelectedMeshes(scope)) {
         const wem::Mesh* view = ViewMesh(scope, m);
-        if (!view)
+        const UvPickTarget* target = CachedUvTarget(scope, m);
+        if (!view || !target)
             continue;
-        const uv::UvIslands islands = uv::BuildUvIslands(*view, set);
         const std::span<const Vector2f> uvs =
             view->attributes.get<const Vector2f>(geom::names::uv(set), geom::Domain::Halfedge);
-        for (const u32 c : MovedCorners(scope, m, *view, islands))
+        for (const u32 c : MovedCorners(scope, m, *view, target->islands))
             if (c < uvs.size())
                 b.add(uvs[c]);
     }
@@ -558,6 +559,17 @@ uv::UvIslands IslandsOf(const ElementScope& scope, u32 mesh, u32 set) {
     return view ? uv::BuildUvIslands(*view, set) : uv::UvIslands{};
 }
 
+namespace {
+
+/// Counted over every session, so one document's target is never taken for
+/// another's.
+u64 NextTargetSerial() {
+    static std::atomic<u64> built{0};
+    return ++built;
+}
+
+} // namespace
+
 const UvPickTarget* CachedUvTarget(const ElementScope& scope, u32 mesh) {
     const PreparedMesh* view = scope.views.Of(mesh);
     const wem::Mesh* at = ViewMesh(scope, mesh);
@@ -572,9 +584,9 @@ const UvPickTarget* CachedUvTarget(const ElementScope& scope, u32 mesh) {
     UvTargetCache::Entry& entry = cache->meshes[mesh];
     const u32 set = SetOf(scope);
     const u32 generation = scope.session.Generation();
-    if (!entry.valid || !(entry.key == view->key) || entry.set != set || entry.generation != generation) {
+    if (!entry.IsOf(view->key, set, generation)) {
         entry.target = MakeUvPickTarget(*at, set, mesh);
-        entry.target.serial = ++cache->built;
+        entry.target.serial = entry.target.made = NextTargetSerial();
         entry.key = view->key;
         entry.set = set;
         entry.generation = generation;
@@ -595,11 +607,9 @@ std::vector<const UvPickTarget*> CachedUvTargets(const ElementScope& scope) {
 }
 
 void InvalidateUvTargets(EditSession& session) {
-    if (UvTargetCache* cache = session.UvCache().Get<UvTargetCache>()) {
+    if (UvTargetCache* cache = session.UvCache().Get<UvTargetCache>())
         for (UvTargetCache::Entry& entry : cache->meshes)
             entry.valid = false;
-        cache->problemsValid = false;
-    }
 }
 
 void InvalidateUvTargets(EditSession& session, std::span<const u32> meshes) {
@@ -607,6 +617,23 @@ void InvalidateUvTargets(EditSession& session, std::span<const u32> meshes) {
         for (const u32 m : meshes)
             if (m < cache->meshes.size())
                 cache->meshes[m].valid = false;
+}
+
+void MoveUvTargets(const ElementScope& scope, std::span<const u32> meshes,
+                   std::span<const std::vector<u32>> corners) {
+    UvTargetCache* cache = scope.session.UvCache().Get<UvTargetCache>();
+    for (usize i = 0; cache && i < meshes.size() && i < corners.size(); ++i) {
+        const u32 m = meshes[i];
+        if (m >= cache->meshes.size())
+            continue;
+        UvTargetCache::Entry& entry = cache->meshes[m];
+        const PreparedMesh* view = scope.views.Of(m);
+        const wem::Mesh* at = ViewMesh(scope, m);
+        entry.valid = view && at && entry.IsOf(view->key, SetOf(scope), scope.session.Generation()) &&
+                      MoveUvPickTarget(entry.target, *at, corners[i]);
+        if (entry.valid)
+            entry.target.serial = NextTargetSerial();
+    }
 }
 
 // ---- The chokepoint -------------------------------------------------------------------
@@ -628,7 +655,9 @@ UvRefusal BeginUvEdit(const ElementScope& scope, std::span<const u32> meshes, Uv
             return {"edit.mesh.refused.mesh_changed"};
         }
         model.meshes[m].ensureConnectivity();
-        edit.changes.push_back({m, std::move(before), nullptr});
+        std::shared_ptr<const wem::Mesh> prepared =
+            before && !geom::IsModelled(*before) ? std::make_shared<const wem::Mesh>(model.meshes[m]) : nullptr;
+        edit.changes.push_back({m, std::move(before), nullptr, std::move(prepared)});
     }
     std::sort(edit.changes.begin(), edit.changes.end(),
               [](const MeshGeometryEdit::Change& a, const MeshGeometryEdit::Change& b) { return a.mesh < b.mesh; });
@@ -651,7 +680,7 @@ bool CommitUvEdit(EditSession& session, UvEdit& edit) {
             geom::RecomputeTangents(mesh, edit.set);
         // What it would have been with nothing done. Equal is nothing to
         // journal, and nothing to leave welded either.
-        wem::Mesh unchanged = UntouchedMesh(change.before ? *change.before : mesh);
+        wem::Mesh unchanged = change.prepared ? *change.prepared : UntouchedMesh(change.before ? *change.before : mesh);
         unchanged.ensureConnectivity();
         // A first visit writes the file's layout as layers (§4) and changes
         // nothing: made on both sides, it never counts as an edit.
@@ -663,8 +692,11 @@ bool CommitUvEdit(EditSession& session, UvEdit& edit) {
             geom::RecomputeTangents(unchanged, edit.set);
         MarkTouched(unchanged, mesh, edit.set);
         if (wem::SameReflected(unchanged, mesh)) {
-            if (change.before)
-                mesh = *change.before;
+            if (change.before) {
+                const wem::Mesh was = std::exchange(mesh, *change.before);
+                if (!geom::IsModelled(mesh))
+                    session.NoteWritten(change.mesh, was);
+            }
             continue;
         }
         change.after = std::make_shared<const wem::Mesh>(mesh);
@@ -677,11 +709,13 @@ bool CommitUvEdit(EditSession& session, UvEdit& edit) {
     return session.Commit(std::move(edit));
 }
 
-void FollowPutBack(EditSession& session, std::span<const u32> welded) {
-    const wem::Model& model = ModelOf(session);
-    for (const u32 m : welded)
-        if (m < model.meshes.size() && !geom::IsModelled(model.meshes[m]))
-            session.NoteLiveReshape(m);
+void GiveBackUvEdit(EditSession& session, const UvEdit& edit) {
+    wem::Model& model = ModelOf(session);
+    for (const MeshGeometryEdit::Change& change : edit.changes)
+        if (change.before && change.mesh < model.meshes.size()) {
+            const wem::Mesh was = std::exchange(model.meshes[change.mesh], *change.before);
+            session.NoteWritten(change.mesh, was);
+        }
 }
 
 } // namespace whiteout::flakes::edit

@@ -62,10 +62,11 @@ WrittenSkins ReadWrittenSkins(const wem::Document& document, u32 model, wem::Pro
 void RefreshWrittenSkins(WrittenSkins& skins, const wem::Document& document, u32 model,
                          wem::ProfileId profile, std::optional<wem::ProfileId> skinAs,
                          std::span<const u32> topology);
-/// The same through @p drawn, whose file the skins are a reading of.
+/// The same through @p drawn, whose file the skins are a reading of. @p pool
+/// reads the meshes that moved side by side.
 void RefreshWrittenSkins(WrittenSkins& skins, const DrawnFile& drawn, const wem::Document& document, u32 model,
                          wem::ProfileId profile, std::optional<wem::ProfileId> skinAs,
-                         std::span<const u32> topology);
+                         std::span<const u32> topology, interfaces::WorkerPool* pool = nullptr);
 
 /// What @p vertex of @p mesh binds in the file, or an empty span for a vertex
 /// no geoset holds. The written skin is per geoset, so this is the way in.
@@ -293,14 +294,12 @@ struct SkinFrameState {
     /// (§5.2). A point counts once, whichever of its members name the bone.
     std::vector<u32> pointsPerBone;
 
-    /// True when anything was rebuilt. @p mapRevision is whatever the host
-    /// bumps when the on-screen map is refilled.
+    /// True when anything was rebuilt.
     /// @p wantClassic asks for the second reading: true in a Warcraft III
     /// session whose document carries `Wc3Classic`, which is where §12.6's
     /// tools are offered (C28).
     /// @p drawn is the actor's: its parts, its vertices and its file.
-    bool Refresh(const EditSession& session, const DrawnFile& drawn, u32 mapRevision,
-                 std::optional<wem::ProfileId> skinAs, bool wantClassic = false);
+    bool Refresh(const EditSession& session, const DrawnFile& drawn, std::optional<wem::ProfileId> skinAs, bool wantClassic = false);
     /// Drop it: what leaving the workspace does.
     void Clear();
 

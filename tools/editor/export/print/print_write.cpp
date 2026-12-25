@@ -138,7 +138,7 @@ wem::Document Rescaled(const wem::Document& solid, f32 factor) {
     wem::Document scaled = solid;
     for (wem::Model& model : scaled.models) {
         for (wem::Mesh& mesh : model.meshes) {
-            for (Vector3f& p : mesh.attributes.get<Vector3f>(wem::geom::names::kPosition, wem::geom::Domain::Vertex))
+            for (Vector3f& p : mesh.attributes.edit<Vector3f>(wem::geom::names::kPosition, wem::geom::Domain::Vertex))
                 p = p * factor;
             mesh.recomputeBounds();
         }

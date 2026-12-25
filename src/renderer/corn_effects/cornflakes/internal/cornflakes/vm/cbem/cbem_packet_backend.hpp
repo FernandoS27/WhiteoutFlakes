@@ -4,7 +4,6 @@
 #include "cbem_vector_arith.hpp"
 
 #include <cornflakes/interface/simt/packet_register_file.hpp>
-#include <cornflakes/interface/simt/scratch_validator.hpp>
 #include <cornflakes/interface/vm/bytecode_exec_context.hpp>
 #include <cornflakes/interface/vm/register_value.hpp>
 
@@ -14,10 +13,8 @@
 namespace whiteout::cornflakes::cbem {
 
 template <std::size_t N>
-struct PacketState {
-    simt::PacketRegisterFile<N> file;
-
-    const simt::PacketRegisterLayout* layout = nullptr;
+struct PacketState : simt::PacketRegisters {
+    static_assert(N == simt::kSimtLanes);
 
     std::array<BytecodeExecContext*, N> contexts{};
 
@@ -474,65 +471,6 @@ struct PacketBackend {
         return true;
     }
 
-    static void beforeCall(State& s, std::size_t laneIndex, const CBEMInstruction& ins) noexcept {
-        bridge(s, laneIndex, ins, true);
-    }
-
-    static void afterCall(State& s, std::size_t laneIndex, const CBEMInstruction& ins) noexcept {
-#if defined(CORNFLAKES_ABLATE_AFTERCALL)
-        (void)s;
-        (void)laneIndex;
-        (void)ins;
-        return;
-#else
-        bridge(s, laneIndex, ins, false);
-#endif
-    }
-
-private:
-    static void bridge(State& s, std::size_t laneIndex, const CBEMInstruction& ins,
-                       bool intoContext) noexcept {
-        auto& ctx = *s.contexts[laneIndex];
-        const auto move = [&](u32 regId) {
-            if (regId == kRegVoid) {
-                return;
-            }
-            const auto d = decodeRegId(regId);
-            if (simt::constPoolHit(d, s.constantsPoolBytes) ||
-                d.scope >= kScopeRegisterBuckets) {
-                return;
-            }
-            const u32 slot = s.layout->slotFor(d.scope, d.localIdx);
-            if (slot == simt::PacketRegisterLayout::kInvalidSlot) {
-                return;
-            }
-            auto bankSpan = ctx.scopeRegisters[d.scope];
-            if (d.localIdx >= bankSpan.size()) {
-                return;
-            }
-            if (intoContext) {
-                bankSpan[d.localIdx] = s.file.loadLane(slot, laneIndex);
-            } else {
-                s.file.storeLane(slot, laneIndex, bankSpan[d.localIdx]);
-            }
-        };
-        if (intoContext) {
-            simt::forEachRegisterOperand(ins, move, [](u32) {});
-        } else {
-            simt::forEachRegisterOperand(ins, [](u32) {}, move);
-        }
-    }
 };
-
-template <std::size_t N>
-inline PacketMask liveFor(const PacketState<N>& s, simt::LaneMask requested) noexcept {
-    simt::LaneMask m = 0U;
-    for (std::size_t lane = 0; lane < N; ++lane) {
-        if (((requested >> lane) & 1U) != 0U && s.contexts[lane] != nullptr) {
-            m |= (static_cast<simt::LaneMask>(1U) << lane);
-        }
-    }
-    return PacketMask{m};
-}
 
 }

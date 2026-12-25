@@ -218,7 +218,7 @@ void PaintRed(wem::Mesh& mesh, std::span<const u32> vertices, std::span<const f3
             continue;
         const f32 was = colour->data[halfedge * 4];
         const f32 to = mode == WeightPaint::Add ? 255.0f : mode == WeightPaint::Subtract ? 0.0f : target[v];
-        colour->data[halfedge * 4] = static_cast<u8>(std::clamp(std::round(was + (to - was) * weight[v]), 0.0f, 255.0f));
+        colour->data.set(halfedge * 4, static_cast<u8>(std::clamp(std::round(was + (to - was) * weight[v]), 0.0f, 255.0f)));
     }
 }
 

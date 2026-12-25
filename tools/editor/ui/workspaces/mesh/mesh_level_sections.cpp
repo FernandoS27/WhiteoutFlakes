@@ -19,6 +19,7 @@
 #include "ui/services/curve_editor.h"
 #include "ui/services/element_overlay.h"
 #include "ui/services/mesh_overlay.h"
+#include "ui/shown.h"
 #include "ui/text_layout.h"
 #include "ui/tool_caddy.h"
 #include "ui/widgets.h"
@@ -63,12 +64,15 @@ void MeshPanel::BuildTopologySection(edit::EditSession& session) {
     // A hand on the angle is asking WHICH edges join, so light them (UX §7.5).
     if (joinEdit.hovered)
         elements_.AskDissolvePreview(edit::ToolId::ToQuads);
-    char line[128];
+    const auto countsLine = [](const char* key, const ElementOverlay::ShownCount& counts) {
+        char line[128];
+        if (counts)
+            i18n::Format(line, sizeof(line), key, static_cast<int>(counts->joined), static_cast<int>(counts->of));
+        const ui::StaleDim dim(counts && counts.late);
+        ImGui::TextDisabled("%s", counts ? line : ui::Awaited(counts.late));
+    };
     if (!joining) {
-        const edit::JoinCount counts = elements_.JoinCounts();
-        i18n::Format(line, sizeof(line), "edit.mesh.tool.joined", static_cast<int>(counts.joined),
-                     static_cast<int>(counts.of));
-        ImGui::TextDisabled("%s", line);
+        countsLine("edit.mesh.tool.joined", elements_.JoinCounts());
         if (ImGui::Button(T("edit.mesh.tool.to_quads")))
             elements_.ToQuads();
         Tip("edit.mesh.tool.to_quads.tip", MeshToolHotkey(edit::ToolId::ToQuads, edit::MeshLevel::Mesh));
@@ -93,10 +97,7 @@ void MeshPanel::BuildTopologySection(edit::EditSession& session) {
             .hovered)
         elements_.AskDissolvePreview(edit::ToolId::ToPolygons);
     ImGui::BeginDisabled(joining);
-    const edit::JoinCount dissolved = elements_.DissolveCounts();
-    i18n::Format(line, sizeof(line), "edit.mesh.tool.dissolved", static_cast<int>(dissolved.joined),
-                 static_cast<int>(dissolved.of));
-    ImGui::TextDisabled("%s", line);
+    countsLine("edit.mesh.tool.dissolved", elements_.DissolveCounts());
     if (ImGui::Button(T("edit.mesh.tool.to_polygons")))
         elements_.ToPolygons();
     Tip("edit.mesh.tool.to_polygons.tip", hotkeys::Hotkey::ToPolygons);

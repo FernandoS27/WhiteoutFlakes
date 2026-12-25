@@ -16,6 +16,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "io/file_content_provider.h"
+#include "io/install_ref.h"
 #include "io/storage/casc_registry.h"
 #include "io/storage/storage_paths.h"
 #include "io/storage_browser.h"
@@ -33,6 +34,7 @@
 using whiteout::flakes::ProductId;
 using whiteout::flakes::Wc3ArtTier;
 using whiteout::flakes::io::FileContentProvider;
+using whiteout::flakes::io::InstallRef;
 using whiteout::flakes::io::OpenCascCount;
 using whiteout::flakes::io::StorageBrowser;
 using whiteout::flakes::io::StorageKind;
@@ -222,6 +224,43 @@ TEST_CASE("Re-applying a setting unchanged opens nothing", "[provider]") {
     // A real change still costs what it should.
     p.SetIgnoreCasc(!p.IgnoreCasc());
     CHECK(p.StoragesPending());
+}
+
+TEST_CASE("Two providers on one install are the same source", "[provider]") {
+    // Every tab and panel has a provider of its own. What one of them read of
+    // the game, the others need not read again.
+    const auto configure = [](FileContentProvider& p, const char* install) {
+        p.SetGame(ProductId::Wow);
+        p.SetInstallPath(install);
+        p.SetListfilePath("lists/listfile.csv");
+    };
+    FileContentProvider a, b;
+    configure(a, "Z:/No Such/World of Warcraft");
+    configure(b, "z:\\no such\\world of warcraft\\");
+    CHECK(InstallRef(&a).Same(InstallRef(&b)));
+    // The key is the configuration's: asking opened neither storage.
+    CHECK(a.StoragesPending());
+
+    b.SetListfilePath("lists/other.csv");
+    CHECK_FALSE(InstallRef(&a).Same(InstallRef(&b)));
+    configure(b, "Z:/No Such/World of Warcraft PTR");
+    CHECK_FALSE(InstallRef(&a).Same(InstallRef(&b)));
+    configure(b, "Z:/No Such/World of Warcraft");
+    CHECK(InstallRef(&a).Same(InstallRef(&b)));
+    b.SetIgnoreCasc(true);
+    CHECK_FALSE(InstallRef(&a).Same(InstallRef(&b)));
+
+    // One path read as another game is another source.
+    b.SetGame(ProductId::Wc3);
+    b.SetInstallPath("Z:/No Such/World of Warcraft");
+    CHECK_FALSE(InstallRef(&a).Same(InstallRef(&b)));
+
+    // Without an install a provider reads loose files, and only its own.
+    InstallRef loose, other;
+    loose.provider = &a;
+    other.provider = &b;
+    CHECK(loose.Same(loose));
+    CHECK_FALSE(loose.Same(other));
 }
 
 TEST_CASE("A read served from disk opens no storage", "[provider]") {

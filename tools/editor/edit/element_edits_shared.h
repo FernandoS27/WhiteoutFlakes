@@ -41,8 +41,11 @@ std::vector<u32> SortedUnique(std::vector<u32> list);
 geom::ElementSet JoinFaces(const ElementSelections& picks, u32 mesh, MeshLevel level, const wem::Mesh& view);
 
 /// Every vertex of @p mesh's selection at @p level, whole points: what a move
-/// takes and a weld merges.
+/// takes and a weld merges. Kept until the selection or the mesh's shape changes.
 std::vector<u32> VerticesOf(const ElementScope& scope, u32 mesh, MeshLevel level);
+
+/// @p vertices with one a point, the first there: a crease's twins count once.
+std::vector<u32> OnePerPoint(const skinning::PointTable& points, std::span<const u32> vertices);
 
 /// The meshes a MOVE acts on: at an element level the ones with a selection at
 /// it, and at the Mesh level the selected meshes themselves (§7.5). Only this

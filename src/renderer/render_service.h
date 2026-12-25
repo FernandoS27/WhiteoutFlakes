@@ -44,6 +44,10 @@
 #include <string_view>
 #include <vector>
 
+namespace whiteout::interfaces {
+class WorkerPool;
+}
+
 namespace whiteout::flakes::renderer {
 
 class SceneManager;
@@ -375,6 +379,9 @@ public:
     // here; RenderService runs it for all existing scenes immediately and for
     // each new scene at CreateScene time.
     void SetCornBackendInitApplier(std::function<void(corn_effects::CornEffectsService&)> fn);
+    /// Where every scene, now and later, spreads a frame's work. The host's,
+    /// which keeps it as long as the service; without one a frame is one thread's.
+    void SetWorkers(interfaces::WorkerPool* workers);
     // Run `fn` for each scene's corn service (used by GPU teardown paths that
     // must Clear()/ReleaseGpuResources() every scene before the device dies).
     void ForEachCornService(const std::function<void(corn_effects::CornEffectsService&)>& fn);
@@ -568,12 +575,11 @@ public:
 
     /// @brief Drain the AssetManager needs queue and feed each entry
     ///        through the content provider of the scene that acquired
-    ///        it (the active one's, once that scene is gone), then commit
-    ///        the decoded results. On the desktop this is the synchronous
-    ///        equivalent of the web build's JS-driven pump: ReadFile
-    ///        returns bytes immediately for assets that live in CASC /
-    ///        MPQ / disk, so the textures are ready by the time the
-    ///        next render frame runs. No-op on Emscripten — the JS
+    ///        it (the active one's, once that scene is gone), several at
+    ///        once on the workers (SetWorkers), then commit the decoded
+    ///        results. On the desktop this is the synchronous equivalent of
+    ///        the web build's JS-driven pump: the textures are ready by the
+    ///        time the next render frame runs. No-op on Emscripten — the JS
     ///        host owns the drain there.
     void PumpAssetsViaProvider();
 

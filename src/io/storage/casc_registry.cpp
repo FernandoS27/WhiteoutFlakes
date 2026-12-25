@@ -3,8 +3,8 @@
 #if WHITEOUT_HAS_CASC
 
 #include "io/progress.h"
+#include "io/worker_pool.h"
 #include "storage_paths.h"
-#include "storage_pool.h"
 #include "whiteout/flakes/util/path_utf8.h"
 
 #include <whiteout/utils/simple_thread_pool.h>
@@ -252,7 +252,7 @@ std::shared_ptr<const SharedCasc> AcquireSharedCasc(const CascOpenKey& key, std:
         return nullptr;
     }
 
-    auto pool = SharedStoragePool();
+    auto pool = SharedWorkerPool();
 
     casc::OpenOptions co;
     // The caller's spelling, not the normalised key: the key exists to decide

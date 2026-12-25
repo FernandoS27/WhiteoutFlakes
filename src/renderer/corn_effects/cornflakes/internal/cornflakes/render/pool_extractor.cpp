@@ -1,6 +1,6 @@
 #include <cornflakes/interface/render/pool_extractor.hpp>
 
-#include <cstring>
+#include <algorithm>
 
 namespace whiteout::cornflakes {
 
@@ -30,9 +30,6 @@ u8 componentsForSlot(RenderSlot slot, RendererClass cls) noexcept {
     case RenderSlot::TextureU:
     case RenderSlot::Cursor:
         return 1;
-    case RenderSlot::SelfID:
-    case RenderSlot::ParentID:
-        return 2;
     default:
         return 0;
     }
@@ -54,124 +51,105 @@ const ExternalBinding* lookupBinding(const LayerProgram& layer, std::string_view
     return findBindingByName(layer.physicsProgram.externals, name);
 }
 
-std::span<const std::byte> packSlot(const ParticlePool& pool, const LayerProgram& layer,
-                                    std::string_view name, u8 components, IArena& arena) {
-    const ExternalBinding* b = lookupBinding(layer, name);
-    if (components == 0U || pool.size() == 0U) {
-        return {};
+RenderSource resolveSource(const LayerProgram& layer, std::string_view name, u8 components,
+                           std::size_t fieldCount) {
+    RenderSource source;
+    if (const ExternalBinding* b = lookupBinding(layer, name)) {
+        source.components = components;
+        const u16 slot = resolveExternalSlot(*b);
+        source.slot = slot < fieldCount ? slot : RenderSource::kConstant;
+        return source;
     }
-    if (b == nullptr) {
-        // A field the baker folded to a constant that no program reads: every
-        // particle holds that value.
-        for (const auto& c : layer.fieldConstants) {
-            if (name.empty() || c.name != name) {
-                continue;
-            }
-            const std::size_t total = pool.size() * static_cast<std::size_t>(components);
-            auto buf = arenaArray<f32>(arena, total);
-            for (std::size_t i = 0; i < pool.size(); ++i) {
-                for (u8 k = 0; k < components; ++k) {
-                    buf[i * components + k] = pool.particle(i).isDead() ? 0.0F : c.defaultValue[k];
-                }
-            }
-            return std::span<const std::byte>{reinterpret_cast<const std::byte*>(buf.data()), total * sizeof(f32)};
-        }
-        return {};
-    }
-    const std::size_t totalFloats = pool.size() * static_cast<std::size_t>(components);
-    auto buf = arenaArray<f32>(arena, totalFloats);
-    for (std::size_t i = 0; i < pool.size(); ++i) {
-        const auto& particle = pool.particle(i);
-        if (particle.isDead()) {
-            for (u8 c = 0; c < components; ++c) {
-                buf[i * components + c] = 0.0F;
-            }
-            continue;
-        }
-        const auto exts = particle.externals();
-
-        const u16 resolved = (b->canonicalSlot == 0U && b->slot != 0U) ? b->slot : b->canonicalSlot;
-        const auto slotIdx = static_cast<std::size_t>(resolved);
-        const bool inRange = slotIdx < exts.size();
-        const RegisterValue src = inRange ? exts[slotIdx] : RegisterValue{};
-        for (u8 c = 0; c < components; ++c) {
-            buf[i * components + c] = inRange ? src.lanes[c] : 0.0F;
+    // A field the baker folded to a constant that no program reads: every
+    // particle holds that value.
+    for (const auto& c : layer.fieldConstants) {
+        if (!name.empty() && c.name == name) {
+            source.components = components;
+            source.constant = c.defaultValue;
+            break;
         }
     }
-    return std::span<const std::byte>{reinterpret_cast<const std::byte*>(buf.data()),
-                                      totalFloats * sizeof(f32)};
+    return source;
 }
 
-std::span<const std::byte> packSelfIds(const ParticlePool& pool, IArena& arena, bool parent) {
-    if (pool.size() == 0U) {
-        return {};
-    }
-    auto buf = arenaArray<u64>(arena, pool.size());
-    for (std::size_t i = 0; i < pool.size(); ++i) {
-        const auto& particle = pool.particle(i);
+std::span<const f32> packValues(const ParticlePool& pool, std::size_t living,
+                                const RenderSource& source, IArena& arena) {
+    const std::size_t n = source.components;
+    const auto buf = arenaArray<f32>(arena, living * n);
+    f32* out = buf.data();
+    pool.forEachLiving([&](const ParticlePage& page, u32 lane) {
+        const f32* value = source.slot == RenderSource::kConstant
+                               ? source.constant.data()
+                               : page.cells(lane)[source.slot * kPageSlots].lanes;
+        out = std::copy_n(value, n, out);
+    });
+    return buf;
+}
 
-        if (particle.isDead()) {
-            buf[i] = 0U;
-            continue;
-        }
-        buf[i] = parent ? particle.parentSelfId() : particle.selfId();
-    }
-    return std::span<const std::byte>{reinterpret_cast<const std::byte*>(buf.data()),
-                                      pool.size() * sizeof(u64)};
+std::span<const std::byte> packIds(const ParticlePool& pool, std::size_t living, bool parent,
+                                   IArena& arena) {
+    const auto buf = arenaArray<u64>(arena, living);
+    u64* out = buf.data();
+    pool.forEachLiving([&](const ParticlePage& page, u32 lane) {
+        const ParticleState& state = page.state(lane);
+        *out++ = parent ? state.birth.parentSelfId : state.selfId;
+    });
+    return std::as_bytes(buf);
 }
 
 }
 
-RenderPacket extractFromPool(const ParticlePool& pool, const LayerProgram& layer, EmitterId emitter,
-                             RendererClass cls, const RenderInputMap& mapping, IArena& arena,
-                             IssueBag&) {
-    RenderPacket packet;
-    packet.emitter = emitter;
-    packet.layer = layer.id;
-    packet.cls = cls;
-    packet.particleCount = static_cast<u32>(pool.size());
-
+RenderSources resolveRenderSources(const LayerProgram& layer, const LayerRenderer& renderer,
+                                   const RenderInputMap& mapping, std::size_t fieldCount) {
+    RenderSources sources;
     for (std::size_t s = 0; s < kRenderSlotCount; ++s) {
         const auto slot = static_cast<RenderSlot>(s);
-
-        if (slot == RenderSlot::SelfID) {
-            packet.slots[s] = packSelfIds(pool, arena, false);
-            continue;
+        if (slot != RenderSlot::SelfID && slot != RenderSlot::ParentID) {
+            sources.slots[s] = resolveSource(layer, mapping.names[s],
+                                             componentsForSlot(slot, renderer.cls), fieldCount);
         }
-        if (slot == RenderSlot::ParentID) {
-            packet.slots[s] = packSelfIds(pool, arena, true);
-            continue;
-        }
-        const u8 components = componentsForSlot(slot, cls);
-        packet.slots[s] = packSlot(pool, layer, mapping.names[s], components, arena);
     }
-    return packet;
-}
-
-std::span<const NamedStream> extractNamedStreams(const ParticlePool& pool, const LayerProgram& layer,
-                                                 const LayerRenderer& renderer, IArena& arena) {
-    std::size_t n = 0;
-    for (const auto& in : renderer.particleInputs) {
-        n += in.additionalFieldName.empty() ? 0U : 1U;
-    }
-    if (n == 0U) {
-        return {};
-    }
-    const auto out = arenaArray<NamedStream>(arena, n);
-    std::size_t k = 0;
     for (const auto& in : renderer.particleInputs) {
         if (in.additionalFieldName.empty()) {
             continue;
         }
-        NamedStream s;
-        s.name = in.additionalFieldName;
-        if (in.indexInStorage < layer.renderFieldNames.size()) {
-            const auto bytes = packSlot(pool, layer, layer.renderFieldNames[in.indexInStorage], 4, arena);
-            s.values = {reinterpret_cast<const f32*>(bytes.data()), bytes.size() / sizeof(f32)};
-        }
-        out[k++] = s;
+        const bool stored = in.indexInStorage < layer.renderFieldNames.size();
+        sources.named.emplace_back(
+            in.additionalFieldName,
+            stored ? resolveSource(layer, layer.renderFieldNames[in.indexInStorage], 4, fieldCount)
+                   : RenderSource{});
     }
-    return {out.data(), k};
+    return sources;
+}
+
+RenderPacket extractFromPool(const ParticlePool& pool, const LayerRenderer& renderer,
+                             const RenderSources& sources, bool named, IArena& arena) {
+    const std::size_t living = pool.livingCount();
+    RenderPacket packet;
+    packet.cls = renderer.cls;
+    packet.blendMode = renderer.blendMode;
+    packet.billboardingMode = static_cast<u8>(renderer.billboardingMode);
+    packet.particleCount = static_cast<u32>(living);
+    for (std::size_t s = 0; s < kRenderSlotCount; ++s) {
+        const auto slot = static_cast<RenderSlot>(s);
+        if (slot == RenderSlot::SelfID || slot == RenderSlot::ParentID) {
+            packet.slots[s] = packIds(pool, living, slot == RenderSlot::ParentID, arena);
+        } else if (sources.slots[s].components != 0U) {
+            packet.slots[s] = std::as_bytes(packValues(pool, living, sources.slots[s], arena));
+        }
+    }
+    if (named && !sources.named.empty()) {
+        const auto streams = arenaArray<NamedStream>(arena, sources.named.size());
+        for (std::size_t k = 0; k < streams.size(); ++k) {
+            const auto& [name, source] = sources.named[k];
+            streams[k].name = name;
+            if (source.components != 0U) {
+                streams[k].values = packValues(pool, living, source, arena);
+            }
+        }
+        packet.named = streams;
+    }
+    return packet;
 }
 
 RenderInputMap buildRenderInputMapFromAsset(const LayerRenderer& renderer,

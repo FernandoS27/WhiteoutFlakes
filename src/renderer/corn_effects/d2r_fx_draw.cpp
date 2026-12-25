@@ -187,7 +187,7 @@ void FillDrawCb(D2rFxDrawCb& c, const D2rFxMaterial& m, const CornEffectsGfxBack
 // A map's texture, or @p fallback where it names none or has not loaded.
 gfx::TextureHandle MapOf(const CornEffectsGfxBackend::D2rFxState& st, u32 map, const CornEffectsGfxBackend::Init& init,
                          gfx::TextureHandle fallback) {
-    const gfx::TextureHandle tex = st.slots[map] != 0 ? init.assets->TextureOf(st.slots[map]) : gfx::TextureHandle::Invalid;
+    const gfx::TextureHandle tex = st.maps[map] ? init.assets->TextureOf(st.maps[map].Slot()) : gfx::TextureHandle::Invalid;
     return tex != gfx::TextureHandle::Invalid ? tex : fallback;
 }
 
@@ -252,12 +252,10 @@ bool D2rFxDraw::Init(gfx::IGFXDevice* device) {
     return vs_ != gfx::ShaderHandle::Invalid && ps_ != gfx::ShaderHandle::Invalid;
 }
 
-void D2rFxDraw::ReleaseSlots(assets::AssetManager* assets) {
+void D2rFxDraw::DropTextures() {
     for (auto& [path, model] : models_)
         for (auto& g : model.groups) {
-            if (g.albedoSlot != 0 && assets)
-                assets->Release(g.albedoSlot);
-            g.albedoSlot = 0;
+            g.albedoMap.Drop();
             g.albedoTried = false;
         }
 }
@@ -556,9 +554,9 @@ void D2rFxDraw::DrawDecals(const CornEffectsGfxBackend& backend, const CornEffec
     cmd->BindPipeline(pso);
     for (const auto& d : backend.Pending().d2rDecals) {
         const CornEffectsGfxBackend::D2rFxState* st = backend.D2rState(d.layerIdx, d.rendererIdx);
-        if (!st || !st->material.decal || st->slots[D2rFxMaterial::Base] == 0)
+        if (!st || !st->material.decal || !st->maps[D2rFxMaterial::Base])
             continue;
-        const gfx::TextureHandle map = init.assets->TextureOf(st->slots[D2rFxMaterial::Base]);
+        const gfx::TextureHandle map = init.assets->TextureOf(st->maps[D2rFxMaterial::Base].Slot());
         if (map == gfx::TextureHandle::Invalid)
             continue;
         const Matrix44f boxToWorld = d.boxToSim * aboutPivot;
@@ -765,7 +763,7 @@ void D2rFxDraw::Draw(const CornEffectsGfxBackend& backend, const Streams& stream
         }
         // A billboard's maps, the gradient last; the fresnel is a mesh's.
         for (u32 slot = 0; slot < D2rFxMaterial::Fresnel; ++slot) {
-            gfx::TextureHandle tex = st->slots[slot] != 0 ? init.assets->TextureOf(st->slots[slot])
+            gfx::TextureHandle tex = st->maps[slot] ? init.assets->TextureOf(st->maps[slot].Slot())
                                                           : gfx::TextureHandle::Invalid;
             if (tex == gfx::TextureHandle::Invalid)
                 tex = defaults.White;
@@ -884,12 +882,12 @@ void D2rFxDraw::DrawMeshes(const CornEffectsGfxBackend& backend, const CornEffec
             if (standard && !g.albedoTried) {
                 g.albedoTried = true;
                 if (!g.albedo.empty() && init.slotAcquire)
-                    g.albedoSlot = init.slotAcquire(g.albedo.starts_with("data/") ? "data:" + g.albedo : g.albedo, false);
+                    g.albedoMap = init.slotAcquire(g.albedo.starts_with("data/") ? "data:" + g.albedo : g.albedo, false);
             }
             for (u32 slot = 0; slot <= D2rFxMaterial::Fresnel; ++slot) {
-                std::uint32_t id = st->slots[slot];
+                u32 id = st->maps[slot].Slot();
                 if (standard && slot == D2rFxMaterial::Base)
-                    id = g.albedoSlot;
+                    id = g.albedoMap.Slot();
                 gfx::TextureHandle tex = id != 0 ? init.assets->TextureOf(id) : gfx::TextureHandle::Invalid;
                 if (tex == gfx::TextureHandle::Invalid)
                     tex = defaults.White;

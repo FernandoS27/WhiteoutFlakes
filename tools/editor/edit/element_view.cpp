@@ -4,8 +4,12 @@
 
 #include <whiteout/models/wem/converters.h>
 #include <whiteout/models/wem/geometry/topology.h>
+#include <whiteout/models/wem/reflect_bytes.h>
 
+#include <cstddef>
+#include <cstring>
 #include <numeric>
+#include <span>
 
 namespace whiteout::flakes::edit {
 
@@ -26,13 +30,20 @@ geom::PrepareReport IdentityReport(const wem::Mesh& mesh) {
 
 } // namespace
 
+const wem::Mesh* PreparedMesh::PreparedOf(const wem::Mesh& document) const {
+    return origin && !geom::IsModelled(document) && wem::SameReflected(document, origin->source) ? &origin->copy
+                                                                                                  : nullptr;
+}
+
 PreparedMesh PrepareView(wem::Mesh document, const ViewKey& key) {
+    auto origin = std::make_shared<PreparedMesh::Origin>();
+    origin->source = std::move(document);
+    origin->copy = origin->source;
+    origin->report = geom::PrepareForModelling(origin->copy);
+    origin->copy.ensureConnectivity();
     PreparedMesh view;
-    view.copy = std::make_unique<wem::Mesh>(std::move(document));
-    view.report = geom::PrepareForModelling(*view.copy);
-    view.copy->ensureConnectivity();
-    view.points = skinning::BuildPointTable(*view.copy);
-    view.cast = BuildElementCast(*view.copy);
+    view.origin = std::move(origin);
+    GiveBack(view);
     view.key = key;
     return view;
 }
@@ -41,24 +52,97 @@ PreparedMesh ModelledView(wem::Mesh& document, const ViewKey& key) {
     PreparedMesh view;
     document.ensureConnectivity();
     view.report = IdentityReport(document);
-    view.points = skinning::BuildPointTable(document);
+    view.points = skinning::BuildPointTable(document, &view.joins);
     view.cast = BuildElementCast(document);
     view.key = key;
     return view;
 }
 
-DrawnMap MapDrawn(u32 geoset, const wem::DrawnElements& drawn, const PreparedMesh& view,
-                  const wem::Mesh& viewMesh) {
+bool SameNumbering(const wem::Mesh& a, const wem::Mesh& b) {
+    if (!a.hasConnectivity() || !b.hasConnectivity()) {
+        const auto asBuilt = [](const wem::Mesh& mesh) { return !mesh.hasConnectivity() || !geom::NumberingDirty(mesh); };
+        return asBuilt(a) && asBuilt(b) && wem::SameReflected(a.faceSet(), b.faceSet());
+    }
+    std::vector<std::span<const std::byte>> arrays;
+    a.topology().forEachArray([&](const auto& of) { arrays.push_back(std::as_bytes(std::span(of.data(), of.size()))); });
+    usize next = 0;
+    bool same = true;
+    b.topology().forEachArray([&](const auto& of) {
+        const std::span<const std::byte> mine = arrays[next++];
+        const std::span<const std::byte> other = std::as_bytes(std::span(of.data(), of.size()));
+        same = same && mine.size() == other.size() &&
+               (mine.data() == other.data() || std::memcmp(mine.data(), other.data(), mine.size()) == 0);
+    });
+    return same;
+}
+
+bool TakeOver(PreparedMesh& view, const wem::Mesh& document) {
+    if (!view.copy || !SameNumbering(*view.copy, document))
+        return false;
+    view.copy.reset();
+    view.asCopy = true;
+    view.report = IdentityReport(document);
+    return true;
+}
+
+void GiveBack(PreparedMesh& view) {
+    view.copy = std::shared_ptr<const wem::Mesh>(view.origin, &view.origin->copy);
+    view.report = view.origin->report;
+    if (view.asCopy)
+        RefitElementCast(view.cast, *view.copy);
+    else
+        view.cast = BuildElementCast(*view.copy);
+    if (!view.asCopy || !view.joins.follow(view.points, *view.copy))
+        view.points = skinning::BuildPointTable(*view.copy, &view.joins);
+    view.asCopy = false;
+    view.posedAt = 0;
+}
+
+PreparedElements AsPrepared(const wem::DrawnElements& drawn, const wem::Mesh& copy,
+                            const geom::PrepareReport& report) {
+    auto made = std::make_shared<wem::DrawnElements>();
+    wem::DrawnElements& to = *made;
+    PreparedElements out{std::move(made)};
+    to.triangles = drawn.triangles;
+    to.vertices.reserve(drawn.vertices.size());
+    for (const u32 v : drawn.vertices)
+        to.vertices.push_back(v < report.vertexOf.size() ? report.vertexOf[v] : wem::kInvalidIndex);
+    to.triangleFaces.reserve(drawn.triangleFaces.size());
+    for (const u32 f : drawn.triangleFaces)
+        to.triangleFaces.push_back(f < report.faceOf.size() ? report.faceOf[f] : wem::kInvalidIndex);
+    to.halfedges.assign(drawn.vertices.size(), geom::HalfedgeId{});
+    if (!copy.hasConnectivity()) {
+        out.whole = false;
+        return out;
+    }
+    // Each vertex's corner, in the faces it draws: all of them are one value,
+    // or the file would have drawn it twice.
+    const geom::Topology& topology = copy.topology();
+    for (usize t = 0; t < to.triangleFaces.size() && t * 3 + 2 < drawn.triangles.size(); ++t) {
+        const u32 face = to.triangleFaces[t];
+        for (usize k = 0; k < 3; ++k) {
+            const u32 at = drawn.triangles[t * 3 + k];
+            bool found = false;
+            if (at < to.vertices.size() && face < topology.faceCount())
+                for (const geom::HalfedgeId h : topology.fh(geom::FaceId(face)))
+                    if (topology.from(h).value() == to.vertices[at]) {
+                        to.halfedges[at] = h;
+                        found = true;
+                        break;
+                    }
+            out.whole = out.whole && found;
+        }
+    }
+    return out;
+}
+
+DrawnMap MapDrawn(u32 geoset, std::shared_ptr<const wem::DrawnElements> elements, const wem::Mesh& viewMesh) {
     DrawnMap map;
     map.geoset = geoset;
-    const std::vector<u32>& vertexOf = view.report.vertexOf;
-    const std::vector<u32>& faceOf = view.report.faceOf;
-    map.vertexOf.reserve(drawn.vertices.size());
-    for (const u32 v : drawn.vertices)
-        map.vertexOf.push_back(v < vertexOf.size() ? vertexOf[v] : wem::kInvalidIndex);
-    map.faceOf.reserve(drawn.triangleFaces.size());
-    for (const u32 f : drawn.triangleFaces)
-        map.faceOf.push_back(f < faceOf.size() ? faceOf[f] : wem::kInvalidIndex);
+    map.of = std::move(elements);
+    const wem::DrawnElements& drawn = *map.of;
+    map.vertexOf = drawn.vertices;
+    map.faceOf = drawn.triangleFaces;
     // The renderer's own edge list, in its order, each through its two ends:
     // two drawn edges across a seam are one prepared edge, and a diagonal is
     // none.
@@ -91,7 +175,7 @@ bool SelectionSurvives(const ViewKey& have, const ViewKey& want, bool modelled, 
         return false;
     if (stamped || modelled)
         return true;
-    return have == want;
+    return have.topology == want.topology && have.positions == want.positions && have.skinPrint == want.skinPrint;
 }
 
 } // namespace whiteout::flakes::edit

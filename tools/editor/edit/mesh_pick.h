@@ -28,6 +28,8 @@ namespace whiteout::flakes::edit {
 
 namespace wem = ::whiteout::models::wem;
 
+class EditSession;
+
 struct MeshHit {
     u32 mesh = wem::kInvalidIndex;
     u32 face = 0;            ///< The document face slot; for a polygon, the face the drawn triangle came from.
@@ -51,6 +53,14 @@ struct MeshHit {
 /// section the picture leaves out must not take the hit from one behind it. A
 /// mesh with no entry, or a section past its entry's end, is hit in all.
 MeshHit PickMesh(const wem::Model& model, const Matrix44f& documentToRender, const Vector3f& origin,
+                 const Vector3f& direction, std::span<const u8> pickable,
+                 std::span<const std::vector<Vector3f>> posed = {},
+                 std::span<const std::vector<u8>> sections = {});
+/// The same among @p session's own meshes. One with many faces, at rest and hit
+/// in every section, is asked through a tree the session keeps; the first ray
+/// to come near it has the tree made on a worker, and until it is there every
+/// face is tried.
+MeshHit PickMesh(EditSession& session, const Matrix44f& documentToRender, const Vector3f& origin,
                  const Vector3f& direction, std::span<const u8> pickable,
                  std::span<const std::vector<Vector3f>> posed = {},
                  std::span<const std::vector<u8>> sections = {});

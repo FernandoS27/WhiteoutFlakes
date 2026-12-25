@@ -46,10 +46,9 @@ std::vector<std::string> ToVector(const char* const* names, usize count) {
 // the chain, and the only one that needs the Reforged frame-suffix rename. Its
 // PTR installs into the same directory, so it is also the one that names a
 // build.
-void ConfigureWc3(StorageBuilder& b, const StorageConfig& c,
-                  const std::atomic<Wc3ArtTier>* artTier) {
+void ConfigureWc3(StorageBuilder& b, const StorageConfig& c) {
     if (!c.ignoreCasc)
-        b.ModChain(artTier).FrameSuffixFallback().ProductCode(c.productCode).Casc(c.installPath);
+        b.ModChain().FrameSuffixFallback().ProductCode(c.productCode).Casc(c.installPath);
     if (!c.ignoreArchives)
         b.Archives(c.installPath, c.archives);
 }
@@ -62,7 +61,7 @@ void ConfigureWc3(StorageBuilder& b, const StorageConfig& c,
 // resolves it to a conventionally placed CSV (see DiscoverWowListfile in
 // casc_registry.h), and it must be the one doing so — every consumer of the
 // install shares a storage only while they agree on the key.
-void ConfigureWow(StorageBuilder& b, const StorageConfig& c, const std::atomic<Wc3ArtTier>*) {
+void ConfigureWow(StorageBuilder& b, const StorageConfig& c) {
     if (!c.ignoreCasc)
         b.FileIds().Listfile(c.listfilePath).TactKeys(c.tactKeyPath).Casc(c.installPath);
     if (!c.ignoreArchives)
@@ -74,7 +73,7 @@ void ConfigureWow(StorageBuilder& b, const StorageConfig& c, const std::atomic<W
 // ProductId (they share a render profile). Either may be absent. The asset
 // prefixes are what let an `.m3`'s relative texture names
 // ("assets/textures/...") find the mod-rooted full paths the storage stores.
-void ConfigureSc2(StorageBuilder& b, const StorageConfig& c, const std::atomic<Wc3ArtTier>*) {
+void ConfigureSc2(StorageBuilder& b, const StorageConfig& c) {
     if (c.ignoreCasc)
         return;
     b.AssetPrefixes().Casc(c.installPath).Casc(c.secondaryPath);
@@ -83,7 +82,7 @@ void ConfigureSc2(StorageBuilder& b, const StorageConfig& c, const std::atomic<W
 // CASC only, one root, and ids that are SNO ids. The game ships its own name
 // table (CoreTOC), so there is no mod chain, no asset-prefix retry, no
 // community listfile and no TACT keys.
-void ConfigureD3(StorageBuilder& b, const StorageConfig& c, const std::atomic<Wc3ArtTier>*) {
+void ConfigureD3(StorageBuilder& b, const StorageConfig& c) {
     if (!c.ignoreCasc)
         b.FileIds().Casc(c.installPath);
 }
@@ -91,7 +90,7 @@ void ConfigureD3(StorageBuilder& b, const StorageConfig& c, const std::atomic<Wc
 // CASC only and one root, read by name: the plainest of the five. Every name
 // sits under the `data:` root (`data:data/hd/...`), which a game path gains
 // through d2r/d2r_paths.h.
-void ConfigureD2r(StorageBuilder& b, const StorageConfig& c, const std::atomic<Wc3ArtTier>*) {
+void ConfigureD2r(StorageBuilder& b, const StorageConfig& c) {
     if (!c.ignoreCasc)
         b.Casc(c.installPath);
 }
@@ -99,7 +98,7 @@ void ConfigureD2r(StorageBuilder& b, const StorageConfig& c, const std::atomic<W
 // And for Overwatch: CASC only. A name is the file's GUID in the folder of its
 // region's manifest; ow/ow_paths.h says which paths are the game's, and
 // AcquireSharedCasc which region is open.
-void ConfigureOverwatch(StorageBuilder& b, const StorageConfig& c, const std::atomic<Wc3ArtTier>*) {
+void ConfigureOverwatch(StorageBuilder& b, const StorageConfig& c) {
     if (!c.ignoreCasc)
         b.Casc(c.installPath);
 }
@@ -107,7 +106,7 @@ void ConfigureOverwatch(StorageBuilder& b, const StorageConfig& c, const std::at
 // The same for Diablo IV: CASC only, read by name under the `base:` root
 // (`base:meta\Actor\...`). CoreTOC names every file; d4/d4_paths.h says
 // which paths are the game's.
-void ConfigureD4(StorageBuilder& b, const StorageConfig& c, const std::atomic<Wc3ArtTier>*) {
+void ConfigureD4(StorageBuilder& b, const StorageConfig& c) {
     if (!c.ignoreCasc)
         b.Casc(c.installPath);
 }
@@ -115,32 +114,31 @@ void ConfigureD4(StorageBuilder& b, const StorageConfig& c, const std::atomic<Wc
 } // namespace
 
 std::unique_ptr<GameStorage> BuildGameStorage(const StorageConfig& config,
-                                              const std::atomic<Wc3ArtTier>* artTier,
                                               ProgressMonitor* progress) {
     StorageBuilder b(config.game);
     switch (config.game) {
     case ProductId::Wow:
-        ConfigureWow(b, config, artTier);
+        ConfigureWow(b, config);
         break;
     case ProductId::Sc2:
-        ConfigureSc2(b, config, artTier);
+        ConfigureSc2(b, config);
         break;
     case ProductId::D3:
-        ConfigureD3(b, config, artTier);
+        ConfigureD3(b, config);
         break;
     case ProductId::D2r:
-        ConfigureD2r(b, config, artTier);
+        ConfigureD2r(b, config);
         break;
     case ProductId::D4:
-        ConfigureD4(b, config, artTier);
+        ConfigureD4(b, config);
         break;
     case ProductId::Overwatch:
-        ConfigureOverwatch(b, config, artTier);
+        ConfigureOverwatch(b, config);
         break;
     default:
         // Neutral included: a scene with nothing loaded reads Warcraft III,
         // which is what every host that never names a product expects.
-        ConfigureWc3(b, config, artTier);
+        ConfigureWc3(b, config);
         break;
     }
     return b.Build(progress);

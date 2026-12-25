@@ -2,8 +2,8 @@
 
 #if WHITEOUT_HAS_MPQ
 
+#include "io/worker_pool.h"
 #include "storage_paths.h"
-#include "storage_pool.h"
 
 #include <cstdio>
 
@@ -16,9 +16,9 @@ MpqSource::MpqSource(std::string file, std::shared_ptr<whiteout::utils::SimpleTh
     : file_(std::move(file)), pool_(std::move(pool)), storage_(std::move(storage)) {}
 
 std::unique_ptr<MpqSource> MpqSource::Open(std::string file, std::string& error) {
-    // The pool CASC shares: a file of a megabyte or more is decoded in runs
+    // The process's pool: a file of a megabyte or more is decoded in runs
     // of its sectors across it.
-    auto pool = SharedStoragePool();
+    auto pool = SharedWorkerPool();
     auto storage = mpq::Storage::open(file, &error, pool.get());
     if (!storage)
         return nullptr;
@@ -26,7 +26,7 @@ std::unique_ptr<MpqSource> MpqSource::Open(std::string file, std::string& error)
     return std::unique_ptr<MpqSource>(new MpqSource(std::move(file), std::move(pool), std::move(*storage)));
 }
 
-bool MpqSource::Read(const std::string& path, SourceRead& out) const {
+bool MpqSource::Read(const std::string& path, Wc3ArtTier, SourceRead& out) const {
     const std::string ext = GetLowerExtension(path);
     auto [altExts, altCount] = AltExtensionsFor(ext);
 

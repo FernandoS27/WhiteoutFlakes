@@ -586,7 +586,7 @@ std::optional<StageDocument> BuildEffectStageDocument(const wem::Document& sourc
     std::vector<u32> meshOf(from.meshes.size(), wem::kInvalidIndex);
     for (const u32 m : sources) {
         wem::Mesh mesh = from.meshes[m];
-        for (wem::geom::Influence& influence : mesh.skin.influences)
+        for (wem::geom::Influence& influence : mesh.skin.influences.write())
             influence.bone = influence.bone < tree.size() && remap[influence.bone] != wem::kInvalidNode
                                  ? remap[influence.bone]
                                  : 0;

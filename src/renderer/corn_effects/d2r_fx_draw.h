@@ -6,6 +6,7 @@
 // particles draw its `.model`, read once per path. Owned by the corn service
 // with its shared buffers.
 
+#include "renderer/assets/asset_claim.h"
 #include "../gfx/gfx.h"
 #include "renderer/corn_effects/corn_effects_gfx_backend.h"
 #include "whiteout/flakes/types.h"
@@ -49,7 +50,7 @@ public:
     void SetLights(gfx::IGFXDevice* device, const CornEffectsFrameInputs& frame, const D2rFxLights& lights);
     void Release(gfx::IGFXDevice* device);
     /// The models' albedo slots, which outlive no asset manager: before it goes.
-    void ReleaseSlots(assets::AssetManager* assets);
+    void DropTextures();
 
 private:
     // A `.model`'s triangles, its meshes one after another; a group per
@@ -66,7 +67,7 @@ private:
             u32 firstIndex = 0;
             u32 indexCount = 0;
             std::string albedo;
-            std::uint32_t albedoSlot = 0;
+            assets::AssetClaim albedoMap;
             bool albedoTried = false;
         };
         std::vector<Group> groups;

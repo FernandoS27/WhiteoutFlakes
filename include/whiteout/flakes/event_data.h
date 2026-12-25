@@ -22,6 +22,7 @@ class IContentProvider;
 }
 
 namespace whiteout::flakes::renderer::assets {
+class AssetClaim;
 class AssetManager;
 }
 namespace whiteout::flakes::renderer::model {
@@ -145,20 +146,21 @@ const SndEntry* FindSnd(std::string_view id);
 ///        set first so a `force=true` re-parse can re-bind cleanly.
 void PrefetchEventAssetSlots(renderer::assets::AssetManager& assets);
 
-/// @brief Per-actor variant: only Acquire slots for the entries actually
+/// @brief Per-actor variant: claims on the entries actually
 ///        referenced by the given event-object configs (SPL/UBR for
 ///        splat+footprint textures, SPN for child-model spawns). Use
 ///        this from a spawn path to avoid the global PrefetchEventAssetSlots
 ///        round-trip cost — relevant on web, where every Acquire that
-///        hasn't fired yet is a Hive fetch the user pays for.
-void PrefetchEventAssetSlotsForEvents(
+///        hasn't fired yet is a Hive fetch the user pays for. The actor
+///        holds what comes back, so it goes with the actor.
+std::vector<renderer::assets::AssetClaim> PrefetchEventAssetSlotsForEvents(
     renderer::assets::AssetManager& assets,
     const std::vector<renderer::model::EventObjectConfig>& events);
 
 /// @brief Release every slot held by PrefetchEventAssetSlots. Called by
 ///        LoadEventDataFiles ahead of a force re-parse, and exposed to
 ///        hosts that want to drop event-data assets on teardown.
-void ReleaseEventAssetSlots(renderer::assets::AssetManager& assets);
+void ReleaseEventAssetSlots();
 
 /// @brief Follow `cp` into its current render mode: hand the AssetManager
 ///        prefetch over from the outgoing mode to the incoming one, parsing

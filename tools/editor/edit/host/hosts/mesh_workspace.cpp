@@ -33,15 +33,6 @@ class Mesh final : public WorkspaceHost {
 public:
     explicit Mesh(const HostDeps& deps) : WorkspaceHost(Workspace::Mesh), playback_(deps.playback) {}
 
-    /// The element levels' map is this workspace's (EDIT_MODE_MODELLING_DESIGN.md §4.2).
-    void Leave(HostFrame& frame) override {
-        DocumentState& state = frame.state;
-        if (!state.drawn->Elements().empty()) {
-            state.drawn->ClearElements();
-            state.drawn->TouchElements();
-        }
-    }
-
     /// The bar's pose gives the clock back once it is not shown, before a
     /// workspace's `Tick` pins it for itself.
     void Clocks(HostFrame& frame) override {
@@ -62,7 +53,6 @@ public:
         ActorWants wants = WorkspaceHost::Wants(frame);
         wants.restPose = !posed;
         wants.nodes = posed;
-        wants.elements = frame.session->Level() != edit::MeshLevel::Mesh;
         return wants;
     }
 

@@ -49,6 +49,7 @@
 // at another one drops them.
 // ============================================================================
 
+#include "io/install_ref.h"
 #include "io/wow/creature_skin_table.h"
 #include "io/wow/item_appearance_table.h"
 #include "io/wow/particle_color_table.h"
@@ -135,15 +136,15 @@ public:
     /// Prewarm split for a task thread, as Sc2ModelCatalog::Prepared: @ref Read
     /// fills tables of its own on any thread that keeps the provider pumped,
     /// and @ref Adopt (host thread) takes each one only if this still reads
-    /// the same provider and a spawn has not loaded its own meanwhile.
+    /// the same install and a spawn has not loaded its own meanwhile.
     struct Prepared {
-        io::IContentProvider* provider = nullptr;
+        io::InstallRef from;
         io::wow::CreatureSkinTable table;
         io::wow::ItemAppearanceTable items;
         io::wow::ParticleColorTable particleColors;
     };
     Prepared Prepare() const {
-        return {provider_, {}, {}, {}};
+        return {install_, {}, {}, {}};
     }
     static bool Read(Prepared& prepared, io::ProgressMonitor* progress = nullptr);
     void Adopt(Prepared&& prepared);
@@ -196,6 +197,7 @@ private:
                                               const std::vector<u32>& slots, bool recolourable);
 
     io::IContentProvider* provider_ = nullptr;
+    io::InstallRef install_; ///< What the tables were read from.
     io::wow::CreatureSkinTable table_;
     io::wow::ItemAppearanceTable items_;
     io::wow::ParticleColorTable particleColors_;

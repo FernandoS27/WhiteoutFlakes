@@ -73,7 +73,6 @@ void PacketRegisterLayout::build(std::span<const CBEMInstruction> program,
                                           bank.firstIndex + static_cast<u32>(cellIx));
             }
         }
-        bank.count = within;
         next += within;
     }
     total_ = next;
@@ -115,46 +114,6 @@ void PacketRegisterLayout::build(std::span<const CBEMInstruction> program,
     }
     liveInSlots_.assign(liveIn.begin(), liveIn.end());
     std::sort(liveInSlots_.begin(), liveInSlots_.end());
-}
-
-bool programReadsBeforeWrite(std::span<const CBEMInstruction> program,
-                             std::size_t constantsPoolBytes) noexcept {
-    std::array<std::unordered_set<u32>, kScopeRegisterBuckets> written;
-    bool found = false;
-
-    for (const auto& ins : program) {
-        forEachRegisterOperand(
-            ins,
-            [&](u32 regId) {
-                if (found || regId == kRegVoid) {
-                    return;
-                }
-                const auto d = decodeRegId(regId);
-                if (constPoolHit(d, constantsPoolBytes) || d.scope >= kScopeRegisterBuckets) {
-                    return;
-                }
-                if (written[d.scope].count(d.localIdx) == 0U) {
-                    found = true;
-                }
-            },
-            [](u32) {});
-        if (found) {
-            return true;
-        }
-        forEachRegisterOperand(
-            ins, [](u32) {},
-            [&](u32 regId) {
-                if (regId == kRegVoid) {
-                    return;
-                }
-                const auto d = decodeRegId(regId);
-                if (constPoolHit(d, constantsPoolBytes) || d.scope >= kScopeRegisterBuckets) {
-                    return;
-                }
-                written[d.scope].insert(d.localIdx);
-            });
-    }
-    return false;
 }
 
 }

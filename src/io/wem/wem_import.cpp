@@ -2,6 +2,7 @@
 #include "io/wem/interchange_import.h"
 
 #include "io/mdx_model_adapter.h"
+#include "io/worker_pool.h"
 #include "whiteout/flakes/util/path_utf8.h"
 
 #if WDX_ENABLE_M2
@@ -351,6 +352,13 @@ WemStagingResult StageWemDocument(const wem::Document& source, wem::ProfileId pr
     return result;
 }
 
+bool PlaysPoseStages(const wem::Document& document) {
+    return std::any_of(document.models.begin(), document.models.end(), [](const wem::Model& model) {
+        return std::any_of(model.poseStages.begin(), model.poseStages.end(),
+                           [](const wem::PoseStage& s) { return s.enabled; });
+    });
+}
+
 WemSourceResult BuildWemSource(const WemDocument& parsed, wem::ProfileId profile,
                                const std::filesystem::path& basePath, IContentProvider* provider,
                                D3SnoCache* d3Cache, const WemMdxOptions& mdx, bool oneSet) {
@@ -390,12 +398,7 @@ WemSourceResult BuildWemSource(const WemDocument& parsed, wem::ProfileId profile
     // The pose stages as their export plays them, on a copy only when there
     // is one to bake.
     wem::Document baked;
-    const bool bake = mdx.bakeStages && !mdx.baked &&
-                      std::any_of(parsed.document.models.begin(), parsed.document.models.end(),
-                                  [](const wem::Model& model) {
-                                      return std::any_of(model.poseStages.begin(), model.poseStages.end(),
-                                                         [](const wem::PoseStage& s) { return s.enabled; });
-                                  });
+    const bool bake = mdx.bakeStages && !mdx.baked && PlaysPoseStages(parsed.document);
     if (bake) {
         baked = parsed.document;
         wem::BakeStages(baked, profile, mdx.stageHooks, result.diagnostics);
@@ -452,9 +455,14 @@ WemSourceResult BuildWemSource(const WemDocument& parsed, wem::ProfileId profile
         // `toMdx` writes a Reforged material as the one HD layer with six
         // sub-textures, which `Parser::upgradeMaterials` makes of an older file.
         wem::MdxConverter converter;
+        const bool moved = !source->models.empty() && (!source->models.front().physics.cloths.empty() ||
+                                                       !source->models.front().physics.soft.empty());
+        std::shared_ptr<wem::MdxExportMap> map;
+        if (mdx.liveGeometry || moved)
+            map = std::make_shared<wem::MdxExportMap>();
         wem::Result<::whiteout::mdx::Model> converted =
             converter.toMdx(*source, profile, MdxVersionForWemProfile(profile), mdx.skinAs,
-                            mdx.secondUvSet);
+                            mdx.secondUvSet, map.get(), SharedWorkerPool().get());
         result.diagnostics.append(converted.diagnostics);
         if (!converted.ok()) {
             result.error = "converting '" + parsed.name + "' to a Warcraft III model failed";
@@ -468,19 +476,20 @@ WemSourceResult BuildWemSource(const WemDocument& parsed, wem::ProfileId profile
         // A cloth's drawn faces are moved by the editor's host, which rewrites
         // their geosets (EDIT_MODE_PHYSICS_CLOTH_DESIGN.md §9.2); so are a
         // soft body's (EDIT_MODE_SOFTBODY_DESIGN.md §10).
-        if (!source->models.empty() &&
-            (!source->models.front().physics.cloths.empty() || !source->models.front().physics.soft.empty())) {
-            const wem::MdxExportMap map = wem::MdxExportMapOf(*source, 0, profile, mdx.secondUvSet);
+        if (moved) {
             const wem::Model& front = source->models.front();
             const std::vector<std::vector<u8>> soft = wem::SoftSections(front);
             std::vector<i32> deformable;
-            for (u32 m = 0; m < front.meshes.size() && m < map.geosetsOfMesh.size(); ++m)
-                for (u32 s = 0; s < front.meshes[m].sections.size() && s < map.geosetsOfMesh[m].size(); ++s)
+            for (u32 m = 0; m < front.meshes.size() && m < map->geosetsOfMesh.size(); ++m)
+                for (u32 s = 0; s < front.meshes[m].sections.size() && s < map->geosetsOfMesh[m].size(); ++s)
                     if (wem::hasFlag(front.meshes[m].sections[s].flags, wem::SectionFlags::ClothInfluenced) ||
                         (m < soft.size() && s < soft[m].size() && soft[m][s] != 0))
-                        deformable.push_back(static_cast<i32>(map.geosetsOfMesh[m][s]));
+                        deformable.push_back(static_cast<i32>(map->geosetsOfMesh[m][s]));
             adapter->SetDeformableGeosets(std::move(deformable));
         }
+        // The map of the conversion drawn, as the `.m3`'s below.
+        if (mdx.liveGeometry)
+            adapter->SetDrawnMap(std::move(map));
         result.source = std::move(adapter);
         return result;
     }

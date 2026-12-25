@@ -9,6 +9,7 @@
 #include "edit/commands/element_offer.h"
 #include "edit/commands/normals_text.h"
 #include "edit/commands/selection_query.h"
+#include "edit/mesh_stats.h"
 #include "edit/normal_edits.h"
 #include "localization.h"
 
@@ -114,7 +115,7 @@ CommandResult Run(CommandContext& context, const json::Value& json, std::string_
     if (level != MeshLevel::Mesh)
         session.SetLevel(level);
     offer.Refresh();
-    const NormalsStatus status = StatusOf(offer.Scope());
+    const NormalsStatus& status = StatusOf(offer.Scope());
     CommandResult result;
     json::Value numbers = json::Value::array();
     for (const u32 n : said.numbers)
@@ -123,7 +124,8 @@ CommandResult Run(CommandContext& context, const json::Value& json, std::string_
     result.data.set("hard_edges", Num(status.hardEdges));
     result.data.set("groups", Num(status.groups));
     result.data.set("custom_normals", Num(status.custom));
-    result.data.set("file_vertices", Num(status.fileVertices));
+    result.data.set("file_vertices", Num(WrittenVertices(session.Document(), session.ModelIndex(),
+                                                    NormalsMeshes(offer.Scope()), session.DrawnProfile())));
     result.text = NormalsText(said);
     return result;
 }

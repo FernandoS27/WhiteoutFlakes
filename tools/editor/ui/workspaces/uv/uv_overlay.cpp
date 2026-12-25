@@ -359,6 +359,8 @@ void UvOverlay::StandDown() {
     hoverElements_.clear();
     hoverAt_ = ImVec2(-1.0f, -1.0f);
     windowHover_ = {};
+    selected_ = {};
+    windowFaces_ = {};
     pathMesh_ = ~0u;
     pathSides_.clear();
 }
@@ -408,22 +410,12 @@ void UvOverlay::LiveWrite(edit::EditSession& session, std::span<const edit::Mesh
     const wem::Model& model = session.Document().models[session.ModelIndex()];
     // The second slot carries the active set when it is past 0, else set 1.
     const u32 second = session.UvView().set >= 1 ? session.UvView().set : 1u;
-    // Through a map of the actor on screen only: a mesh the drag welded has
-    // none until the rebuild its weld asked for lands (S6), a frame later --
-    // and the maps made before the weld read the old numbering until then.
+    // Onto an actor whose elements are the mesh's only: one drawn from others
+    // refuses, until its redraw lands (S6).
     for (const edit::MeshGeometryEdit::Change& change : changes) {
-        if (!change.before)
-            continue;
         const u32 mesh = change.mesh;
-        if (mesh >= views->drawn.size() || mesh >= model.meshes.size() ||
-            mesh >= state.drawn->ElementsTopology().size() ||
-            state.drawn->ElementsTopology()[mesh] != session.TopologyNumbering(mesh))
-            continue;
-        for (const edit::DrawnMap& map : views->drawn[mesh]) {
-            if (map.geoset >= state.drawn->Elements().size())
-                continue;
-            state.drawn->WriteGeometry(app.Service(), actor->handle, map.geoset, model.meshes[mesh], second);
-        }
+        if (change.before && mesh < views->drawn.size() && !views->drawn[mesh].empty() && mesh < model.meshes.size())
+            state.drawn->WriteMesh(app.Service(), actor->handle, mesh, model.meshes[mesh], second);
     }
 }
 
@@ -756,15 +748,15 @@ void UvOverlay::Publish(edit::EditSession& session, const edit::ElementScope& sc
     for (u32 m = 0; m < meshCount; ++m) {
         const edit::PreparedMesh* prepared = scope.views.Of(m);
         const wem::Mesh* at = ViewMesh(session, scope, m);
-        // The target's serial too: an open projector re-cuts it with no
-        // session change to say so.
+        // The target too: an open projector re-cuts it with no session change
+        // to say so. A drag that only moves its points is the stretch's alone.
         const edit::UvPickTarget* target = prepared && at && scope.offered[m] ? edit::CachedUvTarget(scope, m) : nullptr;
         u64 key = ~0ull;
         if (target) {
             key = (static_cast<u64>(prepared->key.topology) << 40) ^ (static_cast<u64>(prepared->key.positions) << 20) ^
                   (static_cast<u64>(session.Generation()) << 4) ^ static_cast<u64>(options.set) ^
                   (stretched ? (static_cast<u64>(options.stretchThreshold * 1000.0f) << 52) : 0ull) ^
-                  (target->serial * 0x9E3779B97F4A7C15ull);
+                  ((stretched ? target->serial : target->made) * 0x9E3779B97F4A7C15ull);
         }
         if (key == marksKey_[m])
             continue;
@@ -791,35 +783,39 @@ void UvOverlay::Publish(edit::EditSession& session, const edit::ElementScope& sc
                     flagged_[m].push_back(f);
         }
     }
-    std::vector<std::vector<u32>> selected(meshCount);
-    for (u32 m = 0; m < meshCount; ++m) {
-        const edit::UvSelection* picks = edit::ActiveUvPicks(session).Find(m);
-        const wem::Mesh* at = ViewMesh(session, scope, m);
-        if (picks && at)
-            selected[m] = MeshElementsOf(*at, level, picks->At(level).Items());
-    }
+    const auto& selected = selected_.Now({session.SelectionSerial(), marksSerial_, level}, [&] {
+        std::vector<std::vector<u32>> all(meshCount);
+        for (u32 m = 0; m < meshCount; ++m) {
+            const edit::UvSelection* picks = edit::ActiveUvPicks(session).Find(m);
+            const wem::Mesh* at = ViewMesh(session, scope, m);
+            if (picks && at)
+                all[m] = MeshElementsOf(*at, level, picks->At(level).Items());
+        }
+        return all;
+    });
     // The hover, drawn before the button goes down: the Cut brush's edges,
     // `J`'s path, or what Auto would take -- an edge or a face, whichever the
     // level shows.
     u32 hoverMesh = ~0u;
-    std::vector<u32> hover;
+    std::vector<u32> here;
+    const std::vector<u32>* hover = &here;
     edit::UvLevel hoverLevel = level;
     if (seam) {
         if (hover_.mesh != ~0u) {
             hoverMesh = hover_.mesh;
-            hover = dragging_ && !dragEdges_.empty() ? dragEdges_ : hover_.edges;
+            here = dragging_ && !dragEdges_.empty() ? dragEdges_ : hover_.edges;
         }
     } else if (pathMesh_ != ~0u) {
         if (const wem::Mesh* at = ViewMesh(session, scope, pathMesh_)) {
             hoverMesh = pathMesh_;
             hoverLevel = edit::UvLevel::Edge;
-            hover = MeshElementsOf(*at, hoverLevel, pathSides_);
+            here = MeshElementsOf(*at, hoverLevel, pathSides_);
         }
     } else if (hoverMesh_ != ~0u && !drag_.Pressing()) {
         if (const wem::Mesh* at = ViewMesh(session, scope, hoverMesh_)) {
             hoverMesh = hoverMesh_;
             hoverLevel = hoverLevel_;
-            hover = MeshElementsOf(*at, hoverLevel, hoverElements_);
+            here = MeshElementsOf(*at, hoverLevel, hoverElements_);
         }
     }
     // Nothing hovered here: the island the window's pointer is over (R§6.3).
@@ -831,11 +827,15 @@ void UvOverlay::Publish(edit::EditSession& session, const edit::ElementScope& sc
             if (island != wem::kInvalidIndex) {
                 hoverMesh = shared.mesh;
                 hoverLevel = edit::UvLevel::Face;
-                const std::vector<u32> ring =
-                    shared.stack ? edit::UvTwinRing(*target, edit::UvLevel::Island, shared.face) : std::vector<u32>{shared.face};
-                for (const u32 face : ring)
-                    for (const u32 f : target->islands.facesOf(target->islands.islandOf(face)))
-                        hover.push_back(f);
+                hover = &windowFaces_.Now({target->made, island, shared.stack}, [&] {
+                    std::vector<u32> faces, ring{shared.face};
+                    if (shared.stack)
+                        ring = edit::UvTwinRing(*target, edit::UvLevel::Island, shared.face);
+                    for (const u32 face : ring)
+                        for (const u32 f : target->islands.facesOf(target->islands.islandOf(face)))
+                            faces.push_back(f);
+                    return faces;
+                });
             }
         }
     }
@@ -863,7 +863,7 @@ void UvOverlay::Publish(edit::EditSession& session, const edit::ElementScope& sc
     }
     // Either serial moving sends everything again.
     const u32 serial = session.SelectionSerial() * 2654435761u ^ marksSerial_;
-    elements_.PublishUv(session, PublishLevel(level), selected, decor, serial, hoverMesh, hover,
+    elements_.PublishUv(session, PublishLevel(level), selected, decor, serial, hoverMesh, *hover,
                         PublishLevel(hoverLevel));
 }
 

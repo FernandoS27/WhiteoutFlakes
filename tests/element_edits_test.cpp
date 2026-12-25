@@ -14,6 +14,7 @@
 #include "edit/element_view.h"
 #include "edit/extent_edits.h"
 #include "edit/geometry_edits.h"
+#include "edit/mesh_edits.h"
 #include "edit/live_symmetry.h"
 #include "edit/mesh_pose.h"
 #include "edit/node_edits.h"
@@ -2299,6 +2300,63 @@ TEST_CASE("Each part turns and scales about its own centre", "[elements][pivot]"
         CHECK(std::min(std::abs(std::abs(v.x - 0.5f) - 1.f), std::abs(std::abs(v.x - 1.6f) - 1.f)) < 1e-5f);
 }
 
+TEST_CASE("The gizmo's kept frame is the one worked out anew", "[elements][pivot]") {
+    // One session asked after every step, beside one asked only at the end.
+    constexpr u32 kSteps = 9;
+    const auto step = [](Bench& bench, u32 at) {
+        const wem::Model& model = bench.session.Document().models[0];
+        switch (at) {
+        case 0:
+            return bench.SelectPoints(0, {{0, 0}, {1, 0}, {3, 2}});
+        case 1: // as many, elsewhere
+            return bench.SelectPoints(0, {{0, 1}, {1, 1}, {2, 2}});
+        case 2: // the other mesh as well
+            return bench.SelectAll(1, MeshLevel::Vertex);
+        case 3:
+            REQUIRE_FALSE(bench.Move(MeshLevel::Vertex, {0.5f, 0.25f, 2}).Refused());
+            return;
+        case 4:
+            REQUIRE(bench.session.Undo());
+            return bench.Refresh();
+        case 5:
+            REQUIRE(bench.session.Redo());
+            return bench.Refresh();
+        case 6:
+            bench.SelectAllPolygons(0);
+            return bench.session.ElementPicksToChange().Of(0).edges.SetAll({0, 2, 5});
+        case 7: // a pick changed in place, its count kept
+            return bench.session.ElementPicksToChange().Of(0).polygons.SetAll(
+                {bench.View(0).View(model, 0).faceCount() - 1});
+        default:
+            return bench.session.ElementPicksToChange().ClearAt(MeshLevel::Vertex);
+        }
+    };
+    const auto ask = [](Bench& bench) {
+        std::vector<edit::SelectionFrame> frames;
+        for (const MeshLevel level : {MeshLevel::Vertex, MeshLevel::Edge, MeshLevel::Border, MeshLevel::Polygon})
+            for (const bool local : {false, true})
+                frames.push_back(edit::FrameOfSelection(bench.Scope(), level, local));
+        return frames;
+    };
+    Bench kept;
+    for (u32 last = 0; last < kSteps; ++last) {
+        step(kept, last);
+        const std::vector<edit::SelectionFrame> shown = ask(kept);
+        Bench anew;
+        for (u32 s = 0; s <= last; ++s)
+            step(anew, s);
+        const std::vector<edit::SelectionFrame> expected = ask(anew);
+        for (usize i = 0; i < shown.size(); ++i) {
+            CAPTURE(last, i);
+            CHECK(shown[i].any == expected[i].any);
+            CHECK(shown[i].origin == expected[i].origin);
+            for (u32 a = 0; a < 3; ++a)
+                CHECK(shown[i].axis[a] == expected[i].axis[a]);
+            CHECK(shown[i].radius == expected[i].radius);
+        }
+    }
+}
+
 TEST_CASE("The pivot stands where its mode says", "[elements][pivot]") {
     Bench bench;
     bench.SelectPoints(0, {{0, 0}, {1, 0}, {3, 2}});
@@ -2495,7 +2553,7 @@ Bench Turned(const geom::LatheParams& lathe, Bend&& bent) {
     std::vector<wem::Mesh>& meshes = document.models[0].meshes;
     meshes.erase(meshes.begin() + 1, meshes.end());
     meshes[0] = geom::MakeLathe(lathe);
-    for (Vector3f& p : meshes[0].attributes.get<Vector3f>(geom::names::kPosition, geom::Domain::Vertex))
+    for (Vector3f& p : meshes[0].attributes.edit<Vector3f>(geom::names::kPosition, geom::Domain::Vertex))
         bent(p);
     return Bench(std::move(document));
 }
@@ -2614,7 +2672,7 @@ TEST_CASE("Circularize under Live Symmetry rounds the whole ring", "[elements][s
 TEST_CASE("Circularize sees the selection along the axis it is given", "[elements][shape][circle]") {
     Bench bench = DentedTube();
     // A loop at a slant, whose own circle is not round from above.
-    for (Vector3f& p : bench.Mesh(0).attributes.get<Vector3f>(geom::names::kPosition, geom::Domain::Vertex))
+    for (Vector3f& p : bench.Mesh(0).attributes.edit<Vector3f>(geom::names::kPosition, geom::Domain::Vertex))
         p.z += 0.5f * p.x;
     bench = Bench(bench.session.Document());
     REQUIRE(SelectPolygonsWhere(bench, 0, [](const Vector3f& p) {
@@ -3456,7 +3514,7 @@ TEST_CASE("A view the document no longer prepares to is refused and nothing is w
     bench.SelectPoints(0, {{0, 0}});
     // A write no counter saw: the view's key stands, the document moved.
     wem::Mesh& mesh = bench.Mesh(0);
-    mesh.attributes.get<Vector3f>(geom::names::kPosition, geom::Domain::Vertex)[0].z = 5.0f;
+    mesh.attributes.edit<Vector3f>(geom::names::kPosition, geom::Domain::Vertex)[0].z = 5.0f;
     const wem::Mesh written = mesh;
     edit::MoveDrag drag;
     const edit::ToolRefusal refusal =
@@ -4167,11 +4225,11 @@ TEST_CASE("Live Symmetry stays off for a file whose copies are gone", "[elements
     wem::Document document = first.session.Document();
     SECTION("one side was moved") {
         // The last vertex is a copy's own: one on the seam moves in the plane and stays symmetric.
-        document.models[0].meshes[0].attributes.get<Vector3f>(geom::names::kPosition, geom::Domain::Vertex).back().z +=
-            3.0f;
+        const auto at = document.models[0].meshes[0].attributes.edit<Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
+        at[at.size() - 1].z += 3.0f;
     }
     SECTION("a seam point moved in the plane leaves it symmetric, so it is on") {
-        const auto at = document.models[0].meshes[0].attributes.get<Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
+        const auto at = document.models[0].meshes[0].attributes.edit<Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
         const auto seam = std::find_if(at.begin(), at.end(), [](const Vector3f& p) { return p.y == 1.0f; });
         REQUIRE(seam != at.end());
         seam->z += 3.0f;
@@ -4322,6 +4380,102 @@ TEST_CASE("A command makes the view a task is still making", "[elements][edits][
     const auto& [mesh, key] = frame.deferred.front();
     CHECK_FALSE(edit::AdoptPreparedView(bench.session, views, mesh, key, edit::PrepareView(bench.Mesh(mesh), key)));
     CHECK(views.Of(0) == made);
+}
+
+TEST_CASE("A mesh renamed since its view was made is edited all the same", "[elements][edits][view]") {
+    // The view's copy holds the name too, and the first edit writes the copy.
+    Bench bench;
+    edit::ElementViews views;
+    const auto refresh = [&] { edit::RefreshElementViews(bench.session, views, bench.offered, {true}); };
+    refresh();
+    bench.SelectPoints(0, {{0, 0}});
+    const std::vector<u32> picked = bench.session.ElementPicks().Find(0)->vertices.Items();
+    wem::Model& model = bench.session.Document().models[0];
+    std::vector<edit::MeshPropsEdit::Change> captured = edit::CaptureMeshPropsOf(model, {0});
+    edit::WriteMeshProps(model, {0}, [](edit::MeshProps& props) { props.name = props.meshName = "renamed"; });
+    REQUIRE(bench.session.Commit(edit::MakeMeshPropsEdit(model, std::move(captured))));
+    SECTION("before the next view is there") {}
+    SECTION("after it") {
+        refresh();
+        CHECK(views.Of(0)->copy->name == "renamed");
+    }
+    // No element moved, so what was picked stays picked.
+    CHECK(bench.session.ElementPicks().Find(0)->vertices.Items() == picked);
+    edit::MoveDrag drag;
+    const edit::ElementScope scope{bench.session, views, bench.offered};
+    REQUIRE_FALSE(
+        edit::BeginMove(scope, MeshLevel::Vertex, drag, wem::kInvalidIndex, wem::kInvalidIndex).Refused());
+    edit::MoveTo(bench.session, drag, Matrix44f::translation({0, 0, 1}), std::nullopt, true);
+    REQUIRE_FALSE(edit::EndMove(scope, drag, false).Refused());
+    CHECK(bench.Mesh(0).name == "renamed");
+    CHECK(PositionOf(bench.Mesh(0), picked.front()).z == 1.0f);
+}
+
+TEST_CASE("A first edit takes its view over, and it is the one made fresh", "[elements][edits][view]") {
+    Bench bench;
+    edit::ElementViews views;
+    const auto refresh = [&] {
+        return edit::RefreshElementViews(bench.session, views, bench.offered, {true});
+    };
+    const auto fresh = [&] {
+        const edit::PreparedMesh& have = *views.Of(0);
+        const edit::PreparedMesh made = edit::ModelledView(bench.Mesh(0), have.key);
+        CHECK_FALSE(have.copy);
+        CHECK(have.points == made.points);
+        CHECK(have.report.vertexOf == made.report.vertexOf);
+        CHECK(have.report.faceOf == made.report.faceOf);
+        CHECK(have.cast.positions == made.cast.positions);
+        CHECK(have.cast.edgeVertex == made.cast.edgeVertex);
+        CHECK(have.cast.edgeBorder == made.cast.edgeBorder);
+        CHECK(have.cast.triangleFace == made.cast.triangleFace);
+    };
+    // The host's answer: the actor draws the copy as it draws the file's mesh.
+    bench.session.SetDrawnStands([](u32, const wem::Mesh&, const wem::Mesh&) { return true; });
+    bench.session.MarkBuilt();
+    const u32 rebuilds = bench.session.RebuildSerial();
+    refresh();
+    REQUIRE(views.Of(0)->copy);
+    const wem::Mesh untouched = bench.Mesh(0);
+    bench.SelectPoints(0, {{0, 0}, {1, 1}});
+    const edit::PreparedMesh* const prepared = views.Of(0);
+    edit::MoveDrag drag;
+    const edit::ElementScope scope{bench.session, views, bench.offered};
+    REQUIRE_FALSE(
+        edit::BeginMove(scope, MeshLevel::Vertex, drag, wem::kInvalidIndex, wem::kInvalidIndex).Refused());
+    // The document's elements are the view's now.
+    CHECK(refresh().changed);
+    CHECK(views.Of(0) == prepared);
+    fresh();
+    for (u32 step = 1; step <= 4; ++step) {
+        edit::MoveTo(bench.session, drag, Matrix44f::translation({0, 0, 0.25f * static_cast<f32>(step)}), std::nullopt,
+                     step == 4);
+        CHECK_FALSE(refresh().changed);
+    }
+    REQUIRE_FALSE(edit::EndMove(scope, drag, false).Refused());
+    CHECK_FALSE(refresh().changed);
+    CHECK(views.Of(0) == prepared);
+    fresh();
+    CHECK(bench.session.ElementPicks().Find(0)->vertices.Count() == bench.View(0).points.membersOf(0).size() * 2);
+
+    // Undone, the mesh is as it was before any edit, and the view is the one it
+    // had, without preparing the mesh again.
+    REQUIRE(bench.session.Undo());
+    CHECK(refresh().prepared == 0);
+    CHECK(Same(bench.Mesh(0), untouched));
+    CHECK(views.Of(0) == prepared);
+    REQUIRE(prepared->copy);
+    CHECK(Same(prepared->origin->source, untouched));
+    const edit::PreparedMesh made = edit::PrepareView(untouched, prepared->key);
+    CHECK(Same(*prepared->copy, *made.copy));
+    CHECK(prepared->points == made.points);
+    CHECK(prepared->report.vertexOf == made.report.vertexOf);
+    CHECK(prepared->report.faceOf == made.report.faceOf);
+    CHECK(prepared->cast.positions == made.cast.positions);
+    REQUIRE(bench.session.Redo());
+    refresh();
+    CHECK(views.Of(0) == prepared);
+    fresh();
+    CHECK(bench.session.RebuildSerial() == rebuilds);
 }
 
 TEST_CASE("Mirror's picture is taken back however it ends", "[elements][edits][mirror]") {

@@ -7,6 +7,7 @@
 #if WDX_ENABLE_D3
 #include "effects/d3_attachment_pool.h"
 #endif
+#include "assets/asset_claim.h"
 #include "model/model_template.h"
 #include "model/native_stages.h"
 #include "core/surface_vocabulary.h"
@@ -409,11 +410,10 @@ struct Actor {
 
     struct AttachmentSlot {
         AttachmentConfig config;
-        // AssetManager slot for the child MDX. Acquired on first poll
-        // and held for the actor's lifetime; the slot's payload swaps
-        // from null → parsed ModelTemplate when the host pump finishes
-        // the fetch.
-        std::uint32_t assetSlot = 0;
+        // The child MDX. Acquired on first poll and held for the actor's
+        // lifetime; the slot's payload swaps from null → parsed
+        // ModelTemplate when the host pump finishes the fetch.
+        assets::AssetClaim asset;
         u32 childModelHandle = 0; // also present in `children`; this is the slot's own ref
         bool loaded = false;
         bool wasVisible = false;
@@ -432,13 +432,23 @@ struct Actor {
     };
     std::vector<HungModel> hungModels;
 
-    // AssetManager slots this actor holds for the duration of its
-    // lifetime — typically the PE1 child-MDX paths from the template's
-    // pe1Configs, prefetched once at StageActor time. DestroyActor
-    // releases them; without this hold the slots' refcounts could
-    // either churn (allocate-destroy on every prefetch attempt) or
-    // accumulate unbounded if any code path Acquires without Releasing.
-    std::vector<std::uint32_t> assetSlots;
+    // What else this actor holds for the duration of its lifetime —
+    // typically the PE1 child-MDX paths from the template's pe1Configs,
+    // prefetched once at StageActor time, which would otherwise be read
+    // again on every prefetch attempt.
+    std::vector<assets::AssetClaim> assetClaims;
+    /// What its event objects name, for a host that prefetches them per actor
+    /// (`AssetsView::PrefetchEventAssetsForActor`).
+    std::vector<assets::AssetClaim> eventAssets;
+
+    /// Lets go of every asset, for a device going down: the next one's
+    /// manager numbers its slots anew.
+    void DropAssets() {
+        for (AttachmentSlot& slot : attachmentSlots)
+            slot.asset.Drop();
+        assetClaims.clear();
+        eventAssets.clear();
+    }
 
     f32 parentVisibility = 1.0f;
     // An SC2 model particle's pose tint, multiplied into the child's material

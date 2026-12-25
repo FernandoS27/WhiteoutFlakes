@@ -306,7 +306,7 @@ bool ElementOverlay::RunMeshPick(ImDrawList* dl, edit::EditSession& session, boo
     Vector3f origin{0, 0, 0};
     Vector3f direction{0, 0, 1};
     tools::ScreenToRay(camera_, ImGui::GetIO().MousePos, &origin, &direction);
-    const edit::MeshHit hit = edit::PickMesh(model, toRender, origin, direction, ConformMeshes(session));
+    const edit::MeshHit hit = edit::PickMesh(session, toRender, origin, direction, ConformMeshes(session));
     if (!hit.Hit())
         return true;
     usize drawn = 0;
