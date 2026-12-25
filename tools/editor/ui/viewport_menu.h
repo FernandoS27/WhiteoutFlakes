@@ -41,7 +41,7 @@ public:
 
     enum class Plate : u8 { None, View, Shading, Show };
     /// A submenu the `--ui-shot` harness holds open under its plate's menu.
-    enum class ShotSubmenu : u8 { None, DebugViews, Geosets, Sensitivity };
+    enum class ShotSubmenu : u8 { None, DebugViews, Geosets, Sensitivity, Lighting };
 
     /// The `--ui-shot` harness: hold @p plate's menu open -- re-requested every
     /// frame, because a window appearing takes focus and closes popups -- and
@@ -85,6 +85,11 @@ private:
     /// The surface radio's row for one of the four.
     void BuildSurface(edit::ViewRow row, DebugView view, const Frame& frame);
     void BuildDebugViews(const Frame& frame);
+    /// The exposure and its Reset, greyed where the picture is not tone mapped.
+    void BuildExposure(const Frame& frame);
+    /// Lighting ▸: the settings the game in view is lit by, its Settings
+    /// page's own rows (ui/lighting_rows.h).
+    void BuildLighting();
     /// The level drawn: a parsed file's own, or the one an edited document's
     /// export will write.
     void BuildLod(const Frame& frame);

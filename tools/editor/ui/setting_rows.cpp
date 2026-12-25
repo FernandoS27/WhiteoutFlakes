@@ -1,8 +1,10 @@
 #include "ui/setting_rows.h"
 
+#include "color_pack.h"
 #include "localization.h"
 #include "number_fields.h"
 #include "ui/ui_metrics.h"
+#include "ui/widgets.h"
 
 #include <imgui.h>
 
@@ -26,6 +28,23 @@ bool SettingSlider(renderer::RenderSettings& settings, const settings::FloatSett
                          ImGuiSliderFlags_AlwaysClamp))
         return false;
     (settings.*setting.set)(value);
+    return true;
+}
+
+bool BackgroundRow(renderer::RenderSettings& settings, bool swatchAlone) {
+    tools::Rgb8 background = tools::UnpackBgr(settings.BackgroundColorRaw());
+    const bool changed = ColorEditRgb8(i18n::tr("settings.general.background"), background,
+                                       swatchAlone ? ImGuiColorEditFlags_NoInputs : ImGuiColorEditFlags_None);
+    if (swatchAlone) {
+        // The colour is often close to the menu's own, where the swatch is lost.
+        const ImVec2 at = ImGui::GetItemRectMin();
+        const f32 side = ImGui::GetFrameHeight();
+        ImGui::GetWindowDrawList()->AddRect(at, ImVec2(at.x + side, at.y + side),
+                                            ImGui::GetColorU32(ImGuiCol_TextDisabled), ImGui::GetStyle().FrameRounding);
+    }
+    if (!changed)
+        return false;
+    settings.SetBackgroundColor(background.r, background.g, background.b);
     return true;
 }
 

@@ -78,7 +78,7 @@ The view bar in Preview mode.
 <a id="menu-view"></a>
 ### The first plate: what the view looks through
 
-![The first plate's menu: Perspective, Orthographic and View Cube.](../../resources/guide/img/view-bar-view.webp)
+![The first plate's menu: Perspective, Orthographic, View Cube, Camera Sensitivity and a swatch of the background's colour.](../../resources/guide/img/view-bar-view.webp)
 
 A model with no cameras of its own.
 
@@ -89,13 +89,14 @@ A model with no cameras of its own.
 | The model's cameras | Each of the model's own cameras, by name, under Perspective. Absent when it has none. See [Model cameras](#cameras). |
 | *View Cube* | Whether the View Cube is drawn. |
 | *Camera Sensitivity* | How far a move of the mouse turns and slides the view, how far a notch of the wheel zooms it, and how fast the fly keys carry it: a slider each, from 10% to 1000%. *Reset* puts all four back to 100%. It is one setting for every workspace. |
+| *Background* | The colour behind the model: click the swatch to pick one. It is the Settings window's own, for every workspace. The Effects stage shows it while its backdrop is *Scene colour*. |
 
 <a id="menu-shading"></a>
 ### The second plate: how the model is drawn
 
 A surface, and edges over it. The surface is one of four, and *Edges* is a switch that lies over whichever is up, so four surfaces and one switch draw eight pictures.
 
-![The second plate's menu: Shaded, Unshaded, Clay and See-Through, then Edges, then Debug View and a line of LOD buttons.](../../resources/guide/img/view-bar-shading.webp)
+![The second plate's menu: Shaded, Unshaded, Clay and See-Through, then Edges and Vertices, then an Exposure slider and Lighting, then Debug View and a line of LOD buttons.](../../resources/guide/img/view-bar-shading.webp)
 
 The second plate in Preview mode.
 
@@ -106,6 +107,8 @@ The second plate in Preview mode.
 | *Clay* | Lit grey: the shape, with the textures left out. |
 | *See-Through* | Translucent grey faces, so what is inside or behind shows. |
 | *Edges* <kbd>F4</kbd> | The mesh's edges, drawn over the surface. Over a surface the far side is hidden; over *See-Through* nothing is, and that pair is the wireframe, which <kbd>F3</kbd> goes to and comes back from. |
+| *Exposure* | How bright the picture comes out, from 0 to 3. *Reset* puts it back to 1. World of Warcraft, Diablo III and classic Warcraft III are drawn without one, so the row is greyed for them. |
+| *Lighting* | What lights the model, by its game. For Warcraft III, StarCraft II, Heroes of the Storm and Diablo III that is *InGame*, *Glue* or *Dynamic*. Warcraft III adds *Time of Day*, *DNC Model*, *IBL* and *Shadows*; StarCraft II and Heroes add the light of a tileset. World of Warcraft has its zone's light, the time of day and the shadows. They are the settings of the game's own Settings page, and every workspace has them. The other games have one light, so the row is absent. |
 | *Debug View* | One channel of the model's materials at a time: normals, roughness, metalness, the team-colour mask and more, and a checkerboard through each set of texture coordinates. The list is the one that fits the model's materials, and its first line says which. A channel takes the surface's place until a surface is picked again. |
 | *LOD* | Which level of detail is drawn: by the model's size on screen, or one level forced, which the plate then names after the surface. In Edit Mode a document holds the full-detail level alone, so the row is there in *Preview* and *Mesh* only, and a level it draws is that level as the export will write it. It is greyed, with the reason in its tooltip, where the export writes no level but the first. |
 

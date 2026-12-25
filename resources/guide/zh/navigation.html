@@ -460,7 +460,7 @@
 <h3 id="menu-view">第一块标牌：视图通过什么观看</h3>
 <div class="cols">
   <figure class="cut">
-    <img src="../img/view-bar-view.webp" width="233" height="130" loading="lazy" alt="第一块标牌的菜单：透视、正交和视图立方。">
+    <img src="../img/view-bar-view.webp" width="233" height="160" loading="lazy" alt="第一块标牌的菜单：透视、正交、视图立方、摄像机灵敏度和背景色的色块。">
     <figcaption>一个自身没有摄像机的模型。</figcaption>
   </figure>
   <div class="tw">
@@ -471,6 +471,7 @@
         <tr><td>模型的摄像机</td><td>模型自己的每一台摄像机，按名称列在透视下方。模型没有摄像机时不出现。见<a href="#cameras">模型摄像机</a>。</td></tr>
         <tr><td><span class="ui">视图立方</span></td><td>是否绘制视图立方。</td></tr>
         <tr><td><span class="ui">摄像机灵敏度</span></td><td>鼠标移动使视图转动和平移的幅度、滚轮每一格的缩放幅度，以及飞行键移动视图的速度：各有一个滑块，范围 10% 到 1000%。<span class="ui">重置</span>将四项全部恢复为 100%。这一设置对所有工作区通用。</td></tr>
+        <tr><td><span class="ui">背景色</span></td><td>模型背后的颜色：单击色块即可选择。它就是设置窗口里的那个颜色，对所有工作区通用。特效舞台的背景为<span class="ui">场景颜色</span>时才会显示它。</td></tr>
       </tbody>
     </table>
   </div>
@@ -480,7 +481,7 @@
 <p>一种表面，加上表面之上的边。表面有四种，任选其一；<span class="ui">边</span>是一个开关，叠加在当前选用的那种表面之上，所以四种表面加一个开关，能画出八种画面。</p>
 <div class="cols">
   <figure class="cut">
-    <img src="../img/view-bar-shading.webp" width="281" height="211" loading="lazy" alt="第二块标牌的菜单：着色、无着色、素模和半透明，然后是边，再往下是调试视图和一排细节层次按钮。">
+    <img src="../img/view-bar-shading.webp" width="332" height="260" loading="lazy" alt="第二块标牌的菜单：着色、无着色、素模和半透明，然后是边和顶点，再往下是曝光滑块和光照，最后是调试视图和一排细节层次按钮。">
     <figcaption>预览模式下的第二块标牌。</figcaption>
   </figure>
   <div class="tw">
@@ -491,6 +492,8 @@
         <tr><td><span class="ui">素模</span></td><td>带光照的灰色：只看形状，不含纹理。</td></tr>
         <tr><td><span class="ui">半透明</span></td><td>半透明的灰色面，里面或后面的东西因此看得见。</td></tr>
         <tr><td><span class="ui">边</span><br><kbd>F4</kbd></td><td>网格的边，绘制在表面之上。叠在一种表面上时，背面的边被遮住；叠在<span class="ui">半透明</span>上时，什么都不会被遮住，这一组合就是线框，按 <kbd>F3</kbd> 可以切换过去，再按一次切换回来。</td></tr>
+        <tr><td><span class="ui">曝光</span></td><td>画面的明亮程度，从 0 到 3。<span class="ui">重置</span>将其恢复为 1。魔兽世界、Diablo III 和经典版魔兽争霸 III 的绘制不使用曝光，所以对它们这一行变灰。</td></tr>
+        <tr><td><span class="ui">光照</span></td><td>照亮模型的光，因游戏而异。魔兽争霸 III、星际争霸 II、风暴英雄和 Diablo III 可选<span class="ui">游戏内</span>、<span class="ui">界面</span>或<span class="ui">动态</span>。魔兽争霸 III 还有<span class="ui">时间</span>、<span class="ui">昼夜循环模型</span>、<span class="ui">基于图像光照</span>和<span class="ui">阴影</span>；星际争霸 II 和风暴英雄还有地形组的光照。魔兽世界有所在区域的光照、一天中的时间和阴影。这些就是该游戏自己的设置页上的设置，每个工作区都有。其他游戏只有一种光照，所以没有这一行。</td></tr>
         <tr><td><span class="ui">调试视图</span></td><td>每次显示模型材质的一个通道：法线、粗糙度、金属度、队伍颜色遮罩等等，还有通过每一组纹理坐标铺上的棋盘格。列表是与模型的材质相配的那一份，它的第一行写明是哪一份。通道会取代表面，直到重新选择一种表面为止。</td></tr>
         <tr><td><span class="ui">细节层次</span></td><td>绘制哪一个细节层次：按模型在屏幕上的大小决定，或者强制为某一个层次，这时标牌会在表面名称之后写出这个层次。在编辑模式下，文档只保存最高细节的那一层，所以这一行只在<span class="ui">预览</span>和<span class="ui">网格</span>中出现，它绘制的某个层次，就是导出时将写出的那个层次。如果导出只写第一层而不写别的，这一行就变灰，原因写在它的工具提示里。</td></tr>
       </tbody>

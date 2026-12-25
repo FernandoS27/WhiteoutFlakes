@@ -31,7 +31,8 @@
 // Custom table, in memory only), tab-menu (the active tab's right-click menu),
 // viewport-view, viewport-shading and viewport-show (the viewport bar's three
 // plates, each with its menu open), viewport-debug (Shading's Debug View
-// submenu), viewport-sensitivity (View's Camera Sensitivity submenu),
+// submenu), viewport-lighting (Shading's Lighting submenu),
+// viewport-sensitivity (View's Camera Sensitivity submenu),
 // viewport-geosets (Show's Geosets submenu, geoset 0 hidden),
 // settings-general, settings-{wc3,sc2,wow,d3}[-io], animation, export,
 // face-lines (the Face group's browser on the model's own sets), face-lines-every

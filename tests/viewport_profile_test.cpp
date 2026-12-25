@@ -141,22 +141,42 @@ TEST_CASE("the rows a user can reach are the design's count, per workspace", "[v
     // Extents' five, Soft Body's five, Fracture's three, Portrait Maker's three.
     // Since its phase 3 the Workshop's Bones and how they are drawn, four rows;
     // since its phase 7 how long Normals draws its lines and how stretched a face
-    // is before UV says so, both sliders.
+    // is before UV says so, both sliders; since the user's ask of 2026-12-25 the
+    // Background, and Exposure with its Reset, everywhere (Lighting's rows are
+    // the game's, so they are not counted).
     const auto rows = [](Workspace workspace) { return edit::RowCount(workspace, DebugViewFamily::Pbr); };
-    CHECK(rows(Workspace::Preview) == 44);
-    CHECK(rows(Workspace::Nodes) == 33);
-    CHECK(rows(Workspace::Mesh) == 26);
-    CHECK(rows(Workspace::Uv) == 21);
-    CHECK(rows(Workspace::Normals) == 26);
-    CHECK(rows(Workspace::Skin) == 37);
-    CHECK(rows(Workspace::Physics) == 23);
-    CHECK(rows(Workspace::Materials) == 35);
-    CHECK(rows(Workspace::Effects) == 31);
-    CHECK(rows(Workspace::Animations) == 51);
-    CHECK(rows(Workspace::Profiles) == 35);
-    CHECK(rows(Workspace::Workshop) == 26 + 5 + 5 + 3 + 3);
+    CHECK(rows(Workspace::Preview) == 47);
+    CHECK(rows(Workspace::Nodes) == 36);
+    CHECK(rows(Workspace::Mesh) == 29);
+    CHECK(rows(Workspace::Uv) == 24);
+    CHECK(rows(Workspace::Normals) == 29);
+    CHECK(rows(Workspace::Skin) == 40);
+    CHECK(rows(Workspace::Physics) == 26);
+    CHECK(rows(Workspace::Materials) == 38);
+    CHECK(rows(Workspace::Effects) == 34);
+    CHECK(rows(Workspace::Animations) == 54);
+    CHECK(rows(Workspace::Profiles) == 38);
+    CHECK(rows(Workspace::Workshop) == 29 + 5 + 5 + 3 + 3);
     // A legacy model's Debug View is one row shorter (§5.4).
-    CHECK(edit::RowCount(Workspace::Preview, DebugViewFamily::Legacy) == 43);
+    CHECK(edit::RowCount(Workspace::Preview, DebugViewFamily::Legacy) == 46);
+}
+
+TEST_CASE("the background and what lights the view are every workspace's, and no wheel's", "[viewport]") {
+    struct Row {
+        edit::ViewRow row;
+        edit::ViewMenu menu;
+    };
+    for (const Row& r : {Row{edit::ViewRow::Background, edit::ViewMenu::View},
+                         Row{edit::ViewRow::Exposure, edit::ViewMenu::Shading},
+                         Row{edit::ViewRow::Lighting, edit::ViewMenu::Shading}}) {
+        INFO(edit::InfoOf(r.row).key);
+        CHECK(edit::InfoOf(r.row).menu == r.menu);
+        CHECK(!edit::InfoOf(r.row).wheel);
+        for (const Workspace workspace : kEvery) {
+            INFO(WorkspaceKey(workspace));
+            CHECK(edit::Offers(workspace, r.row));
+        }
+    }
 }
 
 TEST_CASE("the free camera's lens is one for every workspace that draws the model, and is saved", "[viewport]") {

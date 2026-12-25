@@ -26,6 +26,7 @@
 #include "renderer/model/model_instance.h"
 #include "renderer/render_service.h"
 #include "ui/hotkeys.h"
+#include "ui/lighting_rows.h"
 #include "ui/ribbon_kit.h"
 #include "ui/ui_metrics.h"
 #include "ui/widgets.h"
@@ -42,8 +43,6 @@
 namespace whiteout::flakes {
 
 namespace {
-
-constexpr std::array<const char*, 3> kLightingKeys = {"lighting.ingame", "lighting.glue", "lighting.dynamic"};
 
 using ribbon_kit::RowLabelWidth;
 using ribbon_kit::Tip;
@@ -72,7 +71,7 @@ void PreviewWorkspace::Ribbon(UiFrame&) {
         i32 lighting = static_cast<i32>(settings.GetLightingMode());
         ui::RibbonRow(i18n::tr("toolbar.lighting"));
         ImGui::SetNextItemWidth(ui::kLightingComboWidth);
-        if (ui::KeyCombo("##lighting", lighting, kLightingKeys)) {
+        if (ui::KeyCombo("##lighting", lighting, ui::kLightingModeKeys)) {
             settings.SetLightingMode(static_cast<LightingMode>(lighting));
             ctx_.MarkSettingsDirty();
         }

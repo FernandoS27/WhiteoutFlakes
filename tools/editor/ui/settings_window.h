@@ -49,11 +49,7 @@ private:
     void BuildWowPage();
     void BuildWowWindRow();
     void BuildWowPhysicsRow();
-    void BuildWowShadowRow();
-    void BuildWowSsaoRow();
-    void BuildWowLightRows();
     void BuildSc2Page();
-    void BuildSc2LightRow();
     void BuildD3Page();
     void BuildD2rPage();
     void BuildD4Page();

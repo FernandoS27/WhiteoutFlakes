@@ -460,7 +460,7 @@
 <h3 id="menu-view">La prima targhetta: da dove guarda la vista</h3>
 <div class="cols">
   <figure class="cut">
-    <img src="../img/view-bar-view.webp" width="233" height="130" loading="lazy" alt="Il menu della prima targhetta: Prospettiva, Ortogonale e Cubo di vista.">
+    <img src="../img/view-bar-view.webp" width="233" height="160" loading="lazy" alt="Il menu della prima targhetta: Prospettiva, Ortogonale, Cubo di vista, Sensibilità della camera e un campione del colore di sfondo.">
     <figcaption>Un modello senza camere proprie.</figcaption>
   </figure>
   <div class="tw">
@@ -471,6 +471,7 @@
         <tr><td>Le camere del modello</td><td>Ognuna delle camere proprie del modello, per nome, sotto Prospettiva. Assenti quando non ne ha. Vedi <a href="#cameras">Camere del modello</a>.</td></tr>
         <tr><td><span class="ui">Cubo di vista</span></td><td>Se il Cubo di vista viene disegnato.</td></tr>
         <tr><td><span class="ui">Sensibilità della camera</span></td><td>Quanto un movimento del mouse ruota e sposta la vista, quanto uno scatto della rotellina la avvicina e quanto velocemente la muovono i tasti di volo: un cursore per ciascuno, dal 10% al 1000%. <span class="ui">Ripristina</span> li riporta tutti e quattro al 100%. È un'unica impostazione per tutte le aree di lavoro.</td></tr>
+        <tr><td><span class="ui">Sfondo</span></td><td>Il colore dietro il modello: fai clic sul campione per sceglierne uno. È lo stesso della finestra delle impostazioni, per tutte le aree di lavoro. Il palco degli Effetti lo mostra quando il suo sfondo è <span class="ui">Colore della scena</span>.</td></tr>
       </tbody>
     </table>
   </div>
@@ -480,7 +481,7 @@
 <p>Una superficie, e sopra di essa gli spigoli. La superficie è una di quattro, e <span class="ui">Spigoli</span> è un interruttore che si sovrappone a quella attiva, qualunque sia, così quattro superfici e un interruttore disegnano otto immagini.</p>
 <div class="cols">
   <figure class="cut">
-    <img src="../img/view-bar-shading.webp" width="281" height="211" loading="lazy" alt="Il menu della seconda targhetta: Ombreggiato, Senza ombreggiatura, Argilla e Semitrasparente, poi Spigoli, poi Vista debug e una fila di pulsanti LOD.">
+    <img src="../img/view-bar-shading.webp" width="332" height="260" loading="lazy" alt="Il menu della seconda targhetta: Ombreggiato, Senza ombreggiatura, Argilla e Semitrasparente, poi Spigoli e Vertici, poi un cursore per l'Esposizione e Illuminazione, poi Vista debug e una fila di pulsanti LOD.">
     <figcaption>La seconda targhetta in modalità Anteprima.</figcaption>
   </figure>
   <div class="tw">
@@ -491,6 +492,8 @@
         <tr><td><span class="ui">Argilla</span></td><td>Grigio illuminato: la forma, senza le texture.</td></tr>
         <tr><td><span class="ui">Semitrasparente</span></td><td>Facce grigie traslucide, così si vede ciò che sta dentro o dietro.</td></tr>
         <tr><td><span class="ui">Spigoli</span><br><kbd>F4</kbd></td><td>Gli spigoli della mesh, disegnati sopra la superficie. Sopra una superficie il lato lontano è nascosto; sopra <span class="ui">Semitrasparente</span> non lo è nulla, e quella coppia è il wireframe, a cui <kbd>F3</kbd> passa e da cui torna.</td></tr>
+        <tr><td><span class="ui">Esposizione</span></td><td>Quanto è luminosa l'immagine, da 0 a 3. <span class="ui">Ripristina</span> la riporta a 1. World of Warcraft, Diablo III e il Warcraft III classico sono disegnati senza, quindi per loro la voce è in grigio.</td></tr>
+        <tr><td><span class="ui">Illuminazione</span></td><td>Che cosa illumina il modello, a seconda del gioco. Per Warcraft III, StarCraft II, Heroes of the Storm e Diablo III è <span class="ui">In gioco</span>, <span class="ui">Glue</span> o <span class="ui">Dinamica</span>. Warcraft III aggiunge <span class="ui">Ora del giorno</span>, <span class="ui">Modello DNC</span>, <span class="ui">IBL</span> e <span class="ui">Ombre</span>; StarCraft II e Heroes aggiungono la luce di un tileset. World of Warcraft ha la luce della sua zona, l'ora del giorno e le ombre. Sono le impostazioni della pagina del gioco stesso, e tutte le aree di lavoro le hanno. Gli altri giochi hanno una sola luce, quindi la voce è assente.</td></tr>
         <tr><td><span class="ui">Vista debug</span></td><td>Un canale dei materiali del modello alla volta: normali, rugosità, metallicità, la maschera del colore squadra e altro, e una scacchiera attraverso ogni set di coordinate di texture. L'elenco è quello adatto ai materiali del modello, e la sua prima riga dice quale. Un canale prende il posto della superficie finché non si sceglie di nuovo una superficie.</td></tr>
         <tr><td><span class="ui">LOD</span></td><td>Quale livello di dettaglio viene disegnato: in base alle dimensioni del modello sullo schermo, oppure un livello forzato, che la targhetta nomina allora dopo la superficie. In modalità Modifica un documento contiene solo il livello a pieno dettaglio, quindi la voce c'è soltanto in <span class="ui">Anteprima</span> e in <span class="ui">Mesh</span>, e un livello che disegna è quel livello come lo scriverà l'esportazione. È in grigio, con il motivo nel suo suggerimento, dove l'esportazione non scrive altro livello che il primo.</td></tr>
       </tbody>

@@ -262,8 +262,9 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
             viewportMenu_.HoldOpenForShot(ShotPlate(panel));
             return true;
         }
-        if (panel == "viewport-debug") {
-            viewportMenu_.HoldOpenForShot(Plate::Shading, Submenu::DebugViews);
+        if (panel == "viewport-debug" || panel == "viewport-lighting") {
+            viewportMenu_.HoldOpenForShot(Plate::Shading,
+                                          panel == "viewport-debug" ? Submenu::DebugViews : Submenu::Lighting);
             return true;
         }
         if (panel == "viewport-sensitivity") {
@@ -444,6 +445,7 @@ constexpr ShotInstance kRows[] = {
     {.name = "viewport-shading"},
     {.name = "viewport-show"},
     {.name = "viewport-debug"},
+    {.name = "viewport-lighting"},
     {.name = "viewport-sensitivity"},
     {.name = "viewport-geosets", .args = "--ui-shot-scene"},
     {.name = "edit-preview-shading"},

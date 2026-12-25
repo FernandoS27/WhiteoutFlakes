@@ -30,6 +30,7 @@ constexpr ViewRowInfo kInfo[] = {
     {M::View, "menu.view.viewcube", 1, false, 0, false, 2},
     // Its four sliders and Reset.
     {M::View, "viewport.view.sensitivity", 5, false, 0, false, 2},
+    {M::View, "settings.general.background", 1, false, 0, false, 4},
 
     // The surface, one of a few: the four, or the workspace's own.
     {M::Shading, "viewport.shading.shaded", 1, false, 0, false, 0},
@@ -46,6 +47,9 @@ constexpr ViewRowInfo kInfo[] = {
     {M::Shading, "viewport.shading.normal_maps", 1, false, 0, false, 1},
     {M::Shading, "viewport.weights.opacity", 1, false, 0, false, 1},
     {M::Shading, "viewport.weights.contours", 1, true, 0, false, 1},
+    // What lights it: the slider and its Reset, and the game's own rows.
+    {M::Shading, "settings.general.exposure", 2, false, 0, false, 3},
+    {M::Shading, "toolbar.lighting", 0, false, 0, false, 3},
     {M::Shading, "viewport.weights.writtenas", 2, false, 0, false, 2},
     {M::Shading, "menu.debug.debugview", 0, false, 0, false, 2},
     {M::Shading, "menu.debug.lod", 5, false, 0, false, 2},
@@ -111,63 +115,69 @@ static_assert(std::size(kInfo) == static_cast<usize>(ViewRow::Count), "a ViewRow
 
 // ---- Each workspace's rows (§8.1) --------------------------------------------
 
-#define WDX_VIEW_ROWS R::Perspective, R::Orthographic, R::Cameras, R::ViewCube, R::Sensitivity
+#define WDX_VIEW_ROWS R::Perspective, R::Orthographic, R::Cameras, R::ViewCube, R::Sensitivity, R::Background
 // The four surfaces are every workspace's that draws the model, whatever its
 // own surface is: which of them helps is the user's to say.
 #define WDX_FOUR_ROWS R::Shaded, R::Unshaded, R::Clay, R::SeeThrough
 #define WDX_WIRE_ROWS R::Edges, R::Vertices
 #define WDX_SURFACE_ROWS WDX_FOUR_ROWS, WDX_WIRE_ROWS
+// Every workspace's, the Effects stage's too: each is one setting for them all.
+#define WDX_LIGHT_ROWS R::Exposure, R::Lighting
 #define WDX_EMPHASIS_ROWS R::Detail, R::Hierarchy, R::DimUnrelated, R::FocusSelection
 
-constexpr ViewRow kPreview[] = {WDX_VIEW_ROWS,  WDX_SURFACE_ROWS, R::DebugViews, R::Lod,    R::Grid,
-                                R::References,  R::Particles,     R::Ribbons,    R::Events,
-                                R::Collisions,  R::Lights,        R::Physics,    R::Geosets};
+constexpr ViewRow kPreview[] = {WDX_VIEW_ROWS, WDX_SURFACE_ROWS, WDX_LIGHT_ROWS, R::DebugViews, R::Lod,
+                                R::Grid,       R::References,    R::Particles,   R::Ribbons,    R::Events,
+                                R::Collisions, R::Lights,        R::Physics,     R::Geosets};
 // Geosets is every workspace's that draws the model: a part in the way is in
 // the way of whatever is being edited.
-constexpr ViewRow kNodes[] = {WDX_VIEW_ROWS, WDX_SURFACE_ROWS, R::Grid,  R::References, R::Geosets,
-                              R::NodeKinds,  R::Names,         R::BindPose, R::Depth, R::SolidBones, WDX_EMPHASIS_ROWS};
+constexpr ViewRow kNodes[] = {WDX_VIEW_ROWS, WDX_SURFACE_ROWS, WDX_LIGHT_ROWS, R::Grid,  R::References,
+                              R::Geosets,    R::NodeKinds,     R::Names,       R::BindPose, R::Depth,
+                              R::SolidBones, WDX_EMPHASIS_ROWS};
 // The level is the one its export will write (`EditService::SetLodPreview`).
 // Backfaces wherever a level's cage is drawn: the user's to see or not,
 // whether Select Through picks there or not (2026-10-15).
-constexpr ViewRow kMesh[] = {WDX_VIEW_ROWS, WDX_SURFACE_ROWS, R::Backfaces, R::Lod, R::Grid, R::References,
-                             R::Geosets,    R::HiddenMeshes};
+constexpr ViewRow kMesh[] = {WDX_VIEW_ROWS, WDX_SURFACE_ROWS, R::Backfaces, WDX_LIGHT_ROWS, R::Lod, R::Grid,
+                             R::References, R::Geosets,       R::HiddenMeshes};
 // No Edges: the cage is always up here.
-constexpr ViewRow kUv[] = {WDX_VIEW_ROWS, R::UvChecker, WDX_FOUR_ROWS, R::Backfaces, R::Grid, R::References,
-                           R::Geosets,    R::Stretch,   R::StretchOver};
+constexpr ViewRow kUv[] = {WDX_VIEW_ROWS, R::UvChecker,  WDX_FOUR_ROWS, R::Backfaces, WDX_LIGHT_ROWS,
+                           R::Grid,       R::References, R::Geosets,    R::Stretch,   R::StretchOver};
 // Clay first: it is what the workspace opens on.
 constexpr ViewRow kNormals[] = {WDX_VIEW_ROWS, R::Clay,     R::Shaded,    R::Unshaded,  R::SeeThrough,
-                                R::NormalMaps, R::Backfaces, R::Grid,     R::References, R::Geosets, R::HardEdges,
-                                R::Groups,     R::Lines,     R::LineLength, R::Tangents};
+                                R::NormalMaps, R::Backfaces, WDX_LIGHT_ROWS, R::Grid,    R::References,
+                                R::Geosets,    R::HardEdges, R::Groups,   R::Lines,      R::LineLength,
+                                R::Tangents};
 // The weight view is laid over whichever surface is up.
 constexpr ViewRow kSkin[] = {WDX_VIEW_ROWS, R::WeightViews, R::WeightOpacity, R::WeightContours, WDX_FOUR_ROWS,
-                             WDX_WIRE_ROWS, R::WrittenAs,   R::Grid,          R::References,     R::Geosets,
-                             R::HiddenMeshes,
+                             WDX_WIRE_ROWS, WDX_LIGHT_ROWS, R::WrittenAs,     R::Grid,           R::References,
+                             R::Geosets,    R::HiddenMeshes,
                              R::Bones,
                              // No Detail: bones are all this workspace draws, so
                              // there is nothing for it to reduce.
                              R::Depth, R::Points, R::Hierarchy, R::DimUnrelated, R::FocusSelection};
 // Backfaces for the cloth tool's cage.
-constexpr ViewRow kPhysics[] = {WDX_VIEW_ROWS, WDX_SURFACE_ROWS, R::Backfaces, R::Grid,  R::References, R::Geosets,
-                                R::Joints,     R::Cloth,         R::Drivers};
-constexpr ViewRow kMaterials[] = {WDX_VIEW_ROWS, WDX_SURFACE_ROWS, R::DebugViews, R::Grid, R::References,
-                                  R::Particles,  R::Ribbons,       R::Geosets};
+constexpr ViewRow kPhysics[] = {WDX_VIEW_ROWS, WDX_SURFACE_ROWS, R::Backfaces, WDX_LIGHT_ROWS, R::Grid,
+                                R::References, R::Geosets,       R::Joints,    R::Cloth,       R::Drivers};
+constexpr ViewRow kMaterials[] = {WDX_VIEW_ROWS, WDX_SURFACE_ROWS, WDX_LIGHT_ROWS, R::DebugViews, R::Grid,
+                                  R::References, R::Particles,     R::Ribbons,     R::Geosets};
 // The stage has no model cameras and draws no model: its second plate is what
 // it is drawn on. Its camera is its own, and perspective.
-constexpr ViewRow kEffects[] = {R::Perspective, R::ViewCube,    R::Sensitivity, R::Backdrop,  R::Grid,
-                                R::Lenses,      R::FlightLines, R::Sweep,       R::GizmoShapes};
+constexpr ViewRow kEffects[] = {R::Perspective, R::ViewCube, R::Sensitivity, R::Background,  R::Backdrop,
+                                WDX_LIGHT_ROWS, R::Grid,     R::Lenses,      R::FlightLines, R::Sweep,
+                                R::GizmoShapes};
 // A model camera keyed by moving the view through it, under the cameras. The
 // posing aids after the rig's own rows.
 constexpr ViewRow kAnimations[] = {R::Perspective, R::Orthographic, R::Cameras,     R::AutoCamera, R::ViewCube,
-                                   R::Sensitivity,
-                                   WDX_SURFACE_ROWS, R::Grid,         R::References,  R::Particles,  R::Ribbons,
-                                   R::Events,
+                                   R::Sensitivity, R::Background,
+                                   WDX_SURFACE_ROWS, WDX_LIGHT_ROWS, R::Grid,         R::References,  R::Particles,
+                                   R::Ribbons,     R::Events,
                                    R::Geosets,     R::NodeKinds,    R::Names,       R::Depth,      R::SolidBones,
                                    R::MotionTrail, R::Ghosts,       R::GhostEvery,  R::GhostStyle, R::ChannelPips,
                                    R::KeyedRing,
                                    WDX_EMPHASIS_ROWS};
 // After what every tool has, the rows of the one that is up.
-constexpr ViewRow kWorkshop[] = {WDX_VIEW_ROWS,   WDX_SURFACE_ROWS, R::Grid,      R::References,  R::Particles,
-                                 R::Ribbons,      R::Events,        R::Geosets,   R::Bones,       R::Depth,
+constexpr ViewRow kWorkshop[] = {WDX_VIEW_ROWS,   WDX_SURFACE_ROWS, WDX_LIGHT_ROWS, R::Grid,      R::References,
+                                 R::Particles,    R::Ribbons,       R::Events,    R::Geosets,     R::Bones,
+                                 R::Depth,
                                  R::ExtentsBoxes, R::SoftMarks,     R::ExplodedView, R::PieceLook, R::PortraitMask,
                                  R::Thirds,       R::PortraitLighting};
 
@@ -175,6 +185,7 @@ constexpr ViewRow kWorkshop[] = {WDX_VIEW_ROWS,   WDX_SURFACE_ROWS, R::Grid,    
 #undef WDX_FOUR_ROWS
 #undef WDX_WIRE_ROWS
 #undef WDX_SURFACE_ROWS
+#undef WDX_LIGHT_ROWS
 #undef WDX_EMPHASIS_ROWS
 
 constexpr u32 kEffectFlags = kShowParticles | kShowRibbons;

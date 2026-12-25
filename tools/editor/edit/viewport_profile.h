@@ -35,6 +35,7 @@ enum class ViewRow : u8 {
     AutoCamera,   ///< Animations': navigating the model camera keys it.
     ViewCube,
     Sensitivity, ///< Camera Sensitivity ▸: one for every workspace, saved in `[Input]`.
+    Background,  ///< The colour behind the scene, the Settings page's own.
     // ---- Shading: drawn how. The four surfaces, then a workspace's own.
     Shaded,
     Unshaded,
@@ -49,8 +50,10 @@ enum class ViewRow : u8 {
     NormalMaps, ///< Normals: clay with the normal maps back in.
     WeightOpacity,
     WeightContours,
+    Exposure, ///< The Settings page's own; greyed where nothing is tone mapped.
+    Lighting, ///< Lighting ▸: what the game in view has to light it by.
     WrittenAs,
-    DebugViews, ///< Debug View ▸, one of the design's two submenus.
+    DebugViews, ///< Debug View ▸.
     Lod,
     // ---- Show: what else is drawn.
     Grid,

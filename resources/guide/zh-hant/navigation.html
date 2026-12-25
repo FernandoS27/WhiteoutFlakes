@@ -460,7 +460,7 @@
 <h3 id="menu-view">第一塊標牌：檢視透過什麼觀看</h3>
 <div class="cols">
   <figure class="cut">
-    <img src="../img/view-bar-view.webp" width="233" height="130" loading="lazy" alt="第一塊標牌的選單：「透視」、「正交」和「視角方塊」。">
+    <img src="../img/view-bar-view.webp" width="233" height="160" loading="lazy" alt="第一塊標牌的選單：「透視」、「正交」、「視角方塊」、「攝影機靈敏度」和背景顏色的色塊。">
     <figcaption>一個自己沒有攝影機的模型。</figcaption>
   </figure>
   <div class="tw">
@@ -471,6 +471,7 @@
         <tr><td>模型的攝影機</td><td>模型自己的每一台攝影機，依名稱列在「透視」下方。模型沒有攝影機時不會出現。參見<a href="#cameras">模型攝影機</a>。</td></tr>
         <tr><td><span class="ui">視角方塊</span></td><td>是否繪製視角方塊。</td></tr>
         <tr><td><span class="ui">攝影機靈敏度</span></td><td>滑鼠移動使視圖轉動和平移的幅度、滾輪每一格的縮放幅度，以及飛行鍵移動視圖的速度：各有一個滑桿，範圍 10% 到 1000%。<span class="ui">重設</span>將四項全部恢復為 100%。這一設定對所有工作區通用。</td></tr>
+        <tr><td><span class="ui">背景</span></td><td>模型背後的顏色：按一下色塊即可選擇。它就是設定視窗裡的那個顏色，對所有工作區通用。特效舞台的背景為<span class="ui">場景顏色</span>時才會顯示它。</td></tr>
       </tbody>
     </table>
   </div>
@@ -480,7 +481,7 @@
 <p>一種表面，加上畫在它上面的邊。表面是四種之一，<span class="ui">邊</span>則是一個開關，疊在當下選用的那種表面上，所以四種表面加一個開關能畫出八種畫面。</p>
 <div class="cols">
   <figure class="cut">
-    <img src="../img/view-bar-shading.webp" width="281" height="211" loading="lazy" alt="第二塊標牌的選單：「著色」、「無著色」、「素模」和「半透明」，接著是「邊」，再來是「偵錯檢視」和一排細節層次按鈕。">
+    <img src="../img/view-bar-shading.webp" width="332" height="260" loading="lazy" alt="第二塊標牌的選單：「著色」、「無著色」、「素模」和「半透明」，接著是「邊」和「頂點」，再來是「曝光」滑桿和「光照」，最後是「偵錯檢視」和一排細節層次按鈕。">
     <figcaption>預覽模式下的第二塊標牌。</figcaption>
   </figure>
   <div class="tw">
@@ -491,6 +492,8 @@
         <tr><td><span class="ui">素模</span></td><td>帶光照的灰色：只看形狀，不含紋理。</td></tr>
         <tr><td><span class="ui">半透明</span></td><td>半透明的灰色面，所以內部或後方的東西看得見。</td></tr>
         <tr><td><span class="ui">邊</span><br><kbd>F4</kbd></td><td>網格的邊，畫在表面之上。疊在一般表面上時，背面的邊會被遮住；疊在<span class="ui">半透明</span>上時則什麼都不會被遮住，這個組合就是線框，按 <kbd>F3</kbd> 可切換過去，再按一次切回來。</td></tr>
+        <tr><td><span class="ui">曝光</span></td><td>畫面的明亮程度，從 0 到 3。<span class="ui">重設</span>將它恢復為 1。魔獸世界、Diablo III 和經典版魔獸爭霸 III 的繪製不使用曝光，所以對它們這一項變灰。</td></tr>
+        <tr><td><span class="ui">光照</span></td><td>照亮模型的光，因遊戲而異。魔獸爭霸 III、星海爭霸 II、暴雪英霸和 Diablo III 可選<span class="ui">遊戲內</span>、<span class="ui">登入畫面</span>或<span class="ui">動態</span>。魔獸爭霸 III 還有<span class="ui">一天時刻</span>、<span class="ui">DNC 模型</span>、<span class="ui">IBL</span>和<span class="ui">陰影</span>；星海爭霸 II 和暴雪英霸還有地形組的光照。魔獸世界有所在區域的光照、一天中的時間和陰影。這些就是該遊戲自己的設定頁上的設定，每個工作區都有。其他遊戲只有一種光照，所以沒有這一項。</td></tr>
         <tr><td><span class="ui">偵錯檢視</span></td><td>一次顯示模型材質的一個通道：法線、粗糙度、金屬度、隊伍顏色遮罩等等，以及透過每一組紋理座標顯示的棋盤格。清單是配合模型材質的那一份，第一行會寫明是哪一份。通道會取代表面的位置，直到再次選擇某種表面為止。</td></tr>
         <tr><td><span class="ui">細節層次</span></td><td>繪製哪一個細節層次：依模型在螢幕上的大小決定，或強制使用某一層，這時標牌會在表面名稱之後寫出該層。在編輯模式下，文件只保存細節最完整的那一層，所以這個項目只出現在<span class="ui">預覽</span>和<span class="ui">網格</span>中，它繪製的層次就是匯出時將寫出的那一層。如果匯出只寫第一層而不寫其他層，它會呈灰色，原因寫在工具提示裡。</td></tr>
       </tbody>

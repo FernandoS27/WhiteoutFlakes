@@ -27,9 +27,17 @@
 #include "number_fields.h"
 #include "renderer/core/debug_view.h"
 #include "renderer/model/model_instance.h"
+#include "renderer/model/model_loader.h"
 #include "renderer/render_service.h"
+#include "renderer/scene_manager.h"
+#include "renderer/shadow/shadow_service.h"
+#if WDX_ENABLE_M3
+#include "renderer/profiles/sc2_heroes/sc2_light_rig.h"
+#endif
 #include "settings_ini.h"
 #include "ui/form_kit.h"
+#include "ui/lighting_rows.h"
+#include "ui/setting_rows.h"
 #include "ui/ui_context.h"
 #include "ui/ui_frame.h"
 #include "ui/ui_layout.h"
@@ -63,9 +71,10 @@ constexpr const char* kViewPopup = "##viewport.view";
 constexpr const char* kShadingPopup = "##viewport.shading";
 constexpr const char* kShowPopup = "##viewport.show";
 constexpr const char* kHiddenPopup = "##viewport.hidden";
-// The two submenus, by an id of their own: a shot opens them whatever the
-// language their labels are in.
+// The submenus, by an id of their own: a shot opens them whatever the language
+// their labels are in.
 constexpr const char* kDebugMenu = "###viewport.debug";
+constexpr const char* kLightingMenu = "###viewport.lighting";
 constexpr const char* kGeosetsMenu = "###viewport.geosets";
 constexpr const char* kSensitivityMenu = "###viewport.sensitivity";
 constexpr const char* kReferencesMenu = "###viewport.references";
@@ -175,6 +184,19 @@ i32 PickLine(const char* label, std::span<const char* const> choices, i32 curren
             ImGui::PopStyleColor();
     }
     return picked;
+}
+
+/// Whether @p game has a setting its models are lit by: the others are lit one
+/// way, by a light of their own.
+bool HasLighting(ProductId game) {
+    switch (game) {
+    case ProductId::D2r:
+    case ProductId::D4:
+    case ProductId::Overwatch:
+        return false;
+    default:
+        return true;
+    }
 }
 
 void ItemTip(const char* key) {
@@ -464,6 +486,8 @@ void ViewportMenu::BuildMenu(ViewMenu menu, const Frame& frame) {
         if (const std::optional<WorkshopState::Tool> tool = ToolOf(row);
             tool && !(frame.session && ctx_.app.Edit().Workshop().tool == *tool))
             continue;
+        if (row == ViewRow::Lighting && !HasLighting(ctx_.app.Service().SceneAt(ctx_.app.ViewScene()).Product()))
+            continue;
         // An `.m3` export writes no ladder, so there is no level to preview.
         if (row == ViewRow::Lod && frame.session && !edit::WritesLevelLadder(frame.session->DrawnProfile()))
             continue;
@@ -572,6 +596,21 @@ void ViewportMenu::BuildRow(ViewRow row, const Frame& frame) {
     case ViewRow::Sensitivity:
         BuildSensitivity();
         break;
+    case ViewRow::Background: {
+        // The stage is drawn on a backdrop of its own unless that is this one.
+        const bool covered = frame.workspace == Workspace::Effects && session &&
+                             session->EffectView().backdrop != edit::EffectBackdrop::Scene;
+        ImGui::BeginGroup();
+        ImGui::BeginDisabled(covered);
+        if (ui::BackgroundRow(app.Service().Settings(), /*swatchAlone=*/true))
+            ctx_.MarkSettingsDirty();
+        ImGui::EndDisabled();
+        ImGui::EndGroup();
+        if (covered && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+            ImGui::SetTooltip("%s",
+                              i18n::Formatted("viewport.view.background.stage", T("effects.backdrop.scene")).c_str());
+        break;
+    }
 
     // ---- Shading --------------------------------------------------------------
     case ViewRow::Shaded:
@@ -645,6 +684,12 @@ void ViewportMenu::BuildRow(ViewRow row, const Frame& frame) {
     case ViewRow::WeightContours:
         if (session)
             ImGui::MenuItem(label, nullptr, &session->SkinView().contours);
+        break;
+    case ViewRow::Exposure:
+        BuildExposure(frame);
+        break;
+    case ViewRow::Lighting:
+        BuildLighting();
         break;
     case ViewRow::WrittenAs:
         if (session)
@@ -1146,6 +1191,122 @@ void ViewportMenu::BuildDebugViews(const Frame& frame) {
             ctx_.MarkSettingsDirty();
         }
     }
+    ImGui::EndMenu();
+}
+
+void ViewportMenu::BuildExposure(const Frame& frame) {
+    ViewerApp& app = ctx_.app;
+    renderer::RenderService& service = app.Service();
+    renderer::RenderSettings& settings = service.Settings();
+    const bool mapped = ui::TakesExposure(service, service.SceneAt(app.ViewScene()));
+    const bool lit = renderer::core::ResolveDebugFrameView(frame.resolved.view).tonemap;
+    ImGui::BeginGroup();
+    ImGui::BeginDisabled(!mapped || !lit);
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7.0f);
+    if (ui::SettingSlider(settings, settings::kExposure))
+        ctx_.MarkSettingsDirty();
+    // A slider this short cannot be put back on the game's own by hand.
+    ImGui::SameLine();
+    ImGui::BeginDisabled(settings.GetTonemapExposure() == settings::kExposure.resetValue);
+    if (ImGui::SmallButton(T("viewport.sensitivity.reset"))) {
+        settings::Reset(settings, settings::kExposure);
+        ctx_.MarkSettingsDirty();
+    }
+    ImGui::EndDisabled();
+    ImGui::EndDisabled();
+    ImGui::EndGroup();
+    if (!ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        return;
+    if (!mapped)
+        ImGui::SetTooltip("%s", T("viewport.shading.exposure.not_mapped"));
+    else if (!lit)
+        ImGui::SetTooltip("%s", i18n::Formatted("viewport.shading.exposure.by_surface", ViewName(frame.resolved.view)).c_str());
+}
+
+void ViewportMenu::BuildLighting() {
+    const std::string label = std::string(T("toolbar.lighting")) + kLightingMenu;
+    if (shotSubmenu_ == ShotSubmenu::Lighting)
+        ImGui::OpenPopup(kLightingMenu, ImGuiPopupFlags_NoReopen);
+    if (!ImGui::BeginMenu(label.c_str()))
+        return;
+    renderer::RenderService& service = ctx_.app.Service();
+    renderer::RenderSettings& settings = service.Settings();
+    const renderer::SceneManager& scene = service.SceneAt(ctx_.app.ViewScene());
+    const ProductId game = scene.Product();
+    bool changed = false;
+
+    const bool wow = game == ProductId::Wow;
+    if (!wow) {
+        // The Look group's combo, as ticks: the submenu is already its list.
+        // The menu stays, so one can be held against another.
+        const auto mode = static_cast<usize>(settings.GetLightingMode());
+        for (usize i = 0; i < ui::kLightingModeKeys.size(); ++i) {
+            if (ImGui::MenuItem(T(ui::kLightingModeKeys[i]), nullptr, i == mode) && i != mode) {
+                settings.SetLightingMode(static_cast<LightingMode>(i));
+                changed = true;
+            }
+        }
+    }
+    // Only In Game is lit by the game's own light: the others bring theirs.
+    const bool own = settings.GetLightingMode() == LightingMode::InGame;
+    const auto rows = [&changed](bool enabled, const std::string& why, const auto& draw) {
+        ImGui::BeginGroup();
+        ImGui::BeginDisabled(!enabled);
+        changed |= draw();
+        ImGui::EndDisabled();
+        ImGui::EndGroup();
+        if (!enabled && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+            ImGui::SetTooltip("%s", why.c_str());
+    };
+    const std::string inGameOnly = i18n::Formatted("viewport.shading.lighting.mode_only", T("lighting.ingame"));
+
+    // A pick from a combo closes its list, which BuildMenu's flag would hold
+    // open; the menu under it stays.
+    ImGui::PushItemFlag(ImGuiItemFlags_AutoClosePopups, true);
+    ImGui::PushItemWidth(ui::kSettingsWideFieldWidth);
+    switch (game) {
+    case ProductId::Sc2:
+        ImGui::Separator();
+        rows(own, inGameOnly, [&] {
+#if WDX_ENABLE_M3
+            return ui::Sc2TilesetRows(service, service.Loader().Sc2LightRigs().Heroes());
+#else
+            return false;
+#endif
+        });
+        break;
+    case ProductId::Wow:
+        changed |= ui::WowLightRows(service);
+        ImGui::Separator();
+        changed |= ui::WowShadowRow(settings);
+        changed |= ui::WowSsaoRow(settings);
+        changed |= ui::SettingCheckbox(settings, settings::kM2ModelLights);
+        changed |= ui::SettingCheckbox(settings, settings::kWowZoneFog);
+        break;
+    case ProductId::Neutral:
+    case ProductId::Wc3: {
+        // An empty scene is drawn as Warcraft III's.
+        const bool hd = service.EffectiveRenderMode(scene) == RenderMode::HD;
+        const auto* shadows = service.GetShadowService();
+        ImGui::Separator();
+        // The sun's shadows fall by the hour, whatever lights the model.
+        rows(own || (hd && shadows && shadows->IsEnabled()), inGameOnly,
+             [&] { return ui::Wc3TimeOfDayRows(service); });
+        rows(own, inGameOnly, [&] { return ui::Wc3LightRigRows(service); });
+        ImGui::Separator();
+        rows(hd, T("viewport.shading.lighting.hd_only"), [&] {
+            const bool probes = ui::Wc3IblRow(settings);
+            return ui::Wc3ShadowRow(service) || probes;
+        });
+        break;
+    }
+    default:
+        break;
+    }
+    ImGui::PopItemWidth();
+    ImGui::PopItemFlag();
+    if (changed)
+        ctx_.MarkSettingsDirty();
     ImGui::EndMenu();
 }
 

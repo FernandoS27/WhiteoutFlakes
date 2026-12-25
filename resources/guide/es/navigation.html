@@ -460,7 +460,7 @@
 <h3 id="menu-view">La primera placa: desde dónde mira la vista</h3>
 <div class="cols">
   <figure class="cut">
-    <img src="../img/view-bar-view.webp" width="233" height="130" loading="lazy" alt="El menú de la primera placa: Perspectiva, Ortográfica y Cubo de vista.">
+    <img src="../img/view-bar-view.webp" width="233" height="160" loading="lazy" alt="El menú de la primera placa: Perspectiva, Ortográfica, Cubo de vista, Sensibilidad de cámara y una muestra del color de fondo.">
     <figcaption>Un modelo sin cámaras propias.</figcaption>
   </figure>
   <div class="tw">
@@ -471,6 +471,7 @@
         <tr><td>Las cámaras del modelo</td><td>Cada una de las cámaras propias del modelo, por su nombre, debajo de Perspectiva. No aparecen cuando no tiene ninguna. Véase <a href="#cameras">Cámaras del modelo</a>.</td></tr>
         <tr><td><span class="ui">Cubo de vista</span></td><td>Si se dibuja el Cubo de vista.</td></tr>
         <tr><td><span class="ui">Sensibilidad de cámara</span></td><td>Cuánto gira y desplaza la vista un movimiento del ratón, cuánto la acerca una muesca de la rueda y con qué rapidez la mueven las teclas de vuelo: un control deslizante para cada uno, del 10 % al 1000 %. <span class="ui">Restablecer</span> devuelve los cuatro al 100 %. Es un único ajuste para todos los espacios de trabajo.</td></tr>
+        <tr><td><span class="ui">Fondo</span></td><td>El color que hay detrás del modelo: haz clic en la muestra para elegir uno. Es el mismo de la ventana de Ajustes, para todos los espacios de trabajo. El escenario de Efectos lo muestra cuando su fondo es <span class="ui">Color de la escena</span>.</td></tr>
       </tbody>
     </table>
   </div>
@@ -480,7 +481,7 @@
 <p>Una superficie, y aristas sobre ella. La superficie es una de cuatro, y <span class="ui">Aristas</span> es un interruptor que se superpone a la que esté puesta, así que cuatro superficies y un interruptor dibujan ocho imágenes.</p>
 <div class="cols">
   <figure class="cut">
-    <img src="../img/view-bar-shading.webp" width="281" height="211" loading="lazy" alt="El menú de la segunda placa: Sombreado, Sin sombreado, Arcilla y Semitransparente, luego Aristas, luego Vista de depuración y una fila de botones de LOD.">
+    <img src="../img/view-bar-shading.webp" width="332" height="260" loading="lazy" alt="El menú de la segunda placa: Sombreado, Sin sombreado, Arcilla y Semitransparente, luego Aristas y Vértices, luego un control deslizante de Exposición e Iluminación, luego Vista de depuración y una fila de botones de LOD.">
     <figcaption>La segunda placa en el modo de vista previa.</figcaption>
   </figure>
   <div class="tw">
@@ -491,6 +492,8 @@
         <tr><td><span class="ui">Arcilla</span></td><td>Gris iluminado: la forma, sin las texturas.</td></tr>
         <tr><td><span class="ui">Semitransparente</span></td><td>Caras grises translúcidas, para que se vea lo que hay dentro o detrás.</td></tr>
         <tr><td><span class="ui">Aristas</span><br><kbd>F4</kbd></td><td>Las aristas de la malla, dibujadas sobre la superficie. Sobre una superficie, el lado de atrás queda oculto; sobre <span class="ui">Semitransparente</span> no se oculta nada, y esa pareja es la malla de alambre, a la que <kbd>F3</kbd> va y de la que vuelve.</td></tr>
+        <tr><td><span class="ui">Exposición</span></td><td>Lo clara que sale la imagen, de 0 a 3. <span class="ui">Restablecer</span> la devuelve a 1. World of Warcraft, Diablo III y el Warcraft III clásico se dibujan sin ella, así que con ellos la fila queda en gris.</td></tr>
+        <tr><td><span class="ui">Iluminación</span></td><td>Lo que ilumina el modelo, según su juego. Para Warcraft III, StarCraft II, Heroes of the Storm y Diablo III es <span class="ui">En juego</span>, <span class="ui">Glue</span> o <span class="ui">Dinámica</span>. Warcraft III añade <span class="ui">Hora del día</span>, <span class="ui">Modelo DNC</span>, <span class="ui">IBL</span> y <span class="ui">Sombras</span>; StarCraft II y Heroes añaden la luz de un tileset. World of Warcraft tiene la luz de su zona, la hora del día y las sombras. Son los ajustes de la propia página del juego en Ajustes, y están en todos los espacios de trabajo. Los demás juegos tienen una sola luz, así que la fila no aparece.</td></tr>
         <tr><td><span class="ui">Vista de depuración</span></td><td>Un canal de los materiales del modelo cada vez: normales, rugosidad, metalicidad, la máscara de color de equipo y más, y un ajedrez por cada conjunto de coordenadas de textura. La lista es la que corresponde a los materiales del modelo, y su primera línea dice cuál. Un canal ocupa el lugar de la superficie hasta que se vuelve a elegir una superficie.</td></tr>
         <tr><td><span class="ui">LOD</span></td><td>Qué nivel de detalle se dibuja: según el tamaño del modelo en pantalla, o un nivel forzado, que la placa nombra entonces después de la superficie. En el modo de edición un documento solo contiene el nivel de máximo detalle, así que la fila solo está en <span class="ui">Vista previa</span> y en <span class="ui">Malla</span>, y un nivel que dibuja es ese nivel tal como lo escribirá la exportación. Aparece en gris, con el motivo en su descripción emergente, cuando la exportación no escribe más nivel que el primero.</td></tr>
       </tbody>

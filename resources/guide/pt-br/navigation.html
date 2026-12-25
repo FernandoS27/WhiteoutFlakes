@@ -460,7 +460,7 @@
 <h3 id="menu-view">A primeira placa: através do que a vista olha</h3>
 <div class="cols">
   <figure class="cut">
-    <img src="../img/view-bar-view.webp" width="233" height="130" loading="lazy" alt="O menu da primeira placa: Perspectiva, Ortográfica e Cubo de Visão.">
+    <img src="../img/view-bar-view.webp" width="233" height="160" loading="lazy" alt="O menu da primeira placa: Perspectiva, Ortográfica, Cubo de Visão, Sensibilidade da câmera e uma amostra da cor de fundo.">
     <figcaption>Um modelo sem câmeras próprias.</figcaption>
   </figure>
   <div class="tw">
@@ -471,6 +471,7 @@
         <tr><td>As câmeras do modelo</td><td>Cada uma das câmeras do próprio modelo, pelo nome, abaixo de Perspectiva. Ausente quando ele não tem nenhuma. Veja <a href="#cameras">Câmeras do modelo</a>.</td></tr>
         <tr><td><span class="ui">Cubo de Visão</span></td><td>Se o Cubo de Visão é desenhado.</td></tr>
         <tr><td><span class="ui">Sensibilidade da câmera</span></td><td>Quanto um movimento do mouse gira e desloca a vista, quanto um clique da roda do mouse a aproxima e com que rapidez as teclas de voo a movem: um controle deslizante para cada um, de 10% a 1000%. <span class="ui">Redefinir</span> volta os quatro para 100%. É uma única configuração para todos os espaços de trabalho.</td></tr>
+        <tr><td><span class="ui">Fundo</span></td><td>A cor atrás do modelo: clique na amostra para escolher uma. É a mesma da janela de configurações, para todos os espaços de trabalho. O palco de Efeitos a mostra quando o fundo dele é <span class="ui">Cor da cena</span>.</td></tr>
       </tbody>
     </table>
   </div>
@@ -480,7 +481,7 @@
 <p>Uma superfície, e arestas sobre ela. A superfície é uma de quatro, e <span class="ui">Arestas</span> é um interruptor que fica por cima da que estiver ativa, então quatro superfícies e um interruptor desenham oito imagens.</p>
 <div class="cols">
   <figure class="cut">
-    <img src="../img/view-bar-shading.webp" width="281" height="211" loading="lazy" alt="O menu da segunda placa: Sombreado, Sem sombreamento, Argila e Semitransparente, depois Arestas, depois Visão de Depuração e uma linha de botões de LOD.">
+    <img src="../img/view-bar-shading.webp" width="332" height="260" loading="lazy" alt="O menu da segunda placa: Sombreado, Sem sombreamento, Argila e Semitransparente, depois Arestas e Vértices, depois um controle deslizante de Exposição e Iluminação, depois Visão de Depuração e uma linha de botões de LOD.">
     <figcaption>A segunda placa no modo de visualização.</figcaption>
   </figure>
   <div class="tw">
@@ -491,6 +492,8 @@
         <tr><td><span class="ui">Argila</span></td><td>Cinza iluminado: a forma, sem as texturas.</td></tr>
         <tr><td><span class="ui">Semitransparente</span></td><td>Faces cinza translúcidas, para que apareça o que está dentro ou atrás.</td></tr>
         <tr><td><span class="ui">Arestas</span><br><kbd>F4</kbd></td><td>As arestas da malha, desenhadas sobre a superfície. Sobre uma superfície, o lado de trás fica oculto; sobre <span class="ui">Semitransparente</span>, nada fica, e esse par é o aramado, para o qual <kbd>F3</kbd> vai e do qual volta.</td></tr>
+        <tr><td><span class="ui">Exposição</span></td><td>O quanto a imagem sai clara, de 0 a 3. <span class="ui">Redefinir</span> volta para 1. World of Warcraft, Diablo III e o Warcraft III clássico são desenhados sem ela, então a linha fica em cinza com eles.</td></tr>
+        <tr><td><span class="ui">Iluminação</span></td><td>O que ilumina o modelo, conforme o jogo. Em Warcraft III, StarCraft II, Heroes of the Storm e Diablo III é <span class="ui">No Jogo</span>, <span class="ui">Tela de Seleção</span> ou <span class="ui">Dinâmica</span>. Warcraft III acrescenta <span class="ui">Hora do Dia</span>, <span class="ui">Modelo DNC</span>, <span class="ui">IBL</span> e <span class="ui">Sombras</span>; StarCraft II e Heroes acrescentam a luz de um tileset. World of Warcraft tem a luz da zona, a hora do dia e as sombras. São as configurações da página do próprio jogo, e todos os espaços de trabalho as têm. Os outros jogos têm uma luz só, então a linha fica ausente.</td></tr>
         <tr><td><span class="ui">Visão de Depuração</span></td><td>Um canal dos materiais do modelo por vez: normais, rugosidade, metalicidade, a máscara de cor do time e outros, e um xadrez em cada conjunto de coordenadas de textura. A lista é a que serve para os materiais do modelo, e a primeira linha dela diz qual. Um canal toma o lugar da superfície até que uma superfície seja escolhida de novo.</td></tr>
         <tr><td><span class="ui">LOD</span></td><td>Qual nível de detalhe é desenhado: pelo tamanho do modelo na tela, ou um nível forçado, que a placa então nomeia depois da superfície. No modo de edição um documento guarda só o nível de detalhe completo, então a linha só existe em <span class="ui">Visualização</span> e em <span class="ui">Malha</span>, e um nível que ela desenha é aquele nível como a exportação o gravará. Fica em cinza, com o motivo na dica, onde a exportação não grava nenhum nível além do primeiro.</td></tr>
       </tbody>

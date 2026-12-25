@@ -16,6 +16,10 @@ bool SettingCheckbox(renderer::RenderSettings& settings, const settings::BoolSet
 /// A slider over the descriptor's range and format. True when moved.
 bool SettingSlider(renderer::RenderSettings& settings, const settings::FloatSetting& setting);
 
+/// The colour behind the scene: a field for each channel beside its swatch, or
+/// the swatch alone for a menu. True when changed.
+bool BackgroundRow(renderer::RenderSettings& settings, bool swatchAlone = false);
+
 /// What a conversion to WEM optimizes, a checkbox a step, and whether entering
 /// Edit Mode asks: the Settings page's rows, and the ones Edit asks with. True
 /// when one changed.

@@ -460,7 +460,7 @@
 <h3 id="menu-view">1 つ目のプレート：ビューが何を通して見るか</h3>
 <div class="cols">
   <figure class="cut">
-    <img src="../img/view-bar-view.webp" width="233" height="130" loading="lazy" alt="1 つ目のプレートのメニュー。「パース」「平行投影」「ビューキューブ」がある。">
+    <img src="../img/view-bar-view.webp" width="233" height="160" loading="lazy" alt="1 つ目のプレートのメニュー。「パース」「平行投影」「ビューキューブ」「カメラ感度」と、背景色の見本がある。">
     <figcaption>自前のカメラを持たないモデル。</figcaption>
   </figure>
   <div class="tw">
@@ -471,6 +471,7 @@
         <tr><td>モデルのカメラ</td><td>モデル自身の各カメラ。「パース」の下に名前で並びます。カメラがなければ表示されません。<a href="#cameras">モデルのカメラ</a>を参照。</td></tr>
         <tr><td><span class="ui">ビューキューブ</span></td><td>ビューキューブを描くかどうか。</td></tr>
         <tr><td><span class="ui">カメラ感度</span></td><td>マウスの動きでビューが回る量とずれる量、ホイール 1 ノッチのズーム量、飛行キーでビューが動く速さを、それぞれのスライダーで 10% から 1000% の間で決めます。<span class="ui">リセット</span>で 4 つすべてが 100% に戻ります。設定はすべてのワークスペースで共通です。</td></tr>
+        <tr><td><span class="ui">背景</span></td><td>モデルの後ろの色です。見本をクリックして選びます。設定ウィンドウの背景と同じもので、すべてのワークスペースで共通です。エフェクトのステージでは、背景が<span class="ui">シーンの色</span>のときに表示されます。</td></tr>
       </tbody>
     </table>
   </div>
@@ -480,7 +481,7 @@
 <p>サーフェスと、その上のエッジです。サーフェスは 4 種類のうちの 1 つで、<span class="ui">エッジ</span>は、どのサーフェスが出ていてもその上に重なるスイッチです。そのため、4 つのサーフェスと 1 つのスイッチで、8 通りの絵が描かれます。</p>
 <div class="cols">
   <figure class="cut">
-    <img src="../img/view-bar-shading.webp" width="281" height="211" loading="lazy" alt="2 つ目のプレートのメニュー。「シェーディング」「シェーディングなし」「クレイ」「半透明」、次に「エッジ」、その次に「デバッグビュー」と LOD ボタンの列がある。">
+    <img src="../img/view-bar-shading.webp" width="332" height="260" loading="lazy" alt="2 つ目のプレートのメニュー。「シェーディング」「シェーディングなし」「クレイ」「半透明」、次に「エッジ」と「頂点」、その次に「露出」のスライダーと「ライティング」、最後に「デバッグビュー」と LOD ボタンの列がある。">
     <figcaption>プレビューモードの 2 つ目のプレート。</figcaption>
   </figure>
   <div class="tw">
@@ -491,6 +492,8 @@
         <tr><td><span class="ui">クレイ</span></td><td>ライティングされたグレー。テクスチャを除いた、形だけを表示します。</td></tr>
         <tr><td><span class="ui">半透明</span></td><td>半透明のグレーの面。内側や裏側にあるものが見えます。</td></tr>
         <tr><td><span class="ui">エッジ</span><br><kbd>F4</kbd></td><td>メッシュのエッジを、サーフェスの上に描きます。サーフェスの上では裏側は隠れますが、<span class="ui">半透明</span>の上では何も隠れません。この組み合わせがワイヤーフレームで、<kbd>F3</kbd> でそこへ切り替わり、もう一度押すと戻ります。</td></tr>
+        <tr><td><span class="ui">露出</span></td><td>画面の明るさを 0 から 3 の間で決めます。<span class="ui">リセット</span>で 1 に戻ります。World of Warcraft、Diablo III、クラシック版 Warcraft III は露出を使わずに描画されるので、この行はグレー表示になります。</td></tr>
+        <tr><td><span class="ui">ライティング</span></td><td>モデルを照らすものを、ゲームごとに決めます。Warcraft III、StarCraft II、Heroes of the Storm、Diablo III では<span class="ui">ゲーム内</span>、<span class="ui">グルー</span>、<span class="ui">ダイナミック</span>のいずれかです。Warcraft III にはさらに<span class="ui">時刻</span>、<span class="ui">DNC モデル</span>、<span class="ui">IBL</span>、<span class="ui">シャドウ</span>があり、StarCraft II と Heroes にはタイルセットのライトがあります。World of Warcraft にはゾーンのライト、時刻、影があります。どれもそのゲームの設定ページと同じ設定で、すべてのワークスペースにあります。ほかのゲームはライトが 1 つだけなので、この行はありません。</td></tr>
         <tr><td><span class="ui">デバッグビュー</span></td><td>モデルのマテリアルのチャンネルを、1 つずつ表示します。法線、ラフネス、メタルネス、チームカラーマスクなどのほか、テクスチャ座標の各セットを通したチェッカーボードもあります。リストはモデルのマテリアルに合ったもので、その最初の行に、どれであるかが示されます。チャンネルは、サーフェスを選び直すまで、サーフェスの代わりに表示されます。</td></tr>
         <tr><td><span class="ui">LOD</span></td><td>どの詳細レベルを描くか。画面上のモデルの大きさに応じて決めるか、1 つのレベルに固定します。固定したレベルは、プレートのサーフェス名の後ろに表示されます。編集モードでは、ドキュメントは最高詳細のレベルだけを保持します。そのため、この行があるのは<span class="ui">プレビュー</span>と<span class="ui">メッシュ</span>だけで、そこで描かれるレベルは、書き出しで書かれるとおりのそのレベルです。書き出しが最初のレベルしか書かない場合は、グレー表示になり、ツールチップに理由が示されます。</td></tr>
       </tbody>

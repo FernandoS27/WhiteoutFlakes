@@ -460,7 +460,7 @@
 <h3 id="menu-view">첫 번째 플레이트: 뷰가 무엇을 통해 보는지</h3>
 <div class="cols">
   <figure class="cut">
-    <img src="../img/view-bar-view.webp" width="233" height="130" loading="lazy" alt="첫 번째 플레이트의 메뉴: 원근, 직교, 뷰 큐브.">
+    <img src="../img/view-bar-view.webp" width="233" height="160" loading="lazy" alt="첫 번째 플레이트의 메뉴: 원근, 직교, 뷰 큐브, 카메라 감도, 배경색 견본.">
     <figcaption>자체 카메라가 없는 모델.</figcaption>
   </figure>
   <div class="tw">
@@ -471,6 +471,7 @@
         <tr><td>모델의 카메라</td><td>모델 자체의 카메라가 원근 아래에 이름으로 하나씩 나옵니다. 카메라가 없으면 나오지 않습니다. <a href="#cameras">모델 카메라</a>를 보세요.</td></tr>
         <tr><td><span class="ui">뷰 큐브</span></td><td>뷰 큐브를 그릴지 여부.</td></tr>
         <tr><td><span class="ui">카메라 감도</span></td><td>마우스 움직임으로 뷰가 회전하고 이동하는 정도, 휠 한 칸으로 확대/축소되는 정도, 비행 키로 뷰가 움직이는 속도를 각각의 슬라이더로 10%에서 1000%까지 정합니다. <span class="ui">초기화</span>은 네 가지를 모두 100%로 되돌립니다. 이 설정은 모든 작업 공간에 공통입니다.</td></tr>
+        <tr><td><span class="ui">배경</span></td><td>모델 뒤의 색입니다. 견본을 클릭해 고릅니다. 설정 창의 배경색과 같은 것으로, 모든 작업 공간에 공통입니다. 효과의 무대는 배경이 <span class="ui">장면 색</span>일 때 이 색을 보여 줍니다.</td></tr>
       </tbody>
     </table>
   </div>
@@ -480,7 +481,7 @@
 <p>표면 하나와 그 위의 모서리입니다. 표면은 네 가지 가운데 하나이고, <span class="ui">모서리</span>는 어느 표면이 올라와 있든 그 위에 겹치는 스위치입니다. 그래서 표면 넷과 스위치 하나가 여덟 가지 그림을 그립니다.</p>
 <div class="cols">
   <figure class="cut">
-    <img src="../img/view-bar-shading.webp" width="281" height="211" loading="lazy" alt="두 번째 플레이트의 메뉴: 셰이딩, 셰이딩 없음, 클레이, 반투명, 그다음 모서리, 그다음 디버그 뷰와 LOD 버튼 한 줄.">
+    <img src="../img/view-bar-shading.webp" width="332" height="260" loading="lazy" alt="두 번째 플레이트의 메뉴: 셰이딩, 셰이딩 없음, 클레이, 반투명, 그다음 모서리와 정점, 그다음 노출 슬라이더와 조명, 그다음 디버그 뷰와 LOD 버튼 한 줄.">
     <figcaption>미리보기 모드의 두 번째 플레이트.</figcaption>
   </figure>
   <div class="tw">
@@ -491,6 +492,8 @@
         <tr><td><span class="ui">클레이</span></td><td>조명을 받은 회색: 텍스처를 뺀 형태.</td></tr>
         <tr><td><span class="ui">반투명</span></td><td>반투명한 회색 면. 안이나 뒤에 있는 것이 비쳐 보입니다.</td></tr>
         <tr><td><span class="ui">모서리</span><br><kbd>F4</kbd></td><td>표면 위에 그리는 메시의 모서리. 표면 위에서는 반대쪽이 가려지지만 <span class="ui">반투명</span> 위에서는 아무것도 가려지지 않으며, 이 조합이 와이어프레임입니다. <kbd>F3</kbd> 키로 와이어프레임으로 갔다가 돌아옵니다.</td></tr>
+        <tr><td><span class="ui">노출</span></td><td>화면이 얼마나 밝게 나오는지를 0에서 3까지 정합니다. <span class="ui">초기화</span>은 1로 되돌립니다. World of Warcraft, Diablo III, 클래식 Warcraft III는 노출 없이 그리므로 이 행이 회색으로 비활성화됩니다.</td></tr>
+        <tr><td><span class="ui">조명</span></td><td>모델을 비추는 조명으로, 게임마다 다릅니다. Warcraft III, StarCraft II, Heroes of the Storm, Diablo III에서는 <span class="ui">인게임</span>, <span class="ui">글루</span>, <span class="ui">동적</span> 중 하나입니다. Warcraft III에는 <span class="ui">시간대</span>, <span class="ui">DNC 모델</span>, <span class="ui">IBL</span>, <span class="ui">그림자</span>이 더 있고, StarCraft II와 Heroes에는 타일셋 조명이 더 있습니다. World of Warcraft에는 지역 조명, 시간대, 그림자가 있습니다. 모두 그 게임의 설정 페이지에 있는 설정이며, 모든 작업 공간에 있습니다. 나머지 게임은 조명이 하나뿐이라 이 행이 없습니다.</td></tr>
         <tr><td><span class="ui">디버그 뷰</span></td><td>모델 머티리얼의 채널을 한 번에 하나씩 보여 줍니다. 노멀, 러프니스, 메탈니스, 팀 색상 마스크 등이 있고, 텍스처 좌표 세트마다 체커보드도 있습니다. 목록은 모델의 머티리얼에 맞는 것이 나오며, 첫 줄이 어느 목록인지 알려 줍니다. 채널은 표면을 다시 고를 때까지 표면의 자리를 차지합니다.</td></tr>
         <tr><td><span class="ui">LOD</span></td><td>어느 세부 수준을 그릴지 정합니다. 화면에 보이는 모델의 크기를 따르거나, 한 수준을 강제합니다. 강제한 수준은 플레이트가 표면 이름 뒤에 적습니다. 편집 모드에서 문서는 가장 세밀한 수준 하나만 가지므로, 이 행은 <span class="ui">미리보기</span>와 <span class="ui">메시</span>에만 있고, 거기서 그리는 수준은 내보내기가 쓸 그대로의 수준입니다. 내보내기가 첫 수준 말고는 쓰지 않는 곳에서는 회색으로 비활성화되며, 그 이유는 툴팁에 있습니다.</td></tr>
       </tbody>

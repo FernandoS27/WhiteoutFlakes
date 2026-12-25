@@ -3403,6 +3403,8 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     # Wrapped text, right-to-left lines broken in reading order (LANGUAGE_PACKS_DESIGN.md D20).
     tools/editor/ui/text_layout.cpp
     tools/editor/ui/setting_rows.cpp
+    # What lights the view, for a game's Settings page and the viewport bar both.
+    tools/editor/ui/lighting_rows.cpp
     # Where the chrome is, and therefore where the 3D view is.
     tools/editor/ui/ui_layout.cpp
     # How the user arranged it: the panels' widths, which float, the rail's order.

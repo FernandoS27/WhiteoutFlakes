@@ -1,0 +1,355 @@
+#include "ui/lighting_rows.h"
+
+#include "localization.h"
+#include "number_fields.h"
+#include "renderer/dnc/dnc_catalog.h"
+#include "renderer/dnc/dnc_service.h"
+#include "renderer/model/model_loader.h"
+#include "renderer/render_service.h"
+#include "renderer/render_settings.h"
+#include "renderer/scene_manager.h"
+#include "renderer/shadow/shadow_service.h"
+#if WDX_ENABLE_M2
+#include "renderer/profiles/wow/wow_shadow.h"
+#endif
+#if WDX_ENABLE_M3
+#include "renderer/profiles/sc2_heroes/sc2_light_rig.h"
+#endif
+#include "ui/ui_metrics.h"
+#include "ui/widgets.h"
+
+#include <imgui.h>
+
+#include <algorithm>
+#include <cstdio>
+#include <string>
+#include <string_view>
+
+namespace whiteout::flakes::ui {
+
+namespace dnc = renderer::dnc;
+namespace shadow = renderer::shadow;
+
+namespace {
+
+using renderer::RenderSettings;
+
+constexpr std::array<const char*, 4> kIblKeys = {"ibl.portrait", "ibl.daynight", "ibl.dungeon", "ibl.sunset"};
+/// Off, then one to three cascades.
+constexpr std::array<const char*, 4> kShadowKeys = {"shadow.off", "shadow.1", "shadow.2", "shadow.3"};
+constexpr i32 kMaxShadowCascades = 3;
+
+} // namespace
+
+bool TakesExposure(renderer::RenderService& service, const renderer::SceneManager& scene) {
+    switch (scene.Product()) {
+    case ProductId::Wow:
+    case ProductId::D3:
+        // Both composite in gamma, straight to the picture.
+        return false;
+    case ProductId::Neutral:
+    case ProductId::Wc3:
+        return service.EffectiveRenderMode(scene) == RenderMode::HD || service.EffectiveSceneHdrInSd(scene);
+    default:
+        return true;
+    }
+}
+
+bool Wc3TimeOfDayRows(renderer::RenderService& service) {
+    bool changed = false;
+    if (auto* dnc = service.GetDncService()) {
+        const f32 hoursPerDay = dnc->GetHoursPerDay();
+        f32 tod = dnc->GetTimeOfDay();
+        if (ui::SliderFloat(i18n::tr("settings.general.time_of_day"), &tod, 0.0f, hoursPerDay, "%.2f h",
+                            ImGuiSliderFlags_AlwaysClamp)) {
+            dnc->SetTimeOfDay(tod);
+            changed = true;
+        }
+        bool animating = dnc->GetTodScale() > 0.0f;
+        if (ImGui::Checkbox(i18n::tr("settings.general.animate_tod"), &animating)) {
+            dnc->SetTodScale(animating ? 1.0f : 0.0f);
+            changed = true;
+        }
+    }
+    return changed;
+}
+
+bool Wc3IblRow(RenderSettings& render) {
+    i32 sel = static_cast<i32>(render.GetIblMode());
+    if (!ui::KeyCombo(i18n::tr("settings.general.ibl"), sel, kIblKeys))
+        return false;
+    render.SetIblMode(static_cast<IblMode>(sel));
+    return true;
+}
+
+bool Wc3ShadowRow(renderer::RenderService& service) {
+    auto* shadow = service.GetShadowService();
+    i32 sel = (shadow && shadow->IsEnabled()) ? std::clamp(shadow->Params().cascadeCount, 0, kMaxShadowCascades) : 0;
+    if (!ui::KeyCombo(i18n::tr("settings.general.shadows"), sel, kShadowKeys) || !shadow)
+        return false;
+    shadow::ShadowParams p = shadow->Params();
+    p.enabled = sel > 0;
+    p.cascadeCount = sel > 0 ? sel : 1;
+    shadow->SetParams(p);
+    return true;
+}
+
+bool Wc3LightRigRows(renderer::RenderService& service) {
+    bool changed = false;
+    // The stock DNC set is small and fully enumerable (dnc_catalog.h), so this
+    // is two combos instead of a free-text path: which light rig, and which mod
+    // layer to read it from. A path the catalog does not know — an older ini, a
+    // hand-edited one — still shows and still loads.
+    if (auto* dnc = service.GetDncService()) {
+        const auto catalog = dnc::DncCatalog();
+        const std::string current = dnc->UnitMdlPath();
+        const i32 sel = dnc::DncCatalogIndexOf(current);
+        const dnc::DncVariant variant = dnc::DncVariantOf(current);
+
+        ImGui::SetNextItemWidth(ui::kSettingsWideFieldWidth);
+        const std::string preview = (sel >= 0) ? dnc::DncEntryLabel(catalog[sel]) : current;
+        if (ImGui::BeginCombo(i18n::tr("settings.general.dnc_model"), preview.c_str())) {
+            for (usize i = 0; i < catalog.size(); ++i) {
+                const auto& e = catalog[i];
+                if (ImGui::Selectable(dnc::DncEntryLabel(e).c_str(), static_cast<i32>(i) == sel)) {
+                    dnc->SetUnitMdl(dnc::DncPathForVariant(e.path, variant));
+                    changed = true;
+                }
+                if (ImGui::IsItemHovered()) {
+                    std::string tilesets;
+                    for (const auto& ts : dnc::DncTilesets()) {
+                        if (ts.family != e.family)
+                            continue;
+                        if (!tilesets.empty())
+                            tilesets += ", ";
+                        tilesets += std::string(ts.name);
+                    }
+                    ImGui::SetTooltip("%.*s\n%s %s", static_cast<i32>(e.path.size()), e.path.data(),
+                                      i18n::tr("settings.general.dnc_tilesets"), tilesets.c_str());
+                }
+            }
+            ImGui::EndCombo();
+        }
+        ImGui::SameLine();
+        if (ImGui::Button(i18n::tr("settings.general.dnc_reset"))) {
+            dnc->SetUnitMdl(dnc::DncService::kDefaultUnitMdl);
+            changed = true;
+        }
+
+        // Auto follows the scene's art tier; SD/HD/DE pin the path to one layer.
+        // Only Lordaeron's legacy target rig is SD-only, so the overlay entries
+        // are greyed out rather than hidden.
+        const bool hasSd = sel < 0 || catalog[sel].hasSd;
+        const bool hasHd = sel < 0 || catalog[sel].hasHd;
+        const bool hasDe = sel < 0 || catalog[sel].hasDe;
+        const char* variantLabels[] = {i18n::tr("settings.general.dnc_variant_auto"), "SD", "HD", "DE"};
+        ImGui::SetNextItemWidth(ui::kSettingsWideFieldWidth);
+        if (ImGui::BeginCombo(i18n::tr("settings.general.dnc_variant"), variantLabels[static_cast<usize>(variant)])) {
+            const bool enabled[] = {true, hasSd, hasHd, hasDe};
+            for (usize i = 0; i < std::size(variantLabels); ++i) {
+                ImGui::BeginDisabled(!enabled[i]);
+                if (ImGui::Selectable(variantLabels[i], i == static_cast<usize>(variant))) {
+                    dnc->SetUnitMdl(dnc::DncPathForVariant(current, static_cast<dnc::DncVariant>(i)));
+                    changed = true;
+                }
+                ImGui::EndDisabled();
+            }
+            ImGui::EndCombo();
+        }
+    }
+    return changed;
+}
+
+// The tileset light InGame shades with, each game's from the lights its
+// editor files under LightGroup:Tilesets, as the install the last model came
+// from has them.
+bool Sc2TilesetRows([[maybe_unused]] renderer::RenderService& service, [[maybe_unused]] std::optional<bool> only) {
+    bool changed = false;
+#if WDX_ENABLE_M3
+    RenderSettings& render = service.Settings();
+    const auto& rigs = service.Loader().Sc2LightRigs();
+    if (rigs.Tilesets(false).empty() && rigs.Tilesets(true).empty()) {
+        ImGui::TextDisabled("%s", i18n::tr("settings.general.sc2_light.unloaded"));
+        return false;
+    }
+    for (const bool heroes : {false, true}) {
+        const auto& ids = rigs.Tilesets(heroes);
+        if (ids.empty() || (only && *only != heroes))
+            continue;
+        const std::string& current = render.Sc2TilesetLight(heroes);
+        const std::string_view fallback = renderer::profiles::sc2_heroes::DefaultTileset(heroes);
+        char byDefault[160];
+        std::snprintf(byDefault, sizeof(byDefault), "%s (%.*s)", i18n::tr("settings.general.sc2_light_default"),
+                      static_cast<i32>(fallback.size()), fallback.data());
+        ImGui::SetNextItemWidth(ui::kSettingsWideFieldWidth);
+        const char* label = i18n::tr(heroes ? "settings.general.heroes_light" : "settings.general.sc2_light");
+        if (ImGui::BeginCombo(label, current.empty() ? byDefault : current.c_str())) {
+            if (ImGui::Selectable(byDefault, current.empty())) {
+                render.SetSc2TilesetLight(heroes, {});
+                changed = true;
+            }
+            for (const std::string& id : ids) {
+                if (ImGui::Selectable(id.c_str(), id == current)) {
+                    render.SetSc2TilesetLight(heroes, id);
+                    changed = true;
+                }
+            }
+            ImGui::EndCombo();
+        }
+        ImGui::SetItemTooltip("%s", i18n::tr("settings.general.sc2_light.tip"));
+    }
+#endif
+    return changed;
+}
+
+// 12.1's Shadow Quality: each preset sets the shadow mode, the map's size, soft
+// shadows and the cascades together. Shadow mapping itself is not part of one.
+bool WowShadowRow([[maybe_unused]] RenderSettings& render) {
+    bool changed = false;
+#if WDX_ENABLE_M2
+    namespace wow = renderer::profiles::wow;
+    static const char* const kQualities[wow::kWowShadowQualityCount] = {
+        "settings.general.wow_shadows.0", "settings.general.wow_shadows.1",
+        "settings.general.wow_shadows.2", "settings.general.wow_shadows.3",
+        "settings.general.wow_shadows.4", "settings.general.wow_shadows.5"};
+    const i32 current = wow::WowShadowQualityOf(render.GetWowShadows());
+    const char* preview =
+        current < 0 ? "settings.general.wow_shadows.custom" : kQualities[current];
+    if (ImGui::BeginCombo(i18n::tr("settings.general.wow_shadows"), i18n::tr(preview))) {
+        for (u32 q = 0; q < wow::kWowShadowQualityCount; ++q) {
+            if (ImGui::Selectable(i18n::tr(kQualities[q]), static_cast<i32>(q) == current)) {
+                RenderSettings::WowShadows s = wow::WowShadowQuality(q);
+                s.useShadowMapping = render.GetWowShadows().useShadowMapping;
+                render.SetWowShadows(s);
+                changed = true;
+            }
+        }
+        ImGui::EndCombo();
+    }
+    ImGui::SetItemTooltip("%s", i18n::tr("settings.general.wow_shadows.tip"));
+#endif
+    return changed;
+}
+
+// 12.1's SSAO dropdown, which only means something while the shadows are on.
+bool WowSsaoRow([[maybe_unused]] RenderSettings& render) {
+    bool changed = false;
+#if WDX_ENABLE_M2
+    namespace wow = renderer::profiles::wow;
+    static const char* const kLevels[wow::kWowSsaoLevelCount] = {
+        "settings.general.wow_ssao.0", "settings.general.wow_ssao.1", "settings.general.wow_ssao.2",
+        "settings.general.wow_ssao.3", "settings.general.wow_ssao.4"};
+    const u32 current = render.WowSsao();
+    ImGui::BeginDisabled(!wow::WowShadowsEnabled(render.GetWowShadows()));
+    if (ImGui::BeginCombo(i18n::tr("settings.general.wow_ssao"), i18n::tr(kLevels[current]))) {
+        for (u32 level = 0; level < wow::kWowSsaoLevelCount; ++level) {
+            if (ImGui::Selectable(i18n::tr(kLevels[level]), level == current)) {
+                render.SetWowSsao(level);
+                changed = true;
+            }
+        }
+        ImGui::EndCombo();
+    }
+    ImGui::EndDisabled();
+    ImGui::SetItemTooltip("%s", i18n::tr("settings.general.wow_ssao.tip"));
+#endif
+    return changed;
+}
+
+// The zone light every `.m2` is lit by and its time of day. 12.1 takes the
+// `Light` row from the zone and the time from the game clock; the viewer has
+// neither, so both are picked here.
+bool WowLightRows([[maybe_unused]] renderer::RenderService& service) {
+    bool changed = false;
+#if WDX_ENABLE_M2
+    RenderSettings& render = service.Settings();
+    auto& tables = service.Loader().WowLightTables();
+    if (!tables.Loaded()) {
+        if (auto* provider = service.Scene().ActiveContentProvider())
+            tables.Load(*provider);
+    }
+
+    // A `Light` row is a shortcut to where it stands; the map and the position
+    // decide the light, which blends every row that reaches there.
+    i32 id = static_cast<i32>(render.WowLightId());
+    if (ui::InputInt(i18n::tr("settings.general.wow_light"), &id) && id >= 0) {
+        render.SetWowLightId(static_cast<u32>(id));
+        if (const io::wow::LightRow* row = tables.FindLight(static_cast<u32>(id)))
+            render.SetWowZonePlace({row->continentId, row->gameCoords.x, row->gameCoords.y, row->gameCoords.z});
+        changed = true;
+    }
+    ImGui::SetItemTooltip("%s", i18n::tr("settings.general.wow_light.tip"));
+    if (!tables.Loaded())
+        ImGui::TextDisabled("%s", i18n::tr("settings.general.wow_light.unloaded"));
+    else if (!tables.FindLight(render.WowLightId()))
+        ImGui::TextDisabled("%s", i18n::tr("settings.general.wow_light.missing"));
+
+    RenderSettings::WowZonePlace place = render.GetWowZonePlace();
+    bool moved = ui::InputInt(i18n::tr("settings.general.wow_zone_map"), &place.mapId);
+    ImGui::SetItemTooltip("%s", i18n::tr("settings.general.wow_zone_map.tip"));
+    f32 position[3] = {place.x, place.y, place.z};
+    if (ui::InputFloat3(i18n::tr("settings.general.wow_zone_position"), position, "%.2f")) {
+        place.x = position[0];
+        place.y = position[1];
+        place.z = position[2];
+        moved = true;
+    }
+    ImGui::SetItemTooltip("%s", i18n::tr("settings.general.wow_zone_position.tip"));
+    if (moved) {
+        render.SetWowZonePlace(place);
+        changed = true;
+    }
+
+    i32 minutes = static_cast<i32>(render.WowTimeOfDayMinutes());
+    char clock[16];
+    std::snprintf(clock, sizeof(clock), "%02d:%02d", minutes / 60, minutes % 60);
+    if (ui::SliderInt(i18n::tr("settings.general.wow_time"), &minutes, 0, 1439, clock, ImGuiSliderFlags_AlwaysClamp)) {
+        render.SetWowTimeOfDayMinutes(static_cast<u32>(minutes));
+        changed = true;
+    }
+    ImGui::SetItemTooltip("%s", i18n::tr("settings.general.wow_time.tip"));
+
+    // The player's state 12.1 also lights by. The storm is the only weather
+    // light 12.1's `Weather` rows name.
+    RenderSettings::WowPlayerState state = render.GetWowPlayerState();
+    bool restated = ImGui::Checkbox(i18n::tr("settings.general.wow_ghost"), &state.ghost);
+    ImGui::SetItemTooltip("%s", i18n::tr("settings.general.wow_ghost.tip"));
+    bool storm = state.weather == 0;
+    if (ImGui::Checkbox(i18n::tr("settings.general.wow_storm"), &storm)) {
+        state.weather = storm ? 0 : 1;
+        restated = true;
+    }
+    ImGui::SetItemTooltip("%s", i18n::tr("settings.general.wow_storm.tip"));
+    ImGui::BeginDisabled(!storm);
+    restated |= ui::SliderFloat(i18n::tr("settings.general.wow_storm_intensity"), &state.weatherIntensity, 0.0f,
+                                1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+    ImGui::SetItemTooltip("%s", i18n::tr("settings.general.wow_storm_intensity.tip"));
+    ImGui::EndDisabled();
+    restated |= ImGui::Checkbox(i18n::tr("settings.general.wow_underwater"), &state.underwater);
+    ImGui::SetItemTooltip("%s", i18n::tr("settings.general.wow_underwater.tip"));
+    ImGui::BeginDisabled(!state.underwater);
+    i32 liquid = static_cast<i32>(state.liquidType);
+    if (ui::InputInt(i18n::tr("settings.general.wow_liquid_type"), &liquid) && liquid >= 0) {
+        state.liquidType = static_cast<u32>(liquid);
+        restated = true;
+    }
+    ImGui::SetItemTooltip("%s", i18n::tr("settings.general.wow_liquid_type.tip"));
+    restated |= ui::InputFloat(i18n::tr("settings.general.wow_liquid_depth"), &state.liquidDepth, 1.0f, 10.0f,
+                               "%.1f");
+    ImGui::SetItemTooltip("%s", i18n::tr("settings.general.wow_liquid_depth.tip"));
+    ImGui::EndDisabled();
+    i32 area = static_cast<i32>(state.areaId);
+    if (ui::InputInt(i18n::tr("settings.general.wow_area"), &area) && area >= 0) {
+        state.areaId = static_cast<u32>(area);
+        restated = true;
+    }
+    ImGui::SetItemTooltip("%s", i18n::tr("settings.general.wow_area.tip"));
+    if (restated) {
+        render.SetWowPlayerState(state);
+        changed = true;
+    }
+#endif
+    return changed;
+}
+
+} // namespace whiteout::flakes::ui
