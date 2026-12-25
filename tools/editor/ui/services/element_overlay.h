@@ -54,6 +54,7 @@ struct UiContext;
 namespace edit {
 class EditSession;
 struct LiveGesture;
+enum class TransformTool : u8;
 }
 
 /// Whether a right click on @p tool's preview asks its last step again.
@@ -369,6 +370,9 @@ public:
     bool CutArmed() const {
         return clickMode_ == ClickMode::Cut;
     }
+    /// Move, Rotate or Scale picked: the hand asks for the gizmo back, so a click
+    /// mode is put down with it, a cut keeping what it has cut.
+    void PickGizmo(edit::TransformTool tool);
     /// Whether any click mode is armed, which is when the overlay owns the
     /// right button: the Mesh wheel stands down for it.
     bool ClickModeArmed() const {
@@ -580,8 +584,8 @@ public:
     /// The open gesture's Apply and Cancel: Enter, Esc, the panel's buttons.
     void ApplyGesture();
     void CancelGesture();
-    /// Esc at a level: a click mode ends, a drag or a preview is cancelled.
-    /// False when there was nothing to end.
+    /// Esc: the tool in hand is put down whole, in one press, and a drag or a
+    /// preview is cancelled. False when there was nothing to end.
     bool Escape();
     /// The last command's refusal, or the line it left when it ran, in the
     /// interface's words until the next one; empty for neither.
@@ -629,8 +633,8 @@ private:
         CreatePolygon,
         Path,
     };
-    /// The Mesh level has no views of its own: the Topology section's
-    /// commands prepare them here, over the meshes the level would offer.
+    /// The Mesh level has no views of its own: its tools prepare
+    /// them here, over the meshes the level would offer.
     edit::ElementScope MeshLevelScope(edit::EditSession& session);
     std::vector<u8> OfferedAt(edit::EditSession& session) const;
     /// Into `offered_` in place: every scope made this frame spans it.

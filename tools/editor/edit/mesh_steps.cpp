@@ -408,8 +408,8 @@ bool Advance(MeshDraft& draft) {
     if (draft.step >= steps.size())
         return true;
     if (steps[draft.step] == MeshStep::Chain) {
-        // A chain has no next step: each click lays another point down and the
-        // right click that ends it is what finishes the tool.
+        // A chain has no next step: each click lays another point down until
+        // the tool is applied or put down.
         draft.chaining = true;
         return false;
     }
@@ -417,10 +417,8 @@ bool Advance(MeshDraft& draft) {
 }
 
 MeshBack Back(MeshDraft& draft) {
-    if (draft.chaining) {
-        draft.chaining = false;
-        return MeshBack::Chain;
-    }
+    // A chain has no step under it to go back to: one right click leaves.
+    draft.chaining = false;
     if (draft.step == 0)
         return MeshBack::Tool;
     --draft.step;
@@ -574,7 +572,9 @@ const char* StepKey(const MeshDraft& draft) {
 const char* RightClickKey(const MeshDraft& draft) {
     if (draft.chaining)
         return draft.tool == ToolId::CreatePolygon ? "edit.mesh.right.polygon" : "edit.mesh.right.chain";
-    if (draft.step == 0)
+    // Target Weld and Edit Triangulation are left at once too, a first pick held
+    // or not.
+    if (draft.step == 0 || draft.tool == ToolId::TargetWeld || draft.tool == ToolId::EditTriangulation)
         return "edit.mesh.right.exit";
     // Coming back to a Target the selection closed is the way to work on
     // something else, and it is worth saying so outright.

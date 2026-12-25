@@ -648,7 +648,7 @@ constexpr ShotInstance kRows[] = {
     {.name = "edit-mesh-hinge"},
 
     // And the SHORTCUT reaching it: the same run of border edges selected and
-    // nothing started, with Shift+E driven into it. A picture with no caddy in
+    // nothing started, with Extrude driven into it. A picture with no caddy in
     // it is the key having stopped working.
     {.name = "edit-mesh-edge-border", .args = "--ui-shot-key shift+e"},
 

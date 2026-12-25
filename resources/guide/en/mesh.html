@@ -389,7 +389,7 @@
 
 <h2 id="for">What it is for</h2>
 <p>A model's surface is one or more meshes, each wearing one material. A Warcraft III file calls them geosets. At <span class="ui">Mesh</span> level the panel lists them, each with an eye that hides it from the view, and shows a form for the selected ones: name, material, vertex colour and alpha, flags and statistics. The ribbon merges, duplicates and deletes them, makes new shapes, and holds the tools that rework a mesh whole: <span class="ui">To Quads</span>, <span class="ui">Retopologize</span>, <span class="ui">Symmetrize</span>, <span class="ui">Mirror</span> and the <span class="ui">Control Gizmo</span>.</p>
-<p>At the four element levels the right half of the ribbon becomes that level's tools, and the panel shows them again by name under <span class="ui">Tool</span>. That grid is the easier place to learn them from.</p>
+<p>At the four element levels the right half of the ribbon becomes that level's tools. At every level, whole meshes included, the panel shows the tools by name under <span class="ui">Tool</span>. That grid is the easier place to learn them from.</p>
 <p>A model from a game is all triangles. <span class="ui">To Quads</span> and <span class="ui">To Polygons</span> join them into quads and larger polygons to work with, and keep the file's triangles underneath. That is why an edge here is never a diagonal, and why the <span class="ui">Topology</span> group has tools that only choose triangles.</p>
 
 <h2 id="controls">The controls that matter most</h2>
@@ -400,15 +400,15 @@
     <tbody>
       <tr><td><span class="ui">Level</span></td><td><span class="ui">Vertex</span>, <span class="ui">Edge</span>, <span class="ui">Border</span> and <span class="ui">Polygon</span>, in that order. The key of the level you are on, or 5, goes back to <span class="ui">Mesh</span>.</td><td class="keys"><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd></td></tr>
       <tr><td><kbd>Shift</kbd> on the gizmo</td><td>At <span class="ui">Polygon</span>, <span class="ui">Border</span> and <span class="ui">Edge</span> level, <kbd>Shift</kbd> held as a drag begins works on new geometry instead of the selection: <span class="ui">Move</span> extrudes, <span class="ui">Scale</span> insets and <span class="ui">Rotate</span> hinges. It is done when the button is let go, with no box to confirm.</td><td></td></tr>
-      <tr><td><span class="ui">Extrude</span></td><td>Lift the selected polygons, with walls around them. Wall UVs sets how the walls are mapped</td><td class="keys"><kbd>Shift</kbd>+<kbd>E</kbd></td></tr>
+      <tr><td><span class="ui">Extrude</span></td><td>Lift the selected polygons, with walls around them. Wall UVs sets how the walls are mapped</td><td class="keys"><kbd>A</kbd>, <kbd>Shift</kbd>+<kbd>E</kbd></td></tr>
       <tr><td><span class="ui">Inset</span></td><td>A ring of polygons inside the selection; the texture stays where it was. Lay a rim of polygons along the selected edges, on one side of them or both; the surface and its texture stay where they are</td><td class="keys"><kbd>I</kbd></td></tr>
-      <tr><td><span class="ui">Chamfer</span></td><td>Replace each selected edge with a strip</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>B</kbd></td></tr>
-      <tr><td><span class="ui">Loop Cut</span></td><td>Point at an edge to see its ring, click to cut a loop across it</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>R</kbd></td></tr>
+      <tr><td><span class="ui">Chamfer</span></td><td>Replace each selected edge with a strip</td><td class="keys"><kbd>B</kbd>, <kbd>Ctrl</kbd>+<kbd>B</kbd></td></tr>
+      <tr><td><span class="ui">Loop Cut</span></td><td>Point at an edge to see its ring, click to cut a loop across it</td><td class="keys"><kbd>G</kbd>, <kbd>Ctrl</kbd>+<kbd>R</kbd></td></tr>
       <tr><td><span class="ui">Cut</span></td><td>Click across the surface to cut new edges</td><td class="keys"><kbd>K</kbd></td></tr>
       <tr><td><span class="ui">Connect</span></td><td>Join the selected vertices across their polygons, or add edges between the selected edges</td><td class="keys"><kbd>J</kbd></td></tr>
       <tr><td><span class="ui">Weld</span></td><td>Merge selected points closer than the threshold, all at once</td><td class="keys"><kbd>M</kbd></td></tr>
-      <tr><td><span class="ui">Target Weld</span></td><td>Click a vertex, then the vertex to weld it onto</td><td class="keys"><kbd>Shift</kbd>+<kbd>M</kbd></td></tr>
-      <tr><td><span class="ui">Bridge</span></td><td>Join two border loops with a band of polygons. Join two border edges, or two runs of them, with polygons</td><td class="keys"><kbd>Shift</kbd>+<kbd>B</kbd></td></tr>
+      <tr><td><span class="ui">Target Weld</span></td><td>Click a vertex, then the vertex to weld it onto</td><td class="keys"><kbd>T</kbd>, <kbd>Shift</kbd>+<kbd>M</kbd></td></tr>
+      <tr><td><span class="ui">Bridge</span></td><td>Join two border loops with a band of polygons. Join two border edges, or two runs of them, with polygons</td><td class="keys"><kbd>N</kbd>, <kbd>Shift</kbd>+<kbd>B</kbd></td></tr>
       <tr><td><span class="ui">Remove</span></td><td>Dissolve: the surface stays closed</td><td class="keys"><kbd>X</kbd>, <kbd>Backspace</kbd></td></tr>
       <tr><td><span class="ui">Delete</span></td><td>Deletes the selected polygons, or every polygon a selected vertex or edge is in, and leaves a hole, where <span class="ui">Remove</span> closes the surface over what it takes out.</td><td class="keys"><kbd>Del</kbd></td></tr>
       <tr><td><span class="ui">Detach</span></td><td>Move the selected polygons out of their mesh</td><td class="keys"><kbd>P</kbd></td></tr>
@@ -453,7 +453,7 @@
   <li>Pick the level: <kbd>1</kbd> to <kbd>4</kbd>.</li>
   <li>Select. A click, <kbd>Ctrl</kbd> to add one more, a double click for a loop. <kbd>Shift</kbd> and a click select the shortest path from the selection to where you click. <kbd>L</kbd> takes everything connected to the selection and <kbd>Ctrl</kbd>+<kbd>PgUp</kbd> grows it by a ring.</li>
   <li>Move it with the gizmo, or start a tool: from the ribbon, from the panel's grid, from the wheel, or by its key.</li>
-  <li>Adjust the preview, then <kbd>Enter</kbd>. <kbd>Ctrl</kbd>+<kbd>Z</kbd> takes back the whole tool.</li>
+  <li>Adjust the preview, then <kbd>Enter</kbd>. <kbd>Ctrl</kbd>+<kbd>Z</kbd> takes back the whole tool. A tool that works by clicks, such as <span class="ui">Cut</span>, stays in your hand until a right click or <kbd>Esc</kbd> puts it down.</li>
 </ol>
 <p>The <a href="tutorial-house.html">tutorial</a> builds a house this way, starting from a box.</p>
 <div class="note"><p><strong>New surface needs a texture.</strong> A tool that makes polygons cannot invent what is painted on them. <span class="ui">Extrude</span>'s own tooltip says so: “Lift the selected polygons, with walls around them. Wall UVs sets how the walls are mapped”. Unwrap what a tool made in <a href="uv.html">UV</a>.</p></div>

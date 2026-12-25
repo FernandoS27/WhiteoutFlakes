@@ -3,6 +3,7 @@
 #include "app/viewer_app.h"
 #include "io/progress.h"
 #include "localization.h"
+#include "ui/button_grid.h"
 #include "ui/form_kit.h"
 #include "ui/ui_context.h"
 
@@ -52,18 +53,15 @@ void ToolRun::Start(const edit::RunKey& key, const char* titleKey, Body body, st
 }
 
 bool ToolRun::Row(const edit::RunKey& now, bool current, edit::RunKey& rest) {
-    const auto width = [](const char* key) {
-        return ImGui::CalcTextSize(T(key)).x + ImGui::GetStyle().FramePadding.x * 2.0f;
-    };
     if (stop_) {
         const io::ProgressSnapshot at = ctx_.app.Tasks().Poll();
         const bool own = at.active && at.title == T(titleKey_);
         const f32 share = own && !at.indeterminate ? at.fraction : -1.0f * static_cast<f32>(ImGui::GetTime());
-        const f32 button = width("app.cancel");
+        const f32 button = ui::IconButtonWidth(T("app.cancel"));
         ImGui::ProgressBar(share, ImVec2(-(button + ImGui::GetStyle().ItemSpacing.x), ImGui::GetFrameHeight()),
                            T(titleKey_));
         ImGui::SameLine();
-        const bool pressed = ImGui::Button(T("app.cancel"), ImVec2(button, 0.0f));
+        const bool pressed = ui::KeyButton("app.cancel", ui::Icon::Stop);
         Tip("tool.run.cancel.tip");
         if (!pressed)
             return false;
@@ -77,7 +75,7 @@ bool ToolRun::Row(const edit::RunKey& now, bool current, edit::RunKey& rest) {
         return false;
     }
     if (rest == now) {
-        if (ImGui::Button(T("tool.run.again")))
+        if (ui::KeyButton("tool.run.again", ui::Icon::Restart))
             rest = {};
         Tip("tool.run.again.tip");
         return false;

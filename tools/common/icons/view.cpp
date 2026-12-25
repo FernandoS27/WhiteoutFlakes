@@ -123,4 +123,23 @@ void SpaceView(Pen& p) {
     p.Head({12.0f, 9.4f}, 1, 0, Ink, 1.6f);
 }
 
+void PlacePoint(Pen& p) {
+    p.Arc(8, 6.2f, 5.4f, 5.4f, 148, 392, Ink);
+    p.Path({{3.4f, 9.0f}, {8, 15.2f}, {12.6f, 9.0f}}, Ink, 0.6f);
+    p.Dot(8, 6.2f, 2.4f, Mark);
+}
+
+void CameraAdd(Pen& p) {
+    p.Plus(5.6f, 3.4f, Mark, 2.9f);
+    p.Frame(0.6f, 7.4f, 10.8f, 15.4f, Ink);
+    p.Path({{10.6f, 10.0f}, {15.1f, 7.8f}, {15.1f, 15.0f}, {10.6f, 12.8f}}, Ink, 0.5f);
+}
+
+void Level(Pen& p) {
+    p.Frame(0.4f, 3.4f, 15.6f, 12.6f, Ink, 4.4f);
+    for (const f32 x : {3.7f, 12.3f})
+        p.Path({{x, 4.6f}, {x, 11.4f}}, Ink);
+    p.Dot(8, 8, 2.4f, Mark);
+}
+
 } // namespace whiteout::flakes::ui::icons

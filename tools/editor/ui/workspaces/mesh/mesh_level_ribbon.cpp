@@ -215,7 +215,7 @@ void MeshWorkspace::BuildElementLevelGroups(edit::MeshLevel level) {
                                                   edit::TransformTool::Scale};
         for (usize i = 0; i < 3; ++i)
             if (Live(i == 0, kMove[i], live, gizmo.tool == kTools[i]) == Press::Main)
-                gizmo.tool = kTools[i];
+                elementOverlay_.PickGizmo(kTools[i]);
         // Snapping ▾: the glyph switches it, the arrow picks what it lands on,
         // which is also asking for it.
         edit::ElementSnap off;
@@ -635,7 +635,7 @@ void MeshWorkspace::BuildElementLevelGroups(edit::MeshLevel level) {
             // To Quads, the first gesture client (§5.4), lit while its
             // preview is up; To Polygons, Retriangulate and Triangulate are
             // presses; Edit Triangulation is a click mode. Their parameters
-            // and counts are the panel's Topology section.
+            // and counts are the tool's caddy.
             const edit::LiveGesture* open = session ? session->Live() : nullptr;
             const bool joining = open && open->tool == edit::LiveTool::ToQuads;
             if (Live(true, kTopo[0], live, joining) == ui::RibbonPress::Main)

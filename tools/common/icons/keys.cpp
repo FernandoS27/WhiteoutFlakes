@@ -21,6 +21,11 @@ void Slot(Pen& p, f32 x, f32 y, f32 reach, Tone tone) {
     p.Loop({{x, y - r}, {x + r, y}, {x, y + r}, {x - r, y}}, tone, 0.5f);
 }
 
+/// A motion, over what is done with it.
+void Motion(Pen& p) {
+    p.Curve({{0.7f, 6.4f}, {2.6f, 2.2f}, {5.2f, 1.4f}, {8, 4.0f}, {10.8f, 6.6f}, {13.4f, 5.8f}, {15.3f, 1.6f}}, Ink);
+}
+
 } // namespace
 
 void Curve(Pen& p) {
@@ -161,6 +166,34 @@ void Rigging(Pen& p) {
     p.Path({{7.0f, 12.2f}, {12.0f, 12.2f}}, Ink, 0, 1.6f);
     p.Dot(13.3f, 12.2f, 2.4f, Ink);
     p.Dot(3.9f, 4.0f, 3.5f, Mark);
+}
+
+void Bake(Pen& p) {
+    Motion(p);
+    for (const f32 x : {2.9f, 8.0f, 13.1f})
+        p.Fill({{x, 9.0f}, {x + 2.5f, 12.2f}, {x, 15.4f}, {x - 2.5f, 12.2f}}, Mark, 0.4f);
+}
+
+void Unbake(Pen& p) {
+    Motion(p);
+    p.Box(2.6f, 11.6f, 13.4f, 14.6f, Mark, 1.2f);
+}
+
+void AtPlayhead(Pen& p) {
+    p.Fill({{4.8f, 0.4f}, {11.2f, 0.4f}, {11.2f, 3.0f}, {8, 6.2f}, {4.8f, 3.0f}}, Ink, 0.5f);
+    p.Path({{0.6f, 11.8f}, {3.0f, 11.8f}}, Ink);
+    p.Path({{13.0f, 11.8f}, {15.4f, 11.8f}}, Ink);
+    p.Fill({{8, 8.0f}, {11.8f, 11.8f}, {8, 15.6f}, {4.2f, 11.8f}}, Mark);
+}
+
+void FitSpan(Pen& p) {
+    // From stop to stop, and the bar that fills it.
+    p.Path({{1.3f, 0.8f}, {1.3f, 7.4f}}, Ink);
+    p.Path({{14.7f, 0.8f}, {14.7f, 7.4f}}, Ink);
+    p.Path({{3.8f, 4.1f}, {12.2f, 4.1f}}, Ink);
+    p.Head({3.2f, 4.1f}, -1, 0, Ink, 2.2f);
+    p.Head({12.8f, 4.1f}, 1, 0, Ink, 2.2f);
+    p.Box(0.6f, 9.8f, 15.4f, 14.8f, Mark);
 }
 
 } // namespace whiteout::flakes::ui::icons

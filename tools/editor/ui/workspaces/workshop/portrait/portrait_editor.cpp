@@ -15,6 +15,7 @@
 #include "imgui_ribbon.h"
 #include "localization.h"
 #include "number_fields.h"
+#include "ui/button_grid.h"
 #include "ui/form_kit.h"
 #include "ui/hotkeys.h"
 #include "ui/ui_context.h"
@@ -116,7 +117,7 @@ void PortraitEditor::BuildCamera(edit::EditSession& session, u32 camera) {
     if (cameras.empty()) {
         Note("portrait.intro");
         Note("portrait.camera.none");
-        if (ImGui::Button(T("portrait.camera.new")))
+        if (ui::KeyButton("portrait.camera.new", ui::Icon::CameraAdd))
             PortraitOverlay::NewCamera(app);
         Tip("portrait.camera.new.tip");
         return;
@@ -142,11 +143,10 @@ void PortraitEditor::BuildCamera(edit::EditSession& session, u32 camera) {
         ImGui::EndCombo();
     }
     Tip("portrait.camera.pick.tip");
-    if (ImGui::Button(T("portrait.camera.new")))
+    if (ui::KeyButton("portrait.camera.new", ui::Icon::CameraAdd))
         PortraitOverlay::NewCamera(app);
     Tip("portrait.camera.new.tip");
-    ImGui::SameLine();
-    if (ImGui::Button(T("portrait.camera.delete"))) {
+    if (ui::FlowButton("portrait.camera.delete", ui::Icon::Delete)) {
         ws.portraitPending.reset();
         ws.portraitLive.reset();
         char said[256];
@@ -164,7 +164,7 @@ void PortraitEditor::BuildCamera(edit::EditSession& session, u32 camera) {
 
     if (camera != cameras.front()) {
         Note("portrait.camera.not_first");
-        if (ImGui::Button(T("portrait.camera.make_first"))) {
+        if (ui::KeyButton("portrait.camera.make_first", ui::Icon::GoStart)) {
             PortraitOverlay::CommitPending(app);
             wem::Document& document = session.Document();
             edit::SceneImageEdit step;
@@ -350,14 +350,13 @@ void PortraitEditor::BuildPlace(edit::EditSession& session, u32 camera) {
     ImGui::TextDisabled("%s", text);
 
     // Straight ahead of the target, level with it, as far as it was.
-    if (ImGui::Button(T("portrait.face_front"))) {
+    if (ui::KeyButton("portrait.face_front", ui::Icon::Person)) {
         edit::CameraAim front = aim;
         front.eye = front.target + edit::FrontOf(document.space) * (front.eye - front.target).length();
         PortraitOverlay::CommitCamera(app, camera, aimed(front));
     }
     Tip("portrait.face_front.tip");
-    ImGui::SameLine();
-    if (ImGui::Button(T("portrait.level"))) {
+    if (ui::FlowButton("portrait.level", ui::Icon::Level)) {
         edit::CameraAim level = aim;
         Vector3f flat = level.eye - level.target;
         const f32 d = flat.length();
@@ -368,8 +367,7 @@ void PortraitEditor::BuildPlace(edit::EditSession& session, u32 camera) {
         PortraitOverlay::CommitCamera(app, camera, aimed(level));
     }
     Tip("portrait.level.tip");
-    ImGui::SameLine();
-    if (ImGui::Button(T("portrait.frame")))
+    if (ui::FlowButton("portrait.frame", ui::Icon::FrameSelected))
         PortraitOverlay::FrameSubject(app);
     KeyTip("portrait.frame.tip", hotkeys::Hotkey::Frame);
     ImGui::EndDisabled();
@@ -401,7 +399,7 @@ void PortraitEditor::BuildPose(wem::ProfileId profile) {
     const bool starcraft = wem::IsStarCraft(profile);
     const i32 pick = edit::PortraitSequenceOf(names, profile);
     ImGui::BeginDisabled(pick < 0 || pick == active);
-    if (ImGui::Button(T("portrait.pose.game")))
+    if (ui::KeyButton("portrait.pose.game", ui::Icon::Gamepad))
         playback.SelectSequence(pick);
     ImGui::EndDisabled();
     // Greyed, it says why.
@@ -409,19 +407,18 @@ void PortraitEditor::BuildPose(wem::ProfileId profile) {
         : pick == active   ? "portrait.pose.playing"
         : starcraft        ? "portrait.pose.game.tip_sc2"
                            : "portrait.pose.game.tip");
-    ImGui::SameLine();
     const i32 talk = edit::PortraitTalkSequenceOf(names, profile);
     ImGui::BeginDisabled(talk < 0 || talk == active);
-    if (ImGui::Button(T("portrait.pose.talk")))
+    if (ui::FlowButton("portrait.pose.talk", ui::Icon::Voice))
         playback.SelectSequence(talk);
     ImGui::EndDisabled();
     Tip(talk < 0           ? "portrait.pose.talk.none"
         : talk == active   ? "portrait.pose.playing"
         : starcraft        ? "portrait.pose.talk.tip_sc2"
                            : "portrait.pose.talk.tip");
-    ImGui::SameLine();
     const bool paused = playback.IsPaused();
-    if (ImGui::Button(T(paused ? "portrait.pose.play" : "portrait.pose.pause"))) {
+    if (paused ? ui::FlowButton("portrait.pose.play", ui::Icon::Play)
+               : ui::FlowButton("portrait.pose.pause", ui::Icon::Pause)) {
         app.Edit().SyncIfStale();
         playback.SetPaused(!paused);
     }

@@ -261,7 +261,7 @@ file tools/editor/ui/export_dialogs.cpp 1663
 file tools/editor/ui/workspaces/workshop/fracture/fracture_editor.cpp 1151
 # W2d (section 5.2): UV's link to Re-bake asks for the Textures tab through the context, taken where the go-to's tab is.
 file tools/editor/ui/workspaces/materials/material_panel.cpp 1122
-file tools/editor/ui/workspaces/mesh/mesh_panel.cpp 1213
+file tools/editor/ui/workspaces/mesh/mesh_panel.cpp 1112
 file tools/editor/ui/services/node_overlay.cpp 3335
 file tools/editor/ui/services/node_panel.cpp 1572
 file tools/editor/ui/services/node_payload_forms.cpp 1376
@@ -586,10 +586,9 @@ census tools/editor/ui/export_dialogs.cpp ForShot 1
 census tools/editor/ui/export_dialogs.h ForShot 1
 # Stitch and Bridge start as stepped tools from the ribbon.
 census tools/editor/ui/workspaces/mesh/mesh_level_ribbon.cpp ToolId:: 3
-# To Quads and To Polygons, out of mesh_panel.cpp, whose line came down with them.
-census tools/editor/ui/workspaces/mesh/mesh_level_sections.cpp ToolId:: 5
-# the tool grid: a button that is one setting of a tool names the tool.
-census tools/editor/ui/workspaces/mesh/mesh_tools.cpp ToolId:: 4
+# The Tool section, out of mesh_panel.cpp, whose lines came down with it, and the tool
+# grid: a button that is one setting of a tool names the tool.
+census tools/editor/ui/workspaces/mesh/mesh_tools.cpp ToolId:: 17
 census tools/editor/ui/workspaces/workshop/extents/extents_overlay.cpp Workspace:: 1
 census tools/editor/ui/workspaces/workshop/extents/extents_overlay.cpp WorkshopState::Tool:: 1
 census tools/editor/ui/workspaces/workshop/fracture/fracture_overlay.cpp Workspace:: 1
@@ -612,7 +611,7 @@ census tools/editor/ui/workspaces/mesh/mesh_keys.cpp ToolId:: 1
 census tools/editor/ui/services/mesh_overlay.cpp Workspace:: 3
 census tools/editor/ui/services/mesh_overlay.h ForShot 2
 census tools/editor/ui/workspaces/mesh/mesh_panel.cpp Workspace:: 4
-census tools/editor/ui/workspaces/mesh/mesh_panel.cpp ToolId:: 13
+census tools/editor/ui/workspaces/mesh/mesh_panel.cpp ToolId:: 2
 census tools/editor/ui/workspaces/mesh/mesh_wheel.cpp Workspace:: 1
 census tools/editor/ui/workspaces/mesh/mesh_wheel.h ForShot 2
 census tools/editor/ui/workspaces/mesh/mesh_workspace.cpp Workspace:: 1

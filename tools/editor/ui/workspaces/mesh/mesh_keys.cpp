@@ -118,19 +118,16 @@ bool MeshWorkspace::Keys(const ShortcutFrame& keys) {
     // Move, Rotate and Scale pick the gizmo, which moves whole meshes at the
     // Mesh level (UX §7.5).
     if (meshes) {
-        edit::TransformOptions& gizmo = session->Gizmo();
-        if (Pressed(Hotkey::Move)) {
-            gizmo.tool = edit::TransformTool::Move;
-            return true;
-        }
-        if (Pressed(Hotkey::Rotate)) {
-            gizmo.tool = edit::TransformTool::Rotate;
-            return true;
-        }
-        if (Pressed(Hotkey::Scale)) {
-            gizmo.tool = edit::TransformTool::Scale;
-            return true;
-        }
+        constexpr std::pair<Hotkey, edit::TransformTool> kGizmoKeys[] = {
+            {Hotkey::Move, edit::TransformTool::Move},
+            {Hotkey::Rotate, edit::TransformTool::Rotate},
+            {Hotkey::Scale, edit::TransformTool::Scale},
+        };
+        for (const auto& [hotkey, tool] : kGizmoKeys)
+            if (Pressed(hotkey)) {
+                elementOverlay_.PickGizmo(tool);
+                return true;
+            }
     }
     // At a level, Apply takes a tool's preview and Cancel ends a click mode or
     // cancels a drag or a preview.
@@ -211,8 +208,7 @@ bool MeshWorkspace::Keys(const ShortcutFrame& keys) {
         for (const auto& [hotkey, command] : kLatticeKeys)
             if (Pressed(hotkey) && elementOverlay_.LatticeSelect(command))
                 return true;
-        // The Topology section opens a preview too (§5.5): Apply and Cancel
-        // are its buttons there as well.
+        // To Quads opens a preview too (§5.5), with the same way out.
         if (session->HasLive()) {
             if (Pressed(Hotkey::Apply)) {
                 elementOverlay_.ApplyGesture();

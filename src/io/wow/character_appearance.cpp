@@ -104,7 +104,7 @@ const CreatureLook* CreatureLookOf(const ChrCustomizationTable& tables, std::spa
 std::vector<const ChoiceElement*> ChosenElements(const ChrCustomizationTable& tables,
                                                  std::span<const u32> shown) {
     /// What an element is, and what it fills; the last kind fills nothing.
-    constexpr int kOther = 3;
+    static constexpr int kOther = 3;
     const auto fills = [](const ChoiceElement& e) {
         if (e.geoset >= 0)
             return std::pair(0, static_cast<u32>(e.geoset) / 100);

@@ -7,6 +7,7 @@
 // it builds its panel; the Workshop's panel draws it.
 // ============================================================================
 
+#include "icon.h"
 #include "whiteout/flakes/types.h"
 
 #include <functional>
@@ -22,6 +23,7 @@ struct ToolFoot {
     struct Button {
         /// Catalog keys; no label, no button.
         const char* label = nullptr;
+        ui::Icon icon = ui::Icon::None;
         const char* tip = nullptr;
         /// Why it cannot be pressed, or null: its tooltip then, and for the
         /// main button the line above it.

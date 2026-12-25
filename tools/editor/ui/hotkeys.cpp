@@ -122,27 +122,29 @@ constexpr Command kCommands[] = {
     {H::PreviousKey, "previous_key", G::Animation, kAnimations | kPhysics, {C('<')}},
     {H::NextKey, "next_key", G::Animation, kAnimations | kPhysics, {C('>')}},
 
+    // The tools reached for all day are on a letter alone; a modifier is for the
+    // rarer ones, and for the key a common one has in Blender.
     {H::Inset, "mesh_inset", G::Mesh, kMesh, {K(ImGuiKey_I)}},
     {H::Cut, "mesh_cut", G::Mesh, kMesh, {K(ImGuiKey_K)}},
     {H::Connect, "mesh_connect", G::Mesh, kMesh, {K(ImGuiKey_J)}},
     {H::Weld, "mesh_weld", G::Mesh, kMesh, {K(ImGuiKey_M)}},
-    {H::TargetWeld, "mesh_target_weld", G::Mesh, kMesh, {K(kShift | ImGuiKey_M)}},
+    {H::TargetWeld, "mesh_target_weld", G::Mesh, kMesh, {K(ImGuiKey_T), K(kShift | ImGuiKey_M)}},
     {H::MakeFace, "mesh_make_face", G::Mesh, kMesh, {K(ImGuiKey_F)}},
     // X is Blender's, Backspace 3ds Max's.
     {H::Remove, "mesh_remove", G::Mesh, kMesh, {K(ImGuiKey_X), K(ImGuiKey_Backspace)}},
     {H::Detach, "mesh_detach", G::Mesh, kMesh, {K(ImGuiKey_P)}},
-    {H::Extrude, "mesh_extrude", G::Mesh, kMesh, {K(kShift | ImGuiKey_E)}},
+    {H::Extrude, "mesh_extrude", G::Mesh, kMesh, {K(ImGuiKey_A), K(kShift | ImGuiKey_E)}},
     {H::Duplicate, "mesh_duplicate", G::Mesh, kMesh, {K(kShift | ImGuiKey_D)}},
     {H::Flip, "mesh_flip", G::Mesh, kMesh | kNormals, {K(kShift | ImGuiKey_N)}},
     {H::ToQuads, "mesh_to_quads", G::Mesh, kMesh, {K(ImGuiKey_Q)}},
-    {H::Bridge, "mesh_bridge", G::Mesh, kMesh, {K(kShift | ImGuiKey_B)}},
-    {H::Chamfer, "mesh_chamfer", G::Mesh, kMesh, {K(kCtrl | ImGuiKey_B)}},
-    {H::LoopCut, "mesh_loop_cut", G::Mesh, kMesh, {K(kCtrl | ImGuiKey_R)}},
-    {H::Hinge, "mesh_hinge", G::Mesh, kMesh, {K(ImGuiKey_G)}},
+    {H::Bridge, "mesh_bridge", G::Mesh, kMesh, {K(ImGuiKey_N), K(kShift | ImGuiKey_B)}},
+    {H::Chamfer, "mesh_chamfer", G::Mesh, kMesh, {K(ImGuiKey_B), K(kCtrl | ImGuiKey_B)}},
+    {H::LoopCut, "mesh_loop_cut", G::Mesh, kMesh, {K(ImGuiKey_G), K(kCtrl | ImGuiKey_R)}},
+    {H::Hinge, "mesh_hinge", G::Mesh, kMesh, {K(kCtrl | kShift | ImGuiKey_G)}},
     {H::Collapse, "mesh_collapse", G::Mesh, kMesh, {K(ImGuiKey_C)}},
     {H::InsertVertex, "mesh_insert_vertex", G::Mesh, kMesh, {K(ImGuiKey_V)}},
     {H::Divide, "mesh_divide", G::Mesh, kMesh, {K(ImGuiKey_D)}},
-    {H::Turn, "mesh_turn", G::Mesh, kMesh, {K(ImGuiKey_T)}},
+    {H::Turn, "mesh_turn", G::Mesh, kMesh, {K(kShift | ImGuiKey_T)}},
     {H::Hard, "mesh_hard", G::Mesh, kMesh | kNormals, {K(kShift | ImGuiKey_S)}},
     {H::Soft, "mesh_soft", G::Mesh, kMesh | kNormals, {K(ImGuiKey_S)}},
     // Slice is Cut's plane, Make Planar flattens what Make Face made.
@@ -154,7 +156,8 @@ constexpr Command kCommands[] = {
     // Blender's Add; the key makes the last shape made.
     {H::Primitive, "mesh_primitive", G::Mesh, kMesh, {K(kShift | ImGuiKey_A)}},
     {H::ToPolygons, "mesh_to_polygons", G::Mesh, kMesh, {K(kShift | ImGuiKey_Q)}},
-    {H::EditTriangulation, "mesh_edit_triangulation", G::Mesh, kMesh, {K(kShift | ImGuiKey_T)}},
+    // Connect's J: a diagonal joins two corners as Connect does.
+    {H::EditTriangulation, "mesh_edit_triangulation", G::Mesh, kMesh, {K(kShift | ImGuiKey_J)}},
     // Blender's Triangulate Faces.
     {H::Triangulate, "mesh_triangulate", G::Mesh, kMesh, {K(kCtrl | ImGuiKey_T)}},
     {H::Retriangulate, "mesh_retriangulate", G::Mesh, kMesh, {K(kCtrl | kShift | ImGuiKey_T)}},

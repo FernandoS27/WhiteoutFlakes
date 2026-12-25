@@ -690,8 +690,9 @@ struct RestatedFiles {
         if (ec)
             return {};
         const auto time = std::filesystem::last_write_time(file, ec);
-        return ec ? std::string{}
-                  : path + '|' + std::to_string(size) + '|' + std::to_string(time.time_since_epoch().count());
+        // Of 128 bits in libc++, which `to_string` does not take.
+        const i64 ticks = static_cast<i64>(time.time_since_epoch().count());
+        return ec ? std::string{} : path + '|' + std::to_string(size) + '|' + std::to_string(ticks);
     }
     std::optional<std::string> Find(const std::string& key) {
         const std::lock_guard lock(mutex);

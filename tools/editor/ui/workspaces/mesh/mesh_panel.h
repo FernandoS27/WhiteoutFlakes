@@ -72,26 +72,26 @@ private:
     void BuildAnimationSection(edit::EditSession& session);
     /// Statistics of @p meshes (§5.5), under C54's profile rule.
     void BuildStatistics(edit::EditSession& session, const std::vector<u32>& meshes);
-    /// The Topology section (§5.5, MV3): To Quads and To Polygons with their
-    /// counts lines, Retriangulate and, at the Polygon level, Triangulate.
-    void BuildTopologySection(edit::EditSession& session);
     /// Which side is edited while Live Symmetry is on, and its two buttons.
     void BuildSymmetryLine(edit::EditSession& session);
-    /// Retopologize's fields, Run and the last run's line; @p joining greys
-    /// the button while a To Quads preview is open.
-    void BuildRetopology(edit::ElementTools& tools, bool joining);
+    /// Retopologize's fields, Run and the last run's line: a run on a task and
+    /// not a tool, so its settings stand open here.
+    void BuildRetopologySection(edit::EditSession& session);
     void BuildLodSection(edit::EditSession& session);
+    /// The Tool section (§5.5), which every level's form opens with.
+    void BuildToolSection(edit::EditSession& session);
+    bool LodPreviewing() const;
     /// At an element level the form gives way to the level's sections
-    /// (EDIT_MODE_MODELLING_DESIGN.md §5.5): Tool, Topology at the Polygon
-    /// level, Shading and Statistics, each filled by its phase.
+    /// (EDIT_MODE_MODELLING_DESIGN.md §5.5): Tool, Soft Selection, Snapping,
+    /// Pivot, Shading and Statistics.
     void BuildLevelForm(edit::EditSession& session);
     /// The Soft Selection section (§5.8, mesh_soft_section.cpp).
     void BuildSoftSection(edit::EditSession& session);
     /// Snapping and Pivot (§5.10, mesh_transform_section.cpp).
     void BuildSnapSection(edit::EditSession& session);
     void BuildPivotSection(edit::EditSession& session);
-    /// The Tool section while nothing runs (mesh_tools.cpp): the level's tools
-    /// by what they are for (`edit::ToolSections`), then the inspector, closed
+    /// What the Tool section holds while nothing runs (mesh_tools.cpp): the
+    /// level's tools by what they are for (`edit::ToolSections`), then the inspector, closed
     /// until it is asked for.
     void BuildToolSections(edit::EditSession& session);
     void BuildInspector(edit::EditSession& session);

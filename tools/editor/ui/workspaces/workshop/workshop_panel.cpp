@@ -12,6 +12,7 @@
 #include "imgui_palette.h"
 #include "localization.h"
 #include "storage_explorer.h"
+#include "ui/button_grid.h"
 #include "ui/file_dialogs.h"
 #include "ui/form_kit.h"
 #include "ui/node_filter_bar.h"
@@ -338,7 +339,7 @@ void WorkshopPanel::BuildTransfer(edit::EditSession& session, ToolFoot& foot) {
     ViewerApp& app = ctx_.app;
     WorkshopState& ws = app.Edit().Workshop();
     foot.message = &ws.status;
-    foot.main = {"workshop.transfer", "workshop.transfer.tip",
+    foot.main = {"workshop.transfer", ui::Icon::Transfer, "workshop.transfer.tip",
                  !ws.donor                               ? "workshop.refused.no_donor"
                  : !ws.allClips && ws.picked.empty() ? "workshop.refused.no_clips"
                                                          : nullptr,
@@ -359,12 +360,11 @@ void WorkshopPanel::BuildDonor(edit::EditSession& session) {
     ViewerApp& app = ctx_.app;
     WorkshopState& ws = app.Edit().Workshop();
     ImGui::SeparatorText(T("workshop.donor"));
-    if (ImGui::Button(T("workshop.donor.pick")))
+    if (ui::KeyButton("workshop.donor.pick", ui::Icon::Open))
         PickDonor(app);
     Tip("workshop.donor.pick.tip");
-    ImGui::SameLine();
     const bool picking = app.Explorer().PickingModel();
-    if (ImGui::Button(T("workshop.donor.storage"))) {
+    if (ui::FlowButton("workshop.donor.storage", ui::Icon::Storage, picking)) {
         if (picking)
             app.Explorer().CancelPick();
         else
@@ -383,12 +383,12 @@ void WorkshopPanel::BuildDonor(edit::EditSession& session) {
         Note("workshop.donor.none");
         return;
     }
+    ImGui::AlignTextToFramePadding();
     ImGui::TextUnformatted(ws.donorName.c_str());
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("%s", ws.donorPath.c_str());
-    ImGui::SameLine(ImGui::GetContentRegionMax().x - ImGui::CalcTextSize(T("workshop.donor.clear")).x -
-                    ImGui::GetStyle().FramePadding.x * 2.0f);
-    if (ImGui::SmallButton(T("workshop.donor.clear"))) {
+    ImGui::SameLine(ImGui::GetContentRegionMax().x - ui::IconButtonWidth(T("workshop.donor.clear")));
+    if (ui::KeyButton("workshop.donor.clear", ui::Icon::Cross)) {
         app.Edit().ClearWorkshopDonor();
         return;
     }
@@ -489,14 +489,13 @@ void WorkshopPanel::BuildEquivalence(edit::EditSession& session) {
 
     ImGui::SeparatorText(T("workshop.equivalence"));
     Tip("workshop.equivalence.tip");
-    if (ImGui::SmallButton(T("workshop.equivalence.auto")))
+    if (ui::KeyButton("workshop.equivalence.auto", ui::Icon::Auto))
         app.Edit().RematchWorkshop();
     Tip("workshop.equivalence.auto.tip");
-    ImGui::SameLine();
-    if (ImGui::SmallButton(T("workshop.equivalence.clear")))
+    if (ui::FlowButton("workshop.equivalence.clear", ui::Icon::Unlink))
         app.Edit().ClearWorkshopMatch();
     Tip("workshop.equivalence.clear.tip");
-    ImGui::SameLine();
+    ui::SameLineForCheckbox(T("workshop.equivalence.all_nodes"));
     ImGui::Checkbox(T("workshop.equivalence.all_nodes"), &allNodes_);
     Tip("workshop.equivalence.all_nodes.tip");
     u32 driven = 0;

@@ -197,4 +197,12 @@ void PasteNearest(Pen& p) {
     p.Dot(12.0f, 12.0f, 1.1f, Ink);
 }
 
+void Dice(Pen& p) {
+    p.Frame(1, 1, 15, 15, Ink, 2.4f);
+    p.Dot(8, 8, 1.4f, Ink);
+    for (const f32 x : {4.8f, 11.2f})
+        for (const f32 y : {4.8f, 11.2f})
+            p.Dot(x, y, 1.4f, Ink);
+}
+
 } // namespace whiteout::flakes::ui::icons

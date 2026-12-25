@@ -11,6 +11,7 @@
 #include "imgui_palette.h"
 #include "imgui_ribbon.h"
 #include "imgui_theme.h"
+#include "ui/button_grid.h"
 #include "ui/hotkeys.h"
 #include "ui/node_filter_bar.h"
 #include "ui/ui_context.h"
@@ -352,21 +353,20 @@ void SceneMergeWindow::BuildCellButtons(WorkshopState& ws) {
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
         ui::Tooltip(hotkeys::Expand(T("merge.vis.cells.tip")).c_str());
     ImGui::BeginDisabled(cells_.empty());
-    const auto button = [&](const char* key, const char* tip) {
-        ui::SameLineIfRoom(ImGui::CalcTextSize(T(key)).x + ImGui::GetStyle().FramePadding.x * 2.0f);
-        const bool pressed = ImGui::Button(T(key));
+    const auto button = [&](const char* key, ui::Icon icon, const char* tip) {
+        const bool pressed = ui::FlowButton(key, icon);
         Tip(tip);
         return pressed;
     };
-    if (button("merge.vis.own", "merge.vis.own.tip"))
+    if (button("merge.vis.own", ui::Icon::KeyedOnly, "merge.vis.own.tip"))
         SetCells(ws, edit::VisState::Own, {});
-    if (button("merge.vis.shown", "merge.vis.shown.tip"))
+    if (button("merge.vis.shown", ui::Icon::Visible, "merge.vis.shown.tip"))
         SetCells(ws, edit::VisState::Shown, {});
-    if (button("merge.vis.hidden", "merge.vis.hidden.tip"))
+    if (button("merge.vis.hidden", ui::Icon::Hidden, "merge.vis.hidden.tip"))
         SetCells(ws, edit::VisState::Hidden, {});
-    if (button("merge.vis.follow", "merge.vis.follow.tip"))
+    if (button("merge.vis.follow", ui::Icon::Link, "merge.vis.follow.tip"))
         ImGui::OpenPopup("##follow");
-    if (button("merge.vis.reset", "merge.vis.reset.tip"))
+    if (button("merge.vis.reset", ui::Icon::Undo, "merge.vis.reset.tip"))
         SetCells(ws, edit::VisState::Policy, {});
     ImGui::EndDisabled();
     if (ImGui::BeginPopup("##follow")) {

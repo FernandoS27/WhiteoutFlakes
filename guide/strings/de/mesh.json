@@ -13,7 +13,7 @@
   "leg.strip": "<strong>Die Leiste.</strong> Die Transformation als Zahlen.",
 
   "for.p1": "Die Oberfläche eines Modells besteht aus einem oder mehreren Meshes, von denen jedes ein Material trägt. Eine Warcraft-III-Datei nennt sie Geosets. Auf der Ebene {{UI:edit.mesh.level.mesh}} listet das Panel sie auf, jedes mit einem Auge, das es in der Ansicht ausblendet, und zeigt ein Formular für die ausgewählten: Name, Material, Vertexfarbe und Alpha, Flags und Statistik. Das Menüband führt sie zusammen, dupliziert und löscht sie, erstellt neue Formen und enthält die Werkzeuge, die ein Mesh als Ganzes umarbeiten: {{UI:edit.mesh.tool.to_quads}}, {{UI:edit.mesh.tool.retopologize}}, {{UI:edit.mesh.tool.symmetrize}}, {{UI:edit.mesh.tool.mirror}} und das {{UI:edit.mesh.tool.lattice}}.",
-  "for.p2": "Auf den vier Elementebenen wird die rechte Hälfte des Menübands zu den Werkzeugen dieser Ebene, und das Panel zeigt sie noch einmal mit Namen unter {{UI:edit.mesh.section.tool}}. In diesem Feld lernt man sie leichter kennen.",
+  "for.p2": "Auf den vier Elementebenen wird die rechte Hälfte des Menübands zu den Werkzeugen dieser Ebene. Auf jeder Ebene, auch bei ganzen Meshes, zeigt das Panel die Werkzeuge mit Namen unter {{UI:edit.mesh.section.tool}}. In diesem Feld lernt man sie leichter kennen.",
   "for.p3": "Ein Modell aus einem Spiel besteht nur aus Dreiecken. {{UI:edit.mesh.tool.to_quads}} und {{UI:edit.mesh.tool.to_polygons}} verbinden sie zu Vierecken und größeren Polygonen, mit denen sich arbeiten lässt, und behalten darunter die Dreiecke der Datei. Deshalb ist eine Kante hier nie eine Diagonale, und deshalb hat die Gruppe {{UI:ribbon.group.topology}} Werkzeuge, die nur die Dreiecke bestimmen.",
 
   "controls.p1": "Die meisten davon zeigen eine Vorschau und warten auf {{KEY1:apply}}: siehe <a href=\"edit-mode.html#tools\">Werkzeuge, die erst zeigen</a>. Jedes arbeitet auf den Ebenen, auf denen es sinnvoll ist, und seine Schaltfläche liegt in der Gruppe dieser Ebene.",
@@ -36,7 +36,7 @@
   "w.1": "Wähle die Ebene: {{KEY:level_1}} bis {{KEY:level_4}}.",
   "w.2": "Wähle aus. Ein Klick, <kbd>Strg</kbd>, um eines hinzuzufügen, ein Doppelklick für eine Schleife. <kbd>Umschalt</kbd> und ein Klick wählen den kürzesten Pfad von der Auswahl bis zur angeklickten Stelle aus. {{KEY:select_linked}} nimmt alles, was mit der Auswahl verbunden ist, und {{KEY:select_grow}} erweitert sie um einen Ring.",
   "w.3": "Bewege die Auswahl mit dem Gizmo, oder starte ein Werkzeug: aus dem Menüband, aus dem Schaltflächenfeld des Panels, aus dem Rad oder über seine Taste.",
-  "w.4": "Passe die Vorschau an, dann {{KEY1:apply}}. {{KEY:undo}} nimmt das ganze Werkzeug zurück.",
+  "w.4": "Passe die Vorschau an, dann {{KEY1:apply}}. {{KEY:undo}} nimmt das ganze Werkzeug zurück. Ein Werkzeug, das mit Klicks arbeitet, wie {{UI:edit.mesh.tool.cut}}, bleibt aktiv, bis ein Rechtsklick oder {{KEY:cancel}} es ablegt.",
   "work.tutorial": "Das <a href=\"tutorial-house.html\">Tutorial</a> baut auf diese Weise ein Haus, ausgehend von einem Quader.",
   "note": "<strong>Neue Oberfläche braucht eine Textur.</strong> Ein Werkzeug, das Polygone erzeugt, kann nicht erfinden, was auf sie gemalt ist. Der Tooltip von {{UI:edit.mesh.tool.extrude}} sagt es selbst: „{{UIT:edit.mesh.tool.extrude.tip}}“. Wickle in <a href=\"uv.html\">UV</a> ab, was ein Werkzeug erzeugt hat.",
 

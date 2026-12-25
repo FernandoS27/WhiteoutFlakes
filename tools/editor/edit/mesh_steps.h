@@ -183,15 +183,14 @@ MeshDraft BeginDraft(ToolId tool, MeshLevel level, bool haveSelection,
 /// Close the current step and open the next. True when that was the last one —
 /// `draft` is then finished and the overlay commits.
 ///
-/// A `Chain` step does not advance: it is closed only by the right click that
-/// ends it, which is `Back`.
+/// A `Chain` step does not advance: applying the tool or putting it down closes
+/// it.
 bool Advance(MeshDraft& draft);
 
 /// What a right click does now.
 enum class MeshBack : u8 {
-    Step,  ///< Took the last step back; the tool is still in hand.
-    Chain, ///< Ended a repeating step; the tool is still in hand.
-    Tool,  ///< Nothing left to take back: the tool is put down.
+    Step, ///< Took the last step back; the tool is still in hand.
+    Tool, ///< Nothing left to take back: the tool is put down.
 };
 
 /// Take the last step back. The draft is left on the step the click reopens;

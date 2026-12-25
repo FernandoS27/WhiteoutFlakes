@@ -9,6 +9,8 @@
 
 #include <imgui.h>
 
+#include <algorithm>
+#include <cmath>
 #include <string>
 #include <utility>
 
@@ -16,7 +18,6 @@ namespace whiteout::flakes {
 
 namespace {
 
-using form_kit::Id;
 using form_kit::NoteText;
 using form_kit::T;
 
@@ -30,15 +31,31 @@ void Said(const edit::ToolMessage& message) {
     ui::Warn(message.kind() == Kind::Done ? ui::kDoneGreen : ui::kWarnAmber, message.text().c_str());
 }
 
+/// @p button's icon and words over the item just drawn, together in its middle.
+void Face(const ToolFoot::Button& button, bool accent) {
+    const char* words = T(button.label);
+    const ImVec2 lo = ImGui::GetItemRectMin();
+    const ImVec2 hi = ImGui::GetItemRectMax();
+    const f32 glyph = ImGui::GetFrameHeight();
+    const f32 left = std::max(lo.x, std::floor((lo.x + hi.x - glyph - ImGui::CalcTextSize(words).x) * 0.5f));
+    const ui::IconPaint paint = ui::SoftButtonPaint(accent);
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    dl->PushClipRect(lo, hi, true);
+    ui::DrawIcon(dl, button.icon, ImVec2(left + glyph * 0.5f, (lo.y + hi.y) * 0.5f), ui::IconSmall(), paint);
+    dl->AddText(ImVec2(left + glyph, lo.y + ImGui::GetStyle().FramePadding.y), paint.ink, words);
+    dl->PopClipRect();
+}
+
 /// True when @p button was pressed. @p accent marks the main one.
 bool Press(const ToolFoot::Button& button, f32 width, bool accent) {
     const bool refused = button.refusal != nullptr;
     ImGui::BeginDisabled(refused);
     if (accent)
         ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
-    const bool pressed = ImGui::Button(Id(button.label).c_str(), ImVec2(width, 0.0f));
+    const bool pressed = ImGui::Button((std::string("###") + button.label).c_str(), ImVec2(width, 0.0f));
     if (accent)
         ImGui::PopStyleColor();
+    Face(button, accent);
     ImGui::EndDisabled();
     const char* words = refused ? button.refusal : button.tip;
     if (words != nullptr && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
@@ -69,9 +86,7 @@ void ToolFootBar::Build(const ToolFoot& foot, const edit::EditSession& session) 
         NoteText(T(foot.main.refusal));
 
     const ImGuiStyle& style = ImGui::GetStyle();
-    const f32 other = foot.other.label != nullptr
-                          ? ImGui::CalcTextSize(T(foot.other.label)).x + style.FramePadding.x * 2.0f
-                          : 0.0f;
+    const f32 other = foot.other.label != nullptr ? ui::IconButtonWidth(T(foot.other.label)) : 0.0f;
     if (foot.main.label != nullptr) {
         const f32 width = ImGui::GetContentRegionAvail().x - (other > 0.0f ? other + style.ItemSpacing.x : 0.0f);
         const bool pressed = Press(foot.main, width, true);

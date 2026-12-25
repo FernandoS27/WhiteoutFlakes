@@ -1119,7 +1119,7 @@ void ElementOverlay::PublishHover(u32 actor, const edit::ElementViews& views, u3
 }
 
 edit::ElementScope ElementOverlay::MeshLevelScope(edit::EditSession& session) {
-    // The Mesh level's Topology section plans on the same views a level
+    // The Mesh level's own tools plan on the same views a level
     // would, prepared on the spot: it is a command, not a frame.
     SetOffered(OfferedAt(session));
     const bool now = prepareNow_;
@@ -1860,7 +1860,7 @@ int ElementOverlay::SelectIssues(edit::MeshLevel level, std::vector<u32> edit::M
     if (!session || session->HasLive())
         return -1;
     PutDownTool();
-    auto scope = Scope(*session);
+    auto scope = session->Level() == edit::MeshLevel::Mesh ? MeshLevelScope(*session) : Scope(*session);
     const auto& model = session->Document().models[session->ModelIndex()];
     int count = 0;
     auto picks = session->ElementPicks();
@@ -2641,11 +2641,8 @@ void ElementOverlay::RunPathMode(edit::EditSession& session, bool blocked) {
             clickElement_ = ~0u;
     }
     const bool started = clickElement_ != ~0u;
-    // A right click lets go of the start, and with none ends the tool.
-    const bool right = RightClicked(blocked);
-    if (right || (!blocked && hotkeys::Pressed(hotkeys::Hotkey::Apply))) {
-        if (!right || !started)
-            clickMode_ = ClickMode::None;
+    if (RightClicked(blocked) || (!blocked && hotkeys::Pressed(hotkeys::Hotkey::Apply))) {
+        clickMode_ = ClickMode::None;
         clickElement_ = ~0u;
         pathHover_ = {};
         pathRefused_ = false;
@@ -2714,8 +2711,7 @@ void ElementOverlay::RunClickMode(ImDrawList* dl, edit::EditSession& session, bo
     }
     if (right || ((weld || SwiftArmed() || clickMode_ == ClickMode::Turn) && !blocked &&
                   hotkeys::Pressed(hotkeys::Hotkey::Apply))) {
-        if (!weld || clickElement_ == ~0u || !right)
-            clickMode_ = ClickMode::None;
+        clickMode_ = ClickMode::None;
         clickElement_ = ~0u;
         weldPressed_ = paintingTurns_ = false;
         refusal_ = nullptr;
@@ -4079,8 +4075,7 @@ void ElementOverlay::DrawStepHint(ImDrawList* dl) const {
     }
     if (const char* step = PathStepKey()) {
         ui::DrawPointerHint(ImGui::GetForegroundDrawList(), i18n::tr(pathRefused_ ? "edit.mesh.path.invalid" : step),
-                            pathRefused_ ? ui::kPointerRefused : ui::PointerWaiting(),
-                            i18n::tr(clickElement_ == ~0u ? "edit.mesh.right.exit" : "edit.mesh.right.repick"));
+                            pathRefused_ ? ui::kPointerRefused : ui::PointerWaiting(), i18n::tr("edit.mesh.right.exit"));
         return;
     }
     // The lattice has no steps: its points are picked and moved until Apply.
@@ -4411,6 +4406,18 @@ void ElementOverlay::PutDownTool() {
     cutMesh_ = wem::kInvalidIndex;
     polygonCorners_.clear();
     polygonRefusal_ = nullptr;
+}
+
+void ElementOverlay::PickGizmo(edit::TransformTool tool) {
+    if (edit::EditSession* session = ctx_.app.Edit().Session())
+        session->Gizmo().tool = tool;
+    if (clickMode_ == ClickMode::None)
+        return;
+    if (CutArmed())
+        ApplyGesture();
+    else
+        PutDownTool();
+    refusal_ = nullptr;
 }
 
 void ElementOverlay::StartTool(edit::ToolId tool) {
@@ -6302,7 +6309,6 @@ void ElementOverlay::RunCaddy(edit::EditSession& session) {
                      static_cast<int>(weldCount_.into));
         line = note;
     } else if (tool == edit::ToolId::ToPolygons) {
-        // The same line the panel's Topology section shows, where the tool is.
         const ShownCount counts = DissolveCounts();
         if (counts)
             i18n::Format(note, sizeof(note), "edit.mesh.tool.dissolved",
@@ -6577,18 +6583,10 @@ void ElementOverlay::RunCutMode(ImDrawList* dl, edit::EditSession& session, bool
         UpdateViews(session, offered_);
         return;
     }
-    if (hotkeys::Pressed(hotkeys::Hotkey::Apply)) {
+    // A right click leaves the tool at once, keeping what is cut: Esc is what
+    // drops it.
+    if (hotkeys::Pressed(hotkeys::Hotkey::Apply) || RightClicked(false)) {
         ApplyGesture();
-        return;
-    }
-    if (RightClicked(false)) {
-        if (edit::Back(draft_) == edit::MeshBack::Chain) {
-            ApplyGesture();
-            clickMode_ = ClickMode::Cut;
-            SyncDraft(session);
-        } else {
-            PutDownTool();
-        }
         return;
     }
 
@@ -6850,15 +6848,9 @@ void ElementOverlay::RunPolygonMode(ImDrawList* dl, edit::EditSession& session, 
         ClosePolygon(session);
         return;
     }
+    // The way out never makes a polygon: the first corner and Enter do.
     if (RightClicked(false)) {
-        // As a cut's right click finishes it; too few corners to close go.
-        if (polygonCorners_.size() >= 3)
-            ClosePolygon(session);
-        else if (!polygonCorners_.empty())
-            polygonCorners_.clear();
-        else
-            PutDownTool();
-        polygonRefusal_ = polygonCorners_.empty() ? nullptr : polygonRefusal_;
+        PutDownTool();
         return;
     }
     if (!ImGui::IsMouseClicked(ImGuiMouseButton_Left))
@@ -6952,7 +6944,9 @@ void ElementOverlay::Triangulate() {
     if (!session)
         return;
     refusal_ = nullptr;
-    Show(edit::RunTriangulate(Scope(*session), session->Level()));
+    const edit::MeshLevel level = session->Level();
+    const edit::ElementScope scope = level == edit::MeshLevel::Mesh ? MeshLevelScope(*session) : Scope(*session);
+    Show(edit::RunTriangulate(scope, level));
 }
 
 namespace {
@@ -7331,7 +7325,8 @@ void ElementOverlay::ApplyAndRepeat() {
         ArmLoopCut(); // the next ring is a click away, as the first was
         break;
     case edit::LiveTool::Cut:
-        break; // a chain of clicks, not a tool to repeat
+        ArmCut(); // another cut, elsewhere
+        break;
     case edit::LiveTool::ToQuads:
         ToQuads();
         break;
@@ -7609,33 +7604,21 @@ bool ElementOverlay::Escape() {
         }
     }
     if (stepping_) {
-        // A plane tool keeps its plane when its steps go -- that is what the
-        // gizmo is still there to nudge. A shape has nothing left to nudge, so
-        // Esc puts the whole tool down rather than leaving a box on screen that
-        // only a second press can be rid of; nor has a construction's preview.
-        const bool shape = draft_.tool == edit::ToolId::Primitive || Constructs(draft_.tool);
+        // The whole tool, its plane, shape or preview with it: one press.
         StopSteps();
-        if (shape)
-            Disarm();
+        Disarm();
         return true;
     }
     if (armed_ != edit::ToolId::None) {
         Disarm();
         return true;
     }
-    // A polygon being drawn goes first, and the tool stays up for the next.
-    if (PolygonArmed() && !polygonCorners_.empty()) {
-        polygonCorners_.clear();
-        polygonRefusal_ = nullptr;
-        return true;
-    }
     if (clickMode_ != ClickMode::None) {
         if (CutArmed())
             CancelGesture();
-        else {
-            clickMode_ = ClickMode::None;
-            clickElement_ = ~0u;
-        }
+        else
+            PutDownTool();
+        refusal_ = nullptr;
         return true;
     }
     edit::EditSession* session = ctx_.app.Edit().Session();

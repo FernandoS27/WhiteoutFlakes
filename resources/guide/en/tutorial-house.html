@@ -392,8 +392,8 @@
       <tr><td><span class="ui">Edge</span></td><td>Edges; diagonals are not edges</td><td class="keys"><kbd>2</kbd></td></tr>
       <tr><td><span class="ui">Mesh</span></td><td>Whole meshes: material, colour, flags, merge</td><td class="keys"><kbd>5</kbd></td></tr>
       <tr><td><span class="ui">Inset</span></td><td>A ring of polygons inside the selection; the texture stays where it was</td><td class="keys"><kbd>I</kbd></td></tr>
-      <tr><td><span class="ui">Extrude</span></td><td>Lift the selected polygons, with walls around them. Wall UVs sets how the walls are mapped</td><td class="keys"><kbd>Shift</kbd>+<kbd>E</kbd></td></tr>
-      <tr><td><span class="ui">Chamfer</span></td><td>Replace each selected edge with a strip</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>B</kbd></td></tr>
+      <tr><td><span class="ui">Extrude</span></td><td>Lift the selected polygons, with walls around them. Wall UVs sets how the walls are mapped</td><td class="keys"><kbd>A</kbd>, <kbd>Shift</kbd>+<kbd>E</kbd></td></tr>
+      <tr><td><span class="ui">Chamfer</span></td><td>Replace each selected edge with a strip</td><td class="keys"><kbd>B</kbd>, <kbd>Ctrl</kbd>+<kbd>B</kbd></td></tr>
       <tr><td><span class="ui">Symmetrize</span></td><td>Replace one side of the mesh with a mirror of the other</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>M</kbd></td></tr>
       <tr><td><span class="ui">Slice</span></td><td>Cut the selected polygons along a plane</td><td class="keys"><kbd>Shift</kbd>+<kbd>K</kbd></td></tr>
       <tr><td><span class="ui">Control Gizmo</span></td><td>Put a lattice of control points round the selected meshes: moving its points bends the meshes inside it</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>G</kbd></td></tr>
@@ -480,7 +480,7 @@
 <ol>
   <li>Click the upper polygon of the gable, then Ctrl-click the lower one. The panel counts two polygons.</li>
   <li>Press <span class="ui">Inset</span> in the panel's <span class="ui">Tool</span> section, or <kbd>I</kbd>. A ring is drawn round the selection. Drag it inward: "Drag the ring inward for the inset · let go or click for the depth · Enter, Keypad Enter finishes".</li>
-  <li>Press <span class="ui">Extrude</span>, or <kbd>Shift</kbd>+<kbd>E</kbd>, and drag its arrow into the house. A height below zero pushes the polygons in instead of lifting them.</li>
+  <li>Press <span class="ui">Extrude</span>, or <kbd>A</kbd>, <kbd>Shift</kbd>+<kbd>E</kbd>, and drag its arrow into the house. A height below zero pushes the polygons in instead of lifting them.</li>
   <li>Finish each tool with <span class="ui">Apply</span> or <kbd>Enter</kbd>, <kbd>Keypad Enter</kbd>.</li>
 </ol>
 <figure class="clip">
@@ -494,7 +494,7 @@
 <ol>
   <li>Right-click, <span class="ui">Level</span>, <span class="ui">Edge</span>; or <kbd>2</kbd>.</li>
   <li>Click one upright corner edge of the slab. Orbit, and Ctrl-click the other three. The panel counts four edges.</li>
-  <li>Press <span class="ui">Chamfer</span> in the panel, or <kbd>Ctrl</kbd>+<kbd>B</kbd>. Drag the arrow for the width: "Drag the arrow for the width · Apply or Enter, Keypad Enter to finish".</li>
+  <li>Press <span class="ui">Chamfer</span> in the panel, or <kbd>B</kbd>, <kbd>Ctrl</kbd>+<kbd>B</kbd>. Drag the arrow for the width: "Drag the arrow for the width · Apply or Enter, Keypad Enter to finish".</li>
 </ol>
 <figure class="clip">
   <a href="../img/house-corners-play.webp"><img src="../img/house-corners.webp" width="960" height="493" loading="lazy" alt="The house from a low corner: each corner of the floor slab is cut off by a flat strip."></a>

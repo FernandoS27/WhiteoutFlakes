@@ -281,7 +281,7 @@ TEST_CASE("Coming back to a Target the selection closed hands it to the pointer"
     CHECK(std::string_view(edit::RightClickKey(draft)) == "edit.mesh.right.exit");
 }
 
-TEST_CASE("Cut is a chain: clicks lay points, the right click ends it") {
+TEST_CASE("Cut is a chain: clicks lay points, one right click leaves") {
     const MeshLevel level = GENERATE(MeshLevel::Vertex, MeshLevel::Edge, MeshLevel::Polygon);
     MeshDraft draft = Armed(ToolId::Cut, level);
     REQUIRE(edit::StepAt(draft) == MeshStep::Chain);
@@ -296,14 +296,21 @@ TEST_CASE("Cut is a chain: clicks lay points, the right click ends it") {
     CHECK(std::string_view(edit::StepKey(draft)) == "edit.mesh.step.cut.next");
     CHECK(std::string_view(edit::RightClickKey(draft)) == "edit.mesh.right.chain");
 
-    // The first right click ends the chain; the second puts the tool down.
-    CHECK(edit::Back(draft) == MeshBack::Chain);
+    // One right click puts the tool down, however long the chain is.
+    CHECK(edit::Back(draft) == MeshBack::Tool);
     CHECK_FALSE(draft.chaining);
     CHECK(std::string_view(edit::StepKey(draft)) == "edit.mesh.step.cut.first");
     CHECK(std::string_view(edit::RightClickKey(draft)) == "edit.mesh.right.exit");
-    CHECK_FALSE(edit::Advance(draft));
-    CHECK(edit::Back(draft) == MeshBack::Chain);
-    CHECK(edit::Back(draft) == MeshBack::Tool);
+}
+
+TEST_CASE("Target Weld and Edit Triangulation are left at once, a first pick held or not") {
+    const auto [tool, level] = GENERATE(std::pair{ToolId::TargetWeld, MeshLevel::Vertex},
+                                        std::pair{ToolId::EditTriangulation, MeshLevel::Polygon});
+    MeshDraft draft = Armed(tool, level);
+    CHECK(std::string_view(edit::RightClickKey(draft)) == "edit.mesh.right.exit");
+    edit::Advance(draft);
+    REQUIRE(edit::StepAt(draft) == MeshStep::Second);
+    CHECK(std::string_view(edit::RightClickKey(draft)) == "edit.mesh.right.exit");
 }
 
 TEST_CASE("The tools that must be pointed at are never answered by a selection") {
@@ -500,7 +507,7 @@ TEST_CASE("Every step of every tool has a sentence and a right-click line") {
                 CHECK(std::string_view(step).rfind("edit.mesh.step.", 0) == 0);
                 CHECK(std::string_view(right).rfind("edit.mesh.right.", 0) == 0);
                 if (edit::StepAt(draft) == MeshStep::Chain)
-                    break; // a chain ends by right click, not by advancing
+                    break; // a chain never advances
                 edit::Advance(draft);
             }
         }
@@ -523,7 +530,7 @@ TEST_CASE("Two picks name what each pick is for") {
     CHECK(std::string_view(edit::StepKey(tri)) == "edit.mesh.step.corner.from");
     edit::Advance(tri);
     CHECK(std::string_view(edit::StepKey(tri)) == "edit.mesh.step.corner.to");
-    // The second pick goes away when the right click comes back for it.
+    // The second pick goes away when the step is taken back.
     tri.second = 4;
     CHECK(edit::Back(tri) == MeshBack::Step);
     CHECK(tri.second == edit::wem::kInvalidIndex);

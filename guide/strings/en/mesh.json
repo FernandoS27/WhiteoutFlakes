@@ -13,7 +13,7 @@
   "leg.strip": "<strong>The strip.</strong> The transform as numbers.",
 
   "for.p1": "A model's surface is one or more meshes, each wearing one material. A Warcraft III file calls them geosets. At {{UI:edit.mesh.level.mesh}} level the panel lists them, each with an eye that hides it from the view, and shows a form for the selected ones: name, material, vertex colour and alpha, flags and statistics. The ribbon merges, duplicates and deletes them, makes new shapes, and holds the tools that rework a mesh whole: {{UI:edit.mesh.tool.to_quads}}, {{UI:edit.mesh.tool.retopologize}}, {{UI:edit.mesh.tool.symmetrize}}, {{UI:edit.mesh.tool.mirror}} and the {{UI:edit.mesh.tool.lattice}}.",
-  "for.p2": "At the four element levels the right half of the ribbon becomes that level's tools, and the panel shows them again by name under {{UI:edit.mesh.section.tool}}. That grid is the easier place to learn them from.",
+  "for.p2": "At the four element levels the right half of the ribbon becomes that level's tools. At every level, whole meshes included, the panel shows the tools by name under {{UI:edit.mesh.section.tool}}. That grid is the easier place to learn them from.",
   "for.p3": "A model from a game is all triangles. {{UI:edit.mesh.tool.to_quads}} and {{UI:edit.mesh.tool.to_polygons}} join them into quads and larger polygons to work with, and keep the file's triangles underneath. That is why an edge here is never a diagonal, and why the {{UI:ribbon.group.topology}} group has tools that only choose triangles.",
 
   "controls.p1": "Most of these put up a preview and wait for {{KEY1:apply}}: see <a href=\"edit-mode.html#tools\">tools that show first</a>. Each works at the levels where it makes sense, and its button is in that level's group.",
@@ -36,7 +36,7 @@
   "w.1": "Pick the level: {{KEY:level_1}} to {{KEY:level_4}}.",
   "w.2": "Select. A click, <kbd>Ctrl</kbd> to add one more, a double click for a loop. <kbd>Shift</kbd> and a click select the shortest path from the selection to where you click. {{KEY:select_linked}} takes everything connected to the selection and {{KEY:select_grow}} grows it by a ring.",
   "w.3": "Move it with the gizmo, or start a tool: from the ribbon, from the panel's grid, from the wheel, or by its key.",
-  "w.4": "Adjust the preview, then {{KEY1:apply}}. {{KEY:undo}} takes back the whole tool.",
+  "w.4": "Adjust the preview, then {{KEY1:apply}}. {{KEY:undo}} takes back the whole tool. A tool that works by clicks, such as {{UI:edit.mesh.tool.cut}}, stays in your hand until a right click or {{KEY:cancel}} puts it down.",
   "work.tutorial": "The <a href=\"tutorial-house.html\">tutorial</a> builds a house this way, starting from a box.",
   "note": "<strong>New surface needs a texture.</strong> A tool that makes polygons cannot invent what is painted on them. {{UI:edit.mesh.tool.extrude}}'s own tooltip says so: “{{UIT:edit.mesh.tool.extrude.tip}}”. Unwrap what a tool made in <a href=\"uv.html\">UV</a>.",
 

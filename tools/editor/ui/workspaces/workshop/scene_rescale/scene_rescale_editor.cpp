@@ -16,6 +16,7 @@
 #include "edit/mesh_pick.h"
 #include "edit/scene_edits.h"
 #include "localization.h"
+#include "ui/button_grid.h"
 #include "ui/form_kit.h"
 #include "ui/ui_context.h"
 
@@ -120,7 +121,7 @@ void SceneRescaleEditor::Build(edit::EditSession& session, ToolFoot& foot) {
         const f32 width = ImGui::CalcTextSize(label).x + style.FramePadding.x * 2.0f;
         if (!first && ImGui::GetItemRectMax().x + style.ItemSpacing.x + width <= right)
             ImGui::SameLine();
-        return ImGui::SmallButton(label);
+        return ImGui::Button(label);
     };
     bool first = true;
     for (const f32 step : {0.1f, 0.5f, 2.0f, 10.0f}) {
@@ -136,7 +137,7 @@ void SceneRescaleEditor::Build(edit::EditSession& session, ToolFoot& foot) {
         }
         first = false;
     }
-    if (stepButton(T("rescale.factor.reset"), false)) {
+    if (ui::FlowButton("rescale.factor.reset", ui::Icon::Undo)) {
         ws.rescaleFactor = 1.0f;
         touched = true;
     }
@@ -152,7 +153,7 @@ void SceneRescaleEditor::Build(edit::EditSession& session, ToolFoot& foot) {
         app.Edit().TouchWorkshop();
 
     foot.message = &ws.rescaleStatus;
-    foot.main = {"rescale.apply", "rescale.apply.tip",
+    foot.main = {"rescale.apply", ui::Icon::Scale, "rescale.apply.tip",
                  ws.rescaleFactor > 0.0f && ws.rescaleFactor != 1.0f ? nullptr : "rescale.factor.set", false,
                  [&app, &ws] {
                      if (!app.Edit().RescaleScene(ws.rescaleFactor))

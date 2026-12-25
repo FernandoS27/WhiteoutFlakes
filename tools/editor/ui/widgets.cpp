@@ -101,7 +101,7 @@ bool IconButton(const char* id, Icon icon, const char* label, f32 width, bool ac
     const f32 wide = ImGui::CalcTextSize(label).x;
     ImGui::PushID(id);
     const bool pressed =
-        SoftButton("##icon_button", ImVec2(width > 0.0f ? width : before + wide + pad.x, 0.0f), active);
+        SoftButton("##icon_button", ImVec2(width > 0.0f ? width : IconButtonWidth(label), 0.0f), active);
     ImGui::PopID();
     const ImVec2 lo = ImGui::GetItemRectMin();
     const ImVec2 hi = ImGui::GetItemRectMax();
@@ -127,6 +127,10 @@ bool IconButton(const char* id, Icon icon, const char* label, f32 width, bool ac
     dl->AddText(at, ink, label, stop);
     dl->AddText(ImVec2(at.x + kept, at.y), ink, kEllipsis);
     return pressed;
+}
+
+f32 IconButtonWidth(const char* label) {
+    return ImGui::GetFrameHeight() + ImGui::GetStyle().FramePadding.x * 1.5f + ImGui::CalcTextSize(label).x;
 }
 
 void SameLineIfRoom(f32 width) {

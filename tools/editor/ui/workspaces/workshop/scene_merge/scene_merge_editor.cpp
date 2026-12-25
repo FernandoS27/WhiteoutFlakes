@@ -15,6 +15,7 @@
 #include "localization.h"
 #include "number_fields.h"
 #include "storage_explorer.h"
+#include "ui/button_grid.h"
 #include "ui/file_dialogs.h"
 #include "ui/form_kit.h"
 #include "ui/hotkeys.h"
@@ -79,12 +80,11 @@ void SceneMergeEditor::BuildModel(edit::EditSession& session) {
     ImGui::SeparatorText(T("merge.model"));
     // Shift at the press merges at once, on the window's defaults.
     const bool quick = ImGui::GetIO().KeyShift;
-    if (ImGui::Button(T("merge.pick")))
+    if (ui::KeyButton("merge.pick", ui::Icon::Open))
         PickModel(app, quick);
     Tip("merge.pick.tip");
-    ImGui::SameLine();
     const bool picking = app.Explorer().PickingModel();
-    if (ImGui::Button(T("merge.storage"))) {
+    if (ui::FlowButton("merge.storage", ui::Icon::Storage, picking)) {
         if (picking)
             app.Explorer().CancelPick();
         else
@@ -97,7 +97,7 @@ void SceneMergeEditor::BuildModel(edit::EditSession& session) {
     // The options closed last: without merging, or by the merge itself.
     const bool kept = app.Edit().CanResumeMergeOptions();
     if (kept || app.Edit().CanReopenMergeOptions()) {
-        if (ImGui::Button(T("merge.reopen"))) {
+        if (ui::KeyButton("merge.reopen", ui::Icon::Settings)) {
             if (kept)
                 app.Edit().ResumeMergeOptions();
             else
@@ -223,7 +223,7 @@ void SceneMergeEditor::BuildGroups(edit::EditSession& session) {
     const u32 primary = session.Selection().Primary();
     const bool node = primary < model.nodes.size();
     ImGui::BeginDisabled(!node);
-    if (ImGui::Button(T("merge.group.from_node")) && node) {
+    if (ui::KeyButton("merge.group.from_node", ui::Icon::Nodes) && node) {
         const std::string& name = model.nodes.nodes[primary].name;
         if (std::find(ws.groups.begin(), ws.groups.end(), name) == ws.groups.end())
             ws.groups.push_back(name);
@@ -231,9 +231,8 @@ void SceneMergeEditor::BuildGroups(edit::EditSession& session) {
     }
     ImGui::EndDisabled();
     Tip("merge.group.from_node.tip");
-    ImGui::SameLine();
     ImGui::BeginDisabled(selected == nullptr);
-    if (ImGui::Button(T("merge.group.forget")) && selected)
+    if (ui::FlowButton("merge.group.forget", ui::Icon::Cross) && selected)
         forget = true;
     ImGui::EndDisabled();
     Tip("merge.group.forget.tip");
@@ -282,7 +281,7 @@ void SceneMergeEditor::BuildPlace(edit::EditSession& session, const edit::SceneG
         if (app.Edit().CanReopenMergeOptions()) {
             // The same button as the one over the groups, in its own scope.
             ImGui::PushID("place");
-            const bool reopen = ImGui::Button(T("merge.reopen"));
+            const bool reopen = ui::KeyButton("merge.reopen", ui::Icon::Settings);
             ImGui::PopID();
             Tip("merge.reopen.tip");
             if (reopen) {
@@ -345,10 +344,9 @@ void SceneMergeEditor::BuildPlace(edit::EditSession& session, const edit::SceneG
     }
     Tip("merge.scale_by.tip");
 
-    if (ImGui::Button(T("merge.frame")))
+    if (ui::KeyButton("merge.frame", ui::Icon::FrameSelected))
         SceneMergeOverlay::FrameGroup(app);
     KeyTip("merge.frame.tip", hotkeys::Hotkey::Frame);
-    ImGui::SameLine();
     // The lowest rest vertex of the group onto the ground plane.
     f32 lowest = std::numeric_limits<f32>::max();
     for (const u32 m : group.meshes) {
@@ -358,7 +356,7 @@ void SceneMergeEditor::BuildPlace(edit::EditSession& session, const edit::SceneG
     }
     const bool grounded = lowest == std::numeric_limits<f32>::max() || lowest == 0.0f;
     ImGui::BeginDisabled(grounded);
-    if (ImGui::Button(T("merge.ground")) && !grounded)
+    if (ui::FlowButton("merge.ground", ui::Icon::Drop) && !grounded)
         app.Edit().PlaceSceneGroup(
             edit::PlacementAbout(pivot, Vector3f{0, 0, -lowest}, Quaternion{0, 0, 0, 1}, 1.0f));
     ImGui::EndDisabled();

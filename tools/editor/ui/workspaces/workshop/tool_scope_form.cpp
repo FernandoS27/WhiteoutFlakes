@@ -3,6 +3,7 @@
 #include "edit/edit_session.h"
 #include "edit/tool_scope.h"
 #include "localization.h"
+#include "ui/button_grid.h"
 #include "ui/form_kit.h"
 #include "ui/pick_lists.h"
 #include "ui/ui_context.h"
@@ -68,7 +69,7 @@ void BuildToolScope(UiContext& ctx, const edit::EditSession& session, edit::Tool
     Tip(nodesTip);
     if (scope.selectedNodes) {
         ImGui::BeginDisabled(selected.empty() || selected == scope.nodes);
-        if (ImGui::Button(Id("tool.scope.take").c_str())) {
+        if (ui::KeyButton("tool.scope.take", ui::Icon::Pointer)) {
             scope.nodes = selected;
             changed = true;
         }

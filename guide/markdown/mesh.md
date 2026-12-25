@@ -22,7 +22,7 @@ Mesh edits the model's surface. At its top level it works on whole meshes: which
 
 A model's surface is one or more meshes, each wearing one material. A Warcraft III file calls them geosets. At *Mesh* level the panel lists them, each with an eye that hides it from the view, and shows a form for the selected ones: name, material, vertex colour and alpha, flags and statistics. The ribbon merges, duplicates and deletes them, makes new shapes, and holds the tools that rework a mesh whole: *To Quads*, *Retopologize*, *Symmetrize*, *Mirror* and the *Control Gizmo*.
 
-At the four element levels the right half of the ribbon becomes that level's tools, and the panel shows them again by name under *Tool*. That grid is the easier place to learn them from.
+At the four element levels the right half of the ribbon becomes that level's tools. At every level, whole meshes included, the panel shows the tools by name under *Tool*. That grid is the easier place to learn them from.
 
 A model from a game is all triangles. *To Quads* and *To Polygons* join them into quads and larger polygons to work with, and keep the file's triangles underneath. That is why an edge here is never a diagonal, and why the *Topology* group has tools that only choose triangles.
 
@@ -35,15 +35,15 @@ Most of these put up a preview and wait for <kbd>Enter</kbd>: see [tools that sh
 |---|---|---|
 | *Level* | *Vertex*, *Edge*, *Border* and *Polygon*, in that order. The key of the level you are on, or 5, goes back to *Mesh*. | <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd> |
 | <kbd>Shift</kbd> on the gizmo | At *Polygon*, *Border* and *Edge* level, <kbd>Shift</kbd> held as a drag begins works on new geometry instead of the selection: *Move* extrudes, *Scale* insets and *Rotate* hinges. It is done when the button is let go, with no box to confirm. |  |
-| *Extrude* | Lift the selected polygons, with walls around them. Wall UVs sets how the walls are mapped | <kbd>Shift</kbd>+<kbd>E</kbd> |
+| *Extrude* | Lift the selected polygons, with walls around them. Wall UVs sets how the walls are mapped | <kbd>A</kbd>, <kbd>Shift</kbd>+<kbd>E</kbd> |
 | *Inset* | A ring of polygons inside the selection; the texture stays where it was. Lay a rim of polygons along the selected edges, on one side of them or both; the surface and its texture stay where they are | <kbd>I</kbd> |
-| *Chamfer* | Replace each selected edge with a strip | <kbd>Ctrl</kbd>+<kbd>B</kbd> |
-| *Loop Cut* | Point at an edge to see its ring, click to cut a loop across it | <kbd>Ctrl</kbd>+<kbd>R</kbd> |
+| *Chamfer* | Replace each selected edge with a strip | <kbd>B</kbd>, <kbd>Ctrl</kbd>+<kbd>B</kbd> |
+| *Loop Cut* | Point at an edge to see its ring, click to cut a loop across it | <kbd>G</kbd>, <kbd>Ctrl</kbd>+<kbd>R</kbd> |
 | *Cut* | Click across the surface to cut new edges | <kbd>K</kbd> |
 | *Connect* | Join the selected vertices across their polygons, or add edges between the selected edges | <kbd>J</kbd> |
 | *Weld* | Merge selected points closer than the threshold, all at once | <kbd>M</kbd> |
-| *Target Weld* | Click a vertex, then the vertex to weld it onto | <kbd>Shift</kbd>+<kbd>M</kbd> |
-| *Bridge* | Join two border loops with a band of polygons. Join two border edges, or two runs of them, with polygons | <kbd>Shift</kbd>+<kbd>B</kbd> |
+| *Target Weld* | Click a vertex, then the vertex to weld it onto | <kbd>T</kbd>, <kbd>Shift</kbd>+<kbd>M</kbd> |
+| *Bridge* | Join two border loops with a band of polygons. Join two border edges, or two runs of them, with polygons | <kbd>N</kbd>, <kbd>Shift</kbd>+<kbd>B</kbd> |
 | *Remove* | Dissolve: the surface stays closed | <kbd>X</kbd>, <kbd>Backspace</kbd> |
 | *Delete* | Deletes the selected polygons, or every polygon a selected vertex or edge is in, and leaves a hole, where *Remove* closes the surface over what it takes out. | <kbd>Del</kbd> |
 | *Detach* | Move the selected polygons out of their mesh | <kbd>P</kbd> |
@@ -86,7 +86,7 @@ Most of these put up a preview and wait for <kbd>Enter</kbd>: see [tools that sh
 1. Pick the level: <kbd>1</kbd> to <kbd>4</kbd>.
 2. Select. A click, <kbd>Ctrl</kbd> to add one more, a double click for a loop. <kbd>Shift</kbd> and a click select the shortest path from the selection to where you click. <kbd>L</kbd> takes everything connected to the selection and <kbd>Ctrl</kbd>+<kbd>PgUp</kbd> grows it by a ring.
 3. Move it with the gizmo, or start a tool: from the ribbon, from the panel's grid, from the wheel, or by its key.
-4. Adjust the preview, then <kbd>Enter</kbd>. <kbd>Ctrl</kbd>+<kbd>Z</kbd> takes back the whole tool.
+4. Adjust the preview, then <kbd>Enter</kbd>. <kbd>Ctrl</kbd>+<kbd>Z</kbd> takes back the whole tool. A tool that works by clicks, such as *Cut*, stays in your hand until a right click or <kbd>Esc</kbd> puts it down.
 
 The [tutorial](tutorial-house.md) builds a house this way, starting from a box.
 

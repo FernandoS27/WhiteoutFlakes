@@ -36,16 +36,6 @@ inline void StepTip(const char* key, hotkeys::Hotkey down, hotkeys::Hotkey up) {
     ui::Tooltip(words.c_str());
 }
 
-/// A button lit while @p on.
-inline bool Toggle(const char* key, bool on) {
-    if (on)
-        ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
-    const bool pressed = ImGui::Button(form_kit::Id(key).c_str());
-    if (on)
-        ImGui::PopStyleColor();
-    return pressed;
-}
-
 /// Whether another of @p all than @p id, bodies or a body's effects, is @p name.
 template <class T_>
 inline bool NameTaken(const std::vector<T_>& all, u32 id, const std::string& name) {

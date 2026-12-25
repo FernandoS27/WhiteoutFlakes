@@ -13,6 +13,7 @@
 #include "imgui_ribbon.h"
 #include "imgui_theme.h"
 #include "number_fields.h"
+#include "ui/button_grid.h"
 #include "ui/node_filter_bar.h"
 #include "ui/pick_lists.h"
 #include "ui/ui_context.h"
@@ -187,12 +188,10 @@ void SceneMergeWindow::BuildObjects(edit::EditSession& session, WorkshopState& w
             mesh = {action == wem::MergeNodeAction::Add, false};
         Touched(ws);
     };
-    ImGui::SameLine();
-    if (ImGui::Button(T("merge.objects.add_all")))
+    if (ui::FlowButton("merge.objects.add_all", ui::Icon::SelectAll))
         all(wem::MergeNodeAction::Add);
     Tip("merge.objects.add_all.tip");
-    ImGui::SameLine();
-    if (ImGui::Button(T("merge.objects.skip_all")))
+    if (ui::FlowButton("merge.objects.skip_all", ui::Icon::SelectNone))
         all(wem::MergeNodeAction::Skip);
     Tip("merge.objects.skip_all.tip");
 
@@ -539,9 +538,8 @@ void SceneMergeWindow::BuildObjectBulk(edit::EditSession& session, WorkshopState
         ImGui::EndCombo();
     }
     ImGui::EndDisabled();
-    ImGui::SameLine();
     // Every bone or helper nothing brought rides or hangs from, out.
-    if (ImGui::Button(T("merge.objects.skip_unused"))) {
+    if (ui::FlowButton("merge.objects.skip_unused", ui::Icon::Purge)) {
         plan.skipUnused = true;
         const edit::MergePlan kept = plan;
         plan = edit::DefaultMergePlan(session.Document(), session.ModelIndex(), ws.mergeOptions.donor, plan.intent,
@@ -549,8 +547,7 @@ void SceneMergeWindow::BuildObjectBulk(edit::EditSession& session, WorkshopState
         Touched(ws);
     }
     Tip("merge.objects.skip_unused.tip");
-    ImGui::SameLine();
-    if (ImGui::Button(T("merge.objects.transfer_settings")))
+    if (ui::FlowButton("merge.objects.transfer_settings", ui::Icon::Settings))
         ImGui::OpenPopup("##transfer");
     Tip("merge.objects.transfer_settings.tip");
     if (ImGui::BeginPopup("##transfer")) {

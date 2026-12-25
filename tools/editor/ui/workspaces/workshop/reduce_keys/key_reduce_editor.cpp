@@ -64,7 +64,8 @@ void KeyReduceEditor::Build(edit::EditSession& session, ToolFoot& foot) {
     const wem::Document& document = session.Document();
     const u32 model = session.ModelIndex();
     foot.message = &state.status;
-    foot.main = {"keyreduce.apply", "keyreduce.apply.tip", nullptr, false, [this] { ctx_.app.Edit().ApplyKeyReduce(); }};
+    foot.main = {"keyreduce.apply", ui::Icon::Prune, "keyreduce.apply.tip", nullptr, false,
+                 [this] { ctx_.app.Edit().ApplyKeyReduce(); }};
     if (edit::KeyReduceClips(state, document, model).empty() && state.allClips) {
         foot.main.refusal = "keyreduce.none";
         return;

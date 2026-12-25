@@ -38,6 +38,7 @@ void PopOut(Pen& p);
 void Voice(Pen& p);
 void Edit(Pen& p);
 void PasteNearest(Pen& p);
+void Dice(Pen& p);
 
 // workspaces.cpp: the rail.
 void Cube(Pen& p);
@@ -58,6 +59,9 @@ void Home(Pen& p);
 void Orbit(Pen& p);
 void OrbitSelected(Pen& p);
 void Pan(Pen& p);
+void PlacePoint(Pen& p);
+void CameraAdd(Pen& p);
+void Level(Pen& p);
 void Zoom(Pen& p);
 void Perspective(Pen& p);
 void Orthographic(Pen& p);
@@ -267,6 +271,10 @@ void KeyProperties(Pen& p);
 void Switch(Pen& p);
 void Sequences(Pen& p);
 void Purge(Pen& p);
+void Bake(Pen& p);
+void Unbake(Pen& p);
+void AtPlayhead(Pen& p);
+void FitSpan(Pen& p);
 void Add(Pen& p);
 void TPose(Pen& p);
 void Rigging(Pen& p);
@@ -302,6 +310,18 @@ void Wind(Pen& p);
 void Blast(Pen& p);
 void Taper(Pen& p);
 void Fracture(Pen& p);
+void SliceAdd(Pen& p);
+void SliceSpread(Pen& p);
+void PieceStatic(Pen& p);
+void PieceDynamic(Pen& p);
+void BelowHeight(Pen& p);
+void OutsideRadius(Pen& p);
+void OnGround(Pen& p);
+void AllDynamic(Pen& p);
+void Slump(Pen& p);
+void Crumble(Pen& p);
+void Implosion(Pen& p);
+void ForceInward(Pen& p);
 
 // joints.cpp: how one body moves on another
 void ConeTwist(Pen& p);

@@ -11,6 +11,7 @@
 #include "edit/ik_rebuild.h"
 #include "localization.h"
 #include "number_fields.h"
+#include "ui/button_grid.h"
 #include "ui/form_kit.h"
 #include "ui/text_layout.h"
 #include "ui/ui_context.h"
@@ -151,10 +152,9 @@ void PoseStageEditor::BuildPreview(edit::EditSession& session) {
     ImGui::EndDisabled();
     ImGui::Checkbox(T("stages.aim_at"), &preview.aim);
     Tip("stages.aim_at.tip");
-    ImGui::SameLine();
     ImGui::BeginDisabled(!preview.aim);
     // Back in front of the model, where the overlay places it.
-    if (ImGui::Button(T("stages.aim_reset")))
+    if (ui::FlowButton("stages.aim_reset", ui::Icon::Undo))
         preview.aimPlaced = false;
     ImGui::EndDisabled();
     Tip("stages.aim_reset.tip");
@@ -248,8 +248,7 @@ void PoseStageEditor::BuildList(edit::EditSession& session) {
     }
     ImGui::EndDisabled();
     Tip(picked.empty() ? "stages.add.none" : "stages.add.tip");
-    ImGui::SameLine();
-    if (ImGui::Button(T("stages.ik_from_rig"))) {
+    if (ui::FlowButton("stages.ik_from_rig", ui::Icon::BodyChain)) {
         // Fitted at once, a new goal plays what each animation shows instead of
         // pulling the limb to rest (EDIT_MODE_ANIMATION_NEXT_PLAN.md K3).
         std::vector<u32> had;
@@ -336,7 +335,7 @@ void PoseStageEditor::BuildMaxLimbs(edit::EditSession& session) {
         maxLimbs_.erase(maxLimbs_.begin() + static_cast<std::ptrdiff_t>(i));
         maxTicked_.erase(maxTicked_.begin() + static_cast<std::ptrdiff_t>(i));
     }
-    if (ImGui::Button(T("stages.max_find"))) {
+    if (ui::KeyButton("stages.max_find", ui::Icon::Zoom)) {
         maxLimbs_ = edit::OfferedIkJoints(document, model);
         maxTicked_.clear();
         for (const wem::IkJoint& joint : maxLimbs_)
@@ -367,7 +366,7 @@ void PoseStageEditor::BuildMaxLimbs(edit::EditSession& session) {
         if (maxTicked_[i])
             chosen.push_back(maxLimbs_[i]);
     ImGui::BeginDisabled(chosen.empty());
-    if (ImGui::Button(T("stages.max_rebuild"))) {
+    if (ui::KeyButton("stages.max_rebuild", ui::Icon::Restart)) {
         edit::IkRebuildOptions options;
         options.fitGoals = fitOnAdd_;
         session.BeginGroup(T("stages.max_rebuild"));
@@ -419,7 +418,7 @@ void PoseStageEditor::BuildStage(edit::EditSession& session, u32 index) {
         Note(constraint ? "stages.constraint_on_node" : "stages.ik_on_node");
         const u32 home = HomeOf(stage);
         ImGui::BeginDisabled(home >= tree.size());
-        if (ImGui::Button(T("ik.setup_in_nodes")))
+        if (ui::KeyButton("ik.setup_in_nodes", ui::Icon::Nodes))
             ctx_.GoTo(UiContext::GoToRequest::Kind::Node, home);
         ImGui::EndDisabled();
         Tip(constraint ? "stages.constraint_in_nodes.tip" : "stages.ik_in_nodes.tip");
@@ -446,7 +445,7 @@ void PoseStageEditor::BuildStage(edit::EditSession& session, u32 index) {
         "%s", i18n::Formatted("app.label_value", T("stages.driven"), NamesOf(tree, stage.driven))
                   .c_str());
     ImGui::BeginDisabled(picked.empty());
-    if (ImGui::Button(T("stages.set_driven"))) {
+    if (ui::KeyButton("stages.set_driven", ui::Icon::PickBones)) {
         stage.driven = picked;
         commit();
     }
@@ -456,7 +455,7 @@ void PoseStageEditor::BuildStage(edit::EditSession& session, u32 index) {
         "%s", i18n::Formatted("app.label_value", T("stages.targets"), NamesOf(tree, stage.targets))
                   .c_str());
     ImGui::BeginDisabled(picked.empty());
-    if (ImGui::Button(T("stages.set_targets"))) {
+    if (ui::KeyButton("stages.set_targets", ui::Icon::Aim)) {
         stage.targets = picked;
         commit();
     }
@@ -494,7 +493,7 @@ void PoseStageEditor::BuildStage(edit::EditSession& session, u32 index) {
         break;
     }
     Note("stages.weight_note");
-    if (ImGui::Button(T("stages.remove"))) {
+    if (ui::KeyButton("stages.remove", ui::Icon::Delete)) {
         Remove(session, index);
     }
     ImGui::PopID();
@@ -597,7 +596,7 @@ void PoseStageEditor::BuildGameStage(edit::EditSession& session, u32 index) {
         ImGui::TextDisabled("%s  %.3f %.3f %.3f %.3f", T("stages.sc2.correction"), turret.rotationB.x,
                             turret.rotationB.y, turret.rotationB.z, turret.rotationB.w);
     }
-    if (ImGui::Button(T("stages.remove"))) {
+    if (ui::KeyButton("stages.remove", ui::Icon::Delete)) {
         Remove(session, index);
     }
     ImGui::PopID();

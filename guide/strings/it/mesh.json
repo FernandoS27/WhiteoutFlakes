@@ -13,7 +13,7 @@
   "leg.strip": "<strong>La striscia.</strong> La trasformazione come numeri.",
 
   "for.p1": "La superficie di un modello è fatta di una o più mesh, ognuna delle quali indossa un materiale. Un file di Warcraft III le chiama geoset. Al livello {{UI:edit.mesh.level.mesh}} il pannello le elenca, ognuna con un occhio che la nasconde dalla vista, e mostra un modulo per quelle selezionate: nome, materiale, colore del vertice e alfa, flag e statistiche. La barra multifunzione le unisce, le duplica e le elimina, crea nuove forme e contiene gli strumenti che rielaborano una mesh per intero: {{UI:edit.mesh.tool.to_quads}}, {{UI:edit.mesh.tool.retopologize}}, {{UI:edit.mesh.tool.symmetrize}}, {{UI:edit.mesh.tool.mirror}} e il {{UI:edit.mesh.tool.lattice}}.",
-  "for.p2": "Ai quattro livelli degli elementi la metà destra della barra multifunzione diventa gli strumenti di quel livello, e il pannello li mostra di nuovo per nome sotto {{UI:edit.mesh.section.tool}}. Quella griglia è il posto più facile da cui impararli.",
+  "for.p2": "Ai quattro livelli degli elementi la metà destra della barra multifunzione diventa gli strumenti di quel livello. A ogni livello, mesh intere comprese, il pannello mostra gli strumenti per nome sotto {{UI:edit.mesh.section.tool}}. Quella griglia è il posto più facile da cui impararli.",
   "for.p3": "Un modello di un gioco è tutto triangoli. {{UI:edit.mesh.tool.to_quads}} e {{UI:edit.mesh.tool.to_polygons}} li uniscono in quadrilateri e in poligoni più grandi con cui lavorare, e conservano sotto i triangoli del file. Ecco perché qui uno spigolo non è mai una diagonale, e perché il gruppo {{UI:ribbon.group.topology}} ha strumenti che scelgono soltanto i triangoli.",
 
   "controls.p1": "La maggior parte di questi mostra un'anteprima e aspetta {{KEY1:apply}}: vedi <a href=\"edit-mode.html#tools\">gli strumenti che prima mostrano</a>. Ognuno funziona ai livelli in cui ha senso, e il suo pulsante è nel gruppo di quel livello.",
@@ -36,7 +36,7 @@
   "w.1": "Scegli il livello: da {{KEY:level_1}} a {{KEY:level_4}}.",
   "w.2": "Seleziona. Un clic, <kbd>Ctrl</kbd> per aggiungerne uno, un doppio clic per un anello. <kbd>Maiusc</kbd> e un clic selezionano il percorso più breve dalla selezione al punto in cui fai clic. {{KEY:select_linked}} prende tutto ciò che è connesso alla selezione e {{KEY:select_grow}} la espande di un anello.",
   "w.3": "Spostala con il gizmo, oppure avvia uno strumento: dalla barra multifunzione, dalla griglia del pannello, dalla ruota o con il suo tasto.",
-  "w.4": "Regola l'anteprima, poi {{KEY1:apply}}. {{KEY:undo}} annulla l'intero strumento.",
+  "w.4": "Regola l'anteprima, poi {{KEY1:apply}}. {{KEY:undo}} annulla l'intero strumento. Uno strumento che lavora a clic, come {{UI:edit.mesh.tool.cut}}, resta attivo finché un clic destro o {{KEY:cancel}} non lo posa.",
   "work.tutorial": "Il <a href=\"tutorial-house.html\">tutorial</a> costruisce una casa in questo modo, partendo da un cubo.",
   "note": "<strong>Una superficie nuova ha bisogno di una texture.</strong> Uno strumento che crea poligoni non può inventare ciò che vi è dipinto sopra. Lo dice il suggerimento stesso di {{UI:edit.mesh.tool.extrude}}: «{{UIT:edit.mesh.tool.extrude.tip}}». Svolgi ciò che uno strumento ha creato in <a href=\"uv.html\">UV</a>.",
 

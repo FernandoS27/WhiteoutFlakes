@@ -13,7 +13,7 @@
   "leg.strip": "<strong>스트립.</strong> 변환을 수치로 보여 줍니다.",
 
   "for.p1": "모델의 표면은 하나 이상의 메시이며, 메시마다 머티리얼 하나를 입습니다. Warcraft III 파일은 이것을 지오셋이라고 부릅니다. {{UI:edit.mesh.level.mesh}} 수준에서 패널은 메시를 나열하고, 메시마다 뷰에서 숨기는 눈을 달아 두며, 선택한 메시의 양식을 보여 줍니다. 이름, 머티리얼, 정점 색상과 알파, 플래그, 통계입니다. 리본은 메시를 병합하고, 복제하고, 삭제하고, 새 모양을 만들며, 메시를 통째로 다시 손보는 도구들을 담고 있습니다: {{UI:edit.mesh.tool.to_quads}}, {{UI:edit.mesh.tool.retopologize}}, {{UI:edit.mesh.tool.symmetrize}}, {{UI:edit.mesh.tool.mirror}}, {{UI:edit.mesh.tool.lattice}}.",
-  "for.p2": "네 가지 요소 수준에서는 리본의 오른쪽 절반이 그 수준의 도구가 되고, 패널은 {{UI:edit.mesh.section.tool}} 아래에 이 도구들을 이름과 함께 다시 보여 줍니다. 도구를 익히기에는 그 격자가 더 쉽습니다.",
+  "for.p2": "네 가지 요소 수준에서는 리본의 오른쪽 절반이 그 수준의 도구가 됩니다. 메시 전체를 다루는 수준까지 포함해 모든 수준에서, 패널은 {{UI:edit.mesh.section.tool}} 아래에 도구들을 이름과 함께 보여 줍니다. 도구를 익히기에는 그 격자가 더 쉽습니다.",
   "for.p3": "게임에서 온 모델은 전부 삼각형입니다. {{UI:edit.mesh.tool.to_quads}} 도구와 {{UI:edit.mesh.tool.to_polygons}} 도구는 삼각형을 작업하기 좋은 사각형과 더 큰 폴리곤으로 합치면서, 파일의 삼각형은 그 밑에 그대로 둡니다. 여기서 모서리가 결코 대각선이 아닌 것도, {{UI:ribbon.group.topology}} 그룹에 삼각형을 고르기만 하는 도구가 있는 것도 그 때문입니다.",
 
   "controls.p1": "이 가운데 대부분은 미리보기를 띄우고 {{KEY1:apply}} 키를 기다립니다. <a href=\"edit-mode.html#tools\">먼저 보여 주는 도구</a>를 보세요. 각 도구는 쓸모가 있는 수준에서 동작하며, 버튼은 그 수준의 그룹에 있습니다.",
@@ -36,7 +36,7 @@
   "w.1": "수준을 고릅니다: {{KEY:level_1}}부터 {{KEY:level_4}}까지.",
   "w.2": "선택합니다. 클릭, 하나 더 추가하려면 <kbd>Ctrl</kbd>, 루프는 더블 클릭입니다. <kbd>Shift</kbd>를 누른 채 클릭하면 선택에서 클릭한 곳까지의 최단 경로를 선택합니다. {{KEY:select_linked}} 키는 선택에 이어진 모든 것을 선택하고, {{KEY:select_grow}} 키는 선택을 링 하나만큼 넓힙니다.",
   "w.3": "기즈모로 옮기거나 도구를 시작합니다. 도구는 리본에서, 패널의 격자에서, 휠에서, 또는 그 키로 시작합니다.",
-  "w.4": "미리보기를 조정한 다음 {{KEY1:apply}} 키를 누릅니다. {{KEY:undo}} 키는 그 도구가 한 일 전체를 되돌립니다.",
+  "w.4": "미리보기를 조정한 다음 {{KEY1:apply}} 키를 누릅니다. {{KEY:undo}} 키는 그 도구가 한 일 전체를 되돌립니다. {{UI:edit.mesh.tool.cut}}처럼 클릭으로 쓰는 도구는 오른쪽 클릭이나 {{KEY:cancel}} 키로 내려놓을 때까지 켜져 있습니다.",
   "work.tutorial": "<a href=\"tutorial-house.html\">튜토리얼</a>에서는 상자 하나에서 시작해 이 방식으로 집을 만듭니다.",
   "note": "<strong>새 표면에는 텍스처가 필요합니다.</strong> 폴리곤을 만드는 도구는 그 위에 무엇이 칠해질지를 지어낼 수 없습니다. {{UI:edit.mesh.tool.extrude}} 도구의 툴팁도 그렇게 말합니다: “{{UIT:edit.mesh.tool.extrude.tip}}”. 도구가 만든 것은 <a href=\"uv.html\">UV</a>에서 펼치세요.",
 

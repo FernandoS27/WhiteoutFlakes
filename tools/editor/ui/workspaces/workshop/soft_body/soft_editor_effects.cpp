@@ -15,6 +15,7 @@
 #include "edit/soft_edits.h"
 #include "edit/soft_state.h"
 #include "imgui_ribbon.h"
+#include "ui/button_grid.h"
 #include "ui/form_kit.h"
 #include "ui/widgets.h"
 #include "ui/workspaces/workshop/soft_body/soft_overlay.h"
@@ -72,13 +73,12 @@ bool SoftEditor::BuildEffects(edit::EditSession& session) {
         return false;
     const bool clipped = edit::IsModelClip(document, modelIndex, soft.clip);
 
-    if (ImGui::Button(Id("soft.effect.add").c_str()) || soft.adding)
+    if (ui::KeyButton("soft.effect.add", ui::Icon::Effects) || soft.adding)
         ImGui::OpenPopup("##softaddeffect");
     soft.adding = false;
     Tip("soft.effect.add.tip");
     // §8.10: one click for a body's effects and where they act.
-    ImGui::SameLine();
-    if (ImGui::Button(Id("soft.quick").c_str()))
+    if (ui::FlowButton("soft.quick", ui::Icon::Auto))
         ImGui::OpenPopup("##softquick");
     Tip("soft.quick.tip");
     edit::SoftQuickStart quick = edit::SoftQuickStart::Count;
@@ -452,8 +452,7 @@ bool SoftEditor::BuildEffect(edit::EditSession& session, const wem::SoftBody& bo
     const bool later = ImGui::ArrowButton("##later", ImGuiDir_Down);
     ImGui::EndDisabled();
     Tip("soft.effect.later.tip");
-    ImGui::SameLine();
-    const bool remove = ImGui::Button(Id("soft.effect.remove").c_str());
+    const bool remove = ui::FlowButton("soft.effect.remove", ui::Icon::Delete);
     Tip("soft.effect.remove.tip");
     ImGui::PopID();
 

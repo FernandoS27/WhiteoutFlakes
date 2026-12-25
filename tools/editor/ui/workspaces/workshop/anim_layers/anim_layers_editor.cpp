@@ -16,6 +16,7 @@
 #include "imgui_ribbon.h"
 #include "localization.h"
 #include "number_fields.h"
+#include "ui/button_grid.h"
 #include "ui/form_kit.h"
 #include "ui/hotkeys.h"
 #include "ui/ui_context.h"
@@ -112,11 +113,11 @@ void AnimLayersEditor::Build(edit::EditSession& session, ToolFoot& foot) {
     }
     const bool haveMain = edit::IsLayerSource(document, model, ws.layering.main.clip);
     foot.message = &ws.layersStatus;
-    foot.main = {"layers.bake.button", "layers.bake.tip",
+    foot.main = {"layers.bake.button", ui::Icon::Bake, "layers.bake.tip",
                  edit::LayerBakeRefusal(document, model, ws.layering, ws.layersName), false,
                  [this] { ctx_.app.Edit().BakeWorkshopLayers(); }};
     if (ws.layersBaked < document.clips.size())
-        foot.other = {"layers.rebake", "layers.rebake.tip",
+        foot.other = {"layers.rebake", ui::Icon::Restart, "layers.rebake.tip",
                       foot.main.refusal                              ? foot.main.refusal
                       : edit::LayersUse(ws.layering, ws.layersBaked) ? "layers.rebake.source"
                                                                      : nullptr,
@@ -165,7 +166,7 @@ void AnimLayersEditor::BuildMain(edit::EditSession& session) {
     Tip("layers.length.tip");
     ImGui::SameLine();
     ImGui::BeginDisabled(layering.lengthMs == 0);
-    if (ImGui::Button(T("layers.bar.fit_output")))
+    if (ui::KeyButton("layers.bar.fit_output", ui::Icon::FitSpan))
         layering.lengthMs = 0;
     ImGui::EndDisabled();
     Tip("layers.bar.fit_output.tip");
@@ -302,7 +303,7 @@ void AnimLayersEditor::BuildSelected(edit::EditSession& session, edit::AnimLayer
     Tip("layers.bar.length.tip");
     ImGui::SameLine();
     ImGui::BeginDisabled(bar.lengthMs == 0);
-    if (ImGui::Button(T("layers.bar.one_cycle")))
+    if (ui::KeyButton("layers.bar.one_cycle", ui::Icon::Loop))
         bar.lengthMs = 0;
     ImGui::EndDisabled();
     Label("layers.bar.speed", "layers.bar.speed.tip");
@@ -355,26 +356,18 @@ void AnimLayersEditor::BuildWeights(edit::EditSession& session) {
         ImGui::EndCombo();
     }
     Tip("layers.curve.tip");
-    ImGui::SameLine();
-    if (ImGui::Button(T("layers.key")) && layer) {
+    if (ui::FlowButton("layers.key", ui::Icon::AtPlayhead) && layer) {
         std::vector<edit::WeightKey> keys = edit::WeightKeys(layer->weight);
         keys.push_back(edit::WeightKey{ws.layersMs, edit::LayerWeightAt(layer->weight, static_cast<f32>(ws.layersMs))});
         edit::SetWeightKeys(layer->weight, std::move(keys), curve);
         keys_ = {ws.layersMs};
     }
     Tip("layers.key.tip");
-    ImGui::SameLine();
-    if (addMode_)
-        ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
-    const bool toggled = ImGui::Button(T("layers.add_keys"));
-    if (addMode_)
-        ImGui::PopStyleColor();
-    if (toggled)
+    if (ui::FlowButton("layers.add_keys", ui::Icon::AddKey, addMode_))
         addMode_ = !addMode_;
     Tip("layers.add_keys.tip");
-    ImGui::SameLine();
     ImGui::BeginDisabled(keys_.empty());
-    if (ImGui::Button(T("layers.delete_keys")))
+    if (ui::FlowButton("layers.delete_keys", ui::Icon::Delete))
         EraseSelectedKeys();
     ImGui::EndDisabled();
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))

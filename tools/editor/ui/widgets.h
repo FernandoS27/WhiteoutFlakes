@@ -60,6 +60,8 @@ bool PathRow(const PathRowSpec& spec, std::string& path, const std::string& rese
 /// can say it whole). @p width 0 is as wide as the two need. @p active: lit.
 bool IconButton(const char* id, Icon icon, const char* label, f32 width = 0.0f, bool active = false,
                 bool* cut = nullptr);
+/// How wide that button is at width 0, for a row that wraps.
+f32 IconButtonWidth(const char* label);
 
 /// ImGui::BeginPopupModal for the popup opened as @p id, `"###name"`, titled
 /// @p title (translated): centred each time it opens, wide enough for its title

@@ -389,7 +389,7 @@
 
 <h2 id="for">Para que serve</h2>
 <p>A superfície de um modelo é uma ou mais malhas, cada uma vestindo um material. Um arquivo do Warcraft III as chama de geosets. No nível <span class="ui">Malha</span>, o painel as lista, cada uma com um olho que a oculta na vista, e mostra um formulário para as selecionadas: nome, material, cor e alfa do vértice, sinalizadores e estatísticas. A faixa de opções as mescla, duplica e exclui, cria novas formas e traz as ferramentas que retrabalham uma malha inteira: <span class="ui">Para quadriláteros</span>, <span class="ui">Retopologizar</span>, <span class="ui">Simetrizar</span>, <span class="ui">Espelhar</span> e o <span class="ui">Gizmo de controle</span>.</p>
-<p>Nos quatro níveis de elemento, a metade direita da faixa de opções passa a ser as ferramentas daquele nível, e o painel as mostra de novo, pelo nome, em <span class="ui">Ferramenta</span>. Essa grade é o lugar mais fácil para aprendê-las.</p>
+<p>Nos quatro níveis de elemento, a metade direita da faixa de opções passa a ser as ferramentas daquele nível. Em todos os níveis, inclusive o de malhas inteiras, o painel mostra as ferramentas pelo nome em <span class="ui">Ferramenta</span>. Essa grade é o lugar mais fácil para aprendê-las.</p>
 <p>Um modelo de um jogo é todo feito de triângulos. <span class="ui">Para quadriláteros</span> e <span class="ui">Para polígonos</span> os unem em quadriláteros e em polígonos maiores para trabalhar, e mantêm por baixo os triângulos do arquivo. É por isso que aqui uma aresta nunca é uma diagonal, e que o grupo <span class="ui">Topologia</span> tem ferramentas que só escolhem triângulos.</p>
 
 <h2 id="controls">Os controles mais importantes</h2>
@@ -400,15 +400,15 @@
     <tbody>
       <tr><td><span class="ui">Nível</span></td><td><span class="ui">Vértice</span>, <span class="ui">Aresta</span>, <span class="ui">Borda</span> e <span class="ui">Polígono</span>, nessa ordem. A tecla do nível em que você está, ou 5, volta para <span class="ui">Malha</span>.</td><td class="keys"><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd></td></tr>
       <tr><td><kbd>Shift</kbd> no gizmo</td><td>Nos níveis <span class="ui">Polígono</span>, <span class="ui">Borda</span> e <span class="ui">Aresta</span>, <kbd>Shift</kbd> pressionado quando um arrasto começa atua sobre geometria nova em vez da seleção: <span class="ui">Mover</span> extruda, <span class="ui">Escala</span> faz uma inserção e <span class="ui">Girar</span> gira em dobradiça. A operação termina quando o botão é solto, sem caixa para confirmar.</td><td></td></tr>
-      <tr><td><span class="ui">Extrudar</span></td><td>Levantar os polígonos selecionados com paredes em volta. UVs das paredes escolhe como as paredes são mapeadas</td><td class="keys"><kbd>Shift</kbd>+<kbd>E</kbd></td></tr>
+      <tr><td><span class="ui">Extrudar</span></td><td>Levantar os polígonos selecionados com paredes em volta. UVs das paredes escolhe como as paredes são mapeadas</td><td class="keys"><kbd>A</kbd>, <kbd>Shift</kbd>+<kbd>E</kbd></td></tr>
       <tr><td><span class="ui">Inserção</span></td><td>Um anel de polígonos dentro da seleção; a textura fica onde estava. Estende uma faixa de polígonos ao longo das arestas selecionadas, de um lado ou dos dois; a superfície e sua textura ficam onde estão</td><td class="keys"><kbd>I</kbd></td></tr>
-      <tr><td><span class="ui">Chanfro</span></td><td>Substituir cada aresta selecionada por uma faixa</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>B</kbd></td></tr>
-      <tr><td><span class="ui">Corte em laço</span></td><td>Aponte para uma aresta para ver seu anel e clique para cortar um laço através dele</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>R</kbd></td></tr>
+      <tr><td><span class="ui">Chanfro</span></td><td>Substituir cada aresta selecionada por uma faixa</td><td class="keys"><kbd>B</kbd>, <kbd>Ctrl</kbd>+<kbd>B</kbd></td></tr>
+      <tr><td><span class="ui">Corte em laço</span></td><td>Aponte para uma aresta para ver seu anel e clique para cortar um laço através dele</td><td class="keys"><kbd>G</kbd>, <kbd>Ctrl</kbd>+<kbd>R</kbd></td></tr>
       <tr><td><span class="ui">Cortar</span></td><td>Clique sobre a superfície para cortar novas arestas</td><td class="keys"><kbd>K</kbd></td></tr>
       <tr><td><span class="ui">Conectar</span></td><td>Unir os vértices selecionados através de seus polígonos, ou adicionar arestas entre as arestas selecionadas</td><td class="keys"><kbd>J</kbd></td></tr>
       <tr><td><span class="ui">Soldar</span></td><td>Mesclar de uma vez os pontos selecionados mais próximos que o limite</td><td class="keys"><kbd>M</kbd></td></tr>
-      <tr><td><span class="ui">Soldar no alvo</span></td><td>Clique num vértice e depois no vértice onde soldá-lo</td><td class="keys"><kbd>Shift</kbd>+<kbd>M</kbd></td></tr>
-      <tr><td><span class="ui">Ponte</span></td><td>Unir dois laços de borda com uma faixa de polígonos. Une com polígonos duas arestas de borda, ou duas cadeias delas</td><td class="keys"><kbd>Shift</kbd>+<kbd>B</kbd></td></tr>
+      <tr><td><span class="ui">Soldar no alvo</span></td><td>Clique num vértice e depois no vértice onde soldá-lo</td><td class="keys"><kbd>T</kbd>, <kbd>Shift</kbd>+<kbd>M</kbd></td></tr>
+      <tr><td><span class="ui">Ponte</span></td><td>Unir dois laços de borda com uma faixa de polígonos. Une com polígonos duas arestas de borda, ou duas cadeias delas</td><td class="keys"><kbd>N</kbd>, <kbd>Shift</kbd>+<kbd>B</kbd></td></tr>
       <tr><td><span class="ui">Remover</span></td><td>Dissolver: a superfície continua fechada</td><td class="keys"><kbd>X</kbd>, <kbd>Backspace</kbd></td></tr>
       <tr><td><span class="ui">Excluir</span></td><td>Exclui os polígonos selecionados, ou todo polígono de que um vértice ou uma aresta selecionados fazem parte, e deixa um buraco, enquanto <span class="ui">Remover</span> fecha a superfície sobre o que retira.</td><td class="keys"><kbd>Del</kbd></td></tr>
       <tr><td><span class="ui">Destacar</span></td><td>Tirar os polígonos selecionados da sua malha</td><td class="keys"><kbd>P</kbd></td></tr>
@@ -453,7 +453,7 @@
   <li>Escolha o nível: de <kbd>1</kbd> a <kbd>4</kbd>.</li>
   <li>Selecione. Um clique, <kbd>Ctrl</kbd> para adicionar mais um, um clique duplo para um laço. <kbd>Shift</kbd> e um clique selecionam o caminho mais curto da seleção até onde você clica. <kbd>L</kbd> pega tudo o que está conectado à seleção e <kbd>Ctrl</kbd>+<kbd>PgUp</kbd> a expande em um anel.</li>
   <li>Mova a seleção com o gizmo, ou inicie uma ferramenta: pela faixa de opções, pela grade do painel, pela roda ou pela tecla dela.</li>
-  <li>Ajuste a prévia e depois pressione <kbd>Enter</kbd>. <kbd>Ctrl</kbd>+<kbd>Z</kbd> desfaz a ferramenta inteira.</li>
+  <li>Ajuste a prévia e depois pressione <kbd>Enter</kbd>. <kbd>Ctrl</kbd>+<kbd>Z</kbd> desfaz a ferramenta inteira. Uma ferramenta que funciona por cliques, como <span class="ui">Cortar</span>, continua ativa até que um clique direito ou <kbd>Esc</kbd> a solte.</li>
 </ol>
 <p>O <a href="tutorial-house.html">tutorial</a> constrói uma casa desse jeito, a partir de uma caixa.</p>
 <div class="note"><p><strong>Superfície nova precisa de textura.</strong> Uma ferramenta que cria polígonos não tem como inventar o que está pintado neles. A própria dica de <span class="ui">Extrudar</span> diz isso: “Levantar os polígonos selecionados com paredes em volta. UVs das paredes escolhe como as paredes são mapeadas”. Desdobre em <a href="uv.html">UV</a> o que uma ferramenta criou.</p></div>

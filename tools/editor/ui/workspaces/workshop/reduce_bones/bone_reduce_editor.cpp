@@ -52,7 +52,7 @@ void BoneReduceEditor::Build(edit::EditSession& session, ToolFoot& foot) {
     edit::BoneReduceState& state = ctx_.app.Edit().BoneReduce();
     edit::BoneReduceSettings& settings = session.State<edit::BoneReduceSettings>();
     foot.message = &state.status;
-    foot.main = {"bonereduce.apply", "bonereduce.apply.tip", nullptr, false,
+    foot.main = {"bonereduce.apply", ui::Icon::RemoveBone, "bonereduce.apply.tip", nullptr, false,
                  [this] { ctx_.app.Edit().ApplyBoneReduce(); }};
 
     const char* tiers[] = {T("bonereduce.quality.low"), T("bonereduce.quality.medium"), T("bonereduce.quality.high"),

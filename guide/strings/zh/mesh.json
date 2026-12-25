@@ -13,7 +13,7 @@
   "leg.strip": "<strong>横条。</strong>以数值表示的变换。",
 
   "for.p1": "模型的表面由一个或多个网格组成，每个网格使用一个材质。Warcraft III 的文件把它们叫做几何体（geoset）。在{{UI:edit.mesh.level.mesh}}层级，面板列出这些网格，每个都带一只眼睛，用来在视图中隐藏它；面板还为选中的网格显示一份表单：名称、材质、顶点颜色和透明度、标志和统计。功能区可以合并、复制和删除它们，创建新的形状，还放着对整个网格进行改造的工具：{{UI:edit.mesh.tool.to_quads}}、{{UI:edit.mesh.tool.retopologize}}、{{UI:edit.mesh.tool.symmetrize}}、{{UI:edit.mesh.tool.mirror}}和{{UI:edit.mesh.tool.lattice}}。",
-  "for.p2": "在四个元素层级上，功能区的右半部分变成该层级的工具，面板在{{UI:edit.mesh.section.tool}}下面又按名称把它们列了一遍。要学会这些工具，从这片按钮格子入手更容易。",
+  "for.p2": "在四个元素层级上，功能区的右半部分变成该层级的工具。在每个层级上，包括整个网格的层级，面板都在{{UI:edit.mesh.section.tool}}下面按名称列出工具。要学会这些工具，从这片按钮格子入手更容易。",
   "for.p3": "来自游戏的模型全是三角形。{{UI:edit.mesh.tool.to_quads}}和{{UI:edit.mesh.tool.to_polygons}}把它们合并成四边形和更大的多边形，便于操作，同时在底下保留文件原有的三角形。正因如此，这里的边绝不会是对角线，{{UI:ribbon.group.topology}}组里也才会有一些只是选择三角形的工具。",
 
   "controls.p1": "其中大多数会先给出预览，然后等你按 {{KEY1:apply}}：见<a href=\"edit-mode.html#tools\">先显示的工具</a>。每个工具都在它说得通的层级上工作，它的按钮就在那个层级的组里。",
@@ -36,7 +36,7 @@
   "w.1": "选择层级：{{KEY:level_1}} 到 {{KEY:level_4}}。",
   "w.2": "选择。单击；按住 <kbd>Ctrl</kbd> 添加一个；双击选一个环。按住 <kbd>Shift</kbd> 单击，选取从当前选择到该处的最短路径。{{KEY:select_linked}} 选取与所选内容相连的一切，{{KEY:select_grow}} 把选择扩大一圈。",
   "w.3": "用操控器移动它，或者启动一个工具：从功能区、从面板的按钮格子、从轮盘，或者用它的按键。",
-  "w.4": "调整预览，然后按 {{KEY1:apply}}。{{KEY:undo}} 撤回整个工具的操作。",
+  "w.4": "调整预览，然后按 {{KEY1:apply}}。{{KEY:undo}} 撤回整个工具的操作。像{{UI:edit.mesh.tool.cut}}这样靠单击操作的工具会一直保持启用，直到你按右键或 {{KEY:cancel}} 放下它。",
   "work.tutorial": "<a href=\"tutorial-house.html\">教程</a>就是用这种方式，从一个长方体开始建起一座房子。",
   "note": "<strong>新的表面需要纹理。</strong>生成多边形的工具无法凭空造出画在它们上面的东西。{{UI:edit.mesh.tool.extrude}}自己的工具提示就这么说：“{{UIT:edit.mesh.tool.extrude.tip}}”。工具生成的东西，要到 <a href=\"uv.html\">UV</a> 里去展开。",
 

@@ -13,7 +13,7 @@
   "leg.strip": "<strong>La bande.</strong> La transformation en nombres.",
 
   "for.p1": "La surface d'un modèle est faite d'un ou de plusieurs maillages, qui portent chacun un matériau. Un fichier Warcraft III les appelle des geosets. Au niveau {{UI:edit.mesh.level.mesh}}, le panneau les liste, chacun avec un œil qui le masque dans la vue, et montre un formulaire pour ceux qui sont sélectionnés : nom, matériau, couleur et alpha de sommet, indicateurs et statistiques. Le ruban les fusionne, les duplique et les supprime, crée de nouvelles formes, et contient les outils qui retravaillent un maillage en entier : {{UI:edit.mesh.tool.to_quads}}, {{UI:edit.mesh.tool.retopologize}}, {{UI:edit.mesh.tool.symmetrize}}, {{UI:edit.mesh.tool.mirror}} et le {{UI:edit.mesh.tool.lattice}}.",
-  "for.p2": "Aux quatre niveaux d'éléments, la moitié droite du ruban devient les outils de ce niveau, et le panneau les montre de nouveau par leur nom sous {{UI:edit.mesh.section.tool}}. Cette grille est l'endroit le plus commode pour les apprendre.",
+  "for.p2": "Aux quatre niveaux d'éléments, la moitié droite du ruban devient les outils de ce niveau. À tous les niveaux, maillages entiers compris, le panneau montre les outils par leur nom sous {{UI:edit.mesh.section.tool}}. Cette grille est l'endroit le plus commode pour les apprendre.",
   "for.p3": "Un modèle venu d'un jeu n'est fait que de triangles. {{UI:edit.mesh.tool.to_quads}} et {{UI:edit.mesh.tool.to_polygons}} les réunissent en quadrilatères et en polygones plus grands pour y travailler, et gardent en dessous les triangles du fichier. C'est pourquoi une arête n'est ici jamais une diagonale, et pourquoi le groupe {{UI:ribbon.group.topology}} a des outils qui ne font que choisir les triangles.",
 
   "controls.p1": "La plupart d'entre eux affichent un aperçu et attendent {{KEY1:apply}} : voir <a href=\"edit-mode.html#tools\">les outils qui montrent d'abord</a>. Chacun fonctionne aux niveaux où il a un sens, et son bouton est dans le groupe de ce niveau.",
@@ -36,7 +36,7 @@
   "w.1": "Choisissez le niveau : {{KEY:level_1}} à {{KEY:level_4}}.",
   "w.2": "Sélectionnez. Un clic, <kbd>Ctrl</kbd> pour en ajouter un, un double-clic pour une boucle. <kbd>Maj</kbd> et un clic sélectionnent le plus court chemin de la sélection à l'endroit cliqué. {{KEY:select_linked}} prend tout ce qui est connecté à la sélection et {{KEY:select_grow}} l'étend d'un anneau.",
   "w.3": "Déplacez la sélection avec le gizmo, ou lancez un outil : depuis le ruban, depuis la grille du panneau, depuis la roue, ou par sa touche.",
-  "w.4": "Ajustez l'aperçu, puis {{KEY1:apply}}. {{KEY:undo}} défait l'outil entier.",
+  "w.4": "Ajustez l'aperçu, puis {{KEY1:apply}}. {{KEY:undo}} défait l'outil entier. Un outil qui fonctionne par clics, comme {{UI:edit.mesh.tool.cut}}, reste actif jusqu'à ce qu'un clic droit ou {{KEY:cancel}} le pose.",
   "work.tutorial": "Le <a href=\"tutorial-house.html\">tutoriel</a> construit une maison de cette façon, en partant d'une boîte.",
   "note": "<strong>Une surface nouvelle a besoin d'une texture.</strong> Un outil qui crée des polygones ne peut pas inventer ce qui est peint dessus. L'infobulle de l'outil {{UI:edit.mesh.tool.extrude}} le dit elle-même : « {{UIT:edit.mesh.tool.extrude.tip}} ». Dépliez dans <a href=\"uv.html\">UV</a> ce qu'un outil a créé.",
 

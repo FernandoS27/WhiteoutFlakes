@@ -26,8 +26,8 @@ Ten things, each in the program's own words. The steps below say where each one 
 | *Edge* | Edges; diagonals are not edges | <kbd>2</kbd> |
 | *Mesh* | Whole meshes: material, colour, flags, merge | <kbd>5</kbd> |
 | *Inset* | A ring of polygons inside the selection; the texture stays where it was | <kbd>I</kbd> |
-| *Extrude* | Lift the selected polygons, with walls around them. Wall UVs sets how the walls are mapped | <kbd>Shift</kbd>+<kbd>E</kbd> |
-| *Chamfer* | Replace each selected edge with a strip | <kbd>Ctrl</kbd>+<kbd>B</kbd> |
+| *Extrude* | Lift the selected polygons, with walls around them. Wall UVs sets how the walls are mapped | <kbd>A</kbd>, <kbd>Shift</kbd>+<kbd>E</kbd> |
+| *Chamfer* | Replace each selected edge with a strip | <kbd>B</kbd>, <kbd>Ctrl</kbd>+<kbd>B</kbd> |
 | *Symmetrize* | Replace one side of the mesh with a mirror of the other | <kbd>Ctrl</kbd>+<kbd>M</kbd> |
 | *Slice* | Cut the selected polygons along a plane | <kbd>Shift</kbd>+<kbd>K</kbd> |
 | *Control Gizmo* | Put a lattice of control points round the selected meshes: moving its points bends the meshes inside it | <kbd>Ctrl</kbd>+<kbd>G</kbd> |
@@ -118,7 +118,7 @@ The end wall under the roof is a gable. Here it is set back behind a frame, with
 
 1. Click the upper polygon of the gable, then Ctrl-click the lower one. The panel counts two polygons.
 2. Press *Inset* in the panel's *Tool* section, or <kbd>I</kbd>. A ring is drawn round the selection. Drag it inward: "Drag the ring inward for the inset · let go or click for the depth · Enter, Keypad Enter finishes".
-3. Press *Extrude*, or <kbd>Shift</kbd>+<kbd>E</kbd>, and drag its arrow into the house. A height below zero pushes the polygons in instead of lifting them.
+3. Press *Extrude*, or <kbd>A</kbd>, <kbd>Shift</kbd>+<kbd>E</kbd>, and drag its arrow into the house. A height below zero pushes the polygons in instead of lifting them.
 4. Finish each tool with *Apply* or <kbd>Enter</kbd>, <kbd>Keypad Enter</kbd>.
 
 [![One end of the house: the gable sits back inside a frame that follows the roof's outline.](../../resources/guide/img/house-gable.webp)](../../resources/guide/img/house-gable-play.webp)
@@ -134,7 +134,7 @@ The floor slab has four sharp upright corners. Chamfer replaces each with a flat
 
 1. Right-click, *Level*, *Edge*; or <kbd>2</kbd>.
 2. Click one upright corner edge of the slab. Orbit, and Ctrl-click the other three. The panel counts four edges.
-3. Press *Chamfer* in the panel, or <kbd>Ctrl</kbd>+<kbd>B</kbd>. Drag the arrow for the width: "Drag the arrow for the width · Apply or Enter, Keypad Enter to finish".
+3. Press *Chamfer* in the panel, or <kbd>B</kbd>, <kbd>Ctrl</kbd>+<kbd>B</kbd>. Drag the arrow for the width: "Drag the arrow for the width · Apply or Enter, Keypad Enter to finish".
 
 [![The house from a low corner: each corner of the floor slab is cut off by a flat strip.](../../resources/guide/img/house-corners.webp)](../../resources/guide/img/house-corners-play.webp)
 

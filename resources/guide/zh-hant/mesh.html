@@ -389,7 +389,7 @@
 
 <h2 id="for">用途</h2>
 <p>模型的表面由一個或多個網格組成，每個網格使用一種材質。Warcraft III 的檔案把它們叫做幾何體（geoset）。在<span class="ui">網格</span>層級，面板會列出它們，每個都有一隻眼睛可以把它從檢視中隱藏，並為選取的網格顯示一份表單：名稱、材質、頂點顏色與透明度、旗標和統計。功能區可以合併、複製和刪除它們，建立新的形狀，並放著整體改造網格的工具：<span class="ui">轉為四邊形</span>、<span class="ui">重新拓撲</span>、<span class="ui">對稱化</span>、<span class="ui">鏡射</span>與<span class="ui">控制操控器</span>。</p>
-<p>在四個元素層級，功能區的右半邊會變成該層級的工具，面板也在<span class="ui">工具</span>底下依名稱再列一次。要認識這些工具，從那一格格的按鈕學比較容易。</p>
+<p>在四個元素層級，功能區的右半邊會變成該層級的工具。在每個層級，包括整個網格的層級，面板都在<span class="ui">工具</span>底下依名稱列出工具。要認識這些工具，從那一格格的按鈕學比較容易。</p>
 <p>取自遊戲的模型全是三角形。<span class="ui">轉為四邊形</span>和<span class="ui">轉為多邊形</span>把它們合併成四邊形和更大的多邊形以便處理，並在底下保留檔案的三角形。這就是為什麼這裡的邊絕不會是對角線，也是為什麼<span class="ui">拓撲</span>群組裡有些工具只是在選擇三角形。</p>
 
 <h2 id="controls">最重要的控制項</h2>
@@ -400,15 +400,15 @@
     <tbody>
       <tr><td><span class="ui">層級</span></td><td>依序是<span class="ui">頂點</span>、<span class="ui">邊</span>、<span class="ui">邊界</span>與<span class="ui">多邊形</span>。按目前所在層級的按鍵，或按 5，就回到<span class="ui">網格</span>。</td><td class="keys"><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd></td></tr>
       <tr><td>在操控器上按住 <kbd>Shift</kbd></td><td>在<span class="ui">多邊形</span>、<span class="ui">邊界</span>和<span class="ui">邊</span>層級，開始拖曳時按住 <kbd>Shift</kbd>，作用的對象就是新的幾何，而不是選取範圍：<span class="ui">移動</span>會擠出，<span class="ui">縮放</span>會內插，<span class="ui">旋轉</span>會做鉸鏈翻轉。放開按鍵就完成了，沒有需要確認的小框。</td><td></td></tr>
-      <tr><td><span class="ui">擠出</span></td><td>抬起選取的多邊形並在四周產生側壁。側壁 UV 決定側壁如何鋪設 UV</td><td class="keys"><kbd>Shift</kbd>+<kbd>E</kbd></td></tr>
+      <tr><td><span class="ui">擠出</span></td><td>抬起選取的多邊形並在四周產生側壁。側壁 UV 決定側壁如何鋪設 UV</td><td class="keys"><kbd>A</kbd>, <kbd>Shift</kbd>+<kbd>E</kbd></td></tr>
       <tr><td><span class="ui">內插</span></td><td>在所選內容內部產生一圈多邊形；紋理保持原位。 沿選取的邊鋪設一圈多邊形邊框，可在一側或兩側；表面和紋理保持原位</td><td class="keys"><kbd>I</kbd></td></tr>
-      <tr><td><span class="ui">倒角</span></td><td>將每條選取的邊替換為一條帶</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>B</kbd></td></tr>
-      <tr><td><span class="ui">環切</span></td><td>指向一條邊以檢視其環帶，按一下以橫切出一個環</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>R</kbd></td></tr>
+      <tr><td><span class="ui">倒角</span></td><td>將每條選取的邊替換為一條帶</td><td class="keys"><kbd>B</kbd>, <kbd>Ctrl</kbd>+<kbd>B</kbd></td></tr>
+      <tr><td><span class="ui">環切</span></td><td>指向一條邊以檢視其環帶，按一下以橫切出一個環</td><td class="keys"><kbd>G</kbd>, <kbd>Ctrl</kbd>+<kbd>R</kbd></td></tr>
       <tr><td><span class="ui">切割</span></td><td>在表面上按一下以切出新邊</td><td class="keys"><kbd>K</kbd></td></tr>
       <tr><td><span class="ui">連接</span></td><td>跨多邊形連接選取的頂點，或在選取的邊之間加入邊</td><td class="keys"><kbd>J</kbd></td></tr>
       <tr><td><span class="ui">焊接</span></td><td>一次合併距離小於閾值的選取點</td><td class="keys"><kbd>M</kbd></td></tr>
-      <tr><td><span class="ui">目標焊接</span></td><td>按一下一個頂點，再按一下要焊接到的頂點</td><td class="keys"><kbd>Shift</kbd>+<kbd>M</kbd></td></tr>
-      <tr><td><span class="ui">橋接</span></td><td>用一圈多邊形連接兩個邊界環。 用多邊形連接兩條邊界邊，或兩串相連的邊界邊</td><td class="keys"><kbd>Shift</kbd>+<kbd>B</kbd></td></tr>
+      <tr><td><span class="ui">目標焊接</span></td><td>按一下一個頂點，再按一下要焊接到的頂點</td><td class="keys"><kbd>T</kbd>, <kbd>Shift</kbd>+<kbd>M</kbd></td></tr>
+      <tr><td><span class="ui">橋接</span></td><td>用一圈多邊形連接兩個邊界環。 用多邊形連接兩條邊界邊，或兩串相連的邊界邊</td><td class="keys"><kbd>N</kbd>, <kbd>Shift</kbd>+<kbd>B</kbd></td></tr>
       <tr><td><span class="ui">移除</span></td><td>溶解：表面保持封閉</td><td class="keys"><kbd>X</kbd>, <kbd>Backspace</kbd></td></tr>
       <tr><td><span class="ui">刪除</span></td><td>刪除選取的多邊形，或選取的頂點或邊所在的所有多邊形，並留下一個洞；<span class="ui">移除</span>則會在它拿掉的地方把表面補合起來。</td><td class="keys"><kbd>Del</kbd></td></tr>
       <tr><td><span class="ui">分離</span></td><td>將選取的多邊形移出其網格</td><td class="keys"><kbd>P</kbd></td></tr>
@@ -453,7 +453,7 @@
   <li>選擇層級：<kbd>1</kbd> 到 <kbd>4</kbd>。</li>
   <li>選取。按一下，按住 <kbd>Ctrl</kbd> 加選一個，按兩下選取一個環。按住 <kbd>Shift</kbd> 按一下，選取從目前選取範圍到該處的最短路徑。<kbd>L</kbd> 取得與選取範圍相連的一切，<kbd>Ctrl</kbd>+<kbd>PgUp</kbd> 讓它向外擴展一圈。</li>
   <li>用操控器移動它，或啟動一個工具：從功能區、從面板的按鈕格、從輪盤，或用它的按鍵。</li>
-  <li>調整預覽，然後按 <kbd>Enter</kbd>。<kbd>Ctrl</kbd>+<kbd>Z</kbd> 會把整個工具的結果收回。</li>
+  <li>調整預覽，然後按 <kbd>Enter</kbd>。<kbd>Ctrl</kbd>+<kbd>Z</kbd> 會把整個工具的結果收回。像<span class="ui">切割</span>這類靠點擊操作的工具會一直保持啟用，直到按右鍵或 <kbd>Esc</kbd> 放下它。</li>
 </ol>
 <p><a href="tutorial-house.html">教學</a>就是用這種方式，從一個長方體開始蓋出一棟房子。</p>
 <div class="note"><p><strong>新的表面需要紋理。</strong>產生多邊形的工具沒辦法憑空變出畫在上面的東西。<span class="ui">擠出</span>自己的工具提示就這麼說：「抬起選取的多邊形並在四周產生側壁。側壁 UV 決定側壁如何鋪設 UV」。工具做出來的東西，要到 <a href="uv.html">UV</a> 中展開。</p></div>

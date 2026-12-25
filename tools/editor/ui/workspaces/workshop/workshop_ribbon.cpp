@@ -47,7 +47,7 @@ void WorkshopWorkspace::Ribbon(UiFrame&) {
         }
         // The Portrait Maker takes nothing in: its camera is the model's own.
         if (portrait) {
-            if (ui::RibbonButton("##workshop.portrait.new", ui::Icon::Nodes, i18n::tr("portrait.camera.new"), true,
+            if (ui::RibbonButton("##workshop.portrait.new", ui::Icon::CameraAdd, i18n::tr("portrait.camera.new"), true,
                                  false))
                 PortraitOverlay::NewCamera(app);
             if (ImGui::IsItemHovered())
@@ -125,7 +125,7 @@ void WorkshopWorkspace::Ribbon(UiFrame&) {
             // The strip's animation, baked: the clip's one bake, on the worker.
             const bool bakes = clipped && !app.Edit().Baking() &&
                                edit::SoftActsIn(softSession->Document(), softSession->ModelIndex(), soft.clip);
-            if (ui::RibbonButton("##workshop.soft.bake", ui::Icon::Animation, i18n::tr("soft.bake"), bakes, false))
+            if (ui::RibbonButton("##workshop.soft.bake", ui::Icon::Bake, i18n::tr("soft.bake"), bakes, false))
                 app.Edit().StartBake({soft.clip});
             if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
                 ImGui::SetTooltip("%s", i18n::tr("soft.bake.tip"));
@@ -157,7 +157,7 @@ void WorkshopWorkspace::Ribbon(UiFrame&) {
         if (ImGui::IsItemHovered())
             ImGui::SetTooltip("%s", i18n::tr("workshop.donor.storage.tip"));
         const bool ready = app.Edit().Workshop().donor != nullptr;
-        if (ui::RibbonButton("##workshop.transfer", ui::Icon::Animation, i18n::tr("workshop.transfer"), ready,
+        if (ui::RibbonButton("##workshop.transfer", ui::Icon::Transfer, i18n::tr("workshop.transfer"), ready,
                              false))
             app.Edit().RunWorkshopTransfer();
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))

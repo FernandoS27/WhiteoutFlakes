@@ -19,6 +19,7 @@
 #include "imgui_palette.h"
 #include "imgui_ribbon.h"
 #include "number_fields.h"
+#include "ui/button_grid.h"
 #include "ui/form_kit.h"
 #include "ui/hotkeys.h"
 #include "ui/select_glyphs.h"
@@ -56,38 +57,7 @@ using soft_ui::KeyOf;
 using soft_ui::KeyTip;
 using soft_ui::NameTaken;
 using soft_ui::StepTip;
-using soft_ui::Toggle;
 
-/// A row of buttons, the one that is @p value lit: a switch between @p keys.
-/// Each has the tip `<key>.tip`, its keys as bound now.
-bool Switch(std::span<const char* const> keys, int& value) {
-    bool changed = false;
-    for (int i = 0; i < static_cast<int>(keys.size()); ++i) {
-        if (i > 0)
-            ImGui::SameLine(0.0f, ImGui::GetStyle().ItemInnerSpacing.x);
-        const bool lit = value == i;
-        if (lit)
-            ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
-        if (ImGui::Button(Id(keys[i]).c_str()) && !lit) {
-            value = i;
-            changed = true;
-        }
-        if (lit)
-            ImGui::PopStyleColor();
-        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-            ui::Tooltip(hotkeys::Expand(T((std::string(keys[i]) + ".tip").c_str())).c_str());
-    }
-    return changed;
-}
-
-/// The next button on this row when it fits, else on the next.
-void Flow(const char* label) {
-    const ImGuiStyle& style = ImGui::GetStyle();
-    const f32 width = ImGui::CalcTextSize(label, nullptr, true).x + style.FramePadding.x * 2.0f;
-    const f32 right = ImGui::GetWindowPos().x + ImGui::GetContentRegionMax().x;
-    if (ImGui::GetItemRectMax().x + style.ItemSpacing.x + width <= right)
-        ImGui::SameLine();
-}
 
 const char* NameOf(const wem::Mesh& mesh, u32 index, std::string& scratch) {
     if (!mesh.name.empty())
@@ -228,7 +198,7 @@ void SoftEditor::BuildPicker(edit::EditSession& session) {
     Tip("soft.body.tip");
     ImGui::SameLine();
     // Lit while the panel is on a body not made yet.
-    if (Toggle("soft.body.new", soft.body == 0) && soft.body != 0) {
+    if (ui::KeyButton("soft.body.new", ui::Icon::Add, soft.body == 0) && soft.body != 0) {
         soft.PickBody(0);
         soft.choosing = true;
     }
@@ -569,16 +539,17 @@ void SoftEditor::BuildChoosing(edit::EditSession& session, ToolFoot& foot) {
 
     ImGui::SeparatorText(T("soft.region"));
     // The ways to choose (§5.1): each writes the Mesh workspace's own selection.
-    if (Toggle("soft.choose", soft.choosing))
+    if (ui::KeyButton("soft.choose", ui::Icon::PickFace, soft.choosing))
         soft.choosing = !soft.choosing;
     KeyTip("soft.choose.tip", hotkeys::Hotkey::SoftChoose);
     // What a click in the view takes while it is armed, as the Fracture's.
     ImGui::AlignTextToFramePadding();
     ImGui::TextUnformatted(T("soft.pick"));
     ImGui::SameLine();
-    static constexpr const char* kPicks[] = {"soft.pick.meshes", "soft.pick.faces"};
+    static constexpr ui::SwitchOption kPicks[] = {{"soft.pick.meshes", ui::Icon::MeshLevel},
+                                                  {"soft.pick.faces", ui::Icon::Polygon}};
     int pick = soft.pickMeshes ? 0 : 1;
-    if (Switch(kPicks, pick)) {
+    if (ui::IconSwitch(kPicks, pick)) {
         soft.pickMeshes = pick == 0;
         soft.choosing = true;
     }
@@ -596,8 +567,7 @@ void SoftEditor::BuildChoosing(edit::EditSession& session, ToolFoot& foot) {
         overlay_.ChooseModel(session);
         soft.choosing = true;
     }
-    Flow(T("soft.choose.material"));
-    if (ImGui::Button(Id("soft.choose.material").c_str()))
+    if (ui::FlowButton("soft.choose.material", ui::Icon::Material))
         ImGui::OpenPopup("##softmaterials");
     Tip("soft.choose.material.tip");
     if (ImGui::BeginPopup("##softmaterials")) {
@@ -620,18 +590,16 @@ void SoftEditor::BuildChoosing(edit::EditSession& session, ToolFoot& foot) {
         }
         ImGui::EndPopup();
     }
-    Flow(T("soft.choose.bone"));
     const std::vector<u32>& bones = session.Selection().Items();
     ImGui::BeginDisabled(bones.empty());
-    if (ImGui::Button(Id("soft.choose.bone").c_str())) {
+    if (ui::FlowButton("soft.choose.bone", ui::Icon::ByBone)) {
         overlay_.ChooseBones(session, bones, add);
         soft.choosing = true;
     }
     ImGui::EndDisabled();
     Tip(bones.empty() ? "soft.choose.bone.none" : "soft.choose.bone.tip");
     if (const std::vector<std::string> sets = SavedSelections(model); !sets.empty()) {
-        Flow(T("soft.choose.saved"));
-        if (ImGui::Button(Id("soft.choose.saved").c_str()))
+        if (ui::FlowButton("soft.choose.saved", ui::Icon::Sets))
             ImGui::OpenPopup("##softsets");
         Tip("soft.choose.saved.tip");
         if (ImGui::BeginPopup("##softsets")) {
@@ -670,7 +638,7 @@ void SoftEditor::BuildChoosing(edit::EditSession& session, ToolFoot& foot) {
     BuildMeshes(session);
 
     const std::vector<wem::SoftMeshPoints>& region = overlay_.Chosen(session);
-    foot.main = {"soft.make", "soft.make.tip", nullptr, false, [this, &session] { Make(session); }};
+    foot.main = {"soft.make", ui::Icon::SoftBody, "soft.make.tip", nullptr, false, [this, &session] { Make(session); }};
     if (region.empty()) {
         foot.main.refusal = "soft.region.none";
         return;
@@ -828,7 +796,7 @@ void SoftEditor::BuildBody(edit::EditSession& session) {
             std::snprintf(line, sizeof line, T("soft.region.all_or_none"), read.allOrNone);
             NoteText(line);
         }
-        if (ImGui::SmallButton(Id("soft.fold").c_str()))
+        if (ui::KeyButton("soft.fold", ui::Icon::Prune))
             soft.folding = true;
         Tip("soft.fold.tip");
         if (BuildMeshes(session))
@@ -849,7 +817,7 @@ void SoftEditor::BuildBody(edit::EditSession& session) {
             }
         }
         Tip("soft.blend.tip");
-        if (Toggle("soft.paint", soft.painting))
+        if (ui::KeyButton("soft.paint", ui::Icon::Paint, soft.painting))
             soft.TogglePaint();
         KeyTip("soft.paint.tip", hotkeys::Hotkey::SoftPaint);
         if (soft.painting)
@@ -886,9 +854,9 @@ void SoftEditor::BuildBody(edit::EditSession& session) {
         }
         Tip("soft.detail.tip");
         if (!read.lanesForProfile) {
+            ImGui::AlignTextToFramePadding();
             ImGui::TextColored(ui::ChromeInk(ImVec4(0.95f, 0.7f, 0.35f, 1.0f)), "%s", T("soft.lanes.other"));
-            ImGui::SameLine();
-            if (ImGui::SmallButton(Id("soft.remake").c_str())) {
+            if (ui::FlowButton("soft.remake", ui::Icon::Restart)) {
                 Remake(session);
                 return;
             }
@@ -949,7 +917,7 @@ void SoftEditor::BuildBody(edit::EditSession& session) {
     // *Make the lumps real bones* (D1): one way, so it asks first.
     ImGui::Spacing();
     ImGui::BeginDisabled(app.Edit().Baking());
-    if (ImGui::Button(Id("soft.to_bones").c_str())) {
+    if (ui::KeyButton("soft.to_bones", ui::Icon::NewPart)) {
         // Counted as it is asked: the Clip section counts only while it is open.
         toBake_ = edit::SoftClipsToBake(session.Document(), modelIndex);
         ImGui::OpenPopup("##softtobones");
@@ -974,8 +942,7 @@ void SoftEditor::BuildBody(edit::EditSession& session) {
         }
         ImGui::EndPopup();
     }
-    ImGui::SameLine();
-    if (ImGui::Button(Id("soft.remove").c_str())) {
+    if (ui::FlowButton("soft.remove", ui::Icon::Delete)) {
         RemoveBody(session, soft.body);
         return;
     }
@@ -1157,13 +1124,12 @@ bool SoftEditor::BuildClip(edit::EditSession& session) {
             }
         }
         ImGui::BeginDisabled(baking || clipState_ == edit::SoftBakeState::None);
-        if (ImGui::Button(record != nullptr ? Id("soft.clip.rebake").c_str() : Id("soft.bake").c_str()))
+        if (ui::KeyButton(record != nullptr ? "soft.clip.rebake" : "soft.bake", ui::Icon::Bake))
             app.Edit().StartBake({soft.clip});
         ImGui::EndDisabled();
         Tip("soft.bake.tip");
-        ImGui::SameLine();
         ImGui::BeginDisabled(baking || record == nullptr);
-        const bool unbake = ImGui::Button(Id("soft.clip.unbake").c_str());
+        const bool unbake = ui::FlowButton("soft.clip.unbake", ui::Icon::Unbake);
         ImGui::EndDisabled();
         Tip("soft.clip.unbake.tip");
         if (unbake) {
@@ -1176,15 +1142,14 @@ bool SoftEditor::BuildClip(edit::EditSession& session) {
     if (!toBake_.empty()) {
         std::snprintf(line, sizeof line, T("soft.clip.bake_all"), static_cast<unsigned>(toBake_.size()));
         ImGui::BeginDisabled(baking);
-        if (ImGui::Button((std::string(line) + "###softbakeall").c_str()))
+        if (ui::IconButton("softbakeall", ui::Icon::Sequences, line))
             app.Edit().StartBake(toBake_);
         ImGui::EndDisabled();
         Tip("soft.clip.bake_all.tip");
     }
     if (baking) {
         ImGui::ProgressBar(app.Edit().BakeShareDone(), ImVec2(ImGui::GetContentRegionAvail().x * 0.6f, 0.0f));
-        ImGui::SameLine();
-        if (ImGui::SmallButton(Id("soft.clip.cancel").c_str()))
+        if (ui::FlowButton("soft.clip.cancel", ui::Icon::Stop))
             app.Edit().CancelBake();
         KeyTip("soft.clip.cancel.tip", hotkeys::Hotkey::Cancel);
     }
@@ -1219,15 +1184,16 @@ void SoftEditor::BuildBrush(edit::EditSession& session) {
     edit::SoftState& st = session.State<edit::SoftState>();
     static constexpr struct {
         const char* key;
+        ui::Icon icon;
         edit::SoftBrushMode mode;
-    } kModes[] = {{"soft.brush.add", edit::SoftBrushMode::Add},
-                  {"soft.brush.subtract", edit::SoftBrushMode::Subtract},
-                  {"soft.brush.set", edit::SoftBrushMode::Set},
-                  {"soft.brush.smooth", edit::SoftBrushMode::Smooth}};
+    } kModes[] = {{"soft.brush.add", ui::Icon::BrushAdd, edit::SoftBrushMode::Add},
+                  {"soft.brush.subtract", ui::Icon::BrushSubtract, edit::SoftBrushMode::Subtract},
+                  {"soft.brush.set", ui::Icon::BrushSet, edit::SoftBrushMode::Set},
+                  {"soft.brush.smooth", ui::Icon::BrushSmooth, edit::SoftBrushMode::Smooth}};
     for (usize i = 0; i < std::size(kModes); ++i) {
-        if (i > 0)
-            ImGui::SameLine(0.0f, ImGui::GetStyle().ItemInnerSpacing.x);
-        if (Toggle(kModes[i].key, st.brushMode == kModes[i].mode))
+        const bool lit = st.brushMode == kModes[i].mode;
+        if (i > 0 ? ui::FlowButton(kModes[i].key, kModes[i].icon, lit)
+                  : ui::KeyButton(kModes[i].key, kModes[i].icon, lit))
             st.brushMode = kModes[i].mode;
     }
     Tip("soft.brush.tip");
@@ -1280,8 +1246,7 @@ void SoftEditor::BuildInside(edit::EditSession& session) {
             ImGui::SetItemTooltip("%s", whole.c_str());
         return changed;
     };
-    const f32 rideWidth = ImGui::CalcTextSize(T("soft.riders.take")).x + ImGui::GetStyle().FramePadding.x * 2.0f +
-                          ImGui::GetStyle().ItemSpacing.x;
+    const f32 rideWidth = ui::IconButtonWidth(T("soft.riders.take")) + ImGui::GetStyle().ItemSpacing.x;
     if (!st.inside.empty()) {
         ImGui::TextUnformatted(T("soft.inside"));
         Tip("soft.inside.tip");
@@ -1298,7 +1263,7 @@ void SoftEditor::BuildInside(edit::EditSession& session) {
         const bool changed = partBox(found.part, found.points, &kept, rideWidth);
         // A part beside the body may ride it instead (§5.4): it joins the body.
         ImGui::SameLine();
-        const bool ride = ImGui::SmallButton(Id("soft.riders.take").c_str());
+        const bool ride = ui::KeyButton("soft.riders.take", ui::Icon::Link);
         Tip("soft.riders.take.tip");
         ImGui::PopID();
         if (rideRefusedAt_ == KeyOf(session, body.id) && same(rideRefused_))
@@ -1436,7 +1401,7 @@ void SoftEditor::BuildProblems(edit::EditSession& session) {
             std::snprintf(fix, sizeof fix, "%s", T("soft.fix.split"));
         else
             std::snprintf(fix, sizeof fix, "%s", T("soft.remake"));
-        const bool pressed = ImGui::SmallButton(fix);
+        const bool pressed = ui::IconButton("fix", ui::Icon::Auto, fix);
         if (row.fix == edit::ProblemFix::SoftLink)
             Tip("soft.fix.link.tip");
         else if (row.fix == edit::ProblemFix::SoftSplit)

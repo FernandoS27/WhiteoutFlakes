@@ -389,7 +389,7 @@
 
 <h2 id="for">用途</h2>
 <p>モデルの表面は 1 つ以上のメッシュでできていて、それぞれが 1 つのマテリアルをまといます。Warcraft III のファイルでは、これをジオセットと呼びます。<span class="ui">メッシュ</span>レベルでは、パネルにメッシュが一覧表示され、それぞれに、ビューから隠すための目のアイコンが付きます。選択したメッシュについては、名前、マテリアル、頂点カラーとアルファ、フラグ、統計のフォームが表示されます。リボンでは、メッシュの結合、複製、削除と、新しい形状の作成ができます。メッシュを丸ごと作り直すツールもリボンにあります。<span class="ui">四角形化</span>、<span class="ui">リトポロジー</span>、<span class="ui">対称化</span>、<span class="ui">ミラー</span>、<span class="ui">コントロールギズモ</span>です。</p>
-<p>4 つの要素レベルでは、リボンの右半分がそのレベルのツールになり、パネルの<span class="ui">ツール</span>の下にも、同じツールが名前付きで表示されます。ツールを覚えるには、このグリッドのほうが簡単です。</p>
+<p>4 つの要素レベルでは、リボンの右半分がそのレベルのツールになります。メッシュ全体を扱うレベルも含めて、どのレベルでも、パネルの<span class="ui">ツール</span>の下にツールが名前付きで表示されます。ツールを覚えるには、このグリッドのほうが簡単です。</p>
 <p>ゲームのモデルは、すべて三角形です。<span class="ui">四角形化</span>と<span class="ui">ポリゴン化</span>は、それらを作業用の四角形やもっと大きなポリゴンにまとめ、その下にファイルの三角形を保ちます。ここでエッジが対角線になることが決してないのも、<span class="ui">トポロジ</span>グループに、三角形を選ぶだけのツールがあるのも、そのためです。</p>
 
 <h2 id="controls">特に重要なコントロール</h2>
@@ -400,15 +400,15 @@
     <tbody>
       <tr><td><span class="ui">レベル</span></td><td><span class="ui">頂点</span>、<span class="ui">エッジ</span>、<span class="ui">境界</span>、<span class="ui">ポリゴン</span>の順です。今いるレベルのキー、または 5 で、<span class="ui">メッシュ</span>に戻ります。</td><td class="keys"><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd></td></tr>
       <tr><td>ギズモで <kbd>Shift</kbd></td><td><span class="ui">ポリゴン</span>、<span class="ui">境界</span>、<span class="ui">エッジ</span>の各レベルでは、ドラッグの開始時に <kbd>Shift</kbd> を押していると、選択ではなく新しいジオメトリに対して動作します。<span class="ui">移動</span>は押し出し、<span class="ui">スケール</span>はインセット、<span class="ui">回転</span>はヒンジになります。ボタンを離した時点で完了し、確定のためのボックスは出ません。</td><td></td></tr>
-      <tr><td><span class="ui">押し出し</span></td><td>選択したポリゴンを周りの壁ごと持ち上げます。壁の UV の付け方は「側面の UV」で選びます</td><td class="keys"><kbd>Shift</kbd>+<kbd>E</kbd></td></tr>
+      <tr><td><span class="ui">押し出し</span></td><td>選択したポリゴンを周りの壁ごと持ち上げます。壁の UV の付け方は「側面の UV」で選びます</td><td class="keys"><kbd>A</kbd>, <kbd>Shift</kbd>+<kbd>E</kbd></td></tr>
       <tr><td><span class="ui">インセット</span></td><td>選択の内側にポリゴンのリングを作ります。テクスチャはそのままです。 選択した辺に沿って、片側または両側にポリゴンの縁を作ります。表面とテクスチャはそのままです</td><td class="keys"><kbd>I</kbd></td></tr>
-      <tr><td><span class="ui">面取り</span></td><td>選択した各エッジを帯に置き換えます</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>B</kbd></td></tr>
-      <tr><td><span class="ui">ループカット</span></td><td>エッジを指すとリングが表示され、クリックで横切るループを切ります</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>R</kbd></td></tr>
+      <tr><td><span class="ui">面取り</span></td><td>選択した各エッジを帯に置き換えます</td><td class="keys"><kbd>B</kbd>, <kbd>Ctrl</kbd>+<kbd>B</kbd></td></tr>
+      <tr><td><span class="ui">ループカット</span></td><td>エッジを指すとリングが表示され、クリックで横切るループを切ります</td><td class="keys"><kbd>G</kbd>, <kbd>Ctrl</kbd>+<kbd>R</kbd></td></tr>
       <tr><td><span class="ui">カット</span></td><td>表面をクリックして新しいエッジを切り込みます</td><td class="keys"><kbd>K</kbd></td></tr>
       <tr><td><span class="ui">接続</span></td><td>選択した頂点をポリゴンを横切って結ぶか、選択したエッジの間にエッジを追加します</td><td class="keys"><kbd>J</kbd></td></tr>
       <tr><td><span class="ui">溶接</span></td><td>しきい値より近い選択点をまとめて結合します</td><td class="keys"><kbd>M</kbd></td></tr>
-      <tr><td><span class="ui">ターゲット溶接</span></td><td>頂点をクリックし、次に溶接先の頂点をクリックします</td><td class="keys"><kbd>Shift</kbd>+<kbd>M</kbd></td></tr>
-      <tr><td><span class="ui">ブリッジ</span></td><td>2 つの境界ループをポリゴンの帯で結びます。 2 本の境界辺、または 2 本の辺のチェーンをポリゴンで結びます</td><td class="keys"><kbd>Shift</kbd>+<kbd>B</kbd></td></tr>
+      <tr><td><span class="ui">ターゲット溶接</span></td><td>頂点をクリックし、次に溶接先の頂点をクリックします</td><td class="keys"><kbd>T</kbd>, <kbd>Shift</kbd>+<kbd>M</kbd></td></tr>
+      <tr><td><span class="ui">ブリッジ</span></td><td>2 つの境界ループをポリゴンの帯で結びます。 2 本の境界辺、または 2 本の辺のチェーンをポリゴンで結びます</td><td class="keys"><kbd>N</kbd>, <kbd>Shift</kbd>+<kbd>B</kbd></td></tr>
       <tr><td><span class="ui">除去</span></td><td>溶解: 表面は閉じたままです</td><td class="keys"><kbd>X</kbd>, <kbd>Backspace</kbd></td></tr>
       <tr><td><span class="ui">削除</span></td><td>選択したポリゴン、または選択した頂点やエッジを含むすべてのポリゴンを削除し、穴を残します。これに対して<span class="ui">除去</span>は、取り除いた部分の上で表面を閉じます。</td><td class="keys"><kbd>Del</kbd></td></tr>
       <tr><td><span class="ui">切り離し</span></td><td>選択したポリゴンをメッシュから取り出します</td><td class="keys"><kbd>P</kbd></td></tr>
@@ -453,7 +453,7 @@
   <li>レベルを選びます：<kbd>1</kbd> から <kbd>4</kbd>。</li>
   <li>選択します。クリック、1 つ追加は <kbd>Ctrl</kbd>、ループはダブルクリックです。<kbd>Shift</kbd> を押しながらクリックすると、選択からクリックした場所までの最短経路を選びます。<kbd>L</kbd> は選択につながっているものをすべて選び、<kbd>Ctrl</kbd>+<kbd>PgUp</kbd> は選択をリング 1 つ分広げます。</li>
   <li>ギズモで動かすか、ツールを開始します。ツールは、リボン、パネルのグリッド、ホイール、またはそのキーから開始できます。</li>
-  <li>プレビューを調整してから、<kbd>Enter</kbd> を押します。<kbd>Ctrl</kbd>+<kbd>Z</kbd> で、ツール全体が取り消されます。</li>
+  <li>プレビューを調整してから、<kbd>Enter</kbd> を押します。<kbd>Ctrl</kbd>+<kbd>Z</kbd> で、ツール全体が取り消されます。<span class="ui">カット</span>のようにクリックで操作するツールは、右クリックか <kbd>Esc</kbd> で終えるまで有効なままです。</li>
 </ol>
 <p><a href="tutorial-house.html">チュートリアル</a>では、この方法で、ボックスから始めて家を作ります。</p>
 <div class="note"><p><strong>新しい表面にはテクスチャが必要です。</strong>ポリゴンを作るツールは、その上に描かれるものまでは作り出せません。<span class="ui">押し出し</span>自身のツールチップにも、そう書かれています。「選択したポリゴンを周りの壁ごと持ち上げます。壁の UV の付け方は「側面の UV」で選びます」。ツールが作ったものは、<a href="uv.html">UV</a> で展開します。</p></div>

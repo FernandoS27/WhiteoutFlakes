@@ -1,4 +1,4 @@
-// The Mesh panel's Topology, Retopology and Level of Detail sections.
+// The Mesh panel's Retopology and Level of Detail sections.
 
 #include "ui/workspaces/mesh/mesh_panel.h"
 
@@ -19,7 +19,6 @@
 #include "ui/services/curve_editor.h"
 #include "ui/services/element_overlay.h"
 #include "ui/services/mesh_overlay.h"
-#include "ui/shown.h"
 #include "ui/text_layout.h"
 #include "ui/tool_caddy.h"
 #include "ui/widgets.h"
@@ -46,86 +45,18 @@ using mesh_ui::Triangles;
 
 } // namespace
 
-void MeshPanel::BuildTopologySection(edit::EditSession& session) {
-    if (!ui::Section("edit.mesh.section.topology", ui::Icon::TriMesh))
-        return;
-    edit::ElementTools& tools = session.ElementToolState();
-    const edit::LiveGesture* live = session.Live();
-    const bool joining = live && live->tool == edit::LiveTool::ToQuads;
-    const bool polygon = session.Level() == edit::MeshLevel::Polygon;
-    ImGui::BeginDisabled(ctx_.app.Edit().LodPreviewing());
-    ImGui::PushID("topology");
-    // To Quads: the counts line re-plans on a copy while a slider moves, and
-    // an open join re-plans when one is let go (§5.4).
-    ImGui::TextUnformatted(T("edit.mesh.tool.to_quads"));
-    const ToolFieldEdit joinEdit =
-        BuildToolFields(edit::FieldsOf(edit::ToolId::ToQuads, session.Level(), tools), tools, AmountRange{});
-    const bool released = joinEdit.released;
-    // A hand on the angle is asking WHICH edges join, so light them (UX §7.5).
-    if (joinEdit.hovered)
-        elements_.AskDissolvePreview(edit::ToolId::ToQuads);
-    const auto countsLine = [](const char* key, const ElementOverlay::ShownCount& counts) {
-        char line[128];
-        if (counts)
-            i18n::Format(line, sizeof(line), key, static_cast<int>(counts->joined), static_cast<int>(counts->of));
-        const ui::StaleDim dim(counts && counts.late);
-        ImGui::TextDisabled("%s", counts ? line : ui::Awaited(counts.late));
-    };
-    if (!joining) {
-        countsLine("edit.mesh.tool.joined", elements_.JoinCounts());
-        if (ImGui::Button(T("edit.mesh.tool.to_quads")))
-            elements_.ToQuads();
-        Tip("edit.mesh.tool.to_quads.tip", MeshToolHotkey(edit::ToolId::ToQuads, edit::MeshLevel::Mesh));
-    } else {
-        if (released)
-            elements_.ToQuads();
-        if (ImGui::Button(T("edit.mesh.tool.apply")))
-            elements_.ApplyGesture();
-        Tip(nullptr, hotkeys::Hotkey::Apply);
-        ImGui::SameLine();
-        if (ImGui::Button(T("edit.mesh.tool.cancel")))
-            elements_.CancelGesture();
-        Tip(nullptr, hotkeys::Hotkey::Cancel);
-    }
-    ImGui::Separator();
-    // To Polygons, Retriangulate and Triangulate: presses. Its own id, since
-    // both tools have a Flagged edges of their own.
-    ImGui::PushID("dissolve");
-    ImGui::TextUnformatted(T("edit.mesh.tool.to_polygons"));
-    if (BuildToolFields(edit::FieldsOf(edit::ToolId::ToPolygons, session.Level(), tools), tools,
-                        AmountRange{})
-            .hovered)
-        elements_.AskDissolvePreview(edit::ToolId::ToPolygons);
-    ImGui::BeginDisabled(joining);
-    countsLine("edit.mesh.tool.dissolved", elements_.DissolveCounts());
-    if (ImGui::Button(T("edit.mesh.tool.to_polygons")))
-        elements_.ToPolygons();
-    Tip("edit.mesh.tool.to_polygons.tip", hotkeys::Hotkey::ToPolygons);
-    if (ImGui::Button(T("edit.mesh.tool.retriangulate")))
-        elements_.Retriangulate();
-    Tip("edit.mesh.tool.retriangulate.tip", hotkeys::Hotkey::Retriangulate);
-    if (polygon) {
-        ImGui::SameLine();
-        if (ImGui::Button(T("edit.mesh.tool.triangulate")))
-            elements_.Triangulate();
-        Tip("edit.mesh.tool.triangulate.tip", hotkeys::Hotkey::Triangulate);
-    }
-    ImGui::EndDisabled();
-    ImGui::PopID();
-    ImGui::Separator();
-    BuildRetopology(tools, joining);
-    if (const std::string refusal = elements_.Refusal();
-        !refusal.empty() && session.Level() == edit::MeshLevel::Mesh)
-        ui::WrappedText(refusal.c_str());
-    ImGui::PopID();
-    ImGui::EndDisabled();
+bool MeshPanel::LodPreviewing() const {
+    return ctx_.app.Edit().LodPreviewing();
 }
 
-void MeshPanel::BuildRetopology(edit::ElementTools& tools, bool joining) {
-    // Retopologize (EDIT_MODE_RETOPOLOGY_DESIGN.md §3): a run on a task, so the
-    // fields are read when it starts and the line says how the last one went.
+// Retopologize (EDIT_MODE_RETOPOLOGY_DESIGN.md §3): a run on a task, so the
+// fields are read when it starts and the line says how the last one went.
+void MeshPanel::BuildRetopologySection(edit::EditSession& session) {
+    if (!ui::Section("edit.mesh.tool.retopologize", ui::Icon::Retopology))
+        return;
+    edit::ElementTools& tools = session.ElementToolState();
+    ImGui::BeginDisabled(LodPreviewing());
     ImGui::PushID("retopo");
-    ImGui::TextUnformatted(T("edit.mesh.tool.retopologize"));
     const char* methods[] = {T("edit.mesh.retopo.method.field"), T("edit.mesh.retopo.method.layout")};
     int method = tools.retopoLayout ? 1 : 0;
     if (ImGui::Combo(T("edit.mesh.retopo.method"), &method, methods, 2))
@@ -163,6 +94,8 @@ void MeshPanel::BuildRetopology(edit::ElementTools& tools, bool joining) {
     ImGui::Checkbox(T("edit.mesh.retopo.collapse"), &tools.retopoCollapse);
     Tip(tools.retopoLayout ? "edit.mesh.retopo.collapse.tip" : "edit.mesh.retopo.layout_only");
     ImGui::EndDisabled();
+    const edit::LiveGesture* live = session.Live();
+    const bool joining = live && live->tool == edit::LiveTool::ToQuads;
     ImGui::BeginDisabled(joining || elements_.Retopologizing() || triangles == 0);
     if (ImGui::Button(T("edit.mesh.tool.retopologize")))
         elements_.Retopologize();
@@ -220,6 +153,7 @@ void MeshPanel::BuildRetopology(edit::ElementTools& tools, bool joining) {
         break;
     }
     ImGui::PopID();
+    ImGui::EndDisabled();
 }
 
 // ---- Levels of detail (EDIT_MODE_MODELLING_DESIGN.md §5.5, §8.2) --------------------

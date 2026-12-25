@@ -13,6 +13,7 @@
 #include "imgui_zoom_wheel.h"
 #include "localization.h"
 #include "renderer/render_service.h"
+#include "ui/button_grid.h"
 #include "ui/hotkeys.h"
 #include "ui/ui_context.h"
 #include "ui/ui_metrics.h"
@@ -532,11 +533,10 @@ void SceneMergeWindow::BuildPreview(edit::EditSession& session, WorkshopState& w
     if (ImGui::RadioButton(T("merge.preview.result"), previewResult_))
         previewResult_ = true;
     Tip("merge.preview.result.tip");
-    ImGui::SameLine();
-    if (ImGui::SmallButton(preview_.playing ? T("merge.preview.pause") : T("merge.preview.play")))
+    if (preview_.playing ? ui::FlowButton("merge.preview.pause", ui::Icon::Pause)
+                         : ui::FlowButton("merge.preview.play", ui::Icon::Play))
         preview_.playing = !preview_.playing;
-    ImGui::SameLine();
-    if (ImGui::SmallButton(T("merge.preview.reframe")))
+    if (ui::FlowButton("merge.preview.reframe", ui::Icon::Extents))
         preview_.Reframe();
     Tip("merge.preview.reframe.tip");
 

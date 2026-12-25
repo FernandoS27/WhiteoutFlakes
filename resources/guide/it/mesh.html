@@ -389,7 +389,7 @@
 
 <h2 id="for">A cosa serve</h2>
 <p>La superficie di un modello è fatta di una o più mesh, ognuna delle quali indossa un materiale. Un file di Warcraft III le chiama geoset. Al livello <span class="ui">Mesh</span> il pannello le elenca, ognuna con un occhio che la nasconde dalla vista, e mostra un modulo per quelle selezionate: nome, materiale, colore del vertice e alfa, flag e statistiche. La barra multifunzione le unisce, le duplica e le elimina, crea nuove forme e contiene gli strumenti che rielaborano una mesh per intero: <span class="ui">In quadrilateri</span>, <span class="ui">Ritopologizza</span>, <span class="ui">Simmetrizza</span>, <span class="ui">Specchia</span> e il <span class="ui">Gizmo di controllo</span>.</p>
-<p>Ai quattro livelli degli elementi la metà destra della barra multifunzione diventa gli strumenti di quel livello, e il pannello li mostra di nuovo per nome sotto <span class="ui">Strumento</span>. Quella griglia è il posto più facile da cui impararli.</p>
+<p>Ai quattro livelli degli elementi la metà destra della barra multifunzione diventa gli strumenti di quel livello. A ogni livello, mesh intere comprese, il pannello mostra gli strumenti per nome sotto <span class="ui">Strumento</span>. Quella griglia è il posto più facile da cui impararli.</p>
 <p>Un modello di un gioco è tutto triangoli. <span class="ui">In quadrilateri</span> e <span class="ui">In poligoni</span> li uniscono in quadrilateri e in poligoni più grandi con cui lavorare, e conservano sotto i triangoli del file. Ecco perché qui uno spigolo non è mai una diagonale, e perché il gruppo <span class="ui">Topologia</span> ha strumenti che scelgono soltanto i triangoli.</p>
 
 <h2 id="controls">I controlli che contano di più</h2>
@@ -400,15 +400,15 @@
     <tbody>
       <tr><td><span class="ui">Livello</span></td><td><span class="ui">Vertice</span>, <span class="ui">Spigolo</span>, <span class="ui">Bordo</span> e <span class="ui">Poligono</span>, in quest'ordine. Il tasto del livello in cui ti trovi, oppure 5, riporta a <span class="ui">Mesh</span>.</td><td class="keys"><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd></td></tr>
       <tr><td><kbd>Maiusc</kbd> sul gizmo</td><td>Ai livelli <span class="ui">Poligono</span>, <span class="ui">Bordo</span> e <span class="ui">Spigolo</span>, <kbd>Maiusc</kbd> tenuto premuto all'inizio di un trascinamento lavora su nuova geometria invece che sulla selezione: <span class="ui">Sposta</span> estrude, <span class="ui">Scala</span> crea un inserto e <span class="ui">Ruota</span> ruota a cerniera. È fatto quando il tasto del mouse viene rilasciato, senza un riquadro da confermare.</td><td></td></tr>
-      <tr><td><span class="ui">Estrudi</span></td><td>Solleva i poligoni selezionati con pareti attorno. UV delle pareti sceglie come vengono mappate le pareti</td><td class="keys"><kbd>Maiusc</kbd>+<kbd>E</kbd></td></tr>
+      <tr><td><span class="ui">Estrudi</span></td><td>Solleva i poligoni selezionati con pareti attorno. UV delle pareti sceglie come vengono mappate le pareti</td><td class="keys"><kbd>A</kbd>, <kbd>Maiusc</kbd>+<kbd>E</kbd></td></tr>
       <tr><td><span class="ui">Inserto</span></td><td>Un anello di poligoni dentro la selezione; la texture resta dov&#x27;era. Stende una fascia di poligoni lungo gli spigoli selezionati, da un lato o da entrambi; la superficie e la sua texture restano dove sono</td><td class="keys"><kbd>I</kbd></td></tr>
-      <tr><td><span class="ui">Smusso</span></td><td>Sostituisci ogni spigolo selezionato con una striscia</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>B</kbd></td></tr>
-      <tr><td><span class="ui">Taglio ad anello</span></td><td>Punta uno spigolo per vederne la ghiera, fai clic per tagliare un anello attraverso</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>R</kbd></td></tr>
+      <tr><td><span class="ui">Smusso</span></td><td>Sostituisci ogni spigolo selezionato con una striscia</td><td class="keys"><kbd>B</kbd>, <kbd>Ctrl</kbd>+<kbd>B</kbd></td></tr>
+      <tr><td><span class="ui">Taglio ad anello</span></td><td>Punta uno spigolo per vederne la ghiera, fai clic per tagliare un anello attraverso</td><td class="keys"><kbd>G</kbd>, <kbd>Ctrl</kbd>+<kbd>R</kbd></td></tr>
       <tr><td><span class="ui">Taglia</span></td><td>Fai clic sulla superficie per tagliare nuovi spigoli</td><td class="keys"><kbd>K</kbd></td></tr>
       <tr><td><span class="ui">Connetti</span></td><td>Unisci i vertici selezionati attraverso i loro poligoni o aggiungi spigoli tra gli spigoli selezionati</td><td class="keys"><kbd>J</kbd></td></tr>
       <tr><td><span class="ui">Salda</span></td><td>Unisci in una volta i punti selezionati più vicini della soglia</td><td class="keys"><kbd>M</kbd></td></tr>
-      <tr><td><span class="ui">Salda su bersaglio</span></td><td>Fai clic su un vertice, poi sul vertice su cui saldarlo</td><td class="keys"><kbd>Maiusc</kbd>+<kbd>M</kbd></td></tr>
-      <tr><td><span class="ui">Ponte</span></td><td>Unisci due anelli di bordo con una fascia di poligoni. Unisci con poligoni due spigoli di bordo, o due catene di essi</td><td class="keys"><kbd>Maiusc</kbd>+<kbd>B</kbd></td></tr>
+      <tr><td><span class="ui">Salda su bersaglio</span></td><td>Fai clic su un vertice, poi sul vertice su cui saldarlo</td><td class="keys"><kbd>T</kbd>, <kbd>Maiusc</kbd>+<kbd>M</kbd></td></tr>
+      <tr><td><span class="ui">Ponte</span></td><td>Unisci due anelli di bordo con una fascia di poligoni. Unisci con poligoni due spigoli di bordo, o due catene di essi</td><td class="keys"><kbd>N</kbd>, <kbd>Maiusc</kbd>+<kbd>B</kbd></td></tr>
       <tr><td><span class="ui">Rimuovi</span></td><td>Dissolvi: la superficie resta chiusa</td><td class="keys"><kbd>X</kbd>, <kbd>Backspace</kbd></td></tr>
       <tr><td><span class="ui">Elimina</span></td><td>Elimina i poligoni selezionati, o ogni poligono di cui fa parte un vertice o uno spigolo selezionato, e lascia un buco, mentre <span class="ui">Rimuovi</span> chiude la superficie sopra ciò che toglie.</td><td class="keys"><kbd>Canc</kbd></td></tr>
       <tr><td><span class="ui">Stacca</span></td><td>Sposta i poligoni selezionati fuori dalla loro mesh</td><td class="keys"><kbd>P</kbd></td></tr>
@@ -453,7 +453,7 @@
   <li>Scegli il livello: da <kbd>1</kbd> a <kbd>4</kbd>.</li>
   <li>Seleziona. Un clic, <kbd>Ctrl</kbd> per aggiungerne uno, un doppio clic per un anello. <kbd>Maiusc</kbd> e un clic selezionano il percorso più breve dalla selezione al punto in cui fai clic. <kbd>L</kbd> prende tutto ciò che è connesso alla selezione e <kbd>Ctrl</kbd>+<kbd>PagSu</kbd> la espande di un anello.</li>
   <li>Spostala con il gizmo, oppure avvia uno strumento: dalla barra multifunzione, dalla griglia del pannello, dalla ruota o con il suo tasto.</li>
-  <li>Regola l'anteprima, poi <kbd>Invio</kbd>. <kbd>Ctrl</kbd>+<kbd>Z</kbd> annulla l'intero strumento.</li>
+  <li>Regola l'anteprima, poi <kbd>Invio</kbd>. <kbd>Ctrl</kbd>+<kbd>Z</kbd> annulla l'intero strumento. Uno strumento che lavora a clic, come <span class="ui">Taglia</span>, resta attivo finché un clic destro o <kbd>Esc</kbd> non lo posa.</li>
 </ol>
 <p>Il <a href="tutorial-house.html">tutorial</a> costruisce una casa in questo modo, partendo da un cubo.</p>
 <div class="note"><p><strong>Una superficie nuova ha bisogno di una texture.</strong> Uno strumento che crea poligoni non può inventare ciò che vi è dipinto sopra. Lo dice il suggerimento stesso di <span class="ui">Estrudi</span>: «Solleva i poligoni selezionati con pareti attorno. UV delle pareti sceglie come vengono mappate le pareti». Svolgi ciò che uno strumento ha creato in <a href="uv.html">UV</a>.</p></div>

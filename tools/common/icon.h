@@ -317,6 +317,27 @@ enum class Icon {
     Taper,            ///< A strip widening from its tip, handles at its wide end.
     SoftSelection,    ///< A sheet lifted by its middle, the crown solid.
     Nothing,          ///< A ring with a bar across it: the choice of none.
+    // The Workshop's (Fracture, Soft Body, Layers, Portrait): what their buttons do.
+    Dice,          ///< A die's face, five pips on it: another draw at random.
+    SliceAdd,      ///< A cutting plane and a plus.
+    SliceSpread,   ///< A block, two level planes through it.
+    PieceStatic,   ///< A shard on hatched ground: it stays.
+    PieceDynamic,  ///< The shard in flight, its streaks behind it.
+    BelowHeight,   ///< A level line, the piece under it solid.
+    OutsideRadius, ///< A round reach, the piece outside it solid.
+    OnGround,      ///< Two pieces, the one on the floor solid.
+    AllDynamic,    ///< Three shards thrown up, their streaks under them.
+    Slump,         ///< A block broken at its foot, coming down on its rubble.
+    Crumble,       ///< A wall broken off at its top, pieces falling from it.
+    Implosion,     ///< Four wedges driving into one point.
+    ForceInward,   ///< Four arrows into a point.
+    Bake,          ///< A motion, and the keys it is written down as.
+    Unbake,        ///< The motion and a minus: its keys taken out.
+    AtPlayhead,    ///< A playhead, and the mark put on the track under it.
+    FitSpan,       ///< A width measured between two stops, the bar under it as wide.
+    PlacePoint,    ///< A map's pin: put it here.
+    CameraAdd,     ///< A film camera and a plus.
+    Level,         ///< A spirit level, its bubble in the middle.
 };
 
 } // namespace whiteout::flakes::ui

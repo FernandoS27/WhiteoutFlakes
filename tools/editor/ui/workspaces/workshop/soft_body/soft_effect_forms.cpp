@@ -13,6 +13,7 @@
 #include "edit/soft_edits.h"
 #include "edit/soft_state.h"
 #include "number_fields.h"
+#include "ui/button_grid.h"
 #include "ui/form_kit.h"
 #include "ui/hotkeys.h"
 #include "ui/ui_context.h"
@@ -43,7 +44,6 @@ using form_kit::Id;
 using form_kit::NoteText;
 using form_kit::Tip;
 using soft_ui::KeyTip;
-using soft_ui::Toggle;
 
 /// One entry of a setting that is one of a few.
 struct Option {
@@ -162,7 +162,7 @@ void SoftEditor::BuildPlace(edit::EditSession& session, wem::SoftEffect& value, 
     WorkshopState::Soft& soft = ctx_.app.Edit().Workshop().soft;
     overlay_.EnsurePoints(session, soft.body);
     const f32 size = std::max(session.State<edit::SoftState>().points.size, 1e-9f);
-    if (Toggle("soft.place.set", soft.placing)) {
+    if (ui::KeyButton("soft.place.set", ui::Icon::PlacePoint, soft.placing)) {
         soft.Toggle(&WorkshopState::Soft::placing);
     }
     Tip("soft.place.set.tip");
@@ -181,10 +181,10 @@ void SoftEditor::BuildPlace(edit::EditSession& session, wem::SoftEffect& value, 
 void SoftEditor::BuildAxisBone(edit::EditSession& session, u32& bone, Held& held) {
     const wem::Model& model = session.Document().models[session.ModelIndex()];
     const std::vector<u32>& selected = session.Selection().Items();
+    ImGui::AlignTextToFramePadding();
     ImGui::TextUnformatted(bone < model.nodes.size() ? model.nodes.nodes[bone].name.c_str() : T("soft.axis.bone.unset"));
-    ImGui::SameLine();
     ImGui::BeginDisabled(selected.empty());
-    if (held(ImGui::SmallButton(Id("soft.axis.bone.take").c_str())) && !selected.empty())
+    if (held(ui::FlowButton("soft.axis.bone.take", ui::Icon::PickBones)) && !selected.empty())
         bone = selected.front();
     ImGui::EndDisabled();
     Tip(selected.empty() ? "soft.choose.bone.none" : "soft.axis.bone.take.tip");
@@ -319,8 +319,7 @@ void SoftEditor::BuildMelt(edit::EditSession& session, wem::SoftEffect& value, H
         ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.3f);
         if (held(ui::InputInt(Id("soft.seed").c_str(), &seed, 0)))
             value.seed = static_cast<u32>(std::max(seed, 1));
-        ImGui::SameLine();
-        if (held(ImGui::SmallButton(Id("soft.seed.roll").c_str())))
+        if (held(ui::FlowButton("soft.seed.roll", ui::Icon::Dice)))
             value.seed = value.seed * 1664525u + 1013904223u;
         Tip("soft.seed.roll.tip");
     }
@@ -367,8 +366,7 @@ bool SoftEditor::BuildDrip(edit::EditSession& session, const wem::SoftBody& body
         bool byHand = drip.sitesByHand;
         const bool toggled = ImGui::Checkbox(Id("soft.drip.by_hand").c_str(), &byHand);
         Tip("soft.drip.by_hand.tip");
-        ImGui::SameLine();
-        if (Toggle("soft.drip.place", soft.siting)) {
+        if (ui::FlowButton("soft.drip.place", ui::Icon::PlacePoint, soft.siting)) {
             soft.Toggle(&WorkshopState::Soft::siting);
         }
         Tip("soft.drip.place.tip");
@@ -379,9 +377,9 @@ bool SoftEditor::BuildDrip(edit::EditSession& session, const wem::SoftBody& body
             char picked[96];
             i18n::Format(picked, sizeof picked, "soft.drip.site", static_cast<unsigned>(soft.site + 1),
                          static_cast<unsigned>(placed.size()));
+            ImGui::AlignTextToFramePadding();
             ImGui::TextUnformatted(picked);
-            ImGui::SameLine();
-            removed = ImGui::SmallButton(Id("soft.drip.site.remove").c_str());
+            removed = ui::FlowButton("soft.drip.site.remove", ui::Icon::Delete);
             KeyTip("soft.drip.site.remove.tip", hotkeys::Hotkey::Delete);
             // Its own thickness follows the document while its slider is not held.
             if (!siteHeld_)
@@ -465,9 +463,9 @@ bool SoftEditor::BuildDrip(edit::EditSession& session, const wem::SoftBody& body
     char line[160];
     i18n::Format(line, sizeof line, "soft.drip.count", static_cast<unsigned>(drip.strandAt.size()),
                  static_cast<unsigned>(drip.strandNodes.size() + drip.dropNodes.size()));
+    ImGui::AlignTextToFramePadding();
     ImGui::TextUnformatted(line);
-    ImGui::SameLine();
-    const bool remake = ImGui::SmallButton(Id("soft.drip.remake").c_str());
+    const bool remake = ui::FlowButton("soft.drip.remake", ui::Icon::Restart);
     Tip("soft.drip.remake.tip");
     if (!remake)
         return false;
@@ -566,21 +564,20 @@ void SoftEditor::BuildBulge(edit::EditSession& session, wem::SoftEffect& value, 
             std::snprintf(line, sizeof line, "%s", T("soft.bulge.path.none"));
         ImGui::TextUnformatted(line);
         ImGui::BeginDisabled(selected.size() < 2);
-        if (held(ImGui::SmallButton(Id("soft.bulge.chain").c_str())) && selected.size() >= 2) {
+        if (held(ui::KeyButton("soft.bulge.chain", ui::Icon::BodyChain)) && selected.size() >= 2) {
             bulge.chain = selected;
             bulge.line.clear();
             soft.lining = false;
         }
         ImGui::EndDisabled();
         Tip(selected.size() < 2 ? "soft.bulge.chain.need" : "soft.bulge.chain.tip");
-        if (Toggle("soft.bulge.line.draw", soft.lining)) {
+        if (ui::KeyButton("soft.bulge.line.draw", ui::Icon::Curve, soft.lining)) {
             soft.Toggle(&WorkshopState::Soft::lining);
         }
         if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
             ImGui::SetTooltip("%s", hotkeys::Expand(T("soft.bulge.line.draw.tip")).c_str());
-        ImGui::SameLine();
         ImGui::BeginDisabled(bulge.line.empty());
-        if (held(ImGui::SmallButton(Id("soft.bulge.line.clear").c_str())))
+        if (held(ui::FlowButton("soft.bulge.line.clear", ui::Icon::Cross)))
             bulge.line.clear();
         ImGui::EndDisabled();
         Tip("soft.bulge.line.clear.tip");
@@ -622,8 +619,7 @@ void SoftEditor::BuildWobble(edit::EditSession& session, wem::SoftEffect& value,
     ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * 0.3f);
     if (held(ui::InputInt(Id("soft.seed").c_str(), &seed, 0)))
         value.seed = static_cast<u32>(std::max(seed, 1));
-    ImGui::SameLine();
-    if (held(ImGui::SmallButton(Id("soft.seed.roll").c_str())))
+    if (held(ui::FlowButton("soft.seed.roll", ui::Icon::Dice)))
         value.seed = value.seed * 1664525u + 1013904223u;
     Tip("soft.seed.roll.tip");
 }
@@ -713,14 +709,12 @@ bool SoftEditor::BuildJiggle(edit::EditSession& session, const wem::SoftBody& bo
     Tip("soft.jiggle.swings.tip");
     const std::vector<u32> selected = session.Selection().Items();
     ImGui::BeginDisabled(selected.empty());
-    const bool on = ImGui::SmallButton(Id("soft.jiggle.swings.on").c_str());
+    const bool on = ui::KeyButton("soft.jiggle.swings.on", ui::Icon::ConeTwist);
     Tip(selected.empty() ? "soft.jiggle.swings.pick.tip" : "soft.jiggle.swings.tip");
-    ImGui::SameLine();
-    const bool off = ImGui::SmallButton(Id("soft.jiggle.swings.off").c_str());
+    const bool off = ui::FlowButton("soft.jiggle.swings.off", ui::Icon::Pin);
     Tip(selected.empty() ? "soft.jiggle.swings.pick.tip" : "soft.jiggle.swings.tip");
     ImGui::EndDisabled();
-    ImGui::SameLine();
-    const bool reset = ImGui::SmallButton(Id("soft.jiggle.swings.reset").c_str());
+    const bool reset = ui::FlowButton("soft.jiggle.swings.reset", ui::Icon::Undo);
     Tip("soft.jiggle.swings.tip");
     if (!on && !off && !reset)
         return false;
@@ -742,10 +736,10 @@ bool SoftEditor::BuildKicks(edit::EditSession& session, const wem::SoftBody& bod
         soft.kick = 0;
         soft.kicking = false;
     }
+    ImGui::AlignTextToFramePadding();
     ImGui::TextUnformatted(T("soft.kicks"));
     Tip("soft.kicks.tip");
-    ImGui::SameLine();
-    const bool add = ImGui::SmallButton(Id("soft.kick.add").c_str());
+    const bool add = ui::FlowButton("soft.kick.add", ui::Icon::Add);
     Tip("soft.kicks.tip");
     // A setting of the Jiggle in the hand is put back first: one edit at a time.
     const auto settle = [&] {
@@ -827,18 +821,16 @@ bool SoftEditor::BuildKicks(edit::EditSession& session, const wem::SoftBody& bod
             ImGui::EndCombo();
         }
         Tip("soft.kick.direction.tip");
-        if (Toggle("soft.place.set", soft.kicking)) {
+        if (ui::KeyButton("soft.place.set", ui::Icon::PlacePoint, soft.kicking)) {
             soft.Toggle(&WorkshopState::Soft::kicking);
         }
         Tip("soft.kick.place.tip");
         const bool clipped = edit::IsModelClip(session.Document(), modelIndex, soft.clip);
-        ImGui::SameLine();
         ImGui::BeginDisabled(!clipped);
-        const bool here = ImGui::SmallButton(Id("soft.kick.here").c_str());
+        const bool here = ui::FlowButton("soft.kick.here", ui::Icon::AtPlayhead);
         ImGui::EndDisabled();
         Tip("soft.kick.here.tip");
-        ImGui::SameLine();
-        const bool remove = ImGui::SmallButton(Id("soft.kick.remove").c_str());
+        const bool remove = ui::FlowButton("soft.kick.remove", ui::Icon::Delete);
         if (soft.kicking)
             NoteText(hotkeys::Expand(T("soft.place.arm")).c_str());
         else if (kick.place.mesh == wem::kInvalidIndex)

@@ -14,6 +14,7 @@
 #include "io/progress.h"
 #include "localization.h"
 #include "number_fields.h"
+#include "ui/button_grid.h"
 #include "ui/form_kit.h"
 #include "ui/ui_context.h"
 #include "ui/workspaces/workshop/reduce_keys/key_reduce_editor.h"
@@ -58,7 +59,8 @@ CurveFitEditor::CurveFitEditor(UiContext& ctx) : ctx_(ctx), run_(ctx) {}
 void CurveFitEditor::Build(edit::EditSession& session, ToolFoot& foot) {
     edit::CurveFitState& state = ctx_.app.Edit().Workshop().fit;
     foot.message = &state.status;
-    foot.main = {"keyreduce.apply", "curvefit.apply.tip", nullptr, false, [this] { ctx_.app.Edit().ApplyCurveFit(); }};
+    foot.main = {"keyreduce.apply", ui::Icon::TangentSmooth, "curvefit.apply.tip", nullptr, false,
+                 [this] { ctx_.app.Edit().ApplyCurveFit(); }};
     if (state.allClips && edit::CurveFitClips(state, session.Document(), session.ModelIndex()).empty()) {
         foot.main.refusal = "curvefit.none";
         return;
@@ -112,7 +114,7 @@ void CurveFitEditor::BuildOptions(edit::EditSession& session) {
         ImGui::EndDisabled();
         changed |= ImGui::Checkbox(T("curvefit.refine"), &settings.refine);
         Tip("curvefit.refine.tip");
-        if (ImGui::Button(T("curvefit.bake")))
+        if (ui::KeyButton("curvefit.bake", ui::Icon::TangentLinear))
             ctx_.app.Edit().BakeCurvesToLinear();
         Tip("curvefit.bake.tip");
         ImGui::TreePop();

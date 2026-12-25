@@ -11,6 +11,7 @@
 #include "imgui_palette.h"
 #include "imgui_theme.h"
 #include "number_fields.h"
+#include "ui/button_grid.h"
 #include "ui/pick_lists.h"
 #include "ui/ui_context.h"
 #include "ui/widgets.h"
@@ -100,7 +101,7 @@ void SceneMergeWindow::BuildClipPresets(const wem::Document& ours, u32 model, Wo
         ImGui::SameLine();
     }
     ImGui::EndDisabled();
-    if (ImGui::Button(T("merge.anims.all_new"))) {
+    if (ui::KeyButton("merge.anims.all_new", ui::Icon::Add)) {
         for (u32 u = 0; u < plan.clips.size(); ++u) {
             edit::MergeClipUse& use = plan.clips[u];
             use.becomes = edit::ClipBecomes::New;

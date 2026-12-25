@@ -13,7 +13,7 @@
   "leg.strip": "<strong>A faixa abaixo da vista.</strong> A transformação em números.",
 
   "for.p1": "A superfície de um modelo é uma ou mais malhas, cada uma vestindo um material. Um arquivo do Warcraft III as chama de geosets. No nível {{UI:edit.mesh.level.mesh}}, o painel as lista, cada uma com um olho que a oculta na vista, e mostra um formulário para as selecionadas: nome, material, cor e alfa do vértice, sinalizadores e estatísticas. A faixa de opções as mescla, duplica e exclui, cria novas formas e traz as ferramentas que retrabalham uma malha inteira: {{UI:edit.mesh.tool.to_quads}}, {{UI:edit.mesh.tool.retopologize}}, {{UI:edit.mesh.tool.symmetrize}}, {{UI:edit.mesh.tool.mirror}} e o {{UI:edit.mesh.tool.lattice}}.",
-  "for.p2": "Nos quatro níveis de elemento, a metade direita da faixa de opções passa a ser as ferramentas daquele nível, e o painel as mostra de novo, pelo nome, em {{UI:edit.mesh.section.tool}}. Essa grade é o lugar mais fácil para aprendê-las.",
+  "for.p2": "Nos quatro níveis de elemento, a metade direita da faixa de opções passa a ser as ferramentas daquele nível. Em todos os níveis, inclusive o de malhas inteiras, o painel mostra as ferramentas pelo nome em {{UI:edit.mesh.section.tool}}. Essa grade é o lugar mais fácil para aprendê-las.",
   "for.p3": "Um modelo de um jogo é todo feito de triângulos. {{UI:edit.mesh.tool.to_quads}} e {{UI:edit.mesh.tool.to_polygons}} os unem em quadriláteros e em polígonos maiores para trabalhar, e mantêm por baixo os triângulos do arquivo. É por isso que aqui uma aresta nunca é uma diagonal, e que o grupo {{UI:ribbon.group.topology}} tem ferramentas que só escolhem triângulos.",
 
   "controls.p1": "A maioria destes controles mostra uma prévia e espera por {{KEY1:apply}}: veja <a href=\"edit-mode.html#tools\">ferramentas que mostram primeiro</a>. Cada um funciona nos níveis em que faz sentido, e o botão dele está no grupo daquele nível.",
@@ -36,7 +36,7 @@
   "w.1": "Escolha o nível: de {{KEY:level_1}} a {{KEY:level_4}}.",
   "w.2": "Selecione. Um clique, <kbd>Ctrl</kbd> para adicionar mais um, um clique duplo para um laço. <kbd>Shift</kbd> e um clique selecionam o caminho mais curto da seleção até onde você clica. {{KEY:select_linked}} pega tudo o que está conectado à seleção e {{KEY:select_grow}} a expande em um anel.",
   "w.3": "Mova a seleção com o gizmo, ou inicie uma ferramenta: pela faixa de opções, pela grade do painel, pela roda ou pela tecla dela.",
-  "w.4": "Ajuste a prévia e depois pressione {{KEY1:apply}}. {{KEY:undo}} desfaz a ferramenta inteira.",
+  "w.4": "Ajuste a prévia e depois pressione {{KEY1:apply}}. {{KEY:undo}} desfaz a ferramenta inteira. Uma ferramenta que funciona por cliques, como {{UI:edit.mesh.tool.cut}}, continua ativa até que um clique direito ou {{KEY:cancel}} a solte.",
   "work.tutorial": "O <a href=\"tutorial-house.html\">tutorial</a> constrói uma casa desse jeito, a partir de uma caixa.",
   "note": "<strong>Superfície nova precisa de textura.</strong> Uma ferramenta que cria polígonos não tem como inventar o que está pintado neles. A própria dica de {{UI:edit.mesh.tool.extrude}} diz isso: “{{UIT:edit.mesh.tool.extrude.tip}}”. Desdobre em <a href=\"uv.html\">UV</a> o que uma ferramenta criou.",
 

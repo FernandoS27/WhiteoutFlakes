@@ -389,7 +389,7 @@
 
 <h2 id="for">용도</h2>
 <p>모델의 표면은 하나 이상의 메시이며, 메시마다 머티리얼 하나를 입습니다. Warcraft III 파일은 이것을 지오셋이라고 부릅니다. <span class="ui">메시</span> 수준에서 패널은 메시를 나열하고, 메시마다 뷰에서 숨기는 눈을 달아 두며, 선택한 메시의 양식을 보여 줍니다. 이름, 머티리얼, 정점 색상과 알파, 플래그, 통계입니다. 리본은 메시를 병합하고, 복제하고, 삭제하고, 새 모양을 만들며, 메시를 통째로 다시 손보는 도구들을 담고 있습니다: <span class="ui">사각형으로</span>, <span class="ui">리토폴로지</span>, <span class="ui">대칭화</span>, <span class="ui">대칭 복사</span>, <span class="ui">컨트롤 기즈모</span>.</p>
-<p>네 가지 요소 수준에서는 리본의 오른쪽 절반이 그 수준의 도구가 되고, 패널은 <span class="ui">도구</span> 아래에 이 도구들을 이름과 함께 다시 보여 줍니다. 도구를 익히기에는 그 격자가 더 쉽습니다.</p>
+<p>네 가지 요소 수준에서는 리본의 오른쪽 절반이 그 수준의 도구가 됩니다. 메시 전체를 다루는 수준까지 포함해 모든 수준에서, 패널은 <span class="ui">도구</span> 아래에 도구들을 이름과 함께 보여 줍니다. 도구를 익히기에는 그 격자가 더 쉽습니다.</p>
 <p>게임에서 온 모델은 전부 삼각형입니다. <span class="ui">사각형으로</span> 도구와 <span class="ui">폴리곤으로</span> 도구는 삼각형을 작업하기 좋은 사각형과 더 큰 폴리곤으로 합치면서, 파일의 삼각형은 그 밑에 그대로 둡니다. 여기서 모서리가 결코 대각선이 아닌 것도, <span class="ui">토폴로지</span> 그룹에 삼각형을 고르기만 하는 도구가 있는 것도 그 때문입니다.</p>
 
 <h2 id="controls">가장 중요한 컨트롤</h2>
@@ -400,15 +400,15 @@
     <tbody>
       <tr><td><span class="ui">수준</span></td><td>차례로 <span class="ui">정점</span>, <span class="ui">모서리</span>, <span class="ui">경계</span>, <span class="ui">폴리곤</span>입니다. 지금 있는 수준의 키나 5 키를 누르면 <span class="ui">메시</span> 수준으로 돌아갑니다.</td><td class="keys"><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd></td></tr>
       <tr><td>기즈모에서 <kbd>Shift</kbd></td><td><span class="ui">폴리곤</span>, <span class="ui">경계</span>, <span class="ui">모서리</span> 수준에서 드래그를 시작할 때 <kbd>Shift</kbd>를 누르고 있으면 선택이 아니라 새 지오메트리에 작용합니다. <span class="ui">이동</span>은 돌출하고, <span class="ui">스케일</span>은 인셋하고, <span class="ui">회전</span>은 힌지합니다. 버튼을 놓으면 끝나며, 확인할 상자는 없습니다.</td><td></td></tr>
-      <tr><td><span class="ui">돌출</span></td><td>선택한 폴리곤을 주위 벽과 함께 들어 올립니다. 벽에 UV를 까는 방식은 측면 UV로 정합니다</td><td class="keys"><kbd>Shift</kbd>+<kbd>E</kbd></td></tr>
+      <tr><td><span class="ui">돌출</span></td><td>선택한 폴리곤을 주위 벽과 함께 들어 올립니다. 벽에 UV를 까는 방식은 측면 UV로 정합니다</td><td class="keys"><kbd>A</kbd>, <kbd>Shift</kbd>+<kbd>E</kbd></td></tr>
       <tr><td><span class="ui">인셋</span></td><td>선택 안쪽에 폴리곤 링을 만듭니다. 텍스처는 그대로입니다. 선택한 모서리를 따라 한쪽 또는 양쪽에 폴리곤 테두리를 만듭니다. 표면과 텍스처는 그대로입니다</td><td class="keys"><kbd>I</kbd></td></tr>
-      <tr><td><span class="ui">모따기</span></td><td>선택한 각 모서리를 띠로 바꿉니다</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>B</kbd></td></tr>
-      <tr><td><span class="ui">루프 자르기</span></td><td>모서리를 가리키면 링이 보이고, 클릭하면 가로지르는 루프를 자릅니다</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>R</kbd></td></tr>
+      <tr><td><span class="ui">모따기</span></td><td>선택한 각 모서리를 띠로 바꿉니다</td><td class="keys"><kbd>B</kbd>, <kbd>Ctrl</kbd>+<kbd>B</kbd></td></tr>
+      <tr><td><span class="ui">루프 자르기</span></td><td>모서리를 가리키면 링이 보이고, 클릭하면 가로지르는 루프를 자릅니다</td><td class="keys"><kbd>G</kbd>, <kbd>Ctrl</kbd>+<kbd>R</kbd></td></tr>
       <tr><td><span class="ui">자르기</span></td><td>표면을 클릭해 새 모서리를 자릅니다</td><td class="keys"><kbd>K</kbd></td></tr>
       <tr><td><span class="ui">연결</span></td><td>선택한 정점을 폴리곤을 가로질러 잇거나 선택한 모서리 사이에 모서리를 추가합니다</td><td class="keys"><kbd>J</kbd></td></tr>
       <tr><td><span class="ui">용접</span></td><td>임곗값보다 가까운 선택한 점을 한꺼번에 합칩니다</td><td class="keys"><kbd>M</kbd></td></tr>
-      <tr><td><span class="ui">대상 용접</span></td><td>정점을 클릭한 다음 용접할 대상 정점을 클릭합니다</td><td class="keys"><kbd>Shift</kbd>+<kbd>M</kbd></td></tr>
-      <tr><td><span class="ui">브리지</span></td><td>두 경계 루프를 폴리곤 띠로 잇습니다. 두 경계 모서리 또는 두 모서리 체인을 폴리곤으로 잇습니다</td><td class="keys"><kbd>Shift</kbd>+<kbd>B</kbd></td></tr>
+      <tr><td><span class="ui">대상 용접</span></td><td>정점을 클릭한 다음 용접할 대상 정점을 클릭합니다</td><td class="keys"><kbd>T</kbd>, <kbd>Shift</kbd>+<kbd>M</kbd></td></tr>
+      <tr><td><span class="ui">브리지</span></td><td>두 경계 루프를 폴리곤 띠로 잇습니다. 두 경계 모서리 또는 두 모서리 체인을 폴리곤으로 잇습니다</td><td class="keys"><kbd>N</kbd>, <kbd>Shift</kbd>+<kbd>B</kbd></td></tr>
       <tr><td><span class="ui">제거</span></td><td>용해: 표면이 닫힌 채로 유지됩니다</td><td class="keys"><kbd>X</kbd>, <kbd>Backspace</kbd></td></tr>
       <tr><td><span class="ui">삭제</span></td><td>선택한 폴리곤, 또는 선택한 정점이나 모서리가 속한 모든 폴리곤을 삭제하고 구멍을 남깁니다. 반면 <span class="ui">제거</span>는 빼낸 자리 위로 표면을 닫습니다.</td><td class="keys"><kbd>Del</kbd></td></tr>
       <tr><td><span class="ui">분리</span></td><td>선택한 폴리곤을 메시 밖으로 옮깁니다</td><td class="keys"><kbd>P</kbd></td></tr>
@@ -453,7 +453,7 @@
   <li>수준을 고릅니다: <kbd>1</kbd>부터 <kbd>4</kbd>까지.</li>
   <li>선택합니다. 클릭, 하나 더 추가하려면 <kbd>Ctrl</kbd>, 루프는 더블 클릭입니다. <kbd>Shift</kbd>를 누른 채 클릭하면 선택에서 클릭한 곳까지의 최단 경로를 선택합니다. <kbd>L</kbd> 키는 선택에 이어진 모든 것을 선택하고, <kbd>Ctrl</kbd>+<kbd>PgUp</kbd> 키는 선택을 링 하나만큼 넓힙니다.</li>
   <li>기즈모로 옮기거나 도구를 시작합니다. 도구는 리본에서, 패널의 격자에서, 휠에서, 또는 그 키로 시작합니다.</li>
-  <li>미리보기를 조정한 다음 <kbd>Enter</kbd> 키를 누릅니다. <kbd>Ctrl</kbd>+<kbd>Z</kbd> 키는 그 도구가 한 일 전체를 되돌립니다.</li>
+  <li>미리보기를 조정한 다음 <kbd>Enter</kbd> 키를 누릅니다. <kbd>Ctrl</kbd>+<kbd>Z</kbd> 키는 그 도구가 한 일 전체를 되돌립니다. <span class="ui">자르기</span>처럼 클릭으로 쓰는 도구는 오른쪽 클릭이나 <kbd>Esc</kbd> 키로 내려놓을 때까지 켜져 있습니다.</li>
 </ol>
 <p><a href="tutorial-house.html">튜토리얼</a>에서는 상자 하나에서 시작해 이 방식으로 집을 만듭니다.</p>
 <div class="note"><p><strong>새 표면에는 텍스처가 필요합니다.</strong> 폴리곤을 만드는 도구는 그 위에 무엇이 칠해질지를 지어낼 수 없습니다. <span class="ui">돌출</span> 도구의 툴팁도 그렇게 말합니다: “선택한 폴리곤을 주위 벽과 함께 들어 올립니다. 벽에 UV를 까는 방식은 측면 UV로 정합니다”. 도구가 만든 것은 <a href="uv.html">UV</a>에서 펼치세요.</p></div>

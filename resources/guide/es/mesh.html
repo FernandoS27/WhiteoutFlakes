@@ -389,7 +389,7 @@
 
 <h2 id="for">Para qué sirve</h2>
 <p>La superficie de un modelo es una o más mallas, y cada una lleva un material. Un archivo de Warcraft III las llama geosets. En el nivel <span class="ui">Malla</span> el panel las lista, cada una con un ojo que la oculta de la vista, y muestra un formulario para las seleccionadas: nombre, material, color de vértice y alfa, indicadores y estadísticas. La cinta de opciones las fusiona, las duplica y las elimina, crea formas nuevas y contiene las herramientas que rehacen una malla entera: <span class="ui">A cuadriláteros</span>, <span class="ui">Retopologizar</span>, <span class="ui">Simetrizar</span>, <span class="ui">Reflejar</span> y el <span class="ui">Gizmo de control</span>.</p>
-<p>En los cuatro niveles de elementos la mitad derecha de la cinta de opciones pasa a ser las herramientas de ese nivel, y el panel las muestra otra vez, por su nombre, bajo <span class="ui">Herramienta</span>. Esa rejilla es el sitio más fácil para aprenderlas.</p>
+<p>En los cuatro niveles de elementos la mitad derecha de la cinta de opciones pasa a ser las herramientas de ese nivel. En todos los niveles, también en el de mallas enteras, el panel muestra las herramientas por su nombre bajo <span class="ui">Herramienta</span>. Esa rejilla es el sitio más fácil para aprenderlas.</p>
 <p>Un modelo de un juego es todo triángulos. <span class="ui">A cuadriláteros</span> y <span class="ui">A polígonos</span> los unen en cuadriláteros y en polígonos mayores con los que trabajar, y conservan por debajo los triángulos del archivo. Por eso aquí una arista nunca es una diagonal, y por eso el grupo <span class="ui">Topología</span> tiene herramientas que solo eligen triángulos.</p>
 
 <h2 id="controls">Los controles más importantes</h2>
@@ -400,15 +400,15 @@
     <tbody>
       <tr><td><span class="ui">Nivel</span></td><td><span class="ui">Vértice</span>, <span class="ui">Arista</span>, <span class="ui">Borde</span> y <span class="ui">Polígono</span>, en ese orden. La tecla del nivel en el que estás, o 5, vuelve a <span class="ui">Malla</span>.</td><td class="keys"><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd></td></tr>
       <tr><td><kbd>Mayús</kbd> en el gizmo</td><td>En los niveles <span class="ui">Polígono</span>, <span class="ui">Borde</span> y <span class="ui">Arista</span>, <kbd>Mayús</kbd> pulsada al empezar un arrastre trabaja sobre geometría nueva en lugar de sobre la selección: <span class="ui">Mover</span> extruye, <span class="ui">Escalar</span> inserta y <span class="ui">Rotar</span> gira en bisagra. Queda hecho al soltar el botón, sin ningún cuadro que confirmar.</td><td></td></tr>
-      <tr><td><span class="ui">Extruir</span></td><td>Levantar los polígonos seleccionados con paredes alrededor. UV de las paredes elige cómo se mapean las paredes</td><td class="keys"><kbd>Mayús</kbd>+<kbd>E</kbd></td></tr>
+      <tr><td><span class="ui">Extruir</span></td><td>Levantar los polígonos seleccionados con paredes alrededor. UV de las paredes elige cómo se mapean las paredes</td><td class="keys"><kbd>A</kbd>, <kbd>Mayús</kbd>+<kbd>E</kbd></td></tr>
       <tr><td><span class="ui">Insertar</span></td><td>Un anillo de polígonos dentro de la selección; la textura se queda donde estaba. Traza una franja de polígonos junto a las aristas seleccionadas, a un lado o a ambos; la superficie y su textura se quedan donde están</td><td class="keys"><kbd>I</kbd></td></tr>
-      <tr><td><span class="ui">Chaflán</span></td><td>Sustituir cada arista seleccionada por una tira</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>B</kbd></td></tr>
-      <tr><td><span class="ui">Corte en bucle</span></td><td>Apunta a una arista para ver su anillo y haz clic para cortar un bucle a través</td><td class="keys"><kbd>Ctrl</kbd>+<kbd>R</kbd></td></tr>
+      <tr><td><span class="ui">Chaflán</span></td><td>Sustituir cada arista seleccionada por una tira</td><td class="keys"><kbd>B</kbd>, <kbd>Ctrl</kbd>+<kbd>B</kbd></td></tr>
+      <tr><td><span class="ui">Corte en bucle</span></td><td>Apunta a una arista para ver su anillo y haz clic para cortar un bucle a través</td><td class="keys"><kbd>G</kbd>, <kbd>Ctrl</kbd>+<kbd>R</kbd></td></tr>
       <tr><td><span class="ui">Cortar</span></td><td>Haz clic sobre la superficie para cortar aristas nuevas</td><td class="keys"><kbd>K</kbd></td></tr>
       <tr><td><span class="ui">Conectar</span></td><td>Unir los vértices seleccionados a través de sus polígonos, o añadir aristas entre las aristas seleccionadas</td><td class="keys"><kbd>J</kbd></td></tr>
       <tr><td><span class="ui">Soldar</span></td><td>Fusionar a la vez los puntos seleccionados más cercanos que el umbral</td><td class="keys"><kbd>M</kbd></td></tr>
-      <tr><td><span class="ui">Soldar a destino</span></td><td>Haz clic en un vértice y luego en el vértice sobre el que soldarlo</td><td class="keys"><kbd>Mayús</kbd>+<kbd>M</kbd></td></tr>
-      <tr><td><span class="ui">Puente</span></td><td>Unir dos bucles de borde con una banda de polígonos. Une con polígonos dos aristas de borde, o dos cadenas de ellas</td><td class="keys"><kbd>Mayús</kbd>+<kbd>B</kbd></td></tr>
+      <tr><td><span class="ui">Soldar a destino</span></td><td>Haz clic en un vértice y luego en el vértice sobre el que soldarlo</td><td class="keys"><kbd>T</kbd>, <kbd>Mayús</kbd>+<kbd>M</kbd></td></tr>
+      <tr><td><span class="ui">Puente</span></td><td>Unir dos bucles de borde con una banda de polígonos. Une con polígonos dos aristas de borde, o dos cadenas de ellas</td><td class="keys"><kbd>N</kbd>, <kbd>Mayús</kbd>+<kbd>B</kbd></td></tr>
       <tr><td><span class="ui">Quitar</span></td><td>Disolver: la superficie sigue cerrada</td><td class="keys"><kbd>X</kbd>, <kbd>Retroceso</kbd></td></tr>
       <tr><td><span class="ui">Eliminar</span></td><td>Elimina los polígonos seleccionados, o todos los polígonos de los que forma parte un vértice o una arista seleccionados, y deja un agujero, mientras que <span class="ui">Quitar</span> cierra la superficie sobre lo que quita.</td><td class="keys"><kbd>Supr</kbd></td></tr>
       <tr><td><span class="ui">Separar</span></td><td>Sacar los polígonos seleccionados de su malla</td><td class="keys"><kbd>P</kbd></td></tr>
@@ -453,7 +453,7 @@
   <li>Elige el nivel: de <kbd>1</kbd> a <kbd>4</kbd>.</li>
   <li>Selecciona. Un clic, <kbd>Ctrl</kbd> para añadir uno más, un doble clic para un bucle. <kbd>Mayús</kbd> y un clic seleccionan la ruta más corta desde la selección hasta donde haces clic. <kbd>L</kbd> toma todo lo que está conectado a la selección y <kbd>Ctrl</kbd>+<kbd>RePág</kbd> la amplía en un anillo.</li>
   <li>Muévelo con el gizmo, o inicia una herramienta: desde la cinta de opciones, desde la rejilla del panel, desde la rueda o con su tecla.</li>
-  <li>Ajusta la vista previa y luego <kbd>Intro</kbd>. <kbd>Ctrl</kbd>+<kbd>Z</kbd> deshace la herramienta entera.</li>
+  <li>Ajusta la vista previa y luego <kbd>Intro</kbd>. <kbd>Ctrl</kbd>+<kbd>Z</kbd> deshace la herramienta entera. Una herramienta que funciona con clics, como <span class="ui">Cortar</span>, sigue activa hasta que la sueltas con un clic derecho o con <kbd>Esc</kbd>.</li>
 </ol>
 <p>El <a href="tutorial-house.html">tutorial</a> construye una casa de esta forma, a partir de una caja.</p>
 <div class="note"><p><strong>Una superficie nueva necesita una textura.</strong> Una herramienta que crea polígonos no puede inventar lo que hay pintado en ellos. La propia descripción emergente de <span class="ui">Extruir</span> lo dice: «Levantar los polígonos seleccionados con paredes alrededor. UV de las paredes elige cómo se mapean las paredes». Despliega en <a href="uv.html">UV</a> lo que haya creado una herramienta.</p></div>

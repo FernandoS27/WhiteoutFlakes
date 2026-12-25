@@ -12,6 +12,7 @@
 #include "imgui_palette.h"
 #include "localization.h"
 #include "number_fields.h"
+#include "ui/button_grid.h"
 #include "ui/form_kit.h"
 #include "ui/node_glyphs.h"
 #include "ui/track_controls.h"
@@ -114,7 +115,7 @@ void TrackSetEditor::BuildSets(edit::EditSession& session) {
     const std::vector<wem::TrackSet>& sets = document.models[model].trackSets;
 
     ImGui::SeparatorText(T("trackset.sets"));
-    if (ImGui::Button(T("trackset.add"))) {
+    if (ui::KeyButton("trackset.add", ui::Icon::Add)) {
         u32 made = wem::kInvalidIndex;
         Change(session, [&](wem::Document& doc, u32 m) {
             made = edit::AddTrackSet(doc, m, "TrackSet");
@@ -129,14 +130,12 @@ void TrackSetEditor::BuildSets(edit::EditSession& session) {
         }
     }
     Tip("trackset.add.tip");
-    ImGui::SameLine();
     ImGui::BeginDisabled(ws.trackSet >= sets.size());
-    if (ImGui::Button(T("trackset.remove")))
+    if (ui::FlowButton("trackset.remove", ui::Icon::Delete))
         Remove(session, ws.trackSet);
     ImGui::EndDisabled();
     Tip("trackset.remove.tip");
-    ImGui::SameLine();
-    if (ImGui::Button(T("trackset.sc2_priorities"))) {
+    if (ui::FlowButton("trackset.sc2_priorities", ui::Icon::Auto)) {
         // The game's own rules when its storage answers (S6.2), the Art Tools'
         // appendix otherwise.
         std::vector<edit::NamePriorityRule> rules;
@@ -419,11 +418,10 @@ void TrackSetEditor::BuildTracks(edit::EditSession& session, u32 set) {
             return appended;
         });
     };
-    if (ImGui::Button(T("trackset.add_selection")))
+    if (ui::KeyButton("trackset.add_selection", ui::Icon::NewPart))
         boxSelection(true);
     Tip(picked.empty() ? "trackset.selection.none" : "trackset.add_selection.tip");
-    ImGui::SameLine();
-    if (ImGui::Button(T("trackset.remove_selection")))
+    if (ui::FlowButton("trackset.remove_selection", ui::Icon::RemoveBone))
         boxSelection(false);
     Tip(picked.empty() ? "trackset.selection.none" : "trackset.remove_selection.tip");
     ImGui::EndDisabled();

@@ -330,8 +330,7 @@ void SoftStrip::BuildNames(edit::EditSession& session, ImVec2 at, f32 width) {
         const bool placed =
             clipped && !wem::SoftSpansOf(document, model, soft.clip, body.id, effect.id).empty();
         const char* place = T("soft.strip.place");
-        const f32 button = clipped && !placed ? ImGui::CalcTextSize(place).x + ImGui::GetStyle().FramePadding.x * 2.0f + pad
-                                              : 0.0f;
+        const f32 button = clipped && !placed ? ui::IconButtonWidth(place) + pad : 0.0f;
         const f32 w = std::max(right - pad - button - ImGui::GetCursorScreenPos().x, 10.0f);
         if (!effect.enabled)
             ImGui::PushStyleColor(ImGuiCol_Text, ui::RowQuietInk(soft.effect == effect.id));
@@ -346,7 +345,7 @@ void SoftStrip::BuildNames(edit::EditSession& session, ImVec2 at, f32 width) {
         if (clipped && !placed) {
             ImGui::SameLine();
             const u32 id = effect.id;
-            if (ImGui::SmallButton(place)) {
+            if (ui::IconButton("place", ui::Icon::FitSpan, place)) {
                 Write(session, id, {wem::SoftSpan{0.0f, document.clips[soft.clip].duration, 0.0f, 0.0f}});
                 ImGui::PopID();
                 return;
@@ -381,7 +380,7 @@ void SoftStrip::BuildNames(edit::EditSession& session, ImVec2 at, f32 width) {
         char name[64];
         std::snprintf(name, sizeof name, T("soft.kick.name"), static_cast<unsigned>(k + 1));
         const char* here = T("soft.kick.here");
-        const f32 button = clipped ? ImGui::CalcTextSize(here).x + ImGui::GetStyle().FramePadding.x * 2.0f + pad : 0.0f;
+        const f32 button = clipped ? ui::IconButtonWidth(here) + pad : 0.0f;
         const f32 w = std::max(right - pad - button - ImGui::GetCursorScreenPos().x, 10.0f);
         if (ui::PickRow((std::string(name) + "##row").c_str(), soft.kick == id, 0, ImVec2(w, frame))) {
             soft.kick = id;
@@ -393,7 +392,7 @@ void SoftStrip::BuildNames(edit::EditSession& session, ImVec2 at, f32 width) {
         }
         if (clipped) {
             ImGui::SameLine();
-            if (ImGui::SmallButton(here)) {
+            if (ui::IconButton("here", ui::Icon::AtPlayhead, here)) {
                 KickHere(session, id);
                 ImGui::PopID();
                 return;

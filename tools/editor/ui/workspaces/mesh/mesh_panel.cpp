@@ -208,9 +208,8 @@ void MeshPanel::BuildCreateTab(edit::EditSession& session) {
     if (const std::string refusal = elements_.Refusal(); !refusal.empty())
         ui::WrappedText(refusal.c_str());
     // Which step the shape in hand is on, in the words the pointer uses. The
-    // level form says this in its Tool section (§5.5); at the Mesh level there
-    // is no such section, and this tab is where the button that took the shape
-    // in hand was pressed -- so this is where the eye already is.
+    // other tab's Tool section says it too (§5.5), but this is where the button
+    // that took the shape in hand was pressed, so this is where the eye is.
     const edit::MeshDraft& draft = elements_.Draft();
     if (draft.tool == edit::ToolId::Primitive && !edit::Done(draft)) {
         char step[192];
@@ -450,10 +449,11 @@ void MeshPanel::BuildForm(edit::EditSession& session) {
     if (picks.Empty() || picks.Primary() >= model.meshes.size()) {
         ImGui::Spacing();
         ui::WrappedText(T("edit.mesh.panel.pick"));
-        // The model's own setting needs no mesh picked, and the Topology
-        // section works over every offered mesh when none is (§5.5).
+        // The model's own setting needs no mesh picked, and the tools work over
+        // every offered mesh when none is, or say what they need (§5.5).
+        BuildToolSection(session);
         ImGui::PushItemWidth(-ImGui::GetFontSize() * 7.5f);
-        BuildTopologySection(session);
+        BuildRetopologySection(session);
         BuildLodSection(session);
         ImGui::PopItemWidth();
         return;
@@ -463,13 +463,18 @@ void MeshPanel::BuildForm(edit::EditSession& session) {
                  model.meshes[picks.Primary()].name.c_str());
     ImGui::TextUnformatted(line);
 
+    BuildToolSection(session);
+    // A press there may have taken the picked meshes away, or gone to a level.
+    if (picks.Empty() || picks.Primary() >= session.Document().models[session.ModelIndex()].meshes.size() ||
+        session.Level() != edit::MeshLevel::Mesh)
+        return;
     ImGui::PushItemWidth(-ImGui::GetFontSize() * 7.5f);
     BuildMeshSection(session);
     BuildMaterialSection(session);
     BuildColourSection(session);
     BuildFlagsSection(session);
     BuildAnimationSection(session);
-    BuildTopologySection(session);
+    BuildRetopologySection(session);
     BuildStatistics(session, picks.Items());
     BuildLodSection(session);
     ImGui::PopItemWidth();
@@ -903,113 +908,7 @@ void MeshPanel::BuildLevelForm(edit::EditSession& session) {
     // The sections stand by how much of the work goes through them (§5.5): the
     // tools, then what a move of the selection takes with it, lands on and
     // turns about, then how the result is shaded, then what it adds up to.
-    // The Tool section (§5.5, UX §3): the tool that is running, its fields and
-    // its Apply and Cancel, and a refused command's sentence until the next one
-    // (§5.6). The rows themselves are `BuildToolFields`, which the caddy also
-    // calls: one description, two hosts, and a field cannot appear in one and
-    // not the other.
-    if (ui::Section("edit.mesh.section.tool", ui::Icon::Edit)) {
-        edit::ElementTools& tools = session.ElementToolState();
-        if (const std::string refusal = elements_.Refusal(); !refusal.empty())
-            ui::WrappedText(refusal.c_str());
-        const edit::MeshLevel level = session.Level();
-        const edit::ToolId running = live ? edit::ToolOf(live->tool, live->level) : edit::ToolId::None;
-        // Which step the tool in hand is on, said here as well as at the
-        // pointer: the hand is on the mouse, but the eye is often on the panel.
-        const edit::MeshDraft& draft = elements_.Draft();
-        const edit::ToolId armedTool = running == edit::ToolId::None ? draft.tool : edit::ToolId::None;
-        if (elements_.SwiftArmed())
-            ui::WrappedText(T("edit.mesh.swift.tip"));
-        else if (const char* step = elements_.PathStepKey())
-            ui::WrappedText(T(step));
-        else if (draft.tool != edit::ToolId::None && !edit::Done(draft)) {
-            char step[192];
-            i18n::Format(step, sizeof(step), "edit.mesh.step.of",
-                         static_cast<int>(edit::StepNumber(draft)),
-                         static_cast<int>(edit::StepCount(draft)),
-                         hotkeys::Expand(T(edit::StepKey(draft))).c_str());
-            ui::WrappedText(step);
-        }
-        if (running != edit::ToolId::None) {
-            // A gesture is open: its own fields, the amount among them, and
-            // nothing else in the way. It is the one being adjusted.
-            AmountRange amount;
-            amount.value = elements_.Amount();
-            const auto [low, high] = edit::LiveAmountRange(session);
-            amount.low = low;
-            amount.high = high;
-            const ToolFieldEdit changed = BuildToolFields(edit::FieldsOf(running, level, tools), tools, amount);
-            elements_.FieldEdited(changed);
-            if (running == edit::ToolId::LoopSegment || running == edit::ToolId::LoopCut ||
-                running == edit::ToolId::Connect) {
-                bool adjust = false;
-                if (tools.connectSegments > 1) {
-                    adjust |= ui::SliderFloat(T("edit.mesh.pinch"), &tools.loopPinch, -0.5f, 1.f);
-                    adjust |= ui::SliderFloat(T("edit.mesh.bias"), &tools.loopBias, -0.9f, 0.9f);
-                }
-                adjust |= ui::SliderFloat(T("edit.mesh.curve"), &tools.loopCurve, 0.f, 1.f);
-                if (ImGui::Button(T("viewport.sensitivity.reset"))) {
-                    tools.loopPinch = tools.loopBias = tools.loopCurve = 0;
-                    elements_.SetAmount(0);
-                    adjust = true;
-                }
-                if (adjust)
-                    elements_.ReplanLive();
-            }
-            if (running == edit::ToolId::Chamfer && level == edit::MeshLevel::Edge) {
-                bool adjust = ImGui::Checkbox(T("edit.mesh.strip_width"), &tools.chamferWidth);
-                if (tools.chamferSegments > 1)
-                    adjust |= ui::SliderFloat(T("edit.mesh.bevel_profile"), &tools.chamferProfile, 0.25f, 0.95f);
-                if (adjust)
-                    elements_.ReplanLive();
-                ImGui::Checkbox(T("edit.mesh.tool.hard"), &tools.chamferHard);
-                ui::WrappedText(T("edit.mesh.clamped"));
-            }
-            if (live && !live->plans.empty() && live->plans.front().fellBack)
-                ui::WrappedText(T(live->tool == edit::LiveTool::ExtrudeBorder ? "edit.mesh.tool.extrude.strip_fell_back"
-                                                                              : "edit.mesh.tool.extrude.fell_back"));
-        } else if (armedTool != edit::ToolId::None) {
-            // A tool in hand, waiting on a step of its own: its fields, so the
-            // slice's mode or the primitive's size can be set before the click
-            // that uses them. Not its amount -- that belongs to a gesture, and
-            // there is none yet; a 0.000 Height beside "Click a face" reads
-            // like a number you were meant to have set. Nor Conform's "Pick another
-            // mesh", which the step before it is, or what works on an open circle.
-            std::vector<edit::ToolField> fields = edit::FieldsOf(armedTool, level, tools);
-            std::erase_if(fields, [](const edit::ToolField& f) {
-                return f.kind == edit::FieldKind::Amount || f.param == edit::ToolParam::ConformPick ||
-                       f.param == edit::ToolParam::CirclePick || f.param == edit::ToolParam::CircleReset;
-            });
-            elements_.FieldEdited(BuildToolFields(fields, tools, AmountRange{}));
-        } else {
-            // Nothing running: the level's tools as BUTTONS. This section used
-            // to be a wall of parameters for tools you could not start from it
-            // -- a Type combo for an Extrude with no way to extrude, an axis
-            // for a Slice with nothing to slice. A tool's parameters belong to
-            // the tool while it runs (UX §3); what belongs here is the way in.
-            BuildToolSections(session);
-        }
-        if (previewing) {
-            if (ImGui::Button(T("edit.mesh.tool.apply")))
-                elements_.ApplyGesture();
-            Tip(nullptr, hotkeys::Hotkey::Apply);
-            ImGui::SameLine();
-            if (ImGui::Button(T("edit.mesh.tool.cancel")))
-                elements_.CancelGesture();
-            Tip(nullptr, hotkeys::Hotkey::Cancel);
-        } else if (armedTool != edit::ToolId::None) {
-            // A tool waiting on a pick has nothing to apply yet, and Esc is
-            // what puts it down; the button says so rather than leaving the
-            // only way out unmentioned.
-            if (ImGui::Button(T("edit.mesh.tool.cancel")))
-                elements_.Escape();
-            Tip(nullptr, hotkeys::Hotkey::Cancel);
-        }
-    }
-    // No Topology section here any more: To Quads, To Polygons, Retriangulate
-    // and Triangulate are buttons in the Tool section above, and their
-    // parameters belong to whichever of them is running (UX §3). The Mesh level
-    // keeps its own, because it has no Tool section to start them from.
+    BuildToolSection(session);
     BuildSoftSection(session);
     BuildSnapSection(session);
     BuildPivotSection(session);

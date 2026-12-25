@@ -120,7 +120,7 @@ void ExtentsEditor::Build(edit::EditSession& session, ToolFoot& foot) {
 
     // Nothing to write once a measure has found the stated boxes exact.
     foot.message = &tool.status;
-    foot.main = {"extents.recompute", "extents.recompute.tip",
+    foot.main = {"extents.recompute", ui::Icon::Extents, "extents.recompute.tip",
                  measured && !tool.measure.differs ? "edit.extents.current" : nullptr, false, [&app, &tool] {
                      app.Edit().RecomputeExtents();
                      tool.status.Done(app.Edit().Status());
