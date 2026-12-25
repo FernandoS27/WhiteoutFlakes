@@ -22,7 +22,8 @@
 //     by id. Nothing outside those games can resolve one, so the files are
 //     written out beside the model and the references rewritten to name them.
 //   * **Format.** Reforged reads `.dds`; classic Warcraft III reads BLP1 and
-//     nothing else. The profile picks the container.
+//     TGA. The profile picks the container, and a classic file names every
+//     texture `.blp` or `.tga`, with backslashes (`SpellClassicPaths`).
 //
 // Free of ImGui and of ViewerApp on purpose — the dialog is one caller, and a
 // headless one (a CLI flag, a batch rip) is the other.
@@ -67,8 +68,8 @@ MdxExportReport ExportModelAsMdx(const MdxExportRequest& request);
 bool NameFaceFxActor(::whiteout::models::wem::Document& document, std::string_view path, bool add = true);
 
 /// @brief The file extension @p profile's textures are written in — ".dds" for
-///        Reforged and Definitive, ".blp" (BLP1) for classic. Empty for anything
-///        else.
+///        Reforged and Definitive, ".blp" (BLP1) for classic, where a `.tga`
+///        stays one. Empty for anything else.
 const char* Wc3TextureExtension(::whiteout::models::wem::ProfileId profile);
 
 } // namespace whiteout::flakes

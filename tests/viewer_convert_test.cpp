@@ -802,6 +802,21 @@ TEST_CASE("Save As writes a held document at the version a FILE is written at",
                                   /*exportTextures*/ false, ""));
         CHECK(VersionOf(out) == 800);
     }
+    SECTION("classic names a texture as classic reads it, written or not") {
+        wem::Document named = document;
+        REQUIRE(named.textures.size() == 1);
+        named.textures[0].path = "Units/Custom/Body.png";
+        const auto written = [&](wem::ProfileId profile, const char* file) {
+            const fs::path out = temp.path / file;
+            REQUIRE(SaveDocumentAsMdx(nullptr, named, profile, io::PathToUtf8(out),
+                                      mdx::MdlFormat::WarcraftIII, /*exportTextures*/ false, ""));
+            mdx::Parser parser(mdx::Parser::UpgradeMode::PreserveOriginal);
+            return parser.parse(io::PathToUtf8(out)).textures.at(0).fileName;
+        };
+        CHECK(written(wem::ProfileId::Wc3Classic, "named.mdx") == "Units\\Custom\\Body.blp");
+        // Another version is none of the rule's business.
+        CHECK(written(wem::ProfileId::Wc3Reforged, "named_hd.mdx") == "Units/Custom/Body.png");
+    }
     SECTION("reforged") {
         const fs::path out = temp.path / "held_hd.mdx";
         REQUIRE(SaveDocumentAsMdx(nullptr, document, wem::ProfileId::Wc3Reforged,

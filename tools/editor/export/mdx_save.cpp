@@ -42,9 +42,10 @@ namespace {
 // converts each texture to that format and rewrites the model's texture path
 // to match (so the saved model references the exported files); "" keeps the
 // referenced format (verbatim copy when the source bytes already match, else
-// re-encoded to it — e.g. Reforged serves .dds for a .blp path). Textures
-// already present at the target are left untouched. `model` is mutated (path
-// rewrites); the caller writes it after.
+// re-encoded to it — e.g. Reforged serves .dds for a .blp path). A classic
+// model gets `.blp` in place of any format classic does not read, asked for or
+// kept. Textures already present at the target are left untouched. `model` is
+// mutated (path rewrites); the caller writes it after.
 TextureExportCounters ExportModelTextures(renderer::RenderService& service, whiteout::mdx::Model& model,
                                           const std::filesystem::path& targetDir,
                                           const std::string& formatExt) {
@@ -67,7 +68,9 @@ TextureExportCounters ExportModelTextures(renderer::RenderService& service, whit
         std::replace(relStr.begin(), relStr.end(), '\\', '/');
         const fs::path relPath(io::FsPathFromUtf8(relStr));
         const std::string srcExt = tools::ToLowerAscii(io::PathToUtf8(relPath.extension()));
-        const std::string targetExt = formatExt.empty() ? srcExt : formatExt;
+        std::string targetExt = formatExt.empty() ? srcExt : formatExt;
+        if (IsClassicMdx(model) && !IsClassicTextureExtension(targetExt))
+            targetExt = ".blp";
 
         fs::path outRel = relPath;
         outRel.replace_extension(targetExt);
@@ -77,8 +80,8 @@ TextureExportCounters ExportModelTextures(renderer::RenderService& service, whit
         // (WC3 texture paths use backslashes).
         if (targetExt != srcExt) {
             std::string nn = origName;
-            if (const auto dot = nn.rfind('.'); dot != std::string::npos)
-                nn.resize(dot);
+            if (!srcExt.empty())
+                nn.resize(nn.size() - srcExt.size());
             tex.fileName = nn + targetExt;
         }
 
@@ -141,6 +144,7 @@ bool WriteMdxModel(renderer::RenderService* service, whiteout::mdx::Model model,
         std::printf("[viewer] Textures: %d exported, %d skipped, %d failed, %d the game's own\n",
                     st.exported, st.skipped, st.failed, st.inGame);
     }
+    SpellClassicPaths(model);
     try {
         // The writer makes the model one Warcraft III loads before it writes
         // it. For a conversion that is done and said already; for a model

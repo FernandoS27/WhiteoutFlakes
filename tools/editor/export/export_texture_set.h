@@ -51,6 +51,24 @@ std::vector<bool> MdxTexturesUsed(const ::whiteout::mdx::Model& model);
 /// Drop every entry @p keep clears and renumber everything that reads the rest.
 void PruneMdxTextures(::whiteout::mdx::Model& model, const std::vector<bool>& keep);
 
+/// Whether @p model is written for classic Warcraft III: version 800 or older.
+bool IsClassicMdx(const ::whiteout::mdx::Model& model);
+
+/// Whether classic Warcraft III reads @p extension (lowercase, with its dot):
+/// `.blp` and `.tga`, nothing else.
+bool IsClassicTextureExtension(std::string_view extension);
+
+/// @p path as a classic file names a texture: backslashes, and `.blp` for any
+/// extension classic does not read. An empty path stays empty.
+std::string ClassicTexturePath(std::string path);
+
+/// Spell every path of a classic @p model the way classic reads it: its
+/// textures' (`ClassicTexturePath`), and the slashes of the models its
+/// attachments and particle emitters name. Any other version is left alone.
+/// The last step before a write, since the textures are read by the names the
+/// model had.
+void SpellClassicPaths(::whiteout::mdx::Model& model);
+
 /// The name StarCraft II's War3 (Mod) ships a Warcraft III texture under,
 /// `war3_<stem>.dds` in the source's own case. Empty for a path with no stem.
 std::string War3ModTextureName(std::string_view sourcePath);

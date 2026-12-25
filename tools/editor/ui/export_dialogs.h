@@ -142,6 +142,7 @@ private:
         i32 dialect = 0;       // 0 = Warcraft III, 1 = Hiveworkshop
         bool textures = false; // write the used textures next to the model
         i32 textureFormat = 0; // index into kSaveAsTextureFormats (0 = keep)
+        bool classic = false;  // a version 800 model: only the formats it reads are offered
         bool reduceKeys = false;     // keys reduced in the written copy only
         f32 reducePercent = 0.1f;    // within this share of the height, in percent
     };

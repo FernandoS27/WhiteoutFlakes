@@ -33,4 +33,10 @@ inline std::string ForwardSlashes(std::string value) {
     return value;
 }
 
+/// Forward slashes as backslashes: the spelling a Warcraft III file uses.
+inline std::string BackSlashes(std::string value) {
+    std::replace(value.begin(), value.end(), '/', '\\');
+    return value;
+}
+
 } // namespace whiteout::flakes::export_text

@@ -64,12 +64,6 @@ namespace wem = ::whiteout::models::wem;
 /// engines share the axis conventions; only the channel PACKING differs.
 constexpr tx::pbr::NormalRestatement kNormalRestatement{/*swapXY=*/false, /*invertY=*/false};
 
-/// Encode @p source as the container @p profile reads: Reforged's
-/// block-compressed `.dds`, or classic's BLP1.
-EncodedTexture EncodeForWc3(const tx::Texture& source, wem::ProfileId profile) {
-    return wem::IsWc3Hd(profile) ? EncodeGameDds(source) : EncodeClassicBlp(source);
-}
-
 /// The folder a converted model's textures land in, named for the game they
 /// came out of.
 ///
@@ -133,9 +127,7 @@ fs::path PrefixFolder(const std::string& prefix) {
 /// The same path as Warcraft III spells it. MDX texture paths use backslashes,
 /// and a forward slash is the one thing the game's own loader will not take.
 std::string ToMdxPath(const fs::path& relative) {
-    std::string out = io::PathToUtf8(relative);
-    std::replace(out.begin(), out.end(), '/', '\\');
-    return out;
+    return export_text::BackSlashes(io::PathToUtf8(relative));
 }
 
 /// Writes document textures beside the model, converted, each file once: the
@@ -155,7 +147,7 @@ public:
 
     /// Where document texture @p index goes under @p key, relative to the model.
     fs::path RelativePath(u32 index, const std::string& key) const {
-        return OutputRelPath(key, stem_, index, extension_, prefix_, folder_);
+        return OutputRelPath(key, stem_, index, ExtensionFor(index, key), prefix_, folder_);
     }
 
     /// Document texture @p index's key: its path, else its id; empty past the
@@ -258,6 +250,14 @@ public:
     static constexpr u32 kForeignTexture = 0xFFFFFFFFu;
 
 private:
+    /// The container document texture @p index is written in. Classic reads a
+    /// `.tga` too, so one stays one; a bake has no file to stay like.
+    const char* ExtensionFor(u32 index, const std::string& key) const {
+        const bool tga = request_.options.profile == wem::ProfileId::Wc3Classic && !baked_.contains(index) &&
+                         export_text::Lower(key).ends_with(".tga");
+        return tga ? ".tga" : extension_;
+    }
+
     /// Whether @p key names a file Warcraft III ships. An id never does: it is
     /// another game's.
     bool InGame(const std::string& key) const {
@@ -292,14 +292,7 @@ private:
                 ++counters.failed;
                 return false;
             }
-            if (!WriteFileCreatingDirs(outFile, made.bytes)) {
-                report_.diagnostics.warn(wem::DiagCode::Unspecified,
-                                         "could not write '" + io::PathToUtf8(outFile) + "'");
-                ++counters.failed;
-                return false;
-            }
-            ++counters.exported;
-            return true;
+            return WriteBytes(outFile, made.bytes);
         }
 
         std::error_code ec;
@@ -320,6 +313,10 @@ private:
             ++counters.failed;
             return false;
         }
+        const std::string container = io::PathToUtf8(relative.extension());
+        // A `.tga` classic keeps is the user's own file, byte for byte.
+        if (container == ".tga" && export_text::Lower(file->extension) == container)
+            return WriteBytes(outFile, file->bytes);
         TextureDecode decoded = DecodeTexture(file->bytes, file->extension);
 #if WDX_ENABLE_D2R
         if (decoded.texture && index < packedMaps_.size() && packedMaps_[index] && io::D2rIsCascPath(key)) {
@@ -330,22 +327,27 @@ private:
         }
 #endif
         const EncodedTexture encoded = decoded.texture
-                                           ? EncodeForWc3(*decoded.texture, request_.options.profile)
+                                           ? EncodeWarcraftTextureAs(*decoded.texture, container)
                                            : EncodedTexture{{}, decoded.problem};
         if (!encoded) {
             report_.diagnostics.warn(wem::DiagCode::TextureUnresolved,
-                                     "texture '" + key + "' did not convert to " + extension_ +
+                                     "texture '" + key + "' did not convert to " + container +
                                          ": " + encoded.problem);
             ++counters.failed;
             return false;
         }
-        if (!WriteFileCreatingDirs(outFile, encoded.bytes)) {
+        return WriteBytes(outFile, encoded.bytes);
+    }
+
+    /// Writes one texture's file and counts it.
+    bool WriteBytes(const fs::path& outFile, const std::vector<u8>& bytes) {
+        if (!WriteFileCreatingDirs(outFile, bytes)) {
             report_.diagnostics.warn(wem::DiagCode::Unspecified,
                                      "could not write '" + io::PathToUtf8(outFile) + "'");
-            ++counters.failed;
+            ++report_.textures.failed;
             return false;
         }
-        ++counters.exported;
+        ++report_.textures.exported;
         return true;
     }
 
@@ -748,6 +750,9 @@ MdxExportReport ExportModelAsMdx(const MdxExportRequest& request) {
     // was written: StarCraft II's specular went into the baked ORM, and a
     // material that dropped a slot dropped its texture with it.
     PruneMdxTextures(model, MdxTexturesUsed(model));
+    // The textures the export did not write as well: the game's own, and every
+    // one when it writes none.
+    SpellClassicPaths(model);
 
     // The folder, before the file. `ExportModelTextures` makes one per texture it
     // writes, which is why an export with textures beside it always worked and

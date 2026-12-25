@@ -9,6 +9,7 @@
 #include "edit/edit_session.h"
 #include "edit/facefx_edit.h"
 #include "edit/mesh_edits.h"
+#include "export/export_texture_set.h"
 #include "export/lod_simplify.h"
 #include "export/mdx_export.h"
 #include "export/mdx_save.h"
@@ -383,6 +384,7 @@ void ExportDialogs::SaveAs() {
     if (target.empty())
         return;
     saveAs_.Values().mdl = LowerExtension(target) == ".mdl";
+    saveAs_.Values().classic = caps.saveAsMdxClassic;
     RecallRows([&](auto&& row) { KeptRows(saveAs_.Values(), row); });
     saveAs_.Open(target);
 }
@@ -1097,6 +1099,7 @@ bool ExportDialogs::OpenForShot(std::string_view dialog) {
         print_->OpenForShot(withExtension(".3mf"), 3);
     else if (dialog == "dialog-saveas" || dialog == "dialog-saveas-mdl") {
         saveAs_.Values().mdl = dialog == "dialog-saveas-mdl";
+        saveAs_.Values().classic = ctx_.app.Exports().Capabilities().saveAsMdxClassic;
         saveAs_.Open(withExtension(saveAs_.Values().mdl ? ".mdl" : ".mdx"));
     } else if (dialog == "dialog-m3save")
         m3Save_.Open(withExtension(".m3"));
@@ -1205,8 +1208,9 @@ void ExportDialogs::MdxRows(MdxChoices& o, bool folderHints) {
     ImGui::Separator();
     ImGui::Checkbox(i18n::tr("dialog.mdx.export_textures"), &o.textures);
     ImGui::BeginDisabled(!o.textures);
-    // Not a choice: Reforged reads `.dds` and classic reads BLP1, so
-    // saying which one gets written is all there is to say.
+    // Not a choice: Reforged reads `.dds` and classic reads BLP1 (and a
+    // `.tga`, which stays one), so saying which one gets written is all there
+    // is to say.
     const std::string convert =
         i18n::Formatted("app.label_value", i18n::tr("dialog.mdx.convert_to"),
                         Wc3TextureExtension(o.profile == 0 ? wem::ProfileId::Wc3Classic
@@ -1749,10 +1753,23 @@ void ExportDialogs::Build() {
                 return kSaveAsTextureFormats[i].ext[0] ? kSaveAsTextureFormats[i].label
                                                        : i18n::tr("dialog.saveas.keep_original");
             };
+            // A classic model is written with the formats it reads, a `.blp` in
+            // place of any other (`SpellClassicPaths`). The format picked for
+            // a Reforged one is kept for the next of those.
+            const auto offered = [&](i32 i) {
+                const char* ext = kSaveAsTextureFormats[i].ext;
+                return !o.classic || ext[0] == '\0' || IsClassicTextureExtension(ext);
+            };
+            i32 shown = o.textureFormat;
+            for (i32 i = 0; !offered(shown) && i < formatCount; ++i)
+                if (std::string_view(kSaveAsTextureFormats[i].ext) == ".blp")
+                    shown = i;
             ImGui::SetNextItemWidth(ui::kTextureFormatComboWidth);
-            if (ImGui::BeginCombo(i18n::tr("dialog.saveas.convert_to"), formatLabel(o.textureFormat))) {
+            if (ImGui::BeginCombo(i18n::tr("dialog.saveas.convert_to"), formatLabel(shown))) {
                 for (i32 i = 0; i < formatCount; ++i) {
-                    const bool selected = i == o.textureFormat;
+                    if (!offered(i))
+                        continue;
+                    const bool selected = i == shown;
                     if (ImGui::Selectable(formatLabel(i), selected))
                         o.textureFormat = i;
                     if (selected)

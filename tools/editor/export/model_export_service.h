@@ -60,6 +60,9 @@ struct ModelCapabilities {
     /// Save As MDX/MDL: a parsed Warcraft III model, or an effect copied
     /// verbatim. Never a WEM model: a `.mdx` states one profile of it.
     bool saveAsMdx = false;
+    /// The parsed model Save As writes is a classic one (version 800), whose
+    /// textures are `.blp` or `.tga` and nothing else.
+    bool saveAsMdxClassic = false;
     /// Save As for a parsed `.m3`.
     bool saveM3 = false;
     /// Save As for a WEM model — the Edit Mode buffer, or a `.wem` / `.gltf`

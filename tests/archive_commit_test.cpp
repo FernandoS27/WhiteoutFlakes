@@ -625,3 +625,59 @@ TEST_CASE("An export leaves the game's own textures in the game", "[commit][expo
     const std::vector<StagedFile> staged = CollectStagedFiles(staging, staging / "Quad.mdx", "Units\\Quad.mdx");
     CHECK(staged.size() == 2);
 }
+
+TEST_CASE("A classic export writes and names .blp and .tga alone", "[commit][export][classic]") {
+    TempDir dir("whiteout_export_classic_textures");
+    whiteout::textures::Texture white = whiteout::textures::Texture::create2D(whiteout::textures::PixelFormat::RGBA8, 4, 4, 1);
+    std::fill(white.mipData(0).begin(), white.mipData(0).end(), u8{255});
+    MemoryProvider provider;
+    const std::vector<u8> png = whiteout::textures::png::Writer().write(white);
+    for (const char* name : {"textures/white.dds", "textures/cape.tga", "Textures/Footman.dds"})
+        provider.files[name] = png;
+    provider.gameFiles.insert("Textures/Footman.dds");
+
+    whiteout::mdx::Model quad = QuadModel();
+    quad.textures[0].fileName = "textures/white.dds";
+    for (const char* name : {"textures/cape.tga", "Textures/Footman.dds"}) {
+        whiteout::mdx::Layer over = quad.materials[0].layers[0];
+        over.textureId = static_cast<u32>(quad.textures.size());
+        quad.materials[0].layers.push_back(over);
+        whiteout::mdx::Texture texture;
+        texture.fileName = name;
+        quad.textures.push_back(texture);
+    }
+    io::MdxModelAdapter adapter(std::move(quad));
+
+    MdxExportRequest request;
+    request.subject = {&adapter, &provider, dir.path / "Quad.mdx", "Quad"};
+    request.options.profile = whiteout::models::wem::ProfileId::Wc3Classic;
+    const auto names = [&] {
+        const MdxExportReport exported = ExportModelAsMdx(request);
+        INFO(exported.error);
+        REQUIRE(exported.ok);
+        whiteout::mdx::Parser parser(whiteout::mdx::Parser::UpgradeMode::PreserveOriginal);
+        const whiteout::mdx::Model back = parser.parse(io::PathToUtf8(dir.path / "Quad.mdx"));
+        CHECK(back.version == 800);
+        std::vector<std::string> out;
+        for (const whiteout::mdx::Texture& texture : back.textures)
+            out.push_back(texture.fileName);
+        return out;
+    };
+    const std::vector<std::string> classic = {"textures\\white.blp", "textures\\cape.tga", "Textures\\Footman.blp"};
+
+    request.options.textures = false;
+    CHECK(names() == classic);
+    CHECK_FALSE(fs::exists(dir.path / "textures"));
+
+    request.options.textures = true;
+    CHECK(names() == classic);
+    const std::vector<u8> blp = ReadAll(dir.path / "textures" / "white.blp");
+    REQUIRE(blp.size() > 4);
+    CHECK(std::memcmp(blp.data(), "BLP1", 4) == 0);
+    // Uncompressed true colour, the kind of TGA classic reads.
+    const std::vector<u8> tga = ReadAll(dir.path / "textures" / "cape.tga");
+    REQUIRE(tga.size() > 18);
+    CHECK(tga[2] == 2);
+    // The game's own is named the classic way too, and still not written.
+    CHECK_FALSE(fs::exists(dir.path / "Textures" / "Footman.blp"));
+}

@@ -26,6 +26,38 @@ namespace m3 = ::whiteout::m3;
 namespace mdx = ::whiteout::mdx;
 namespace tx = ::whiteout::textures;
 
+TEST_CASE("a classic file names its textures .blp or .tga, with backslashes", "[export][classic]") {
+    CHECK(ClassicTexturePath("Textures/Footman.dds") == "Textures\\Footman.blp");
+    CHECK(ClassicTexturePath("Textures\\Footman.PNG") == "Textures\\Footman.blp");
+    CHECK(ClassicTexturePath("Textures/Footman.blp") == "Textures\\Footman.blp");
+    CHECK(ClassicTexturePath("Textures/Footman.TGA") == "Textures\\Footman.TGA");
+    CHECK(ClassicTexturePath("Body.main.tif") == "Body.main.blp");
+    // No extension at all, and a dot that starts none.
+    CHECK(ClassicTexturePath("Textures/Footman") == "Textures\\Footman.blp");
+    CHECK(ClassicTexturePath("war3.w3mod/Footman") == "war3.w3mod\\Footman.blp");
+    // A replaceable texture has no path, and is given none.
+    CHECK(ClassicTexturePath("").empty());
+
+    mdx::Model model;
+    model.textures.resize(2);
+    model.textures[0].fileName = "Units/Body.dds";
+    model.textures[1].replaceableId = 1;
+    model.attachments.resize(1);
+    model.attachments[0].path = "Abilities/Fire.mdl";
+    model.particleEmitters.resize(1);
+    model.particleEmitters[0].spawnModelFileName = "Objects/Rock.mdl";
+    model.version = 1800;
+    SpellClassicPaths(model);
+    CHECK(model.textures[0].fileName == "Units/Body.dds");
+    CHECK(model.attachments[0].path == "Abilities/Fire.mdl");
+    model.version = 800;
+    SpellClassicPaths(model);
+    CHECK(model.textures[0].fileName == "Units\\Body.blp");
+    CHECK(model.textures[1].fileName.empty());
+    CHECK(model.attachments[0].path == "Abilities\\Fire.mdl");
+    CHECK(model.particleEmitters[0].spawnModelFileName == "Objects\\Rock.mdl");
+}
+
 namespace {
 
 m3::TextureLayer Textured(std::string path) {

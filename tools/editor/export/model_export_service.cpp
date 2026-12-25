@@ -10,6 +10,7 @@
 #include "edit/edit_session.h"
 #include "edit/profile_edits.h"
 #include "export/export_clips.h"
+#include "export/export_texture_set.h"
 #include "export/mdx_save.h"
 #include "export/gltf_export.h"
 #include "export/fbx_export.h"
@@ -857,10 +858,15 @@ ModelCapabilities ModelExportService::Capabilities() const {
     // A PopcornFX effect is copied verbatim rather than written, so it answers
     // yes on its own terms. A `.m2` / `.m3` has no MDX to write whatever it holds.
     if (!held && !path.empty() && !IsModelKind(path, ModelKind::ForeignModel)) {
-        const bool templateIsMdx =
-            actor && actor->sourceTemplate &&
-            dynamic_cast<const io::MdxModelAdapter*>(actor->sourceTemplate->adapter.get()) != nullptr;
-        caps.saveAsMdx = IsModelKind(path, ModelKind::Effect) || templateIsMdx || IsMdxSource(actor);
+        // The model `SaveModelAsMdx` writes, found as it finds it.
+        const io::MdxModelAdapter* parsed =
+            actor && actor->sourceTemplate
+                ? dynamic_cast<const io::MdxModelAdapter*>(actor->sourceTemplate->adapter.get())
+                : nullptr;
+        if (!parsed && actor)
+            parsed = dynamic_cast<const io::MdxModelAdapter*>(actor->animation.Source().get());
+        caps.saveAsMdx = IsModelKind(path, ModelKind::Effect) || parsed != nullptr;
+        caps.saveAsMdxClassic = parsed && IsClassicMdx(parsed->SourceModel());
     }
 #if WHITEOUT_HAS_MPQ
     // A commit is one of those writes, aimed at an archive: an effect has no

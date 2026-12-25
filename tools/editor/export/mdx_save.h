@@ -54,8 +54,10 @@ inline constexpr SaveAsTextureFormat kSaveAsTextureFormats[] = {
 /// for @p modelPath) to @p outPath (UTF-8). The writer picks MDX binary or MDL
 /// text from the extension; @p dialect matters for MDL only. With
 /// @p exportTextures the file-backed textures are written beside it first,
-/// converted to @p textureFormat unless that is empty. False, and logged, when
-/// the source is not MDX or the write throws.
+/// converted to @p textureFormat unless that is empty. A classic model (version
+/// 800) names its textures `.blp` or `.tga` whatever the format asked for
+/// (`SpellClassicPaths`). False, and logged, when the source is not MDX or the
+/// write throws.
 bool SaveModelAsMdx(renderer::RenderService& service, renderer::model::Actor* focus,
                     const std::filesystem::path& modelPath, const std::string& outPath,
                     ::whiteout::mdx::MdlFormat dialect, bool exportTextures, const std::string& textureFormat);

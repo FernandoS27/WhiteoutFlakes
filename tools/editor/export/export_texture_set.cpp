@@ -221,6 +221,39 @@ void PruneMdxTextures(mdx::Model& model, const std::vector<bool>& keep) {
     model.textures = std::move(kept);
 }
 
+bool IsClassicMdx(const mdx::Model& model) {
+    return model.version <= 800;
+}
+
+bool IsClassicTextureExtension(std::string_view extension) {
+    return extension == ".blp" || extension == ".tga";
+}
+
+std::string ClassicTexturePath(std::string path) {
+    if (path.empty())
+        return path;
+    path = export_text::BackSlashes(std::move(path));
+    const std::size_t dot = path.rfind('.');
+    // A dot in a folder's name starts no extension.
+    const bool named = dot != std::string::npos && path.find('\\', dot) == std::string::npos;
+    if (named && IsClassicTextureExtension(export_text::Lower(path.substr(dot))))
+        return path;
+    if (named)
+        path.resize(dot);
+    return path + ".blp";
+}
+
+void SpellClassicPaths(mdx::Model& model) {
+    if (!IsClassicMdx(model))
+        return;
+    for (mdx::Texture& texture : model.textures)
+        texture.fileName = ClassicTexturePath(std::move(texture.fileName));
+    for (mdx::Attachment& attachment : model.attachments)
+        attachment.path = export_text::BackSlashes(std::move(attachment.path));
+    for (mdx::ParticleEmitter& emitter : model.particleEmitters)
+        emitter.spawnModelFileName = export_text::BackSlashes(std::move(emitter.spawnModelFileName));
+}
+
 std::string War3ModTextureName(std::string_view sourcePath) {
     const std::size_t slash = sourcePath.find_last_of("/\\");
     const std::size_t start = slash == std::string_view::npos ? 0 : slash + 1;
