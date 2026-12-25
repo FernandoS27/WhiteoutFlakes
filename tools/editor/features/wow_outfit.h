@@ -50,6 +50,7 @@ u16 WowReadyAnimation(const WowWardrobeCatalog& catalog, const WowWorn& worn);
 
 /// Make @p choice the one of @p option of @p body, or leave it to the others
 /// with 0. One that shows anyway is not kept: a body nobody changed has none.
+/// One that does not go with the others is, and shows once it does.
 void WowChoose(WowWorn& worn, const io::wow::ChrModelInfo& body, const io::wow::CustomizationOption& option,
                u32 choice, i32 raceBit = -1);
 /// The choice of @p option that was made, or null.
@@ -67,8 +68,8 @@ struct WowWho {
     bool operator==(const WowWho&) const = default;
 };
 
-/// What an outfit's options are of: the body, and what a druid has turned into,
-/// whose first look goes by the race. Null for none.
+/// What an outfit's options are of: the body and what a druid has turned into,
+/// null for none, and the race that has some to itself.
 struct WowBodies {
     const io::wow::ChrModelInfo* body = nullptr;
     const io::wow::ChrModelInfo* animal = nullptr;

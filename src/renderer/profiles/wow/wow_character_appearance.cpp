@@ -149,6 +149,10 @@ const WowCharacterAppearance::Sheet& WowCharacterAppearance::SheetOf(u32 fileId)
     if (!ext.empty() && model::DecodeToRGBA8(*bytes, ext, sheet.rgba, w, h)) {
         sheet.width = static_cast<u32>(w);
         sheet.height = static_cast<u32>(h);
+        // A BLP2's own word for it, which the decoded pixels have lost.
+        constexpr usize kAlphaBits = 9;
+        sheet.oneBitAlpha = ext == ".blp" && bytes->size() > kAlphaBits && (*bytes)[3] == '2' &&
+                            (*bytes)[kAlphaBits] == 1;
     } else {
         sheet.rgba.clear();
     }
@@ -209,57 +213,52 @@ std::optional<CharacterLook> WowCharacterAppearance::Resolve(const io::M2ModelAd
     const std::vector<u16> declared = wowio::DeclaredGeosets(model, adapter.ProfileIndex());
 
     // A character model with no databases in reach still gets its geosets cut
-    // down to the client's fixed defaults. That is the difference between a
-    // bald human and twenty-six overlapping hairstyles, and it needs nothing
-    // but the model.
+    // down to one a group. That is the difference between a bald human and
+    // twenty-six overlapping hairstyles, and it needs nothing but the model.
     const wowio::ChrModelInfo* info = nullptr;
     if (provider_ && tables_.Load(*provider_))
         info = tables_.ModelForFile(ModelFileId(modelRef));
     if (!info) {
         if (!wowio::IsCharacterModel(model))
             return std::nullopt;
-        look.geosets = wowio::VisibleGeosets(wowio::DefaultSelection(), declared);
+        look.geosets = wowio::VisibleGeosets(wowio::BareGeosets(), declared);
         return look;
     }
 
-    const std::vector<u32> choiceIds = wowio::ShownChoices(*info, dress.choices, dress.classId);
-    wowio::ResolvedAppearance appearance = ResolveAppearance(tables_, *info, choiceIds);
-    look.geosets = wowio::VisibleGeosets(appearance.geosets, declared);
+    static const wowio::EquipmentTables kNoTables;
+    static const wowio::CharacterOutfit kNothing;
+    const bool dressed = !dress.outfit.Empty() && ReadEquipment();
+    const wowio::CharacterOutfit& outfit = dressed ? dress.outfit : kNothing;
 
-    if (!dress.outfit.Empty() && ReadEquipment()) {
-        std::vector<const wowio::ChoiceElement*> chosen;
-        for (const u32 choice : choiceIds)
-            for (const wowio::ChoiceElement& e : tables_.Elements(choice))
-                if (e.relatedChoiceId == 0 ||
-                    std::find(choiceIds.begin(), choiceIds.end(), e.relatedChoiceId) != choiceIds.end())
-                    chosen.push_back(&e);
-        wowio::DressedBody body;
-        body.raceId = info->raceId;
-        body.sex = info->sex;
-        body.classId = dress.classId;
-        body.modelFlags = info->flags;
-        body.upright = wowio::IsUpright(choiceIds);
-        body.declared = declared;
-        body.chosen = chosen;
-        body.layers = info->layers;
-        wowio::ResolvedEquipment worn = ResolveEquipment(*equipment_, body, dress.outfit);
+    const std::vector<u32> shown = wowio::WornChoices(
+        *info, wowio::ShownChoices(*info, dress.choices, dress.classId, dress.raceBit), outfit.Slots());
+    const std::vector<const wowio::ChoiceElement*> chosen = wowio::ChosenElements(tables_, shown);
+    wowio::DressedBody body;
+    body.raceId = info->raceId;
+    body.sex = info->sex;
+    body.classId = dress.classId;
+    body.modelFlags = info->flags;
+    body.upright = wowio::IsUpright(shown);
+    body.declared = declared;
+    body.chosen = chosen;
+    body.layers = info->layers;
+    wowio::ResolvedEquipment worn = ResolveEquipment(dressed ? *equipment_ : kNoTables, body, outfit);
 
-        look.geosets = DressGeosets(std::move(look.geosets), worn, declared);
-        // Each over all of the body's, so after them in their texture's order.
-        appearance.pastes.insert(appearance.pastes.end(), worn.pastes.begin(), worn.pastes.end());
-        std::stable_sort(appearance.pastes.begin(), appearance.pastes.end(),
-                         [](const wowio::CompositePaste& a, const wowio::CompositePaste& b) {
-                             return a.textureType != b.textureType ? a.textureType < b.textureType
-                                                                   : a.layer < b.layer;
-                         });
-        if (worn.capeTexture != 0)
-            look.cape = ContentRef::FromFileId(worn.capeTexture).Describe();
-        appearance.skinnedModels = std::move(worn.skinned);
-        look.models = std::move(worn.models);
-        look.missing = std::move(worn.missing);
-        look.closedHands = worn.closedHands;
-    }
-    AddBodyModels(appearance.skinnedModels, look.models);
+    look.geosets = wowio::VisibleGeosets(worn.group, declared);
+    std::vector<wowio::CompositePaste> pastes = PastesOf(tables_, *info, chosen);
+    std::erase_if(pastes, [&](const wowio::CompositePaste& p) {
+        return std::find(worn.coveredTargets.begin(), worn.coveredTargets.end(), p.target) !=
+               worn.coveredTargets.end();
+    });
+    // Each over all of the body's, so after them in their texture's order.
+    pastes.insert(pastes.end(), worn.pastes.begin(), worn.pastes.end());
+    SortPastes(pastes);
+    if (worn.capeTexture != 0)
+        look.cape = ContentRef::FromFileId(worn.capeTexture).Describe();
+    look.models = std::move(worn.models);
+    look.missing = std::move(worn.missing);
+    look.closedHands = worn.closedHands;
+    AddBodyModels(worn.skinned, look.models);
 
     // 12.1's `ApplyCharacterCustomizationToModel` calls helmet scaling with the
     // first dword of its geoset state, which only ever holds 0: no row carries
@@ -268,16 +267,13 @@ std::optional<CharacterLook> WowCharacterAppearance::Resolve(const io::M2ModelAd
         helmet_.Load(*provider_))
         wowio::ApplyHelmetAnimScaling(helmet_, info->raceId, /*key=*/0, model, look.modificators);
 
-    const auto fetch = [&](u32 fileId, std::vector<u8>& rgba, u32& w, u32& h) {
+    const auto fetch = [&](u32 fileId) -> std::optional<wowio::SourceImage> {
         const Sheet& sheet = SheetOf(fileId);
         if (sheet.rgba.empty())
-            return false;
-        rgba = sheet.rgba;
-        w = sheet.width;
-        h = sheet.height;
-        return true;
+            return std::nullopt;
+        return wowio::SourceImage{sheet.rgba, sheet.width, sheet.height, sheet.oneBitAlpha};
     };
-    std::vector<wowio::ComposedTexture> sheets = ComposeCharacter(*info, appearance, fetch);
+    std::vector<wowio::ComposedTexture> sheets = ComposeCharacter(*info, pastes, fetch);
     TrimSheets();
     look.composed.reserve(sheets.size());
     for (wowio::ComposedTexture& sheet : sheets) {

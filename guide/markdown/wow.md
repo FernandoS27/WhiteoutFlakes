@@ -28,9 +28,9 @@ A creature that comes in several skins has them in *Skin*, in the ribbon's *Look
 | Control | What it does |
 |---|---|
 | Race, body and class | Another one, in the same tab. The outfit stays on. The class also says which items the lists on the right start with. |
-| *Form* | The other shapes a character has: a Worgen's human one, a Dracthyr's visage, a druid's animals. An animal has looks of its own, and those of the character's race come first. The outfit is kept, and a piece picked on the right shows the character again. |
+| *Form* | The other shapes a character has: a Worgen's human one, a Dracthyr's visage, a druid's animals. An animal has looks of its own: those the game gives the character's race. The outfit is kept, and a piece picked on the right shows the character again. |
 | *Random*, *Reset* | Another choice for everything on this body, or the first of everything again. The outfit stays on. |
-| The list below | Everything the game lets a player choose, under the game's own names. The buttons with a picture move the list to their part of the body. What the game keeps for one class is offered to every class. |
+| The list below | Everything the game lets a player choose, under the game's own names. The buttons with a picture move the list to their part of the body. The list holds what the game allows for this race and class, and also what a player has to earn first. |
 
 *Wardrobe*, on the right, is what the character wears:
 

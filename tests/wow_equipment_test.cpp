@@ -94,7 +94,10 @@ private:
     std::vector<const ChoiceElement*> chosenAt_;
 };
 
-constexpr whiteout::i16 kAsBare = kGroupUntouched;
+/// What group @p g shows where nothing speaks for it.
+constexpr whiteout::i16 Bare(usize g) {
+    return kGeosetRest[g].plain;
+}
 
 const CompositePaste* PasteOn(const ResolvedEquipment& r, u32 section, u32 file) {
     for (const CompositePaste& p : r.pastes)
@@ -108,9 +111,24 @@ const CompositePaste* PasteOn(const ResolvedEquipment& r, u32 section, u32 file)
 TEST_CASE("nothing worn changes nothing", "[wow][equipment]") {
     Closet c;
     const auto r = c.Dress();
-    CHECK(std::all_of(r.group.begin(), r.group.end(), [](auto v) { return v == kAsBare; }));
+    for (usize g = 0; g < r.group.size(); ++g) {
+        INFO(g);
+        CHECK(r.group[g] == (g == 14 ? 1 : Bare(g))); // 14 is the loincloth
+    }
+    CHECK(r.group[32] == 2); // the head
     CHECK(r.pastes.empty());
+    CHECK(r.coveredTargets.empty());
     CHECK(r.models.empty());
+
+    ChoiceElement hair, horns;
+    hair.geoset = 3;
+    horns.skinnedModelFileId = 6000;
+    horns.skinnedGeoset = 2403;
+    c.chosen = {hair, horns};
+    const auto chosen = c.Dress();
+    CHECK(chosen.group[0] == 3);
+    REQUIRE(chosen.skinned.size() == 1);
+    CHECK(chosen.skinned[0].geoset == 2403);
 }
 
 TEST_CASE("sleeves and gloves settle who has the arm", "[wow][equipment]") {
@@ -120,7 +138,7 @@ TEST_CASE("sleeves and gloves settle who has the arm", "[wow][equipment]") {
         c.Wear(WornSlot::Hands, {{1}});
         const auto r = c.Dress();
         CHECK(r.group[4] == 2);
-        CHECK(r.group[8] == kAsBare); // off is the bare sleeve, 801
+        CHECK(r.group[8] == Bare(8)); // off is the bare sleeve, 801
     }
     SECTION("a chest's own sleeves put plain gloves under them") {
         Closet c;
@@ -128,7 +146,7 @@ TEST_CASE("sleeves and gloves settle who has the arm", "[wow][equipment]") {
         c.Wear(WornSlot::Hands, {{0}, 0, {1, 2}});
         const auto r = c.Dress();
         CHECK(r.group[8] == 3);
-        CHECK(r.group[4] == kAsBare);
+        CHECK(r.group[4] == Bare(4));
     }
     SECTION("a shirt's sleeves show only when nothing else has the arm") {
         Closet c;
@@ -137,7 +155,7 @@ TEST_CASE("sleeves and gloves settle who has the arm", "[wow][equipment]") {
         Closet covered;
         covered.Wear(WornSlot::Shirt, {{1}});
         covered.Wear(WornSlot::Chest, {{0}, 0, {1}});
-        CHECK(covered.Dress().group[8] == kAsBare);
+        CHECK(covered.Dress().group[8] == Bare(8));
     }
 }
 
@@ -148,7 +166,7 @@ TEST_CASE("a robe takes the boots, the knees and the trouser legs", "[wow][equip
     auto r = c.Dress();
     CHECK(r.group[11] == 3);
     CHECK(r.group[5] == 2);
-    CHECK(r.group[9] == kAsBare); // the boots go over the knees
+    CHECK(r.group[9] == Bare(9)); // the boots go over the knees
 
     c = {};
     c.Wear(WornSlot::Legs, {{2, 1}});
@@ -160,8 +178,11 @@ TEST_CASE("a robe takes the boots, the knees and the trouser legs", "[wow][equip
     CHECK(r.group[5] == 0);
     CHECK(r.group[9] == 0);
     CHECK(r.group[11] == 0);
-    const auto shown = DressGeosets({0, 501, 901, 1101, 1301}, r, c.declared);
-    CHECK(shown == std::vector<u16>{0, 1302});
+    for (const u16 id : VisibleGeosets(r.group, c.declared)) {
+        INFO(id);
+        CHECK((GeosetGroupOf(id) != 5 && GeosetGroupOf(id) != 9 && GeosetGroupOf(id) != 11));
+        CHECK((GeosetGroupOf(id) != 13 || id == 1302));
+    }
 }
 
 TEST_CASE("boots shape the foot", "[wow][equipment]") {
@@ -178,7 +199,7 @@ TEST_CASE("boots shape the foot", "[wow][equipment]") {
     SECTION("a shape the body has no submesh for changes nothing") {
         Closet c;
         c.Wear(WornSlot::Feet, {{0, 7}});
-        CHECK(c.Dress().group[20] == kAsBare);
+        CHECK(c.Dress().group[20] == Bare(20));
     }
 }
 
@@ -200,14 +221,21 @@ TEST_CASE("a tabard gives way to what is worn with it", "[wow][equipment]") {
     c = {};
     c.Wear(WornSlot::Tabard, {{1}});
     c.Wear(WornSlot::Chest, {{0, 0, 1}}); // over a robe it is only paint
-    CHECK(c.Dress().group[12] == kAsBare);
+    CHECK(c.Dress().group[12] == Bare(12));
 }
 
 TEST_CASE("trousers cover the loincloth", "[wow][equipment]") {
     Closet c;
     c.Wear(WornSlot::Legs, {{0}, 0, {5, 6}});
-    const auto r = c.Dress();
-    CHECK(DressGeosets({0, 1401}, r, c.declared) == std::vector<u16>{0});
+    auto r = c.Dress();
+    CHECK(r.group[14] == 0);
+    // And the picture of the briefs, but for the legs they are seen under.
+    CHECK(r.coveredTargets == std::vector<u32>{kTargetBriefs});
+    c = {};
+    c.Wear(WornSlot::Legs, {{0}, kDisplayOverUnderwear, {5, 6}});
+    c.Wear(WornSlot::Shirt, {{0}, 0, {3, 4}});
+    r = c.Dress();
+    CHECK(r.coveredTargets == std::vector<u32>{kTargetTop});
 }
 
 TEST_CASE("a helm hides what its race's row says", "[wow][equipment]") {
@@ -227,15 +255,14 @@ TEST_CASE("a helm hides what its race's row says", "[wow][equipment]") {
 
     const auto human = c.Dress(kHuman);
     CHECK(human.group[0] == 1); // the bald cap
-    CHECK(human.group[7] == kAsBare);
-    CHECK(DressGeosets({0, 5, 702}, human, c.declared) == std::vector<u16>{0, 1, 702});
+    CHECK(human.group[7] == Bare(7));
     REQUIRE(human.models.size() == 1);
     CHECK(human.models[0].attachment == 11);
     CHECK(human.models[0].fileId == 7000);
 
     // No file for the helm's model: it is not there, so it hides nothing.
     c.rows.models.clear();
-    CHECK(c.Dress(kHuman).group[0] == kAsBare);
+    CHECK(c.Dress(kHuman).group[0] == 5);
 }
 
 TEST_CASE("item textures stack in the client's order", "[wow][equipment]") {
@@ -423,7 +450,7 @@ TEST_CASE("a plain body takes no picture on its skin", "[wow][equipment]") {
     c.Wear(WornSlot::Waist, {{1}, 0, {4, 5}});
     c.Wear(WornSlot::Tabard, {{1}, 0, {3, 4, 5}});
     const auto r = c.Dress(52);
-    CHECK(r.group[18] == kAsBare);
+    CHECK(r.group[18] == Bare(18));
     CHECK(r.group[12] == 2);
     REQUIRE(r.pastes.size() == 3); // the tabard's, on the sheet that asks for them
     for (const CompositePaste& p : r.pastes)

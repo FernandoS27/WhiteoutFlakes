@@ -77,8 +77,11 @@ public:
     const RosterGroup* Group(u32 id) const;
     /// The piece of name @p name, in any case.
     AtlasPiece Piece(std::string_view name) const;
-    /// The portrait of a race's body, by the race's file name.
-    AtlasPiece Portrait(const RosterRace& race, u32 sex) const;
+    /// The portrait of a body, by its race's file name; a Dracthyr's Visage has
+    /// one by "DracthyrVisage".
+    AtlasPiece Portrait(std::string_view raceFile, u32 sex) const;
+    /// The sign the character creator has for a body, @p chosen or not.
+    AtlasPiece BodySign(u32 sex, bool chosen) const;
 
     std::vector<RosterRace> races; ///< All of them, in the game's order.
     std::vector<RosterClass> classes; ///< The 13 a player has, by id.

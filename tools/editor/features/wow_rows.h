@@ -13,6 +13,7 @@
 #include "io/wow/chr_customization_table.h"
 
 #include <array>
+#include <random>
 #include <span>
 #include <string>
 #include <vector>
@@ -81,19 +82,29 @@ std::vector<WowWardrobe::FormRow> WowForms(const WowWardrobeCatalog& catalog,
                                            const io::wow::ChrCustomizationTable& tables,
                                            const io::wow::RosterRace& race, u32 sex, u32 classId);
 
-/// The body's options for @p worn's class, group by group.
+/// The choices of @p option @p worn's class and the race of @p raceBit may make
+/// beside the @p shown ones, in the tables' order.
+std::vector<const io::wow::CustomizationChoice*> WowOffered(const io::wow::CustomizationOption& option,
+                                                            const WowWorn& worn, i32 raceBit,
+                                                            std::span<const u32> shown);
+/// The body's options with something to pick, group by group.
 std::vector<WowWardrobe::BodyOption> WowBodyOptions(const io::wow::CharacterRoster& roster,
-                                                    const io::wow::ChrModelInfo& body, const WowWorn& worn);
-/// The looks of the druid's @p form, those of the race of @p raceBit first, and
-/// what there is to choose of the one that shows.
+                                                    const io::wow::ChrModelInfo& body, const WowWorn& worn,
+                                                    i32 raceBit);
+/// The looks of the druid's @p form, and what there is to choose of the one
+/// that shows.
 std::vector<WowWardrobe::BodyOption> WowFormOptions(const io::wow::CharacterRoster& roster,
                                                     const io::wow::ChrModelInfo& animal, u32 form,
                                                     const WowWorn& worn, i32 raceBit);
 std::vector<WowWardrobe::Group> WowGroups(const WowWardrobeCatalog& catalog,
                                           std::span<const WowWardrobe::BodyOption> options);
-/// @p worn on another body: a choice both have stays, by its name or its place.
+/// @p worn on another body, of the race of @p raceBit: a choice both have stays,
+/// by its name or its place.
 /// What was chosen of any other body, a druid's bear, stays as it is.
-WowWorn WowCarriedOver(const WowWorn& worn, const io::wow::ChrModelInfo& from, const io::wow::ChrModelInfo& to);
+WowWorn WowCarriedOver(const WowWorn& worn, const io::wow::ChrModelInfo& from, const io::wow::ChrModelInfo& to,
+                       i32 raceBit);
+/// Any choice of each option there is something to pick of, that go together.
+void WowRollBody(WowWorn& worn, const io::wow::ChrModelInfo& body, i32 raceBit, std::mt19937& dice);
 /// Without the choices its class may not have.
 void WowDropBarred(WowWorn& worn, const io::wow::ChrModelInfo& body);
 

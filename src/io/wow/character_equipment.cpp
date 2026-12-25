@@ -406,6 +406,13 @@ bool CharacterOutfit::Empty() const {
            std::all_of(display.begin(), display.end(), [](u32 id) { return id == 0; });
 }
 
+u32 CharacterOutfit::Slots() const {
+    u32 bits = leftShoulder != 0 ? 1u << static_cast<u32>(WornSlot::Shoulders) : 0;
+    for (usize s = 0; s < display.size(); ++s)
+        bits |= display[s] != 0 ? 1u << s : 0;
+    return bits;
+}
+
 bool IsUpright(std::span<const u32> choices) {
     // Tested by choice id in the client too: Orc 439, Mag'har Orc 3427,
     // Undead 29741.
@@ -432,19 +439,6 @@ constexpr std::array<std::array<i8, 5>, kBodySlots> kSlotGroups = {{
     {4, 23, -1, -1, -1},
     {15, -1, -1, -1, -1},
     {12, -1, -1, -1, -1},
-}};
-
-/// What a group shows when it is turned off, and when nobody speaks for it.
-struct GroupRest {
-    i8 off, plain;
-};
-constexpr usize kClientGroups = 54;
-constexpr std::array<GroupRest, kClientGroups> kGroupRest = {{
-    {1, 1}, {1, 1}, {1, 1}, {0, 1}, {1, 1}, {0, 1}, {1, 1}, {1, 2}, {1, 1}, {0, 1}, {1, 1},
-    {0, 1}, {1, 1}, {0, 1}, {0, 0}, {1, 1}, {0, 0}, {0, 0}, {1, 1}, {1, 1}, {0, 1}, {1, 1},
-    {1, 1}, {1, 1}, {0, 0}, {0, 0}, {1, 1}, {0, 0}, {1, 1}, {0, 0}, {0, 0}, {0, 0}, {1, 2},
-    {0, 1}, {0, 1}, {0, 0}, {0, 0}, {0, 0}, {0, 1}, {0, 0}, {0, 1}, {0, 1}, {0, 1}, {0, 1},
-    {0, 1}, {0, 1}, {0, 1}, {0, 1}, {0, 1}, {0, 1}, {0, 1}, {0, 1}, {0, 1}, {0, 1},
 }};
 
 /// Where each slot's texture goes over the others', by body section; -1 is a
@@ -503,8 +497,8 @@ public:
         if (s.value == kNothing)
             return kGroupHidden;
         if (s.value == kOff)
-            return s.off >= 0 ? s.off : kGroupRest[g].off;
-        return static_cast<i16>(s.value == kPlain ? kGroupRest[g].plain : s.value);
+            return s.off >= 0 ? s.off : kGeosetRest[g].off;
+        return static_cast<i16>(s.value == kPlain ? kGeosetRest[g].plain : s.value);
     }
     int Speaker(usize g) const {
         return groups_[g].speaker;
@@ -526,6 +520,14 @@ public:
         const ItemDisplay* d = Worn(slot);
         return d && (d->flags & flag) != 0;
     }
+    bool HasSection(int slot, u32 section) const {
+        const ItemDisplay* d = Worn(slot);
+        if (!d)
+            return false;
+        const auto rows = tables_.Sections(d->id);
+        return std::any_of(rows.begin(), rows.end(),
+                           [&](const SectionMaterial& r) { return r.section == section; });
+    }
 
 private:
     struct State {
@@ -545,14 +547,6 @@ private:
         const int v = groups_[static_cast<usize>(g)].value;
         return v == kOff || v == kNothing;
     }
-    bool HasSection(int slot, u32 section) const {
-        const ItemDisplay* d = Worn(slot);
-        if (!d)
-            return false;
-        const auto rows = tables_.Sections(d->id);
-        return std::any_of(rows.begin(), rows.end(),
-                           [&](const SectionMaterial& r) { return r.section == section; });
-    }
     bool HasPiece(int slot) const {
         const ItemDisplay* d = Worn(slot);
         return d && ((d->modelResources[0] && d->modelType[0] == 1) ||
@@ -566,7 +560,7 @@ private:
     void Customise() {
         const auto take = [&](i32 geoset, i8 whenOff) {
             const usize g = static_cast<usize>(geoset / 100);
-            if (geoset < 0 || g >= kClientGroups)
+            if (geoset < 0 || g >= kGeosetGroups)
                 return;
             groups_[g].value = static_cast<i16>(geoset % 100);
             if (whenOff >= 0)
@@ -614,13 +608,13 @@ private:
         };
         const auto rules = tables_.Helmet(d->helmetVis[body_.sex]);
         for (const HelmetRule& r : rules)
-            if (applies(r) && r.group >= 0 && static_cast<usize>(r.group) < kClientGroups)
+            if (applies(r) && r.group >= 0 && static_cast<usize>(r.group) < kGeosetGroups)
                 Off(r.group);
         for (const HelmetRule& r : rules) {
-            if (!applies(r) || r.needs < 0 || static_cast<usize>(r.needs) >= kClientGroups ||
-                r.group < 0 || static_cast<usize>(r.group) >= kClientGroups)
+            if (!applies(r) || r.needs < 0 || static_cast<usize>(r.needs) >= kGeosetGroups ||
+                r.group < 0 || static_cast<usize>(r.group) >= kGeosetGroups)
                 continue;
-            if (Drawn(static_cast<usize>(r.needs)) == kGroupRest[static_cast<usize>(r.needs)].off)
+            if (Drawn(static_cast<usize>(r.needs)) == kGeosetRest[static_cast<usize>(r.needs)].off)
                 Hide(static_cast<usize>(r.group));
         }
     }
@@ -747,7 +741,7 @@ private:
     // ChrCustItemGeoModify: a Draenei's cape hangs beside the tail, say.
     void ModifiedByChoices() {
         for (const ChoiceElement* e : body_.chosen) {
-            if (e->modifyGroup < 0 || static_cast<usize>(e->modifyGroup) >= kClientGroups)
+            if (e->modifyGroup < 0 || static_cast<usize>(e->modifyGroup) >= kGeosetGroups)
                 continue;
             const usize g = static_cast<usize>(e->modifyGroup);
             if (Speaker(g) != kNobody && !IsOff(e->modifyGroup) && Drawn(g) == e->modifyFrom)
@@ -762,7 +756,7 @@ private:
     const EquipmentTables& tables_;
     const DressedBody& body_;
     std::array<const ItemDisplay*, kBodySlots> worn_{};
-    std::array<State, kClientGroups> groups_{};
+    std::array<State, kGeosetGroups> groups_{};
     bool chestSkirt_ = false;
     bool legSkirt_ = false;
 };
@@ -776,11 +770,11 @@ public:
         for (usize s = 0; s < kBodySlots; ++s)
             if (outfit_.display[s] != 0 && !dressed_.Worn(static_cast<int>(s)))
                 out_.missing.push_back(static_cast<WornSlot>(s));
-        if (outfit_.Empty())
-            return std::move(out_);
-        SecondModels(); // before the groups, which it can empty
-        Groups();
+        SecondModels();
+        for (usize g = 0; g < kGeosetGroups; ++g)
+            out_.group[g] = dressed_.Drawn(g);
         Pastes();
+        Underwear();
         Cape();
         for (int s = 0; s < static_cast<int>(kBodySlots); ++s) {
             const ItemDisplay* d = dressed_.Worn(s);
@@ -805,7 +799,7 @@ private:
                 continue;
             const usize g = static_cast<usize>(e->skinnedGeoset / 100);
             i32 geoset = e->skinnedGeoset;
-            if (g < kClientGroups) {
+            if (g < kGeosetGroups) {
                 if (dressed_.Value(g) == kNothing)
                     continue;
                 if (dressed_.Value(g) == kOff || dressed_.Speaker(g) != kNobody) {
@@ -816,20 +810,6 @@ private:
             }
             out_.skinned.push_back({e->skinnedModelFileId, geoset});
         }
-    }
-
-    // Only the groups the outfit changes. For the others the body's own rule
-    // stands, which knows submeshes the client's table has no word for.
-    void Groups() {
-        const CharacterOutfit nothing;
-        const DressGroups bare(tables_, body_, nothing);
-        for (usize g = 0; g < kClientGroups; ++g)
-            if (dressed_.Drawn(g) != bare.Drawn(g))
-                out_.group[g] = dressed_.Drawn(g);
-        // The loincloth has no word of its own on most bodies, so "the same as
-        // bare" would leave it under the trousers.
-        if (dressed_.Worn(kLegs) || dressed_.Geoset(kChest, 2))
-            out_.group[14] = dressed_.Drawn(14);
     }
 
     i32 PasteLayer(int slot, u32 section) const {
@@ -887,6 +867,7 @@ private:
                 CompositePaste p;
                 p.textureType = *sheet;
                 p.layer = kFirstItemLayer + static_cast<u32>(layer);
+                p.mode = PasteMode::Item;
                 p.sectionMask = i64{1} << m.section;
                 p.textureFileId = file;
                 out_.pastes.push_back(p);
@@ -895,6 +876,20 @@ private:
         std::stable_sort(
             out_.pastes.begin(), out_.pastes.end(),
             [](const CompositePaste& a, const CompositePaste& b) { return a.layer < b.layer; });
+    }
+
+    // `sub_1402F4D90`: paint on the thighs or on the chest goes on bare skin.
+    void Underwear() {
+        const auto covers = [&](int slot) {
+            return dressed_.HasSection(slot, 5) && !dressed_.Flag(slot, kDisplayOverUnderwear);
+        };
+        if (covers(kLegs) || covers(kChest))
+            out_.coveredTargets.push_back(kTargetBriefs);
+        for (int s = 0; s < static_cast<int>(kBodySlots); ++s)
+            if (dressed_.HasSection(s, 3)) {
+                out_.coveredTargets.push_back(kTargetTop);
+                break;
+            }
     }
 
     void Cape() {
@@ -1169,25 +1164,6 @@ Matrix44f PoseMatrix(const HeldPose& pose) {
 ResolvedEquipment ResolveEquipment(const EquipmentTables& tables, const DressedBody& body,
                                    const CharacterOutfit& outfit) {
     return Dresser(tables, body, outfit).Run();
-}
-
-std::vector<u16> DressGeosets(std::vector<u16> visible, const ResolvedEquipment& worn,
-                              std::span<const u16> declared) {
-    std::erase_if(visible, [&](u16 id) {
-        const u16 g = GeosetGroupOf(id);
-        return id != 0 && g < worn.group.size() && worn.group[g] != kGroupUntouched;
-    });
-    for (usize g = 0; g < worn.group.size(); ++g) {
-        // Value 0 names nothing but in group 0, where it is the body itself.
-        if (worn.group[g] <= 0)
-            continue;
-        const u16 id = static_cast<u16>(g * 100 + static_cast<usize>(worn.group[g]));
-        if (std::binary_search(declared.begin(), declared.end(), id))
-            visible.push_back(id);
-    }
-    std::sort(visible.begin(), visible.end());
-    visible.erase(std::unique(visible.begin(), visible.end()), visible.end());
-    return visible;
 }
 
 } // namespace whiteout::flakes::io::wow

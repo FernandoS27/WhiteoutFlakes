@@ -164,8 +164,8 @@ public:
             // What it was spawned in may be this already.
             if (has.creature == dress.creature && has.outfit == dress.outfit &&
                 (dress.outfit.Empty() || has.classId == dress.classId) &&
-                wow::ShownChoices(of, has.choices, has.classId) ==
-                    wow::ShownChoices(of, dress.choices, dress.classId)) {
+                wow::ShownChoices(of, has.choices, has.classId, has.raceBit) ==
+                    wow::ShownChoices(of, dress.choices, dress.classId, dress.raceBit)) {
                 state.shown = state.worn;
                 Ready(*f);
             } else {
@@ -226,7 +226,7 @@ public:
         if (who.race && female != Body2() && TwoBodies())
             body = BodyFor(who.race->id, female ? 1 : 0, who.second);
         if (body && body->id != f->body->id)
-            worn = WowCarriedOver(worn, *f->body, *body);
+            worn = WowCarriedOver(worn, *f->body, *body, RaceBitOf(*body));
         body = body ? body : f->body;
         WowDropBarred(worn, *body);
         const Stand to{body, worn.classId == kWowDruid ? f->At().form : 0};
@@ -256,9 +256,14 @@ public:
         return f && (TwoBodies() ? f->body->sex == 1 : f->state->body2);
     }
 
-    bool TwoBodies() const override {
+    /// Whether the race has two in this form.
+    bool TwoBodies() const {
         const auto f = Current();
         return f && Tables().ModelForRace(f->body->raceId, 0) != Tables().ModelForRace(f->body->raceId, 1);
+    }
+
+    u32 BodySign(bool body2, bool chosen) const override {
+        return catalog_ ? catalog_->PieceHandle(catalog_->Roster().BodySign(body2 ? 1 : 0, chosen)) : 0;
     }
 
     void SetBody(i32 race, bool body2) override {
@@ -271,7 +276,7 @@ public:
         const wow::ChrModelInfo* body = BodyFor(static_cast<u32>(race), body2 ? 1 : 0, second);
         f->state->body2 = body2;
         if (body && body->id != f->body->id)
-            Apply(*f, WowCarriedOver(f->state->worn, *f->body, *body), {body, f->At().form});
+            Apply(*f, WowCarriedOver(f->state->worn, *f->body, *body, RaceBitOf(*body)), {body, f->At().form});
     }
 
     std::vector<FormRow> Forms() const override {
@@ -318,8 +323,9 @@ public:
             body_.body = f->body->id;
             body_.classId = worn.classId;
             body_.choices = worn.choices;
-            body_.options = f->animal ? WowFormOptions(catalog_->Roster(), of, f->state->form, worn, RaceBitOf(*f->body))
-                                      : WowBodyOptions(catalog_->Roster(), of, worn);
+            const i32 bit = RaceBitOf(*f->body);
+            body_.options = f->animal ? WowFormOptions(catalog_->Roster(), of, f->state->form, worn, bit)
+                                      : WowBodyOptions(catalog_->Roster(), of, worn, bit);
         }
         return body_.options;
     }
@@ -331,14 +337,14 @@ public:
     }
 
     void Randomize() override {
-        const std::vector<BodyOption> options = BodyOptions();
+        const auto f = Current();
+        if (!f || !ReadNow())
+            return;
         static std::mt19937 dice{std::random_device{}()};
-        ChangeBody([&](const wow::CustomizationOption& o) -> std::optional<u32> {
-            for (const BodyOption& row : options)
-                if (o.id == row.id)
-                    return static_cast<u32>(row.choices[dice() % row.choices.size()].id);
-            return std::nullopt;
-        });
+        WowWorn worn = f->state->worn;
+        WowRollBody(worn, f->Picks(), RaceBitOf(*f->body), dice);
+        if (!(worn == f->state->worn))
+            Apply(*f, std::move(worn), f->At());
     }
 
     void ResetBody() override {
@@ -1034,7 +1040,7 @@ private:
         if (!f || !ReadNow())
             return;
         WowWorn worn = f->state->worn;
-        const i32 bit = f->animal ? RaceBitOf(*f->body) : -1;
+        const i32 bit = RaceBitOf(*f->body);
         for (const wow::CustomizationOption& option : f->Picks().options)
             if (const std::optional<u32> choice = choose(option))
                 WowChoose(worn, f->Picks(), option, *choice, bit);
@@ -1051,7 +1057,7 @@ private:
             issues.push_back("that race has no form '" + who.form + "'");
             to = f.At();
         }
-        WowWorn worn = to->body->id == f.body->id ? from : WowCarriedOver(from, *f.body, *to->body);
+        WowWorn worn = to->body->id == f.body->id ? from : WowCarriedOver(from, *f.body, *to->body, RaceBitOf(*to->body));
         worn = WowParseWords(*catalog_, words, BodiesOf(*to), &issues, worn);
         WowDropBarred(worn, *to->body);
         if (to->form != 0 && worn.classId != kWowDruid) {
@@ -1112,16 +1118,13 @@ private:
     CharacterDress DressOf(const Stand& at, const WowWorn& worn) const {
         CharacterDress dress;
         dress.classId = worn.classId;
+        dress.raceBit = RaceBitOf(*at.body);
+        dress.choices = worn.choices;
         if (at.form != 0) {
-            // In full: which look is a race's first, only this knows.
-            const WowBodies of = BodiesOf(at);
-            if (of.animal)
-                dress.choices = wow::ShownChoices(*of.animal, worn.choices, worn.classId, of.raceBit);
-            const wow::CreatureLook* creature = wow::CreatureLookOf(Tables(), dress.choices);
+            const wow::CreatureLook* creature = CreatureOf(at, worn);
             dress.creature = creature ? creature->displayId : 0;
             return dress;
         }
-        dress.choices = worn.choices;
         if (catalog_)
             dress.outfit = WowOutfitOf(*catalog_, worn, BarredOf(*at.body));
         return dress;

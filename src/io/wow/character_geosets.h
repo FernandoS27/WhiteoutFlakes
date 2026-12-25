@@ -30,57 +30,25 @@
 // do not overlap.
 //
 // ---------------------------------------------------------------------------
-// Geoset groups
+// Which submeshes draw
 //
-// `SkinSection::skinSectionId` is `group * 100 + value`. The client toggles
-// them with `CM2Model::SetGeometryVisible(first, last, on)` over id *ranges*
-// (0x100f542e0 — it walks the sections and flips a visibility bit per submesh),
-// and `CCharacterComponent::GeosRenderPrep` (0x10033fa00) is the whole policy:
+// `SkinSection::skinSectionId` is `group * 100 + value`, and one value of each
+// group draws. 12.1's `ApplyCharacterCustomizationToModel` (0x1402E5BE0) keeps
+// a value per group for 54 of them, hides 0 to 5500, shows the body, which is
+// 0, and then of each group the one submesh its value names (0x1402DE7D0). A
+// group nobody speaks for shows its `plain` value and one that is turned off
+// its `off` value, both from the table at 0x143BED3B0, here kGeosetRest. Who
+// speaks for a group is a choice of the body's or a worn item, which is
+// character_equipment.h's to settle.
 //
-//     SetGeometryVisible(0, 2200, 0)   // hide everything
-//     SetGeometryVisible(0, 0, 1)      // the body, unconditionally
-//     for i in 0..20:  show m_geosets[i]        // the customisation choices
-//     SetGeometryVisible(1900, 1999, 0); show 1900 + conditional, default 1901
-//     ... then one range per equipment slot, each hidden and one value shown
-//
-// `m_geosets` is **21 entries**, one per group 0..20, and the constructor
-// (0x10033d2b0) seeds it `group * 100 + 1` with ears at 702 before any data is
-// read. Those are the bare variants — 401 is the hand a glove replaces — so
-// that seeding *is* the naked character, and DefaultSelection reproduces it.
-//
-// One more detail worth keeping: group 17 is forced to 1703 when the chosen
-// skin section carries flag 0x4 (the death-knight eye glow).
-//
-// ---------------------------------------------------------------------------
-// Groups above 20, where the client has nothing to say
-//
-// That array stops at 20 because in 6.0.1 nothing above it existed. Retail
-// drives 21..63 from ChrCustomization, and there is no equivalent constructor
-// to transcribe — so the rule here is WoWModelViewer's, which is the only
-// worked reference for the modern groups (`WoWModel::refresh`):
-//
-//   show a declared id when it ends in `01`, plus the whole face group `32xx`;
-//   never show eye glow `17xx` or earrings `35xx`.
-//
-// The face group is the one that is not a menu. Every model that declares it
-// declares both 3201 and 3202, and they are not alternatives: measured against
-// the corpus, 3201 is ~65 vertices sitting at the *base* of the head box and
-// 3202 is the ~1100-vertex head above it. Show 3201 alone and a character has
-// a blank plate for a face, which is exactly what "value 1 in every group"
-// produced. Where a model has more — humanmale_hd declares 3202, 3203 and 3204
-// at an identical 1106 vertices each — those *are* alternatives, and the Face
-// Shape option narrows them.
-//
-// Which is the other half of the rule. Customisation is applied **per id**,
-// not per group: an option hides the ids its own choices name and nothing
-// else. Narrowing the group instead is what took 3201 away from the races that
-// do have a Face Shape option, and what left the ones that do not with a face
-// they could never select.
+// `plain` is why a character has a head: 3202 is the head and 3201 the plate
+// that closes the neck of a body without one, and the table says 2. It is also
+// why a bald one has no hair: submesh 1 is a cap in the colour of the hair,
+// drawn only where a hairstyle asks for value 1.
 // ============================================================================
 
 #include "whiteout/flakes/types.h"
 
-#include <algorithm>
 #include <array>
 #include <span>
 #include <vector>
@@ -126,78 +94,37 @@ inline constexpr u16 GeosetValueOf(u16 skinSectionId) {
     return static_cast<u16>(skinSectionId % 100);
 }
 
-/// `SetGeometryVisible(0, 0x898, 0)` — the range GeosRenderPrep blanks before
-/// it starts choosing. Ids above it are left alone.
-inline constexpr u16 kGeosetBlankLimit = 2200;
+/// The groups the client keeps a value for, and the last id it hides before it
+/// shows any. Ids above that are left alone.
+inline constexpr usize kGeosetGroups = 54;
+inline constexpr u16 kGeosetBlankLimit = 5500;
 
-/// `CCharacterComponent::m_geosets` is 21 entries, groups 0..20. Above that the
-/// client of 6.0.1 has no slot and no opinion.
-inline constexpr u16 kClientGeosetGroups = 21;
-
-/// How many groups a selection carries. Past the client's 21 because retail
-/// races use groups up to 51 (`humanmale_hd` alone declares 32, 33, 34 and 51).
-inline constexpr usize kGeosetGroupCount = 64;
-
-/// One character's geoset choices, in the two shapes the game states them in.
-///
-/// `value` is the client's: one chosen value per group 0..20, so group 4
-/// holding 1 means geoset 401, and negative means nothing in that group draws —
-/// the answer for every equipment group on a character wearing nothing.
-///
-/// `controlled` / `shown` are ChrCustomization's, and they are per *id*. An
-/// option contributes every geoset any of its choices could name to
-/// `controlled` and only the active choice's to `shown`; an id in the first and
-/// not the second is off. Anything neither set mentions is left to the default
-/// rule, which is what keeps a face's 3201 when the Face Shape option only ever
-/// speaks about 3202..3204.
-struct CharacterGeosetSelection {
-    std::array<i16, kGeosetGroupCount> value{};
-    std::vector<u16> controlled;
-    std::vector<u16> shown;
-
-    CharacterGeosetSelection() {
-        value.fill(-1);
-    }
-
-    void Set(u16 group, i16 v) {
-        if (group < kGeosetGroupCount)
-            value[group] = v;
-    }
-    i16 Get(u16 group) const {
-        return group < kGeosetGroupCount ? value[group] : i16{-1};
-    }
-
-    void Control(u16 skinSectionId) {
-        controlled.push_back(skinSectionId);
-    }
-    void Show(u16 skinSectionId) {
-        shown.push_back(skinSectionId);
-    }
-    bool IsControlled(u16 id) const {
-        return std::find(controlled.begin(), controlled.end(), id) != controlled.end();
-    }
-    bool IsShown(u16 id) const {
-        return std::find(shown.begin(), shown.end(), id) != shown.end();
-    }
+/// What a group shows when it is turned off, and when nobody speaks for it.
+struct GeosetRest {
+    i8 off, plain;
 };
+inline constexpr std::array<GeosetRest, kGeosetGroups> kGeosetRest = {{
+    {1, 1}, {1, 1}, {1, 1}, {0, 1}, {1, 1}, {0, 1}, {1, 1}, {1, 2}, {1, 1}, {0, 1}, {1, 1},
+    {0, 1}, {1, 1}, {0, 1}, {0, 0}, {1, 1}, {0, 0}, {0, 0}, {1, 1}, {1, 1}, {0, 1}, {1, 1},
+    {1, 1}, {1, 1}, {0, 0}, {0, 0}, {1, 1}, {0, 0}, {1, 1}, {0, 0}, {0, 0}, {0, 0}, {1, 2},
+    {0, 1}, {0, 1}, {0, 0}, {0, 0}, {0, 0}, {0, 1}, {0, 0}, {0, 1}, {0, 1}, {0, 1}, {0, 1},
+    {0, 1}, {0, 1}, {0, 1}, {0, 1}, {0, 1}, {0, 1}, {0, 1}, {0, 1}, {0, 1}, {0, 1},
+}};
 
-/// The `skinSectionId` set @p selection makes visible, given the ids @p declared
-/// by the model. Sorted, deduplicated, ready for
-/// `M2ModelAdapter::SetVisibleGeosets`.
-///
-/// Geoset 0 is always in it — the body is not a choice — and every id in the
-/// result is one the model declares, so a chosen value it does not carry
-/// contributes nothing rather than a dangling id.
-std::vector<u16> VisibleGeosets(const CharacterGeosetSelection& selection,
-                                std::span<const u16> declared);
+/// The value that draws in each group. 0 names no submesh, but in group 0,
+/// where it is the body itself.
+using DrawnGeosets = std::array<i16, kGeosetGroups>;
+/// A group nothing of which draws.
+inline constexpr i16 kGroupHidden = -1;
 
-/// The selection for a character wearing nothing and customised by nothing:
-/// what the CCharacterComponent constructor seeds — value 1 in groups 0..20,
-/// ears at 702, less the five `RemoveItem` clears.
-///
-/// Says nothing about the modern groups, which have no client default; those
-/// are VisibleGeosets' `*01` + `32xx` rule until ChrCustomization speaks.
-CharacterGeosetSelection DefaultSelection();
+/// The ids @p drawn makes visible of those @p declared by the model. Sorted and
+/// each once, ready for `M2ModelAdapter::SetVisibleGeosets`. The body is always
+/// in it.
+std::vector<u16> VisibleGeosets(const DrawnGeosets& drawn, std::span<const u16> declared);
+
+/// A character nothing is known about: every group plain, less the three of
+/// facial hair, whose 1 is a beard on an old model.
+DrawnGeosets BareGeosets();
 
 /// Every distinct `skinSectionId` in @p model's skin profile @p profileIndex,
 /// sorted. What a host offering a geoset picker lists, and what VisibleGeosets

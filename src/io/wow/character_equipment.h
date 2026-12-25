@@ -3,10 +3,10 @@
 // ============================================================================
 // CharacterEquipment — what a worn item does to a character model.
 //
-// The other half of dressing: character_appearance.h turns the body's own
-// choices into submeshes and pastes, this turns the items worn over it into
-// the same two and into models of their own. Device-free, so a test can ask it
-// about one rule at a time.
+// The other half of dressing: character_appearance.h settles the body's own
+// choices and their pastes, this which submeshes draw of a body with those
+// choices and what is worn, the items' pastes, and the models both add.
+// Device-free, so a test can ask it about one rule at a time.
 //
 // Read out of retail 12.1.0.69587; the addresses below are of that build.
 //
@@ -86,6 +86,7 @@ inline constexpr u32 kDisplayNotInHand = 0x4000;  ///< Shows only while sheathed
 inline constexpr u32 kDisplayOpenHand = 0x8000;   ///< The fingers do not close on it.
 inline constexpr u32 kDisplayCoversLeft = 0x400000;  ///< Hides what is sheathed on the left.
 inline constexpr u32 kDisplayCoversRight = 0x800000; ///< And on the right.
+inline constexpr u32 kDisplayOverUnderwear = 0x8000000; ///< It is seen under these legs.
 
 /// ChrModel.Flags.
 inline constexpr u32 kChrModelBareFeet = 0x1;    ///< No section 7: hooves and paws.
@@ -264,6 +265,8 @@ struct CharacterOutfit {
         display[static_cast<usize>(slot)] = id;
     }
     bool Empty() const;
+    /// A bit per WornSlot something of the body's is worn on.
+    u32 Slots() const;
     bool operator==(const CharacterOutfit&) const = default;
 };
 
@@ -319,34 +322,30 @@ struct WornModel {
     bool operator==(const WornModel&) const = default;
 };
 
-/// A group no item touched: the body's own rule answers for it.
-inline constexpr i16 kGroupUntouched = -100;
-/// A group an item empties.
-inline constexpr i16 kGroupHidden = -1;
+/// The ChrModelTextureTargets a body's underwear is of.
+inline constexpr u32 kTargetBriefs = 13, kTargetTop = 14;
 
 struct ResolvedEquipment {
-    /// By geoset group: the value that draws, or one of the two above.
-    std::array<i16, kGeosetGroupCount> group;
+    DrawnGeosets group{}; ///< Of the body with what is worn, or with nothing.
     std::vector<CompositePaste> pastes; ///< After the body's own.
+    /// The body's pastes that are left out under what is worn, by
+    /// @ref CompositePaste::target.
+    std::vector<u32> coveredTargets;
     u32 capeTexture = 0;                ///< The character's texture type 2.
     std::vector<WornModel> models;
-    /// The body's own second models, with what the items leave of them. Holds
-    /// only while something is worn.
+    /// The body's own second models, with what the items leave of them.
     std::vector<SkinnedModelRef> skinned;
     std::vector<WornSlot> missing; ///< Worn, and the install has no row for it.
     /// Whether the right and the left hand close on what they hold.
     std::array<bool, 2> closedHands{};
-
-    ResolvedEquipment() {
-        group.fill(kGroupUntouched);
-    }
 };
 
 /// Whether @p choices hold the straight back an Orc, a Mag'har Orc or an
 /// Undead can pick. Shoulders then hang from two other attachments.
 bool IsUpright(std::span<const u32> choices);
 
-/// Dress @p body in @p outfit.
+/// Dress @p body in @p outfit, which can be nothing: a bare body is what these
+/// rules make of its choices alone, and needs no @p tables.
 ResolvedEquipment ResolveEquipment(const EquipmentTables& tables, const DressedBody& body,
                                    const CharacterOutfit& outfit);
 
@@ -360,10 +359,5 @@ struct GlowPlace {
 /// Null where the weapon has no such attachment.
 std::optional<GlowPlace> PlaceGlow(const ::whiteout::m2::Model& weapon, const WornModel& worn,
                                    const WeaponGlow& glow);
-
-/// @p visible, as VisibleGeosets gives it, with the groups the items decide
-/// replaced by what they say.
-std::vector<u16> DressGeosets(std::vector<u16> visible, const ResolvedEquipment& worn,
-                              std::span<const u16> declared);
 
 } // namespace whiteout::flakes::io::wow

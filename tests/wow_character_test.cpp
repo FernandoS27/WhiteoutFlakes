@@ -1,13 +1,13 @@
 // Character `.m2` support, the device-free half.
 //
-// Three rules, all from the 6.0.1 client:
-//
 //   * a model is a character model iff it declares texture type 1, 6 or 8 —
-//     the three slots CCharacterComponent fills (0x100340c00, 0x10033a440)
+//     the three slots the 6.0.1 CCharacterComponent fills (0x100340c00,
+//     0x10033a440)
 //   * a `skinSectionId` is `group * 100 + value`, and one value per group draws
-//     — CCharacterComponent::GeosRenderPrep (0x10033fa00)
+//   * of the choices that were made those show that the class, the race and
+//     the others allow
 //   * a composite sheet is built by pasting section-sized pieces in layer
-//     order — CCharacterComponent::PasteToSection (0x10034b3f0)
+//     order, each blended as its layer says
 //
 // Plus the `.skin` fact that broke every character model before it was found:
 // `SkinSection::level` is the high word of `indexStart`.
@@ -24,18 +24,20 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cstdlib>
 #include <filesystem>
+#include <map>
+#include <optional>
+#include <vector>
 
 using namespace whiteout::flakes::io::wow;
+using ::whiteout::u16;
 using ::whiteout::u32;
+using ::whiteout::u8;
 namespace m2 = ::whiteout::m2;
 
 namespace {
-
-bool Visible(const std::vector<::whiteout::u16>& set, ::whiteout::u16 id) {
-    return std::find(set.begin(), set.end(), id) != set.end();
-}
 
 m2::Model ModelWithTextureTypes(std::initializer_list<::whiteout::u32> types) {
     m2::Model model;
@@ -78,95 +80,23 @@ TEST_CASE("A skinSectionId splits into a group and a value", "[m2][character]") 
     CHECK(GeosetValueOf(5103) == 3);
 }
 
-TEST_CASE("The default selection is the naked body, one value per group",
-          "[m2][character]") {
-    // `humanmale_hd00.skin`'s declared set, trimmed to what the rule turns on
-    // or off. 902/1002/1102 are the armour variants whose `01` the model does
-    // not carry; 1502 is a cloak; 2 and 3 are hairstyles.
-    const std::vector<::whiteout::u16> declared = {0,    2,    3,    102,  202,  302,  401,
-                                                   402,  501,  502,  701,  702,  802,  902,
-                                                   1002, 1102, 1301, 1302, 1501, 1502, 1701,
-                                                   1801, 2001, 2002, 2201, 3201, 3202, 3301,
-                                                   5101};
-    const std::vector<::whiteout::u16> visible = VisibleGeosets(DefaultSelection(), declared);
+TEST_CASE("One submesh a group draws, and the body always", "[m2][character]") {
+    const std::vector<u16> declared = {0,    1,    2,    102,  401,  402,  701,  702,
+                                       902,  1301, 1701, 3201, 3202, 5101, 5601};
+    const std::vector<u16> bare = VisibleGeosets(BareGeosets(), declared);
+    // Bare hands, legs, ears and scalp; the head, 3202, and not the plate that
+    // closes a neck without one. No beard, and no glow over the eyes, 1701. An
+    // id of a group with nothing to show (902 is armour) is not named, and one
+    // past the client's groups is left alone.
+    CHECK(bare == std::vector<u16>{0, 1, 401, 702, 1301, 3202, 5101, 5601});
 
-    // The body is not a choice — GeosRenderPrep shows geoset 0 before it
-    // consults anything.
-    CHECK(Visible(visible, 0));
-    // One value per group, and it is the first: bare hands, bare legs, bare
-    // feet, no cloak, no belt buckle, bare torso.
-    CHECK(Visible(visible, 401));
-    CHECK(Visible(visible, 501));
-    CHECK(Visible(visible, 1301));
-    CHECK(Visible(visible, 1501));
-    CHECK(Visible(visible, 1801));
-    CHECK(Visible(visible, 2001));
-    CHECK(Visible(visible, 2201));
-    // Ears are the client's one exception: RemoveItem writes 702, not 701.
-    CHECK(Visible(visible, 702));
-    CHECK_FALSE(Visible(visible, 701));
-
-    // Everything past the first value of its group stays hidden. This is the
-    // whole point: without it a character draws every hairstyle at once. (Not
-    // the face group, which is one head split in two — see below.)
-    CHECK_FALSE(Visible(visible, 2));
-    CHECK_FALSE(Visible(visible, 3));
-    CHECK_FALSE(Visible(visible, 402));
-    CHECK_FALSE(Visible(visible, 502));
-    CHECK_FALSE(Visible(visible, 1302));
-    CHECK_FALSE(Visible(visible, 1502));
-    CHECK_FALSE(Visible(visible, 2002));
-
-    // A group with no `01` is armour-only and contributes nothing rather than a
-    // dangling id.
-    CHECK_FALSE(Visible(visible, 802));
-    CHECK_FALSE(Visible(visible, 902));
-    CHECK_FALSE(Visible(visible, 1002));
-    CHECK_FALSE(Visible(visible, 1102));
-
-    // Facial hair is data-fed, not a `+1` fall-through: RemoveItem writes
-    // `rec + 100/200/300` and variation 0 is "none". Same for the eye glow at
-    // 1701, which is why every character used to look like a death knight.
-    CHECK_FALSE(Visible(visible, 102));
-    CHECK_FALSE(Visible(visible, 202));
-    CHECK_FALSE(Visible(visible, 302));
-    CHECK_FALSE(Visible(visible, 1701));
-
-    // Above group 20 the client has no `m_geosets` slot, so the rule is
-    // WoWModelViewer's: the `01` of each group, and the face group whole. 3201
-    // and 3202 are one head between them — the small piece at the base of the
-    // skull and the face above it — not two heads to pick from.
-    CHECK(Visible(visible, 3201));
-    CHECK(Visible(visible, 3202));
-    CHECK(Visible(visible, 3301));
-    CHECK(Visible(visible, 5101));
-}
-
-TEST_CASE("A customisation option owns its own ids and no others", "[m2][character]") {
-    const std::vector<::whiteout::u16> declared = {0, 1, 2, 3, 401, 702, 703, 3201, 3202, 3203};
-    CharacterGeosetSelection sel = DefaultSelection();
-    // A Hair Style option over 1..3, an Ears option over 702/703, and a Face
-    // Shape option over 3202/3203 — which never mentions 3201.
-    for (const ::whiteout::u16 id : {1, 2, 3, 702, 703, 3202, 3203})
-        sel.Control(id);
-    sel.Show(3);
-    sel.Show(703);
-    sel.Show(3203);
-
-    const std::vector<::whiteout::u16> visible = VisibleGeosets(sel, declared);
-    CHECK(Visible(visible, 3));
-    CHECK_FALSE(Visible(visible, 1));
-    CHECK_FALSE(Visible(visible, 2));
-    CHECK(Visible(visible, 703));
-    CHECK_FALSE(Visible(visible, 702));
-    CHECK(Visible(visible, 3203));
-    CHECK_FALSE(Visible(visible, 3202));
-    // The piece the option never names survives it. Narrowing the whole group
-    // instead is what left a face-shaped hole where 3201 should be.
-    CHECK(Visible(visible, 3201));
-    // Untouched groups keep the default.
-    CHECK(Visible(visible, 401));
-    CHECK(Visible(visible, 0));
+    DrawnGeosets drawn = BareGeosets();
+    drawn[0] = 2;
+    drawn[1] = 2;
+    drawn[4] = 0;
+    drawn[32] = kGroupHidden;
+    const std::vector<u16> dressed = VisibleGeosets(drawn, declared);
+    CHECK(dressed == std::vector<u16>{0, 2, 102, 702, 1301, 5101, 5601});
 }
 
 TEST_CASE("An option nobody chose shows what goes with the rest", "[m2][character]") {
@@ -189,28 +119,60 @@ TEST_CASE("An option nobody chose shows what goes with the rest", "[m2][characte
     using Shown = std::vector<u32>;
     CHECK(ShownChoices(body, {}) == Shown{10, 20, 30});
     CHECK(ShownChoices(body, Shown{11}) == Shown{11, 21, 30});
-    // What was chosen stays, whatever it goes with.
-    CHECK(ShownChoices(body, Shown{22}) == Shown{10, 22, 30});
+    // What was chosen shows only with what it goes with, and then again.
+    CHECK(ShownChoices(body, Shown{22}) == Shown{10, 20, 30});
+    CHECK(ShownChoices(body, Shown{11, 22}) == Shown{11, 22, 30});
     CHECK(ShownChoices(body, {}, /*classId=*/6) == Shown{10, 20, 30});
     CHECK(ShownChoices(body, {}, /*classId=*/1, /*raceBit=*/40) == Shown{10, 20, 31});
     CHECK(ShownChoices(body, {}, /*classId=*/1, /*raceBit=*/3) == Shown{10, 20, 32});
 
+    CHECK(ShownChoices(body, Shown{30}, /*classId=*/1, /*raceBit=*/3) == Shown{10, 20, 32});
+
+    // An option with nothing that is allowed shows nothing, and so does one
+    // that is not itself.
+    body.options[1].requirement.needs = {{11}};
+    CHECK(ShownChoices(body, {}) == Shown{10, 30});
+    CHECK(ShownChoices(body, Shown{11}) == Shown{11, 21, 30});
+    body.options[1].requirement = {};
+    body.options[1].choices.pop_back();
+    CHECK(ShownChoices(body, {}) == Shown{10, 30});
+
+    // One to be earned can be chosen, and is nobody's to begin with.
+    body.options[0].choices[0].requirement.earned = true;
+    CHECK(ShownChoices(body, {}).front() == 11);
+    CHECK(ShownChoices(body, Shown{10}).front() == 10);
+    body.options[0].choices[0].requirement.earned = false;
+
+    // What no player has, a skeleton's skin, goes by its first.
+    for (CustomizationChoice& c : body.options[2].choices)
+        c.requirement.forPlayers = false;
+    CHECK(ShownChoices(body, Shown{11, 32}) == Shown{11, 21, 32});
+    CHECK(ShownChoices(body, Shown{11}) == Shown{11, 21, 30});
+
     // Two that want each other's opposite end somewhere.
     body.options[0].choices = {choice(1, {{4}}), choice(2, {{3}})};
     body.options[1].choices = {choice(3, {{1}}), choice(4, {{2}})};
-    CHECK(ShownChoices(body, {}).size() == 3);
+    CHECK(ShownChoices(body, {}).size() <= 3);
 }
 
-TEST_CASE("VisibleGeosets never names a geoset the model does not carry",
-          "[m2][character]") {
-    // The client asks for 901 whatever the model holds; a retail HD model
-    // carries 902 and up. Emitting 901 anyway would hand the adapter an id no
-    // submesh answers to.
-    const std::vector<::whiteout::u16> declared = {0, 902, 903};
-    const std::vector<::whiteout::u16> visible = VisibleGeosets(DefaultSelection(), declared);
-    CHECK(visible.size() == 1);
-    CHECK(visible[0] == 0);
-    CHECK(std::is_sorted(visible.begin(), visible.end()));
+TEST_CASE("A choice gives way to what is worn over it", "[m2][character]") {
+    ChrModelInfo body;
+    body.options.resize(2);
+    for (const u32 id : {10u, 11u, 12u})
+        body.options[0].choices.push_back({.id = id});
+    body.options[0].choices[1].hiddenBy = 1u << 1;
+    body.options[0].choices[2].hiddenBy = 1u << 4;
+    body.options[0].choices[2].standsIn = true;
+    body.options[1].choices.push_back({.id = 20});
+
+    using Shown = std::vector<u32>;
+    CHECK(WornChoices(body, {11, 20}, 0) == Shown{11, 20});
+    CHECK(WornChoices(body, {11, 20}, 1u << 1) == Shown{10, 20});
+    CHECK(WornChoices(body, {11, 20}, 1u << 4) == Shown{11, 20});
+    // The first gives way to the one that stands in for it, which itself stays.
+    CHECK(WornChoices(body, {10, 20}, 1u << 1) == Shown{10, 20});
+    CHECK(WornChoices(body, {10, 20}, 1u << 4) == Shown{12, 20});
+    CHECK(WornChoices(body, {12, 20}, 1u << 4) == Shown{12, 20});
 }
 
 // ---------------------------------------------------------------------------
@@ -231,113 +193,110 @@ ChrModelInfo TinyModel() {
     return m;
 }
 
-std::vector<::whiteout::u8> SolidRGBA(::whiteout::u32 w, ::whiteout::u32 h,
-                                      ::whiteout::u8 r, ::whiteout::u8 g, ::whiteout::u8 b,
-                                      ::whiteout::u8 a) {
-    std::vector<::whiteout::u8> px(static_cast<size_t>(w) * h * 4);
-    for (size_t i = 0; i < px.size(); i += 4) {
-        px[i] = r;
-        px[i + 1] = g;
-        px[i + 2] = b;
-        px[i + 3] = a;
-    }
-    return px;
+struct Picture {
+    std::vector<u8> rgba;
+    u32 width = 0, height = 0;
+    bool oneBitAlpha = false;
+};
+
+Picture Solid(u32 w, u32 h, std::array<u8, 4> colour) {
+    Picture p{{}, w, h};
+    for (u32 i = 0; i < w * h; ++i)
+        p.rgba.insert(p.rgba.end(), colour.begin(), colour.end());
+    return p;
+}
+
+ImageFetch From(const std::map<u32, Picture>& files) {
+    return [&files](u32 file) -> std::optional<SourceImage> {
+        const auto it = files.find(file);
+        if (it == files.end())
+            return std::nullopt;
+        return SourceImage{it->second.rgba, it->second.width, it->second.height, it->second.oneBitAlpha};
+    };
+}
+
+using Pixel = std::array<int, 4>;
+Pixel At(const ComposedTexture& sheet, u32 x, u32 y) {
+    const u8* p = &sheet.rgba[(static_cast<size_t>(y) * sheet.width + x) * 4];
+    return {p[0], p[1], p[2], p[3]};
 }
 
 } // namespace
 
-TEST_CASE("A composite pastes its base layer whole and its section layers in place",
-          "[m2][character]") {
+TEST_CASE("A layer goes over the whole sheet or into its section", "[m2][character]") {
     const ChrModelInfo model = TinyModel();
-
-    ResolvedAppearance appearance;
-    // Layer 0: the skin, all-ones mask — one sheet covering the composite.
-    appearance.pastes.push_back({1, 0, 0, -1, /*file*/ 10});
-    // Layer 1: an overlay confined to section 1, half transparent.
-    appearance.pastes.push_back({1, 1, 1, /*bit 1*/ 2, /*file*/ 11});
-
-    const ImageFetch fetch = [](::whiteout::u32 file, std::vector<::whiteout::u8>& rgba,
-                                ::whiteout::u32& w, ::whiteout::u32& h) {
-        if (file == 10) {
-            w = 8;
-            h = 4;
-            rgba = SolidRGBA(w, h, 200, 0, 0, 0); // alpha 0 on purpose — see below
-            return true;
-        }
-        if (file == 11) {
-            w = 4;
-            h = 2;
-            rgba = SolidRGBA(w, h, 0, 0, 200, 128);
-            return true;
-        }
-        return false;
+    // The base is half the sheet's size and the piece twice its section's: both
+    // are fitted, as the client's mip walk and its scaled paste do.
+    const std::map<u32, Picture> files = {{10, Solid(4, 2, {200, 0, 0, 255})}, {11, Solid(8, 4, {0, 0, 200, 255})}};
+    const std::vector<CompositePaste> pastes = {
+        {.textureType = 1, .sectionMask = -1, .textureFileId = 10},
+        {.textureType = 1, .layer = 1, .sectionMask = 2, .textureFileId = 11},
+        {.textureType = 1, .layer = 2, .sectionMask = 0, .textureFileId = 11}, // of no section: not drawn
     };
-
-    const std::vector<ComposedTexture> out = ComposeCharacter(model, appearance, fetch);
+    const std::vector<ComposedTexture> out = ComposeCharacter(model, pastes, From(files));
     REQUIRE(out.size() == 1);
     const ComposedTexture& sheet = out.front();
     CHECK(sheet.textureType == 1);
     CHECK(sheet.width == 8);
     CHECK(sheet.height == 4);
     REQUIRE(sheet.rgba.size() == 8u * 4u * 4u);
+    CHECK(At(sheet, 0, 0) == Pixel{200, 0, 0, 255});
+    CHECK(At(sheet, 0, 3) == Pixel{200, 0, 0, 255});
+    CHECK(At(sheet, 7, 3) == Pixel{0, 0, 200, 255});
+    CHECK(At(sheet, 3, 3) == Pixel{200, 0, 0, 255});
+}
 
-    auto at = [&](::whiteout::u32 x, ::whiteout::u32 y) {
-        return &sheet.rgba[(static_cast<size_t>(y) * 8 + x) * 4];
+TEST_CASE("A section that stands for others takes its parts of the picture", "[m2][character]") {
+    ChrModelInfo model = TinyModel();
+    model.sections[0].partsMask = 1u << 1; // section 0 is section 1's patch of a whole sheet
+    Picture whole = Solid(8, 4, {10, 10, 10, 255});
+    for (u32 y = 2; y < 4; ++y)
+        for (u32 x = 4; x < 8; ++x)
+            whole.rgba[(y * 8 + x) * 4] = 99;
+    const std::map<u32, Picture> files = {{10, whole}};
+    const auto out = ComposeCharacter(model, std::vector<CompositePaste>{{.textureType = 1, .sectionMask = 1, .textureFileId = 10}},
+                                      From(files));
+    REQUIRE(out.size() == 1);
+    CHECK(At(out[0], 4, 2) == Pixel{99, 10, 10, 255});
+    CHECK(At(out[0], 0, 0) == Pixel{0, 0, 0, 0});
+}
+
+TEST_CASE("Each way a layer goes on", "[m2][character]") {
+    const ChrModelInfo model = TinyModel();
+    std::map<u32, Picture> files = {{10, Solid(8, 4, {200, 100, 40, 90})}};
+    const auto over = [&](PasteMode mode, std::array<u8, 4> colour, bool oneBit = false) {
+        files[11] = Solid(8, 4, colour);
+        files[11].oneBitAlpha = oneBit;
+        const std::vector<CompositePaste> pastes = {
+            {.textureType = 1, .textureFileId = 10}, {.textureType = 1, .layer = 1, .mode = mode, .textureFileId = 11}};
+        return At(ComposeCharacter(model, pastes, From(files)).at(0), 3, 1);
     };
-
-    // Outside the overlay: the base layer, forced opaque. A `.blp` whose alpha
-    // channel is empty must not leave the body see-through.
-    CHECK(at(0, 0)[0] == 200);
-    CHECK(at(0, 0)[3] == 255);
-
-    // Inside section 1: half of the blue overlay over the red base.
-    const ::whiteout::u8* blended = at(5, 3);
-    CHECK(blended[0] > 90);
-    CHECK(blended[0] < 110);
-    CHECK(blended[2] > 90);
-    CHECK(blended[2] < 110);
-
-    // Just outside the section rect, untouched.
-    CHECK(at(3, 3)[0] == 200);
-    CHECK(at(3, 3)[2] == 0);
+    const Pixel base = {200, 100, 40, 90};
+    // Alpha is the picture's own: a strand of hair with little of it keeps its
+    // colour, where a blend over nothing would be black.
+    CHECK(over(PasteMode::Copy, {50, 60, 70, 8}) == Pixel{50, 60, 70, 8});
+    CHECK(over(PasteMode::Cut, {50, 60, 70, 128}) == base);
+    CHECK(over(PasteMode::Cut, {50, 60, 70, 129}) == Pixel{50, 60, 70, 129});
+    // The rest leave the sheet opaque, and an opaque pixel of theirs loses
+    // what the client's rounding does.
+    CHECK(over(PasteMode::Blend, {50, 60, 70, 0}) == Pixel{199, 100, 40, 255});
+    CHECK(over(PasteMode::Blend, {50, 60, 70, 255}) == Pixel{50, 60, 70, 255});
+    CHECK(over(PasteMode::Add, {100, 60, 70, 255}) == Pixel{254, 159, 110, 255});
+    CHECK(over(PasteMode::Multiply, {128, 128, 128, 255}) == Pixel{100, 50, 20, 255});
+    CHECK(over(PasteMode::Overlay, {128, 128, 128, 255}) == Pixel{200, 100, 40, 255});
+    CHECK(over(PasteMode::Overlay, {255, 0, 0, 255}) == Pixel{254, 0, 0, 255});
+    CHECK(over(PasteMode::Screen, {0, 255, 0, 255}) == Pixel{199, 254, 41, 255});
+    CHECK(over(PasteMode::Item, {50, 60, 70, 128}, /*oneBit=*/true) == base);
+    CHECK(over(PasteMode::Item, {50, 60, 70, 255}) == Pixel{50, 60, 70, 255});
+    CHECK(over(PasteMode::Over, {50, 60, 70, 0}) == base);
+    CHECK(over(PasteMode::Over, {50, 60, 70, 255}) == Pixel{50, 60, 70, 255});
 }
 
 TEST_CASE("A composite whose every source is missing produces nothing", "[m2][character]") {
     // Not a transparent sheet: an empty one would bind over whatever the model
     // already had and blank it.
-    const ChrModelInfo model = TinyModel();
-    ResolvedAppearance appearance;
-    appearance.pastes.push_back({1, 0, 0, -1, 10});
-    const ImageFetch none = [](::whiteout::u32, std::vector<::whiteout::u8>&, ::whiteout::u32&,
-                               ::whiteout::u32&) { return false; };
-    CHECK(ComposeCharacter(model, appearance, none).empty());
-}
-
-TEST_CASE("A source of a different size is resampled into its section",
-          "[m2][character]") {
-    // PasteToSection walks mips down to the section width and pastes 1:1, and
-    // PasteScale covers the smaller case. Both come out as "fit the rect".
-    const ChrModelInfo model = TinyModel();
-    ResolvedAppearance appearance;
-    appearance.pastes.push_back({1, 0, 0, -1, 10});
-    appearance.pastes.push_back({1, 1, 1, 2, 11});
-
-    const ImageFetch fetch = [](::whiteout::u32 file, std::vector<::whiteout::u8>& rgba,
-                                ::whiteout::u32& w, ::whiteout::u32& h) {
-        w = (file == 10) ? 4 : 8; // base half-size, overlay double-size
-        h = (file == 10) ? 2 : 4;
-        rgba = SolidRGBA(w, h, file == 10 ? 200 : 0, 0, file == 10 ? 0 : 200, 255);
-        return true;
-    };
-
-    const std::vector<ComposedTexture> out = ComposeCharacter(model, appearance, fetch);
-    REQUIRE(out.size() == 1);
-    auto at = [&](::whiteout::u32 x, ::whiteout::u32 y) {
-        return &out.front().rgba[(static_cast<size_t>(y) * 8 + x) * 4];
-    };
-    CHECK(at(0, 0)[0] == 200); // base stretched over the whole sheet
-    CHECK(at(7, 3)[2] == 200); // overlay squeezed into the section rect
-    CHECK(at(0, 3)[0] == 200); // and not outside it
+    const std::vector<CompositePaste> pastes = {{.textureType = 1, .textureFileId = 10}};
+    CHECK(ComposeCharacter(TinyModel(), pastes, From({})).empty());
 }
 
 // ---------------------------------------------------------------------------

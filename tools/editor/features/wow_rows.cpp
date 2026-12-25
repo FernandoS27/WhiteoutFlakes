@@ -337,7 +337,7 @@ std::vector<WowWardrobe::RaceRow> WowRaces(const Catalog& catalog, const wow::Ch
             continue;
         }
         out.push_back({static_cast<i32>(race.id), race.name,
-                       catalog.PieceHandle(catalog.Roster().Portrait(race, sex)), race.side});
+                       catalog.PieceHandle(catalog.Roster().Portrait(race.file, sex)), race.side});
     }
     std::stable_sort(out.begin(), out.end(), [](const auto& a, const auto& b) {
         return a.side != b.side ? a.side < b.side : a.name < b.name;
@@ -351,20 +351,20 @@ WowWardrobe::FormRow WowOtherForm(const Catalog& catalog, const wow::RosterRace&
     if (!other)
         return row;
     const bool named = other->file != race.file;
-    row.word = named ? Lower(other->file) : "visage";
+    row.word = named ? Lower(other->file) : kWowVisage;
     row.name = other->name;
     // A Worgen's is a Human to a player, whatever the tables have for it.
     for (const wow::RosterRace& r : catalog.Roster().races)
         if (named && r.playable && r.file == other->file)
             row.name = r.name;
-    row.icon = catalog.PieceHandle(catalog.Roster().Portrait(named ? *other : race, sex));
+    row.icon = catalog.PieceHandle(catalog.Roster().Portrait(named ? other->file : race.file + kWowVisage, sex));
     return row;
 }
 
 std::vector<WowWardrobe::FormRow> WowForms(const Catalog& catalog, const wow::ChrCustomizationTable& tables,
                                            const wow::RosterRace& race, u32 sex, u32 classId) {
     std::vector<WowWardrobe::FormRow> out;
-    out.push_back({{}, race.name, catalog.PieceHandle(catalog.Roster().Portrait(race, sex))});
+    out.push_back({{}, race.name, catalog.PieceHandle(catalog.Roster().Portrait(race.file, sex))});
     if (race.otherForm != 0 && WowBodyFor(catalog.Roster(), tables, race.id, 0, true))
         out.push_back(WowOtherForm(catalog, race, sex));
     std::vector<const wow::RosterGroup*> animals;
@@ -380,26 +380,35 @@ std::vector<WowWardrobe::FormRow> WowForms(const Catalog& catalog, const wow::Ch
     return out;
 }
 
+std::vector<const wow::CustomizationChoice*> WowOffered(const wow::CustomizationOption& option, const WowWorn& worn,
+                                                        i32 raceBit, std::span<const u32> shown) {
+    std::vector<const wow::CustomizationChoice*> out;
+    if (option.requirement.Met(worn.classId, raceBit, shown))
+        for (const wow::CustomizationChoice& choice : option.choices)
+            if (choice.requirement.Met(worn.classId, raceBit, shown))
+                out.push_back(&choice);
+    return out;
+}
+
 namespace {
 
-/// @p option as the panel has it, with the choices of @p classId.
-WowWardrobe::BodyOption RowOf(const wow::CustomizationOption& option, std::span<const u32> shown, u32 classId) {
+/// @p option as the panel has it.
+WowWardrobe::BodyOption RowOf(const wow::CustomizationOption& option, const WowWorn& worn, i32 raceBit,
+                              std::span<const u32> shown) {
     WowWardrobe::BodyOption row;
     row.id = option.id;
     row.name = std::string(WowPlainName(option.name));
     row.group = option.categoryId;
     row.now = -1;
-    for (const wow::CustomizationChoice& choice : option.choices) {
-        if (!choice.requirement.Allows(classId))
-            continue;
+    for (const wow::CustomizationChoice* choice : WowOffered(option, worn, raceBit, shown)) {
         Cell c;
-        c.id = static_cast<i32>(choice.id);
-        c.name = choice.name;
-        for (const u32 argb : choice.swatch)
+        c.id = static_cast<i32>(choice->id);
+        c.name = choice->name;
+        for (const u32 argb : choice->swatch)
             if (argb != 0)
                 c.swatch[c.swatches++] = {static_cast<u8>(argb >> 16), static_cast<u8>(argb >> 8),
                                           static_cast<u8>(argb), 255};
-        if (std::find(shown.begin(), shown.end(), choice.id) != shown.end())
+        if (std::find(shown.begin(), shown.end(), choice->id) != shown.end())
             row.now = static_cast<i32>(row.choices.size());
         row.choices.push_back(std::move(c));
     }
@@ -410,20 +419,20 @@ WowWardrobe::BodyOption RowOf(const wow::CustomizationOption& option, std::span<
 } // namespace
 
 std::vector<WowWardrobe::BodyOption> WowBodyOptions(const wow::CharacterRoster& roster, const wow::ChrModelInfo& body,
-                                                    const WowWorn& worn) {
+                                                    const WowWorn& worn, i32 raceBit) {
     struct Sorted {
         i32 group;
         u32 order;
         WowWardrobe::BodyOption option;
     };
     std::vector<Sorted> found;
-    const std::vector<u32> shown = wow::ShownChoices(body, worn.choices, worn.classId);
+    const std::vector<u32> shown = wow::ShownChoices(body, worn.choices, worn.classId, raceBit);
     for (const wow::CustomizationOption& option : body.options) {
         const wow::RosterGroup* group = roster.Group(option.categoryId);
         // An animal's own are there while it is one.
         if (group && group->form != 0)
             continue;
-        WowWardrobe::BodyOption row = RowOf(option, shown, worn.classId);
+        WowWardrobe::BodyOption row = RowOf(option, worn, raceBit, shown);
         if (row.choices.size() < 2)
             continue;
         found.push_back({group ? group->order : 0x7FFFFFFF, option.orderIndex, std::move(row)});
@@ -444,41 +453,15 @@ std::vector<WowWardrobe::BodyOption> WowFormOptions(const wow::CharacterRoster& 
                                     [&](const wow::RosterGroup& g) { return g.form == form; });
     const std::vector<u32> shown = wow::ShownChoices(animal, worn.choices, worn.classId, raceBit);
     for (const wow::CustomizationOption& option : animal.options) {
-        // What goes with another look does nothing on this one.
-        if (option.settled || !option.requirement.Fits(shown))
+        if (option.settled)
             continue;
-        WowWardrobe::BodyOption row = RowOf(option, shown, worn.classId);
+        WowWardrobe::BodyOption row = RowOf(option, worn, raceBit, shown);
         // The tables scatter one animal over groups of the body's.
         row.group = group != roster.groups.end() ? group->id : 0;
-        if (out.empty()) {
-            // The looks: each race has its "White", and its own come first.
-            const auto requirementOf = [&](const Cell& c) -> const wow::ChoiceRequirement& {
-                return std::find_if(option.choices.begin(), option.choices.end(), [&](const auto& choice) {
-                           return choice.id == static_cast<u32>(c.id);
-                       })->requirement;
-            };
-            const i32 now = row.now >= 0 ? row.choices[static_cast<usize>(row.now)].id : -1;
-            std::stable_partition(row.choices.begin(), row.choices.end(), [&](const Cell& c) {
-                return requirementOf(c).AllowsRace(raceBit);
-            });
-            std::map<std::string, usize> named;
-            for (const Cell& c : row.choices)
-                ++named[c.name];
-            for (Cell& c : row.choices) {
-                c.swatches = 0; // By name: half of them have no colour.
-                if (named[c.name] < 2)
-                    continue;
-                const wow::ChoiceRequirement& r = requirementOf(c);
-                const auto of = std::find_if(roster.races.begin(), roster.races.end(), [&](const wow::RosterRace& race) {
-                    return race.bit >= 0 && r.raceMask != 0 && r.AllowsRace(race.bit);
-                });
-                if (of != roster.races.end())
-                    c.name = i18n::Formatted("wow_wardrobe.look_of", c.name, of->name);
-            }
-            for (usize i = 0; i < row.choices.size(); ++i)
-                if (row.choices[i].id == now)
-                    row.now = static_cast<i32>(i);
-        }
+        // The looks go by name: half of them have no colour.
+        if (out.empty())
+            for (Cell& c : row.choices)
+                c.swatches = 0;
         if (row.choices.size() > 1)
             out.push_back(std::move(row));
     }
@@ -499,7 +482,7 @@ std::vector<WowWardrobe::Group> WowGroups(const Catalog& catalog, std::span<cons
     return out;
 }
 
-WowWorn WowCarriedOver(const WowWorn& worn, const wow::ChrModelInfo& from, const wow::ChrModelInfo& to) {
+WowWorn WowCarriedOver(const WowWorn& worn, const wow::ChrModelInfo& from, const wow::ChrModelInfo& to, i32 raceBit) {
     WowWorn out = worn;
     for (const wow::CustomizationOption& option : from.options)
         WowChoose(out, from, option, 0);
@@ -510,17 +493,33 @@ WowWorn WowCarriedOver(const WowWorn& worn, const wow::ChrModelInfo& from, const
         const wow::CustomizationChoice* made = was != from.options.end() ? WowMadeOf(worn, *was) : nullptr;
         if (!made)
             continue;
+        const auto offered =
+            WowOffered(option, out, raceBit, wow::ShownChoices(to, out.choices, out.classId, raceBit));
         const auto place = static_cast<usize>(made - was->choices.data());
-        const auto named = std::find_if(option.choices.begin(), option.choices.end(), [&](const auto& c) {
-            return !c.name.empty() && c.name == made->name;
+        auto now = std::find_if(offered.begin(), offered.end(), [&](const wow::CustomizationChoice* c) {
+            return !c->name.empty() && c->name == made->name;
         });
-        const wow::CustomizationChoice* now = named != option.choices.end()   ? &*named
-                                              : place < option.choices.size() ? &option.choices[place]
-                                                                              : nullptr;
-        if (now && now->requirement.Allows(worn.classId))
-            WowChoose(out, to, option, now->id);
+        if (now == offered.end() && place < option.choices.size())
+            now = std::find(offered.begin(), offered.end(), &option.choices[place]);
+        if (now != offered.end())
+            WowChoose(out, to, option, (*now)->id, raceBit);
     }
     return out;
+}
+
+void WowRollBody(WowWorn& worn, const wow::ChrModelInfo& body, i32 raceBit, std::mt19937& dice) {
+    std::vector<u32> rolled(body.options.size(), 0);
+    // Once more for what a later one put out of place or brought.
+    for (int pass = 0; pass < 2; ++pass)
+        for (usize i = 0; i < body.options.size(); ++i) {
+            const wow::CustomizationOption& option = body.options[i];
+            const std::vector<u32> shown = wow::ShownChoices(body, worn.choices, worn.classId, raceBit);
+            if (option.settled || std::find(shown.begin(), shown.end(), rolled[i]) != shown.end())
+                continue;
+            const auto offered = WowOffered(option, worn, raceBit, shown);
+            rolled[i] = offered.size() > 1 ? offered[dice() % offered.size()]->id : 0;
+            WowChoose(worn, body, option, rolled[i], raceBit);
+        }
 }
 
 void WowDropBarred(WowWorn& worn, const wow::ChrModelInfo& body) {

@@ -34,6 +34,9 @@ namespace whiteout::flakes {
 /// character whose two differ.
 inline constexpr i32 kWowMainHand = 11, kWowOffHand = 12, kWowLeftShoulder = 13;
 inline constexpr usize kWowPlaces = 14;
+/// The word of a Dracthyr's other form, and what its portraits have after the
+/// race's name.
+inline constexpr const char* kWowVisage = "visage";
 /// The game's words for the places, in their numbers' order, then an enchant's.
 inline constexpr std::array<std::string_view, 15> kWowGlyphs = {
     "head",  "shoulders", "shirt", "chest",  "waist",    "legs",    "feet",      "wrist",

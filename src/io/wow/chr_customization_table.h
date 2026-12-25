@@ -69,6 +69,9 @@ namespace whiteout::flakes::io::wow {
 struct TextureSection {
     u32 sectionType = 0;
     u32 x = 0, y = 0, w = 0, h = 0;
+    /// Not 0: a bit per section it stands for, each of which takes its own part
+    /// of a picture that is the whole sheet's.
+    u32 partsMask = 0;
 };
 
 /// One composite texture a model wants, from ChrModelMaterial. `textureType` is
@@ -78,16 +81,30 @@ struct CompositeTarget {
     u32 width = 0, height = 0;
 };
 
+/// How a picture goes on a sheet: ChrModelTextureLayer.BlendMode, as
+/// `sub_140313350` has them. Those not listed no layer uses.
+enum class PasteMode : u8 {
+    Copy = 1, ///< Alpha and all.
+    Cut = 2,  ///< A copy of what is more than half opaque.
+    Add = 3,
+    Multiply = 4,
+    Overlay = 6,
+    Screen = 7,
+    Blend = 9,
+    Item = 15, ///< Cut for a picture with one bit of alpha, else Blend.
+    Over = 16, ///< Blend on a sheet that is itself see-through.
+};
+
 /// One layer of one composite, from ChrModelTextureLayer. Ordered by `layer`.
 ///
-/// `sectionMask` is a bit per section type. Exactly one bit means "this layer's
-/// texture is that section's rect"; all-ones means "the whole sheet", which is
-/// how the base skin arrives as a single 2048×1024 file rather than eight
-/// pieces the way Warlords pasted it.
+/// `sectionMask` is a bit per section type. A bit means "this layer's texture
+/// is that section's rect"; all-ones means "the whole sheet", which is how the
+/// base skin arrives as a single 2048×1024 file rather than eight pieces the
+/// way Warlords pasted it. With none the layer is not drawn.
 struct CompositeLayer {
     u32 textureType = 0;
     u32 layer = 0;
-    u32 blendMode = 0;
+    PasteMode mode = PasteMode::Copy;
     u32 target = 0; ///< ChrModelTextureTargetID; matched against a material.
     i64 sectionMask = -1;
     /// A bit per WornSlot whose pictures this sheet takes, on a body whose skin
@@ -100,6 +117,9 @@ struct CompositeLayer {
 struct ChoiceRequirement {
     /// Bit 0: a player may have it. Clear, only the game's own characters do.
     bool forPlayers = true;
+    /// By an achievement, a quest or an item's look. A viewer has no account to
+    /// ask, so it bars nobody; but it is not what a new character shows.
+    bool earned = false;
     i32 classMask = -1; ///< A bit per ChrClasses id, from bit 0 for class 1.
     u64 raceMask = 0;   ///< A bit per RosterRace::bit; 0 for every race.
     /// Of each of these lists one choice has to be shown beside it.
@@ -114,6 +134,9 @@ struct ChoiceRequirement {
     }
     /// Whether it goes with the choices @p shown.
     bool Fits(std::span<const u32> shown) const;
+    bool Met(u32 classId, i32 raceBit, std::span<const u32> shown) const {
+        return Allows(classId) && AllowsRace(raceBit) && Fits(shown);
+    }
 };
 
 /// One pickable value inside one option.
@@ -125,6 +148,11 @@ struct CustomizationChoice {
     /// The swatch, 0xAARRGGBB, one or two halves; 0 where there is none.
     std::array<u32, 2> swatch{};
     ChoiceRequirement requirement;
+    /// ChrCustomizationVisReq: a bit per WornSlot it does not show with. The
+    /// option's first shows instead; or, with @ref standsIn, it is this one
+    /// that shows instead of the first.
+    u32 hiddenBy = 0;
+    bool standsIn = false;
 };
 
 /// One customisation axis of one model: "Hair Style", "Skin Color".
@@ -147,6 +175,9 @@ struct CustomizationOption {
 /// is how the table says so.
 struct ChoiceElement {
     u32 relatedChoiceId = 0;
+    /// The row of the geoset, the material or the skinned model it is, which
+    /// settles which of two is used (@ref ChosenElements).
+    u32 row = 0;
     i32 geoset = -1;        ///< skinSectionId, or -1.
     /// What @ref geoset's group shows once something worn turns it off; -1
     /// leaves that to the client's own table.
@@ -165,7 +196,6 @@ struct ChoiceElement {
     u32 skinnedModelFileId = 0;
     i32 skinnedGeoset = -1; ///< skinSectionId inside that model, or -1.
     i8 skinnedWhenOff = -1; ///< As @ref geosetWhenOff, for @ref skinnedGeoset.
-    u8 skinnedFlags = 0;    ///< 0x1: the body keeps its own geoset of the group.
     /// ChrCustItemGeoModify: with this choice, a worn item that asks group
     /// `modifyGroup` for `modifyFrom` gets `modifyTo`. -1 where there is none.
     i8 modifyGroup = -1;

@@ -298,46 +298,56 @@ TEST_CASE("a druid's animals", "[wow][wardrobe][install]") {
     CHECK(WowForms(catalog, in->bodies, *elf, 0, kWarrior).empty());
     const auto forms = WowForms(catalog, in->bodies, *elf, 0, kWowDruid);
     CHECK(forms.size() == 8);
-    WowWorn worn;
-    worn.classId = kWowDruid;
-    for (const auto& row : forms) {
-        if (row.word.empty())
-            continue;
-        INFO(row.word);
-        CHECK(!row.name.empty());
-        const u32 form = WowFormOf(row.word);
-        const wow::ChrModelInfo* animal = in->bodies.ModelForForm(form);
-        REQUIRE(animal);
-        const auto options = WowFormOptions(catalog.Roster(), *animal, form, worn, elf->bit);
-        REQUIRE(!options.empty());
-        const auto& looks = options.front();
-        CHECK(looks.now >= 0);
-        std::set<std::string> names;
-        std::set<u32> displays;
-        usize own = 0;
-        for (const auto& cell : looks.choices) {
-            INFO(cell.name);
-            CHECK(names.insert(cell.name).second);
-            WowWorn as = worn;
-            for (const auto& option : animal->options)
-                if (option.id == looks.id)
-                    WowChoose(as, *animal, option, static_cast<u32>(cell.id), elf->bit);
-            const auto shown = wow::ShownChoices(*animal, as.choices, as.classId, elf->bit);
-            CHECK(std::find(shown.begin(), shown.end(), static_cast<u32>(cell.id)) != shown.end());
-            const wow::CreatureLook* creature = wow::CreatureLookOf(in->bodies, shown);
-            const auto rows = WowFormOptions(catalog.Roster(), *animal, form, as, elf->bit);
-            if (!creature) {
-                // Its own model, and the only look with something more to choose.
-                ++own;
-                CHECK(rows.size() > 1);
+    // Night Elf, Tauren, Troll, Worgen, Highmountain, Zandalari, Kul Tiran, Haranir.
+    constexpr u32 kHaranir = 86;
+    for (const u32 raceId : {4u, 6u, 8u, 22u, 28u, 31u, 32u, kHaranir}) {
+        const wow::RosterRace* race = catalog.Roster().Race(raceId);
+        REQUIRE(race);
+        INFO(race->name);
+        WowWorn worn;
+        worn.classId = kWowDruid;
+        for (const auto& row : WowForms(catalog, in->bodies, *race, 0, kWowDruid)) {
+            const u32 form = WowFormOf(row.word);
+            if (form == 0)
                 continue;
+            INFO(row.word);
+            CHECK(!row.name.empty());
+            const wow::ChrModelInfo* animal = in->bodies.ModelForForm(form);
+            REQUIRE(animal);
+            const auto options = WowFormOptions(catalog.Roster(), *animal, form, worn, race->bit);
+            // One treant is all most of them have.
+            CHECK((!options.empty() || row.word == "treant"));
+            if (options.empty())
+                continue;
+            const auto& looks = options.front();
+            CHECK(looks.now >= 0);
+            std::set<std::string> names;
+            std::set<u32> displays;
+            usize own = 0;
+            for (const auto& cell : looks.choices) {
+                INFO(cell.name);
+                CHECK(names.insert(cell.name).second);
+                WowWorn as = worn;
+                for (const auto& option : animal->options)
+                    if (option.id == looks.id)
+                        WowChoose(as, *animal, option, static_cast<u32>(cell.id), race->bit);
+                const auto shown = wow::ShownChoices(*animal, as.choices, as.classId, race->bit);
+                CHECK(std::find(shown.begin(), shown.end(), static_cast<u32>(cell.id)) != shown.end());
+                const wow::CreatureLook* creature = wow::CreatureLookOf(in->bodies, shown);
+                if (!creature) {
+                    // Its own model, and the only look with something more to choose.
+                    ++own;
+                    CHECK(WowFormOptions(catalog.Roster(), *animal, form, as, race->bit).size() > 1);
+                    continue;
+                }
+                CHECK(creature->modelFileId != 0);
+                CHECK(displays.insert(creature->displayId).second);
             }
-            CHECK(creature->modelFileId != 0);
-            CHECK(displays.insert(creature->displayId).second);
+            // That model is a Haranir's, but for the moonkin.
+            CHECK(own == (raceId == kHaranir || row.word == "moonkin" ? 1 : 0));
+            std::printf("[wow-wardrobe] %-20s %-8s %2zu looks, first: %s\n", race->name.c_str(), row.word.c_str(),
+                        looks.choices.size(), looks.choices[static_cast<usize>(std::max(looks.now, 0))].name.c_str());
         }
-        CHECK(own == 1);
-        std::printf("[wow-wardrobe] %-8s %2zu looks, first of a Night Elf's: %s\n", row.word.c_str(),
-                    looks.choices.size(), looks.choices[static_cast<usize>(std::max(looks.now, 0))].name.c_str());
     }
 
     // By words, and a bear keeps its look while the druid wears something else.
@@ -351,5 +361,64 @@ TEST_CASE("a druid's animals", "[wow][wardrobe][install]") {
     CHECK(WowWords(catalog, who, bear, bodies) == words);
     const wow::ChrModelInfo* troll = in->bodies.ModelForRace(8, 0);
     REQUIRE(troll);
-    CHECK(WowCarriedOver(bear, *body, *troll).choices == bear.choices);
+    CHECK(WowCarriedOver(bear, *body, *troll, -1).choices == bear.choices);
+}
+
+TEST_CASE("the panel offers what the game allows", "[wow][wardrobe][install]") {
+    Install* in = Open();
+    if (!in)
+        return;
+    const wow::CharacterRoster& roster = in->catalog->Roster();
+    std::mt19937 random(5);
+    usize options = 0;
+    for (const wow::RosterRace& race : roster.races)
+        for (const u32 sex : {0u, 1u}) {
+            const wow::ChrModelInfo* body = race.playable ? in->bodies.ModelForRace(race.id, sex) : nullptr;
+            if (!body)
+                continue;
+            for (const wow::CompositeLayer& layer : body->layers) {
+                INFO(race.name << ' ' << sex << " layer " << layer.layer);
+                // The lowest of the skin's is laid down whole, under all else.
+                if (layer.textureType == 1 && layer.layer == 0)
+                    CHECK(layer.mode == wow::PasteMode::Copy);
+                CHECK(static_cast<int>(layer.mode) != 0);
+            }
+            for (const wow::RosterClass& cls : roster.classes) {
+                INFO(race.name << ' ' << sex << ' ' << cls.name);
+                WowWorn worn;
+                worn.classId = cls.id;
+                WowRollBody(worn, *body, race.bit, random);
+                const auto shown = wow::ShownChoices(*body, worn.choices, worn.classId, race.bit);
+                for (const u32 made : worn.choices)
+                    CHECK(std::find(shown.begin(), shown.end(), made) != shown.end());
+                for (const auto& row : WowBodyOptions(roster, *body, worn, race.bit)) {
+                    INFO(row.name);
+                    ++options;
+                    REQUIRE(row.now >= 0);
+                    CHECK(row.choices.size() > 1);
+                    // Any of them can be picked, and shows.
+                    WowWorn as = worn;
+                    const i32 pick = row.choices[random() % row.choices.size()].id;
+                    for (const auto& option : body->options)
+                        if (option.id == row.id)
+                            WowChoose(as, *body, option, static_cast<u32>(pick), race.bit);
+                    const auto then = wow::ShownChoices(*body, as.choices, as.classId, race.bit);
+                    CHECK(std::find(then.begin(), then.end(), static_cast<u32>(pick)) != then.end());
+                }
+            }
+        }
+    CHECK(options > 1000);
+
+    // A death knight's eyes are of one colour, and nobody else's of that.
+    const auto eyes = [&](u32 classId) {
+        const wow::ChrModelInfo* human = in->bodies.ModelForRace(1, 0);
+        WowWorn worn;
+        worn.classId = classId;
+        for (const auto& row : WowBodyOptions(roster, *human, worn, 0))
+            if (row.id == 463)
+                return row.choices.size();
+        return usize{0};
+    };
+    CHECK(eyes(6) == 0);
+    CHECK(eyes(1) > 10);
 }

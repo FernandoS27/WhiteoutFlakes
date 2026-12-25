@@ -72,7 +72,8 @@ void WowBodyPanel::BuildWho(WowWardrobe& wardrobe) {
     const auto now = std::find_if(races.begin(), races.end(), [&](const auto& r) { return r.id == race; });
 
     const ImGuiStyle& style = ImGui::GetStyle();
-    const f32 side = std::floor(ImGui::GetFrameHeight() * 3.0f + style.ItemSpacing.y * 2.0f);
+    const f32 sign = std::floor(ImGui::GetFontSize() * 2.4f);
+    const f32 side = std::floor(ImGui::GetFrameHeight() * 2.0f + sign + style.ItemSpacing.y * 2.0f);
     const ImVec2 lo = ImGui::GetCursorScreenPos();
     ImGui::Dummy(ImVec2(side, side));
     if (now != races.end())
@@ -89,11 +90,23 @@ void WowBodyPanel::BuildWho(WowWardrobe& wardrobe) {
     ImGui::SameLine();
     WardrobeFollowButton(ctx_, wardrobe, -1);
 
-    static constexpr const char* kBodies[] = {"wow_wardrobe.body.1", "wow_wardrobe.body.2"};
-    ImGui::BeginDisabled(!wardrobe.TwoBodies());
-    if (const i32 to = WardrobeSegments("##wowbody", kBodies, 2, body2 ? 1 : 0, width); to >= 0)
+    // The game has no name for the two but its signs.
+    static constexpr const char* kBodies[] = {"wardrobe.male", "wardrobe.female"};
+    ui::IconGridSpec signs;
+    signs.id = "##wowbody";
+    signs.count = 2;
+    signs.chosen = body2 ? 1 : 0;
+    signs.cell = ImVec2(sign, sign);
+    signs.at = [&](i32 i) {
+        ui::GridCell cell;
+        cell.picture = icons_.Find(wardrobe.BodySign(i == 1, i == signs.chosen));
+        cell.text = cell.picture.width == 0 ? i18n::tr(kBodies[i]) : nullptr;
+        return cell;
+    };
+    signs.tip = [](i32 i) { ui::Tooltip(i18n::tr(kBodies[i])); };
+    // Also where the two share a body: a Dracthyr's Visage goes by it.
+    if (const i32 to = ui::IconGrid(signs); to >= 0 && to != signs.chosen)
         wardrobe.SetBody(race, to == 1);
-    ImGui::EndDisabled();
 
     rows.clear();
     const std::vector<Wardrobe::ClassRow> classes = wardrobe.Classes();
@@ -187,17 +200,24 @@ void WowBodyPanel::BuildOption(WowWardrobe& wardrobe, const BodyOption& option, 
         row.heading = option.now < 0 ? option.name
                                      : i18n::Formatted("app.label_value", option.name, nameOf(static_cast<usize>(option.now)));
         row.side = shown == Shown::Colours ? 1.9f : 2.4f;
+        const f32 around = std::floor(ImGui::GetFontSize() * 0.5f);
+        // A pattern or a "None" among the colours is a word, and has room for one.
+        if (shown == Shown::Colours)
+            for (const Cell& c : cells)
+                if (c.swatches == 0)
+                    row.side = std::max(row.side, std::min((ImGui::CalcTextSize(c.name.c_str()).x + around) /
+                                                               ImGui::GetFontSize(), 3.6f));
         row.counted = true;
         if (shown == Shown::Names) {
             f32 widest = 0.0f;
             for (const Cell& c : cells)
                 widest = std::max(widest, ImGui::CalcTextSize(c.name.c_str()).x);
             const f32 room = ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ScrollbarSize;
-            const f32 around = ImGui::GetStyle().ItemSpacing.x * 2.0f;
-            row.columns = widest + around <= room / 3.0f ? 3 : 2;
+            const f32 beside = ImGui::GetStyle().ItemSpacing.x * 2.0f;
+            row.columns = widest + beside <= room / 3.0f ? 3 : 2;
             f32 tallest = ImGui::GetTextLineHeight();
             for (const Cell& c : cells)
-                tallest = std::max(tallest, ui::MeasureWrapped(c.name, room * 0.5f - around).y);
+                tallest = std::max(tallest, ui::MeasureWrapped(c.name, room * 0.5f - beside).y);
             row.lines = static_cast<i32>(std::lround(tallest / ImGui::GetTextLineHeight()));
         }
         ui::IconGridSpec grid;
@@ -213,6 +233,8 @@ void WowBodyPanel::BuildOption(WowWardrobe& wardrobe, const BodyOption& option, 
                 cell.swatch[s] = IM_COL32(c.swatch[s][0], c.swatch[s][1], c.swatch[s][2], 255);
             if (c.swatches == 0) {
                 words = nameOf(static_cast<usize>(i));
+                if (shown == Shown::Colours)
+                    words = ui::FitName(words.c_str(), row.side * ImGui::GetFontSize() - around);
                 cell.text = words.c_str();
             }
             return cell;

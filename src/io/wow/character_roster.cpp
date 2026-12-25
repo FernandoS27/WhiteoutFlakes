@@ -32,8 +32,9 @@ constexpr u32 kPieceName = 0, kPieceAtlas = 2, kPieceLeft = 5, kPieceRight = 6, 
               kPieceBottom = 8, kPieceElement = 9;
 
 /// The pieces worth keeping of an interface's 25,000.
-constexpr std::array<std::string_view, 6> kKept = {
+constexpr std::array<std::string_view, 7> kKept = {
     "raceicon128-",
+    "charactercreate-gendericon-",
     "transmog-gearslot-unassigned-",
     "transmog-icon-hidden",
     "charactercreate-icon-customize-",
@@ -176,12 +177,17 @@ AtlasPiece CharacterRoster::Piece(std::string_view name) const {
     return it != pieces_.end() ? it->second : AtlasPiece{};
 }
 
-AtlasPiece CharacterRoster::Portrait(const RosterRace& race, u32 sex) const {
-    std::string file = Lower(race.file);
+AtlasPiece CharacterRoster::Portrait(std::string_view raceFile, u32 sex) const {
+    std::string file = Lower(raceFile);
     for (const auto& [from, to] : kPortraits)
         if (file == from)
             file = to;
     return Piece("raceicon128-" + file + (sex == 0 ? "-male" : "-female"));
+}
+
+AtlasPiece CharacterRoster::BodySign(u32 sex, bool chosen) const {
+    return Piece(std::string("charactercreate-gendericon-") + (sex == 0 ? "male" : "female") +
+                 (chosen ? "-selected" : ""));
 }
 
 } // namespace whiteout::flakes::io::wow

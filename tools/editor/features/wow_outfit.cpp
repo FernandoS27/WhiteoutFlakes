@@ -485,7 +485,7 @@ WowWorn WowParseWords(const Catalog& catalog, std::string_view words, const WowB
         if (option) {
             const u32 choice = value == "default" ? 0 : FindChoice(*option, value);
             if (choice != 0 || value == "default")
-                WowChoose(worn, *of, *option, choice, of == bodies.animal ? bodies.raceBit : -1);
+                WowChoose(worn, *of, *option, choice, bodies.raceBit);
             else
                 wrong(std::string(key) + ": no choice " + quoted(value));
         } else {

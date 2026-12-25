@@ -48,10 +48,14 @@ namespace whiteout::flakes::renderer::profiles::wow {
 
 /// Who a character is and what they have on: everything a host decides.
 struct CharacterDress {
-    /// ChrCustomizationChoice ids. An option none of them is of shows what the
-    /// character creator opens on (io::wow::ShownChoices).
+    /// ChrCustomizationChoice ids. An option none of them is of, or whose the
+    /// game does not allow here, shows what the character creator opens on
+    /// (io::wow::ShownChoices).
     std::vector<u32> choices;
-    u32 classId = 0; ///< ChrClasses; some armour has files of a class's own.
+    /// ChrClasses, 0 for any: it has choices of its own, and files of some
+    /// armour.
+    u32 classId = 0;
+    i32 raceBit = -1; ///< io::wow::RosterRace::bit; -1 for any.
     /// The model is a creature a druid has turned into, and this is its
     /// display; what is worn does not show. 0 for a character's own body.
     u32 creature = 0;
@@ -176,6 +180,7 @@ private:
     struct Sheet {
         std::vector<u8> rgba; ///< Empty for one that cannot be read.
         u32 width = 0, height = 0;
+        bool oneBitAlpha = false;
         u64 used = 0;
     };
 

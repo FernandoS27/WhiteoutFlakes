@@ -211,9 +211,14 @@ void Catalog::Finish() {
         if (piece.file != 0)
             pieces_.push_back(piece);
     };
-    for (const wow::RosterRace& race : roster_.races)
-        for (const u32 sex : {0u, 1u})
-            keep(roster_.Portrait(race, sex));
+    for (const u32 sex : {0u, 1u}) {
+        for (const wow::RosterRace& race : roster_.races) {
+            keep(roster_.Portrait(race.file, sex));
+            keep(roster_.Portrait(race.file + kWowVisage, sex));
+        }
+        keep(roster_.BodySign(sex, false));
+        keep(roster_.BodySign(sex, true));
+    }
     for (const wow::RosterGroup& group : roster_.groups) {
         keep(group.icon);
         keep(group.iconChosen);

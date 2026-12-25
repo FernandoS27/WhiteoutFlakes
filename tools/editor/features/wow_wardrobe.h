@@ -49,10 +49,10 @@ public:
     /// Those of the install, one of those that share a body.
     virtual std::vector<RaceRow> Races() const = 0;
     virtual i32 Race() const = 0;
-    /// The second of the two bodies.
+    /// The second of the two bodies, which may be one in this form.
     virtual bool Body2() const = 0;
-    /// Whether the race has two in this form.
-    virtual bool TwoBodies() const = 0;
+    /// The game's own sign for one of the two, an icon's handle; 0 without one.
+    virtual u32 BodySign(bool body2, bool chosen) const = 0;
     /// Another body, in this tab: the outfit, the class, the camera and the
     /// clip stay, and so does a choice both of them have.
     virtual void SetBody(i32 race, bool body2) = 0;
@@ -83,14 +83,14 @@ public:
         std::string name;
         u32 group = 0;
         bool toggle = false;       ///< On or off, the first of @ref choices off
-        std::vector<Cell> choices; ///< Those the class may have
-        i32 now = 0;               ///< Into @ref choices; -1 for one of another class's
+        std::vector<Cell> choices; ///< Those the class, the race and the others allow
+        i32 now = 0;               ///< Into @ref choices; -1 for none
     };
     /// Group by group. The same list until something of it changes.
     virtual const std::vector<BodyOption>& BodyOptions() const = 0;
     /// @p choice is a cell's id.
     virtual void SetBodyOption(u32 option, i32 choice) = 0;
-    /// Any choice of each option, or the first of each.
+    /// Any choice of each option that goes with the others, or the first of each.
     virtual void Randomize() = 0;
     virtual void ResetBody() = 0;
 };
