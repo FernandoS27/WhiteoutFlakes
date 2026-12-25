@@ -1,16 +1,14 @@
 #pragma once
 
 // ============================================================================
-// What a Diablo II Resurrected unit on screen shows: one variant per part
-// slot, and for a player one item per attach location; and what it plays: a
-// weapon class, the clip of a state bound to several, and root motion held in
-// place or let travel (D2R_MODELS_PLAN.md §6 Q3).
+// What a Diablo II Resurrected unit on screen shows, one variant per part slot;
+// and what it plays: a weapon class, the clip of a state bound to several, and
+// root motion held in place or let travel (D2R_MODELS_PLAN.md §6 Q3).
 //
 // A unit's adapter carries every variant of every slot at once
 // (D2R_MODELS_PLAN.md §2.3), so a slot's choice restyles the unit where it
-// stands; a player's item is geometry the unit is put together with, so
-// choosing one reloads the tab. Addressed through the focus actor, as Diablo
-// III's wardrobe is.
+// stands. Addressed through the focus actor. A player character is dressed by
+// its wardrobe (features/d2r_wardrobe.h), which asks this for its clips.
 //
 // Abstract so a build without Diablo II Resurrected has no implementation to
 // link: MakeD2rParts returns null there.
@@ -51,25 +49,6 @@ public:
     virtual std::vector<SlotRow> Slots() const = 0;
     /// @p variant -1 empties an attachment slot.
     virtual void SetVariant(u32 slot, i32 variant) = 0;
-
-    struct ItemRow {
-        i32 location = 0;     ///< 0 head, 5 right hand, 6 left hand, 7 shield.
-        std::string equipped; ///< Its item unit file; empty when nothing.
-    };
-    /// A player's four attach locations; empty for any other unit.
-    virtual std::vector<ItemRow> ItemRows() const = 0;
-
-    struct ItemEntry {
-        std::string label; ///< The file's name and folder: `great_helm (helmet)`.
-        std::string path;
-    };
-    /// Up to @p max item unit files under `data/hd/items/` whose path
-    /// contains @p filter: what @p location usually carries, or every item
-    /// with @p allItems. Sorted by label.
-    virtual std::vector<ItemEntry> ItemEntries(i32 location, std::string_view filter, usize max,
-                                               bool allItems) const = 0;
-    /// Put @p itemPath at @p location, empty takes it off; the unit reloads.
-    virtual void SetItem(i32 location, std::string_view itemPath) = 0;
 
     // ---- what it plays (its state machine's states) ----
 

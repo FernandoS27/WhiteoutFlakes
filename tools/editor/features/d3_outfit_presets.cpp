@@ -1,74 +1,40 @@
 #include "features/d3_outfit_presets.h"
 
+#include "features/d3_visual_slots.h"
 #include "ini_file.h"
 
-#include <cstdlib>
-#include <set>
+#include <utility>
 
 namespace whiteout::flakes {
 
 namespace {
 
-// A preset name becomes an ini section, and the section separator is '.'.
-std::string PresetSection(std::string_view name) {
-    std::string s(name);
-    for (char& c : s)
-        if (c == '.' || c == '[' || c == ']' || c == '=')
-            c = '_';
-    return s;
-}
-
-std::string SlotKey(const std::string& section, usize slot) {
-    return section + ".Slot" + std::to_string(slot);
-}
-
-std::string DyeKey(const std::string& section, usize slot) {
-    return section + ".Dye" + std::to_string(slot);
+std::optional<OutfitPreset> OldPreset(const ini::IniMap& map, const std::string& prefix) {
+    OutfitPreset preset;
+    const auto word = [&](std::string_view key, std::string_view value) {
+        preset.words.append(preset.words.empty() ? "" : ",").append(key).append(value);
+    };
+    bool any = false;
+    for (const D3VisualSlot& slot : kD3VisualSlots) {
+        const std::string n = std::to_string(slot.ordinal), key(slot.cliName);
+        if (const std::string* item = map.Get(prefix + "Slot" + n))
+            word(key + ":", *item), any = true;
+        if (const std::string* dye = map.Get(prefix + "Dye" + n))
+            word(key + "_dye:", *dye);
+    }
+    // One saved naked has this alone.
+    const std::string* sheathed = map.Get(prefix + "Sheathed");
+    if (sheathed && *sheathed == "1")
+        word("sheathed", {});
+    if (!any && !sheathed)
+        return std::nullopt;
+    return preset;
 }
 
 } // namespace
 
-std::vector<std::string> ListD3OutfitPresets(const std::filesystem::path& file) {
-    ini::IniMap map;
-    map.Load(file);
-    std::set<std::string> names;
-    for (const auto& [key, value] : map.values) {
-        const auto dot = key.rfind('.');
-        if (dot != std::string::npos)
-            names.insert(key.substr(0, dot));
-    }
-    return {names.begin(), names.end()};
-}
-
-D3OutfitPreset ReadD3OutfitPreset(const std::filesystem::path& file, std::string_view name) {
-    ini::IniMap map;
-    map.Load(file);
-    const std::string section = PresetSection(name);
-    D3OutfitPreset preset;
-    for (usize s = 0; s < kD3VisualSlots.size(); ++s) {
-        if (const std::string* item = map.Get(SlotKey(section, s)))
-            preset.items[s] = *item;
-        if (const std::string* dye = map.Get(DyeKey(section, s)))
-            preset.dyes[s] = std::atoi(dye->c_str());
-    }
-    if (const std::string* sheathed = map.Get(section + ".Sheathed"))
-        preset.sheathed = *sheathed == "1";
-    return preset;
-}
-
-void WriteD3OutfitPreset(const std::filesystem::path& file, std::string_view name, const D3OutfitPreset& preset) {
-    ini::IniMap map;
-    map.Load(file);
-    const std::string section = PresetSection(name);
-    map.RemovePrefix(section + ".");
-    for (usize s = 0; s < kD3VisualSlots.size(); ++s) {
-        if (preset.items[s])
-            map.Set(SlotKey(section, s), *preset.items[s]);
-        if (preset.dyes[s] != 0)
-            map.Set(DyeKey(section, s), std::to_string(preset.dyes[s]));
-    }
-    map.Set(section + ".Sheathed", preset.sheathed.value_or(false) ? "1" : "0");
-    map.Save(file);
+OutfitFile D3Outfits(std::filesystem::path file) {
+    return OutfitFile(std::move(file), OldPreset);
 }
 
 } // namespace whiteout::flakes

@@ -58,6 +58,11 @@ public:
     void SetRedirectColorFormat(gfx::Format f) {
         redirectColorFormat_ = f;
     }
+    // The format of the target BeginFrame redirected this frame to, or Unknown
+    // when @p color is not that target.
+    gfx::Format RedirectFormatOf(gfx::TextureHandle color) const {
+        return frameCapturing_ && colorOwned_ && color == color_ ? colorFormat_ : gfx::Format::Unknown;
+    }
     // Whether the capture copy re-encodes to sRGB. True for the HD composite
     // (its sampled values were delinearised on Load); false for the SD gamma
     // pipeline (the source already holds gamma display bytes). Set per frame.

@@ -326,15 +326,31 @@
 <a class="sec" href="tutorial-tracksets.html#next">接下来</a>
 </div>
 </div>
+<div class="nav-ch" data-ch="wow">
+<a class="ch" href="wow.html"><span class="n">3</span>World of Warcraft</a>
+<a class="sec" href="wow.html#open">打开文件</a>
+<a class="sec" href="wow.html#wear">为角色换装</a>
+<a class="sec" href="wow.html#export">导出</a>
+<a class="sec" href="wow.html#limits">目前还不能做的事</a>
+</div>
 <div class="nav-ch current" data-ch="diablo2r">
-<a class="ch" href="diablo2r.html"><span class="n">3</span>Diablo II Resurrected</a>
+<a class="ch" href="diablo2r.html"><span class="n">4</span>Diablo II Resurrected</a>
 <a class="sec" href="diablo2r.html#open">打开角色</a>
-<a class="sec" href="diablo2r.html#parts">部件和物品</a>
+<a class="sec" href="diablo2r.html#wardrobe">为玩家角色换装</a>
+<a class="sec" href="diablo2r.html#parts">怪物和其他单位</a>
 <a class="sec" href="diablo2r.html#animations">动画</a>
+<a class="sec" href="diablo2r.html#export">导出</a>
 <a class="sec" href="diablo2r.html#limits">目前还不能做的事</a>
 </div>
+<div class="nav-ch" data-ch="diablo3">
+<a class="ch" href="diablo3.html"><span class="n">5</span>Diablo III</a>
+<a class="sec" href="diablo3.html#open">打开文件</a>
+<a class="sec" href="diablo3.html#wardrobe">为玩家角色换装</a>
+<a class="sec" href="diablo3.html#export">导出</a>
+<a class="sec" href="diablo3.html#limits">目前还不能做的事</a>
+</div>
 <div class="nav-ch" data-ch="diablo4">
-<a class="ch" href="diablo4.html"><span class="n">4</span>Diablo IV</a>
+<a class="ch" href="diablo4.html"><span class="n">6</span>Diablo IV</a>
 <a class="sec" href="diablo4.html#open">打开文件</a>
 <a class="sec" href="diablo4.html#animations">动画</a>
 <a class="sec" href="diablo4.html#effects">特效</a>
@@ -343,7 +359,7 @@
 <a class="sec" href="diablo4.html#limits">目前还不能做的事</a>
 </div>
 <div class="nav-ch" data-ch="overwatch">
-<a class="ch" href="overwatch.html"><span class="n">5</span>Overwatch</a>
+<a class="ch" href="overwatch.html"><span class="n">7</span>Overwatch</a>
 <a class="sec" href="overwatch.html#open">打开文件</a>
 <a class="sec" href="overwatch.html#animations">动画</a>
 <a class="sec" href="overwatch.html#parts">部件</a>
@@ -373,22 +389,33 @@
 </div>
 <p>单位打开时，每个部件都用第一个变体，也就是没有其他要求时游戏绘制的那个，并播放它的动画 <code>Neutral</code>：角色放松地站着。</p>
 
-<h2 id="parts">部件和物品</h2>
-<p>游戏用同一副骨架上的部件来组装角色：头、躯干、腿和手臂，有些单位还有更多，最多十六个。每个部件都有几种变体。玩家的变体是 <code>lit</code>、<code>med</code> 和 <code>hvy</code>，分别对应轻型、中型和重型护甲；怪物的变体沿用游戏最初版本的代码。武器、盾牌和头盔像在游戏中一样，挂在各自的骨骼上。</p>
-<p>功能区<span class="ui">外观</span>组中的<span class="ui">部件</span>会打开一个菜单，每个部件占一行；如果是玩家，每个携带物品的位置也各占一行。改动会立即显示；换上新物品会重新加载单位。</p>
+<h2 id="wardrobe">为玩家角色换装</h2>
+<p>功能区<span class="ui">外观</span>组中的<span class="ui">衣橱</span>（<kbd>I</kbd>）用来为玩家角色换装。它会在视图右侧打开一个面板。选择会立即显示，相机保持不动。</p>
 <div class="tw">
   <table>
-    <thead><tr><th>行</th><th>选择的内容</th></tr></thead>
+    <thead><tr><th>控件</th><th>作用</th></tr></thead>
     <tbody>
-      <tr><td>部件，按单位文件自己的名称</td><td>绘制该部件的哪个变体。游戏没有附带其文件的变体会变灰。单位可以不带的部件还提供<span class="ui">（无）</span>。</td></tr>
-      <tr><td><span class="ui">头部</span></td><td>玩家的头盔、头环或毛皮。头盔会遮住下面的头发，头环则不会，与游戏中一样。</td></tr>
-      <tr><td><span class="ui">右手</span>、<span class="ui">左手</span></td><td>每只手拿着什么：武器，或火把。</td></tr>
-      <tr><td><span class="ui">盾牌</span></td><td>玩家的盾牌，或某些职业拿来代替盾牌的干缩人头或书。</td></tr>
-      <tr><td><span class="ui">所有物品</span></td><td>每个位置先列出通常携带在那里的东西。勾选此项后，会列出游戏中的所有物品，连怪物专用的也包括在内。每个列表顶部的筛选框按名称筛选列表。</td></tr>
+      <tr><td>职业</td><td>在同一个选项卡中换成八个职业中的另一个。它开始时什么都不穿。</td></tr>
+      <tr><td><span class="ui">套装</span></td><td>游戏中该职业的套装。单击即可穿上一整套。套装中没有对应部件的部位保持不变。</td></tr>
+      <tr><td><span class="ui">脱下</span></td><td>全部脱下。</td></tr>
+      <tr><td><span class="ui">已保存的穿搭</span></td><td>按名称保存的穿搭，可以再次穿上。右键单击可以重命名、替换或删除。每套穿搭只属于它的职业。</td></tr>
+      <tr><td><span class="ui">头部</span>、<span class="ui">护甲</span>、<span class="ui">右手</span>、<span class="ui">左手</span></td><td>各是一个槽位。选择一个槽位，它能使用的每种外观都会以游戏中的物品图片显示。用方向键可以逐个切换。外观相同的物品共用一张图片，搜索时可以用各自的名称找到它们。</td></tr>
+      <tr><td><span class="ui">种类</span></td><td>列出哪些外观：普通、暗金或套装。旁边的框可以按名称、套装或文件搜索。</td></tr>
+      <tr><td><span class="ui">穿上整套</span></td><td>穿上所选外观所属套装的每一件。</td></tr>
+      <tr><td><span class="ui">颜色</span></td><td>所选部件的颜色：物品自身的颜色，或游戏的 21 种颜色之一。<span class="ui">应用到全部</span>会把它用到身上的所有物品。有些物品不能上色。</td></tr>
+      <tr><td><span class="ui">姿态</span></td><td>角色如何站立和移动。<span class="ui">跟随武器</span>会像游戏中那样握持武器。选择其他任何一项后，即使更换武器也保持不变。</td></tr>
     </tbody>
   </table>
 </div>
+<p>身体护甲会像游戏中那样，把躯干、腿、手臂和肩膀设为轻型、中型或重型。手套、腰带、靴子和首饰不会改变角色的样子，所以没有槽位。</p>
+<p>双手武器会空出另一只手。野蛮人可以双手各持一件武器，刺客可以双手各戴一只爪。</p>
 <p>物品的拿法与游戏中一样，挂在游戏为该位置指定的骨骼上。物品按制作时的姿势绘制，所以弓弦不会随手臂移动。</p>
+<p><kbd>Ctrl</kbd>+<kbd>Z</kbd> 和 <kbd>Ctrl</kbd>+<kbd>Y</kbd> 在各次选择之间后退和前进。视图会拉近到正在选择的部位；面板中有一个按钮可以关闭这一行为。</p>
+
+<h2 id="parts">怪物和其他单位</h2>
+<p>游戏用同一副骨架上的部件来组装角色：头、躯干、腿和手臂，有些单位还有更多，最多十六个。每个部件都有几种变体。玩家的变体是 <code>lit</code>、<code>med</code> 和 <code>hvy</code>，分别对应轻型、中型和重型护甲；怪物的变体沿用游戏最初版本的代码。武器、盾牌和头盔像在游戏中一样，挂在各自的骨骼上。</p>
+<p>对于不是玩家角色的单位，功能区<span class="ui">外观</span>组中的<span class="ui">部件</span>会打开一个菜单，每个部件占一行，名称沿用单位文件自己的叫法。每一行选择绘制该部件的哪个变体，改动会立即显示。</p>
+<p>游戏没有附带其文件的变体会变灰。单位可以不带的部件还提供<span class="ui">（无）</span>。</p>
 
 <h2 id="animations">动画</h2>
 <p>单位的动画就是它的状态，名称沿用游戏的叫法：<code>Neutral</code>、<code>Walk</code>、<code>Attack1</code>、<code>GetHit</code>、<code>Death</code> 等等。它们排在功能区<span class="ui">动画</span>下拉框列表的最前面，播放方式与任何模型的动画相同。状态播放的是游戏按武器类别给它指定的片段，所以野蛮人的 <code>Attack1</code> 在 <code>hth</code> 下是出拳，在 <code>1hs</code> 下是挥剑。</p>
@@ -396,14 +423,20 @@
   <table>
     <thead><tr><th>控件</th><th>作用</th></tr></thead>
     <tbody>
-      <tr><td><span class="ui">武器类别</span></td><td>各状态按哪个武器类别播放片段：<code>hth</code> 表示空手，<code>1hs</code> 表示单手挥砍，还有 <code>bow</code> 等等。只列出单位有片段的类别，单位打开时使用它的 <code>Neutral</code> 所对应的类别。类别在这里选择：给角色一把剑并不会改变它。</td></tr>
+      <tr><td><span class="ui">武器类别</span></td><td>各状态按哪个武器类别播放片段：<code>hth</code> 表示空手，<code>1hs</code> 表示单手挥砍，还有 <code>bow</code> 等等。只列出单位有片段的类别，单位打开时使用它的 <code>Neutral</code> 所对应的类别。</td></tr>
       <tr><td><span class="ui">片段</span></td><td>当一个状态指定了多个片段时，播放其中哪一个。</td></tr>
       <tr><td><span class="ui">移动</span></td><td>不勾选时，角色固定在原地，就像游戏自己移动单位时那样。勾选时，角色跟随片段所带的运动移动。游戏的大多数片段都是在原地制作的，所以对其中大多数来说没有变化。</td></tr>
     </tbody>
   </table>
 </div>
 <p>这几行位于<span class="ui">部件</span>菜单底部、部件的下方；其中一项改变时，正在播放的状态会继续播放。从一个状态切换到下一个状态时，会在游戏为这一对状态给出的时间内混合过渡。</p>
+<p>玩家角色的这些选项都在<span class="ui">衣橱</span>中。在那里，<span class="ui">姿态</span>就是武器类别，用名称代替代码；<span class="ui">片段</span>位于<span class="ui">更多</span>中。</p>
 <p>在各状态下方，列表还有两个组，每个名称都以所属组的名称开头。<span class="ui">其他片段</span>是单位文件中没有任何状态播放的片段。<span class="ui">图层</span>是某些单位叠加在状态之上播放的片段；在这里，一个片段叠加在 <code>Neutral</code> 上播放，并接管它所移动的骨骼。</p>
+
+<h2 id="export">导出</h2>
+<p><span class="ui">文件</span> ▸ <span class="ui">导出</span>把 Diablo II Resurrected 模型写成 glTF、FBX、OBJ 或 WEM（<code>.wem</code>），或写成 Warcraft III 或 StarCraft II 模型。</p>
+<p>它会写出角色身上的所有物品，并把颜色画进纹理。</p>
+<p><code>.wem</code> 指向游戏自己的纹理，并把重新着色的纹理以图片形式保存在旁边。</p>
 
 <h2 id="limits">目前还不能做的事</h2>
 <p>材质用一个简单的光照模型绘制，读取游戏自己的贴图：颜色、法线、粗糙度、金属度和发光。游戏自己的着色器，连同它的光照和特效，是下一步的工作。模型的粒子特效会播放，泰瑞尔的翅膀就是其中之一；技能或死亡触发的特效也会播放。它们的光源会照亮模型，痕迹会留在地面上。</p>

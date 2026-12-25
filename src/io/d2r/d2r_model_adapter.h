@@ -43,6 +43,8 @@
 #include <vector>
 
 namespace whiteout::models::d2r {
+struct ColorTransform;
+struct ItemTransforms;
 struct Material;
 struct ModelFile;
 struct Skeleton;
@@ -53,6 +55,7 @@ namespace whiteout::flakes::io {
 class D2rAnimation;
 class D2rAssetCache;
 struct D2rHairTable;
+struct D2rOutfit;
 struct D2rUnitLayout;
 
 /// @brief The baked vertex record GetMeshes uploads: position, normal, UV and
@@ -123,6 +126,8 @@ public:
         i32 hrt = -1;
         i32 flow = -1;
         std::shared_ptr<const D2rHairTable> hairTable;
+        /// A player's: where an item's colour goes (LoadItemColours).
+        i32 mask = -1;
     };
 
     /// @brief Open one `.model` the caller already read. @p ref is its
@@ -216,6 +221,22 @@ public:
     GeosetMaps MapsOf(usize g) const;
     /// @brief Find each hair material's lighting table through @p cache.
     void LoadHairTables(D2rAssetCache& cache);
+    /// @brief Read what a player's items need to be coloured: the materials'
+    ///        masks, after every other texture, and the settings of each colour.
+    void LoadItemColours(D2rAssetCache& cache);
+
+    /// @brief What this player wears, its own; null for a unit that shows its
+    ///        file's choices.
+    const D2rOutfit* Outfit() const {
+        return outfit_.get();
+    }
+    /// @brief Its items are not looked at: they are what it was assembled with.
+    void SetOutfit(std::shared_ptr<const D2rOutfit> outfit) {
+        outfit_ = std::move(outfit);
+    }
+    /// @brief The colour geoset @p g's item has; null for none. The body
+    ///        armour's is every slot's.
+    const models::d2r::ColorTransform* TintOf(usize g) const;
 
     /// @brief Which geosets are held back, one byte each; empty draws them all.
     void SetGeosetHidden(std::vector<u8> hidden) {
@@ -330,6 +351,8 @@ private:
     std::vector<::whiteout::flakes::ModelBounds> geosetBounds_;
     std::shared_ptr<const D2rUnitLayout> layout_;
     std::shared_ptr<D2rAnimation> animation_;
+    std::shared_ptr<const D2rOutfit> outfit_;
+    std::shared_ptr<const models::d2r::ItemTransforms> itemTransforms_;
     /// Per unit skeleton bone: its node.
     std::vector<i32> animNodes_;
     u32 bonesToRoot_ = 0;

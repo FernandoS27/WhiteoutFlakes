@@ -455,8 +455,11 @@ std::shared_ptr<D2rModelAdapter> AssembleD2rUnit(std::string_view path, std::spa
         layout->name.c_str(), adapter->Parts().size(), layout->slots.size(),
         adapter->Grafts().size(), census.modelsMissing, census.itemsMissing,
         census.attachBonesByCase, census.attachBonesMissing, adapter->BonesBoundToRoot());
+    const bool player = layout->playerClass.has_value();
     adapter->SetUnitLayout(std::move(layout));
     adapter->LoadHairTables(cache);
+    if (player)
+        adapter->LoadItemColours(cache);
     // What it plays: its state machine's states, on its own skeleton, and the
     // effects its clips spawn.
     std::vector<D2rModelAdapter::Effect> effects = assembler.TakeEffects();

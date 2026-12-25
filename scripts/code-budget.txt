@@ -730,7 +730,7 @@ census tools/editor/ui/workspace_layout.cpp ForShot 3
 census tools/editor/ui/workspace_layout.h ForShot 3
 census tools/editor/ui/workspaces/preview/preview_workspace.cpp Workspace:: 1
 # D4_WARDROBE_MODE_DESIGN.md: whose side panel it is, and that the Wardrobe is up in Preview alone.
-census tools/editor/ui/workspaces/preview/d4_inventory_panel.cpp Workspace:: 1
-census tools/editor/ui/workspaces/preview/d4_wardrobe_kit.cpp Workspace:: 1
+census tools/editor/ui/workspaces/preview/inventory_panel.cpp Workspace:: 1
+census tools/editor/ui/workspaces/preview/wardrobe_kit.cpp Workspace:: 1
 census tools/editor/ui/workspaces/nodes/nodes_workspace.cpp Workspace:: 3
 census tools/editor/ui/workspaces/nodes/node_ribbon.cpp Workspace:: 1

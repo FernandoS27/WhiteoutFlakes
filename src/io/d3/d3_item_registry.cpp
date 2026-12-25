@@ -1,5 +1,7 @@
 #include "io/d3/d3_item_registry.h"
 
+#include "io/d3/d3_cosmetics.h"
+#include "io/d3/d3_plain_looks.h"
 #include "io/progress.h"
 #include "whiteout/flakes/content_provider.h"
 
@@ -128,6 +130,10 @@ bool D3ItemRegistry::EnsureBuilt(IContentProvider* provider, ProgressMonitor* pr
     {
         ProgressMonitor step = m.Split(2);
         tables = LoadTables(provider, &step);
+        if (tables && provider) {
+            LoadPlain(*provider);
+            LoadCosmetics(*provider);
+        }
     }
     if (tables) {
         {
@@ -152,6 +158,13 @@ bool D3ItemRegistry::EnsureBuilt(IContentProvider* provider, ProgressMonitor* pr
     return !items_.empty();
 }
 
+void D3ItemRegistry::SetLocale(std::string_view locale) {
+    if (locale == locale_)
+        return;
+    locale_ = locale;
+    Clear();
+}
+
 void D3ItemRegistry::Clear() {
     built_ = false;
     items_.clear();
@@ -159,10 +172,17 @@ void D3ItemRegistry::Clear() {
     sets_.clear();
     setByGbid_.clear();
     typeNames_.clear();
+    typeTexts_.clear();
+    dyeTexts_.clear();
+    classTexts_ = {};
+    tablelessByKey_.clear();
 }
 
 bool D3ItemRegistry::LoadTables(IContentProvider* provider, ProgressMonitor* progress) {
-    auto adopt = [&](const d3n::GameBalance& gb) {
+    auto adopt = [&](const d3n::GameBalance& gb, std::string_view path) {
+        // A storage lists its paths in lower case, a folder in the file's own.
+        const std::string_view file = path.substr(path.find_last_of("\\/") + 1);
+        const bool product = d3n::gbidHash(file) == d3n::gbidHash("Items_Legendary.gam");
         for (const auto& src : gb.arItems) {
             if (src.szName.empty())
                 continue;
@@ -172,6 +192,10 @@ bool D3ItemRegistry::LoadTables(IContentProvider* provider, ProgressMonitor* pro
             rec.snoActor = src.snoActor.id;
             rec.gbidItemType = src.gbidItemType;
             rec.gbidSet = src.gbidSet;
+            rec.flags = src.dwFlags;
+            rec.level = src.nLevel;
+            rec.lookOrder = src.nLookOrder;
+            rec.product = product;
             // First spelling wins on a gbid collision. The hash space is the
             // engine's own key space, so a real collision would be a data bug
             // the game shares; none exists in the shipped tables.
@@ -203,7 +227,7 @@ bool D3ItemRegistry::LoadTables(IContentProvider* provider, ProgressMonitor* pro
                                       : provider->ReadFile(ContentRef::FromPath(path));
             if (bytes) {
                 if (auto gb = d3n::parseGameBalance(*bytes))
-                    adopt(*gb);
+                    adopt(*gb, path);
             }
         }
         if (!items_.empty())
@@ -225,10 +249,56 @@ bool D3ItemRegistry::LoadTables(IContentProvider* provider, ProgressMonitor* pro
             f.read(reinterpret_cast<char*>(bytes.data()),
                    static_cast<std::streamsize>(bytes.size()));
             if (auto gb = d3n::parseGameBalance(bytes))
-                adopt(*gb);
+                adopt(*gb, e.path().filename().string());
         }
     }
     return !items_.empty();
+}
+
+void D3ItemRegistry::LoadPlain(IContentProvider& provider) {
+    for (const std::string& path : provider.ListFiles("Base/Actor", false)) {
+        const std::string_view file = std::string_view(path).substr(path.find_last_of("\\/") + 1);
+        const std::string_view stem = file.substr(0, file.rfind('.'));
+        const auto look = D3PlainLookOf(stem);
+        const u32 actor = look ? provider.FileIdForPath(path) : 0;
+        if (actor == 0)
+            continue;
+        D3ItemRecord rec;
+        rec.name = stem;
+        rec.gbid = d3n::gbidHash(stem);
+        rec.snoActor = static_cast<i32>(actor);
+        rec.gbidItemType = d3n::gbidHash(look->type);
+        rec.level = look->number;
+        rec.plain = true;
+        const u32 index = static_cast<u32>(items_.size());
+        if (!byGbid_.emplace(rec.gbid, index).second)
+            continue;
+        if (!look->nameKey.empty())
+            tablelessByKey_.emplace(d3n::gbidHash(look->nameKey), index);
+        items_.push_back(std::move(rec));
+    }
+}
+
+void D3ItemRegistry::LoadCosmetics(IContentProvider& provider) {
+    i32 place = 0;
+    for (const D3Cosmetic& cosmetic : D3Cosmetics()) {
+        const u32 group = provider.FileIdForPath(D3CosmeticPath(cosmetic));
+        D3ItemRecord rec;
+        rec.name = cosmetic.group;
+        rec.gbid = d3n::gbidHash(rec.name);
+        rec.effectGroup = static_cast<i32>(group);
+        rec.gbidItemType = d3n::gbidHash(cosmetic.slot == kD3WingsSlot ? "CosmeticWings" : "CosmeticPennant");
+        rec.level = ++place;
+        rec.slotMask = static_cast<u16>(1u << static_cast<u32>(cosmetic.slot));
+        if (!cosmetic.icon.empty())
+            for (auto& icons : rec.icons)
+                icons.fill(d3n::lookNameHash33(cosmetic.icon));
+        const u32 index = static_cast<u32>(items_.size());
+        if (group == 0 || !byGbid_.emplace(rec.gbid, index).second)
+            continue;
+        tablelessByKey_.emplace(d3n::gbidHash(cosmetic.nameKey), index);
+        items_.push_back(std::move(rec));
+    }
 }
 
 void D3ItemRegistry::LoadStringLists(IContentProvider* provider) {
@@ -239,8 +309,8 @@ void D3ItemRegistry::LoadStringLists(IContentProvider* provider) {
     // presentation data — a total miss leaves the registry exactly as it was.
     auto read = [&](const char* stem) -> std::optional<d3n::StringList> {
         if (provider) {
-            static constexpr const char* kLocales[] = {
-                "enUS", "enGB", "deDE", "esES", "esMX", "frFR", "itIT",
+            const char* const kLocales[] = {
+                locale_.empty() ? "enUS" : locale_.c_str(), "enUS", "enGB", "deDE", "esES", "esMX", "frFR", "itIT",
                 "koKR", "plPL", "ptBR", "ptPT", "ruRU", "zhCN", "zhTW",
             };
             for (const char* loc : kLocales) {
@@ -274,8 +344,10 @@ void D3ItemRegistry::LoadStringLists(IContentProvider* provider) {
     if (const auto types = read("ItemTypeNames")) {
         for (const auto& e : types->arEntries) {
             const auto key = d3n::stlText(e.szKey);
-            if (!key.empty())
-                typeNames_.emplace(d3n::gbidHash(key), std::string(key));
+            if (key.empty())
+                continue;
+            typeNames_.emplace(d3n::gbidHash(key), std::string(key));
+            typeTexts_.emplace(d3n::gbidHash(key), std::string(d3n::stlText(e.szValue)));
         }
     }
     if (const auto names = read("Items")) {
@@ -283,9 +355,20 @@ void D3ItemRegistry::LoadStringLists(IContentProvider* provider) {
         // for both sides, and it is case-blind where a string compare is not.
         for (const auto& e : names->arEntries) {
             const auto key = d3n::stlText(e.szKey);
-            if (const auto it = byGbid_.find(d3n::gbidHash(key)); it != byGbid_.end())
+            const u32 hash = d3n::gbidHash(key);
+            if (const auto it = byGbid_.find(hash); it != byGbid_.end())
                 items_[it->second].displayName = d3n::stlText(e.szValue);
+            else if (const auto tableless = tablelessByKey_.find(hash); tableless != tablelessByKey_.end())
+                items_[tableless->second].displayName = d3n::stlText(e.szValue);
+            else if (key.starts_with("Dye_"))
+                dyeTexts_.emplace(hash, std::string(d3n::stlText(e.szValue)));
         }
+    }
+    if (const auto classes = read("Bnet_Classes")) {
+        for (const auto& e : classes->arEntries)
+            for (usize c = 0; c < classTexts_.size(); ++c)
+                if (d3n::stlText(e.szKey) == d3n::playerClassName(static_cast<d3n::PlayerClass>(c)))
+                    classTexts_[c] = d3n::stlText(e.szValue);
     }
     if (const auto sets = read("ItemSets")) {
         for (const auto& e : sets->arEntries) {
@@ -380,6 +463,16 @@ std::string_view D3ItemRegistry::TypeNameOf(u32 gbidItemType) const {
     return ItemTypeName(gbidItemType);
 }
 
+std::string_view D3ItemRegistry::TypeText(u32 gbidItemType) const {
+    const auto it = typeTexts_.find(gbidItemType);
+    return it == typeTexts_.end() ? std::string_view{} : std::string_view(it->second);
+}
+
+std::string_view D3ItemRegistry::DyeText(std::string_view key) const {
+    const auto it = dyeTexts_.find(d3n::gbidHash(key));
+    return it == dyeTexts_.end() ? std::string_view{} : std::string_view(it->second);
+}
+
 void D3ItemRegistry::Classify(IContentProvider* provider, ProgressMonitor* progress) {
     // The distinct Actors first: records share art (the art-test dupes are
     // six records on one sword), so the read list is deduplicated before any
@@ -414,10 +507,17 @@ void D3ItemRegistry::Classify(IContentProvider* provider, ProgressMonitor* progr
         if (const auto it = tags.find(rec.snoActor); it != tags.end()) {
             rec.lookValue = it->second.lookValue;
             rec.lookNameHash = it->second.lookNameHash;
-            rec.hasHoldType = it->second.hasHoldType;
+            rec.holdType = it->second.holdType;
+            rec.hasHoldType = rec.holdType >= 0;
             rec.hasPerClassArt = it->second.hasPerClassArt;
             rec.hairStyle = it->second.hairStyle;
+            rec.icons = it->second.icons;
         }
+
+        rec.type = base;
+        rec.twoHanded = IsTwoHandedType(base);
+        if (rec.effectGroup > 0)
+            continue; // Its slot is known.
 
         u16 mask = 0;
         // Armour: the Actor carries a look value. Attachment-family items
@@ -448,7 +548,7 @@ void D3ItemRegistry::Classify(IContentProvider* provider, ProgressMonitor* progr
             mask |= SlotBit(d3n::EVisualSlot::LeftHand);
         } else if (rec.hasHoldType && rec.snoActor > 0) {
             mask |= SlotBit(d3n::EVisualSlot::RightHand);
-            if (!IsTwoHandedType(base))
+            if (!rec.twoHanded)
                 mask |= SlotBit(d3n::EVisualSlot::LeftHand);
         }
         rec.slotMask = mask;
@@ -570,9 +670,15 @@ D3ItemRegistry::ActorTags D3ItemRegistry::TagsOf(const d3n::Actor& actor) {
     const d3n::ItemLook look = d3n::itemLook(actor);
     t.lookValue = look.lookValue;
     t.lookNameHash = look.lookName;
-    t.hasHoldType = d3n::tagMapValue(actor.arTagMap, d3n::kTagItemHoldType).has_value();
+    if (const auto hold = d3n::tagMapValue(actor.arTagMap, d3n::kTagItemHoldType))
+        t.holdType = static_cast<i32>(*hold);
     t.hasPerClassArt = d3n::tagMapValue(actor.arTagMap, d3n::kTagUsePerClassArt).value_or(0) != 0;
     t.hairStyle = d3n::tagMapValue(actor.arTagMap, d3n::kTagItemHairStyle).value_or(0);
+    const d3n::InventoryImages* const icons[] = {
+        &actor.tInventoryIcon0, &actor.tInventoryIcon1, &actor.tInventoryIcon2, &actor.tInventoryIcon3,
+        &actor.tInventoryIcon4, &actor.tInventoryIcon5, &actor.tInventoryIcon6};
+    for (usize c = 0; c < t.icons.size(); ++c)
+        t.icons[c] = {static_cast<u32>(icons[c]->dwIconName0), static_cast<u32>(icons[c]->dwIconName1)};
     return t;
 }
 

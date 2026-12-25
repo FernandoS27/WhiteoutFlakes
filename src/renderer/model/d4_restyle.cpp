@@ -83,13 +83,7 @@ std::unique_ptr<D4Restyle> ModelLoader::PrepareD4Restyle(u32 handle, const io::D
 }
 
 bool ModelLoader::D4RestyleReady(const D4Restyle& next) const {
-    using FetchState = assets::AssetManager::FetchState;
-    for (const ContentRef& ref : next.textures->Refs()) {
-        const FetchState state = rs_.Assets().FetchStateOf(assets::AssetKind::Texture, ref.path);
-        if (state != FetchState::Loaded && state != FetchState::Missing)
-            return false;
-    }
-    return true;
+    return PreloadLanded(*next.textures);
 }
 
 Actor* ModelLoader::ApplyD4Restyle(u32 handle, D4Restyle& next) {
@@ -112,33 +106,11 @@ Actor* ModelLoader::ApplyD4Restyle(u32 handle, D4Restyle& next) {
         next.adapter->Animation()->TakeChoices(*worn->Animation());
 
     const bool ragdoll = D4Ragdoll(handle);
-    const Matrix44f world = old->worldTransform;
-    const animation::AnimationDriver driver = std::move(old->animation);
-    const Actor::Cursor cursor = old->cursor;
-    const f32 speed = old->playbackSpeed;
-    const bool ignoreNonLooping = old->ignoreNonLooping;
-    const bool restPose = old->restPose;
-    const i32 lodPin = old->lodPin;
-    const u32 teamColor = old->teamColor;
-    const auto globalClock = old->globalClockMs;
-
-    DestroyActor(handle);
-    const std::shared_ptr<IModelSource> source = next.adapter;
-    Actor* actor = SpawnUnitFromData(source, *next.data, world, handle, nullptr);
-    if (!actor)
+    if (!ReplaceActor(handle, next.adapter, *next.data))
         return nullptr;
-    actor->cursor = cursor;
-    actor->playbackSpeed = speed;
-    actor->ignoreNonLooping = ignoreNonLooping;
-    actor->restPose = restPose;
-    actor->lodPin = lodPin;
-    actor->teamColor = teamColor;
-    actor->globalClockMs = globalClock;
-    actor->animation.TakeOver(driver, cursor.actorTimeMs);
-    FinishNativeActor(*actor, source);
     // Its weapons now: the ticker's own call may be past for this frame.
     SpawnPendingD4Attachments();
-    actor = rs_.Scene().Actors().Find(handle);
+    Actor* actor = rs_.Scene().Actors().Find(handle);
     if (ragdoll)
         SetD4Ragdoll(handle, true);
     return actor;

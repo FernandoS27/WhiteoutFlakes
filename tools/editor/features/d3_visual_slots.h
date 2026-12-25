@@ -4,8 +4,8 @@
 // Diablo III's equipment slots as the viewer names them: the equip popup's row
 // labels, the `--d3-equip` / `--d3-dye` spellings, and which slots dress armour
 // on the body rather than hang an attachment. Device-free, so the command-line
-// parser shares it; `ordinal` is `native::EVisualSlot`, checked where the
-// wardrobe converts it.
+// parser shares it; `ordinal` is `native::EVisualSlot`, and past its eight those
+// of io/d3/d3_cosmetics.h, checked where the wardrobe converts it.
 // ============================================================================
 
 #include "whiteout/flakes/types.h"
@@ -24,7 +24,7 @@ struct D3VisualSlot {
     bool armour;
 };
 
-inline constexpr std::array<D3VisualSlot, 8> kD3VisualSlots = {{
+inline constexpr std::array<D3VisualSlot, 10> kD3VisualSlots = {{
     {0, "Head", "head", false},
     {1, "Torso", "torso", true},
     {2, "Feet", "feet", true},
@@ -33,6 +33,8 @@ inline constexpr std::array<D3VisualSlot, 8> kD3VisualSlots = {{
     {5, "Left hand", "lefthand", false},
     {6, "Shoulders", "shoulders", false},
     {7, "Legs", "legs", true},
+    {8, "Wings", "wings", false},
+    {9, "Pennant", "pennant", false},
 }};
 
 /// A slot by its command-line name or its ordinal written in digits.

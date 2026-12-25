@@ -55,18 +55,14 @@ struct WemExportOptions {
     bool composedMedia = false;
 
     /// Of those, only the ones whose colour is chosen at run time: a dyed or
-    /// tinted surface's. What only packs the game's own maps for a reader that
-    /// cannot read them stays theirs. Diablo IV alone.
+    /// tinted surface's, and a World of Warcraft character's skin with what is
+    /// painted on it. What only packs the game's own maps for a reader that
+    /// cannot read them stays theirs.
     bool recolouredMediaOnly = false;
 
     /// Overwatch only, whose cloth no document holds: its simulation goes into
     /// the clips. Off, it follows the bones that hold it.
     bool bakePhysics = false;
-
-    /// World of Warcraft only: flag hidden the submeshes the actor does not
-    /// draw (a character's other hairstyles and sleeves), so an export leaves
-    /// them out as the viewer does. Off, a `.wem` keeps every one editable.
-    bool drawnSectionsOnly = false;
 
     /// Diablo III only: which look's materials are written. Empty means the
     /// look the actor is currently wearing, which is what the user is looking

@@ -9,6 +9,7 @@
 // ============================================================================
 
 #include "features/d2r_parts.h"
+#include "features/d2r_wardrobe.h"
 #include "features/d3_wardrobe.h"
 #include "features/d4_actor.h"
 #include "features/d4_wardrobe.h"
@@ -16,7 +17,9 @@
 #include "features/ow_parts.h"
 #include "features/sc2_animation_files.h"
 #include "features/wow_appearance.h"
+#include "features/wow_wardrobe.h"
 
+#include <array>
 #include <memory>
 
 namespace whiteout::flakes::io {
@@ -43,6 +46,9 @@ public:
     WowAppearance* Wow() const {
         return wow_.get();
     }
+    WowWardrobe* WowOutfit() const {
+        return wowOutfit_.get();
+    }
     D3Wardrobe* D3() const {
         return d3_.get();
     }
@@ -51,6 +57,9 @@ public:
     }
     D2rParts* D2r() const {
         return d2r_.get();
+    }
+    D2rWardrobe* D2rOutfit() const {
+        return d2rOutfit_.get();
     }
     OwParts* Ow() const {
         return ow_.get();
@@ -61,6 +70,11 @@ public:
     D4Wardrobe* D4Outfit() const {
         return d4Outfit_.get();
     }
+    /// The games', each null where it is compiled out.
+    std::array<Wardrobe*, 4> Wardrobes() const;
+    /// The one whose player or mount the active tab shows; null for any other
+    /// model.
+    Wardrobe* Dressing() const;
     /// Warcraft III's and StarCraft II's faces; null without FrostFace.
     FacePreview* Face() const {
         return face_.get();
@@ -68,9 +82,12 @@ public:
 
 private:
     std::unique_ptr<WowAppearance> wow_;
+    std::unique_ptr<WowWardrobe> wowOutfit_;
     std::unique_ptr<D3Wardrobe> d3_;
     std::unique_ptr<Sc2AnimationFiles> sc2_;
     std::unique_ptr<D2rParts> d2r_;
+    // After d2r_, which it asks for another clip.
+    std::unique_ptr<D2rWardrobe> d2rOutfit_;
     std::unique_ptr<OwParts> ow_;
     std::unique_ptr<D4Actor> d4_;
     std::unique_ptr<D4Wardrobe> d4Outfit_;

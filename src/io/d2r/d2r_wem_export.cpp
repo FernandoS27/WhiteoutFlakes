@@ -2,14 +2,19 @@
 
 #include "io/d2r/d2r_animation.h"
 #include "io/d2r/d2r_model_adapter.h"
+#include "io/wem/adapter_wem_export.h"
 #include "renderer/profiles/diablo2r/d2r_surface_table.h"
 #include "renderer/profiles/diablo2r/diablo2r_profile.h"
+#include "whiteout/flakes/content_provider.h"
+#include "whiteout/flakes/util/path_utf8.h"
 
+#include <whiteout/models/d2r/item_colour.h>
 #include <whiteout/models/d2r/model.h>
 #include <whiteout/models/wem/diagnostics.h>
 #include <whiteout/models/wem/document.h>
 #include <whiteout/models/wem/geometry/builder.h>
 #include <whiteout/models/wem/retarget.h>
+#include <whiteout/textures/d2r_texture/parser.h>
 
 #include <algorithm>
 #include <array>
@@ -18,9 +23,11 @@
 #include <cstring>
 #include <map>
 #include <memory>
+#include <optional>
 #include <set>
 #include <span>
 #include <string>
+#include <tuple>
 #include <type_traits>
 #include <unordered_map>
 #include <vector>
@@ -32,6 +39,7 @@ namespace {
 namespace wem = ::whiteout::models::wem;
 namespace geom = ::whiteout::models::wem::geom;
 namespace d2r = ::whiteout::models::d2r;
+namespace tx = ::whiteout::textures;
 namespace d2rp = ::whiteout::flakes::renderer::profiles::diablo2r;
 using renderer::model::MeshData;
 using renderer::model::SkinWeightData;
@@ -149,6 +157,15 @@ struct MaterialTable {
     std::vector<i32> textureOf;                ///< adapter texture -> document texture
     std::set<std::string> names;
     u32 glowing = 0;
+
+    /// Where the maps are read and the pictures made of them go; null for none.
+    IContentProvider* provider = nullptr;
+    std::map<u32, tx::Texture>* media = nullptr;
+    /// (albedo, mask, colour) -> the document's texture, invalid when a map did
+    /// not read.
+    std::map<std::tuple<i32, i32, const d2r::ColorTransform*>, u32> coloured;
+    std::set<std::string> pictures;
+    u32 uncoloured = 0;
 };
 
 /// A section's glow strength in millionths: Diablo II Resurrected emits
@@ -172,6 +189,98 @@ u32 TextureFor(i32 index, wem::ColorSpace space, const std::vector<renderer::mod
     return static_cast<u32>(mapped);
 }
 
+std::optional<tx::Texture> ReadMap(IContentProvider& provider, const std::string& path) {
+    const auto bytes = provider.ReadFile(ContentRef::FromPath(path));
+    std::optional<tx::Texture> map = bytes ? tx::d2r_texture::Parser().parse(*bytes) : std::nullopt;
+    if (map)
+        map->format(tx::PixelFormat::RGBA8);
+    return map && map->width() != 0 && map->height() != 0 ? std::move(map) : std::nullopt;
+}
+
+/// How much of the item's colour each texel of @p mask takes, read at @p u, @p v
+/// as the sampler does: its three channels together.
+f32 ColouredAt(const tx::Texture& mask, std::span<const u8> texels, f32 u, f32 v) {
+    const i32 w = static_cast<i32>(mask.width()), h = static_cast<i32>(mask.height());
+    const f32 x = u * static_cast<f32>(w) - 0.5f, y = v * static_cast<f32>(h) - 0.5f;
+    const i32 x0 = static_cast<i32>(std::floor(x)), y0 = static_cast<i32>(std::floor(y));
+    const f32 fx = x - static_cast<f32>(x0), fy = y - static_cast<f32>(y0);
+    const auto at = [&](i32 tx, i32 ty) {
+        const usize p = (static_cast<usize>((ty % h + h) % h) * static_cast<usize>(w) +
+                         static_cast<usize>((tx % w + w) % w)) * 4;
+        return static_cast<f32>(texels[p] + texels[p + 1] + texels[p + 2]) / 255.0f;
+    };
+    return std::min((at(x0, y0) * (1.0f - fx) + at(x0 + 1, y0) * fx) * (1.0f - fy) +
+                        (at(x0, y0 + 1) * (1.0f - fx) + at(x0 + 1, y0 + 1) * fx) * fy,
+                    1.0f);
+}
+
+/// @p albedo in an item's colour, as d2r_standard.slang draws it (D2rItemColour).
+tx::Texture Coloured(const tx::Texture& albedo, const tx::Texture& mask, const d2r::ColorTransform& colour) {
+    static const std::array<f32, 256> kLinear = [] {
+        std::array<f32, 256> table{};
+        for (usize i = 0; i < table.size(); ++i) {
+            const f32 s = static_cast<f32>(i) / 255.0f;
+            table[i] = s <= 0.04045f ? s / 12.92f : std::pow((s + 0.055f) / 1.055f, 2.4f);
+        }
+        return table;
+    }();
+    const auto stored = [](f32 v) {
+        const f32 c = std::clamp(v, 0.0f, 1.0f);
+        return static_cast<u8>(
+            std::lround((c <= 0.0031308f ? c * 12.92f : 1.055f * std::pow(c, 1.0f / 2.4f) - 0.055f) * 255.0f));
+    };
+    const u32 w = albedo.width(), h = albedo.height();
+    tx::Texture out = tx::Texture::create2D(tx::PixelFormat::RGBA8, w, h);
+    out.setSrgb(true);
+    const std::span<const u8> src = albedo.mipData(0), how = mask.mipData(0);
+    const std::span<u8> dst = out.mipData(0);
+    for (u32 y = 0; y < h; ++y) {
+        for (u32 x = 0; x < w; ++x) {
+            const usize p = (static_cast<usize>(y) * w + x) * 4;
+            std::copy_n(src.begin() + static_cast<std::ptrdiff_t>(p), 4, dst.begin() + static_cast<std::ptrdiff_t>(p));
+            const f32 much = ColouredAt(mask, how, (static_cast<f32>(x) + 0.5f) / static_cast<f32>(w),
+                                        (static_cast<f32>(y) + 0.5f) / static_cast<f32>(h));
+            if (much <= 0.0f)
+                continue;
+            const Vector3f rgb{kLinear[src[p]], kLinear[src[p + 1]], kLinear[src[p + 2]]};
+            const Vector3f to = d2r::applyItemColour(colour, rgb);
+            dst[p] = stored(rgb.x + (to.x - rgb.x) * much);
+            dst[p + 1] = stored(rgb.y + (to.y - rgb.y) * much);
+            dst[p + 2] = stored(rgb.z + (to.z - rgb.z) * much);
+        }
+    }
+    return out;
+}
+
+/// The albedo of @p surface in the colour its item has, as a texture no file
+/// holds; invalid where it has none or the maps do not read.
+u32 ColouredTexture(const d2rp::D2rSurface& surface, const d2r::ColorTransform* colour,
+                    const std::vector<renderer::model::TextureData>& textures, MaterialTable& table,
+                    wem::Document& document) {
+    if (!colour || surface.mask < 0 || surface.albedo < 0 || static_cast<usize>(surface.mask) >= textures.size() ||
+        static_cast<usize>(surface.albedo) >= textures.size())
+        return wem::kInvalidIndex;
+    const auto [found, fresh] = table.coloured.try_emplace({surface.albedo, surface.mask, colour}, wem::kInvalidIndex);
+    if (!fresh)
+        return found->second;
+    const std::string& path = textures[static_cast<usize>(surface.albedo)].sharedKey;
+    const auto albedo = table.media && table.provider ? ReadMap(*table.provider, path) : std::nullopt;
+    const auto mask =
+        albedo ? ReadMap(*table.provider, textures[static_cast<usize>(surface.mask)].sharedKey) : std::nullopt;
+    if (!mask) {
+        ++table.uncoloured;
+        return wem::kInvalidIndex;
+    }
+    wem::TextureRef ref;
+    ref.path =
+        adapter_export::UniqueName(PathToUtf8(FsPathFromUtf8(path).stem()) + "_coloured", table.pictures) + ".png";
+    ref.declaredSpace = wem::ColorSpace::Srgb;
+    found->second = static_cast<u32>(document.textures.size());
+    document.textures.push_back(std::move(ref));
+    table.media->insert_or_assign(found->second, Coloured(*albedo, *mask, *colour));
+    return found->second;
+}
+
 /// The slot geoset @p g draws with, its material made on first use from the
 /// same surface the viewer draws it with. Parts repeat their materials (the
 /// Barbarian's body is in four of them), so one surface is one material.
@@ -179,8 +288,10 @@ u32 SlotFor(const D2rModelAdapter& adapter, usize g, const d2rp::D2rSurface& sur
             const std::vector<renderer::model::TextureData>& textures, MaterialTable& table,
             wem::Model& model, wem::Document& document) {
     const d2r::Material* source = adapter.MaterialOf(g);
-    char state[96];
-    std::snprintf(state, sizeof(state), "|%d|%d|%d|%d|%g|%g|%d", surface.albedo, surface.normal, surface.orm,
+    // One colour's setting is one object: the adapter's table of them.
+    const d2r::ColorTransform* colour = surface.mask >= 0 ? adapter.TintOf(g) : nullptr;
+    char state[128];
+    std::snprintf(state, sizeof(state), "|%p|%d|%d|%d|%d|%g|%g|%d", static_cast<const void*>(colour), surface.albedo, surface.normal, surface.orm,
                   static_cast<int>(surface.blend), static_cast<double>(surface.alphaThreshold),
                   static_cast<double>(surface.alphaScale), surface.twoSided ? 1 : 0);
     const std::string key = (source ? source->name : std::string()) + state;
@@ -192,8 +303,7 @@ u32 SlotFor(const D2rModelAdapter& adapter, usize g, const d2rp::D2rSurface& sur
     wem::CommonMaterial& common = material.InitCommon();
     common.body = wem::PbrDeferredBody{};
     wem::PbrDeferredBody& body = *common.pbr();
-    const auto bindMap = [&](wem::PbrSlot slot, i32 index, wem::ColorSpace space) {
-        const u32 texture = TextureFor(index, space, textures, table, document);
+    const auto bind = [&](wem::PbrSlot slot, u32 texture, wem::ColorSpace space) {
         if (texture == wem::kInvalidIndex)
             return false;
         wem::TextureInput input;
@@ -202,7 +312,12 @@ u32 SlotFor(const D2rModelAdapter& adapter, usize g, const d2rp::D2rSurface& sur
         body.set(slot, input);
         return true;
     };
-    bindMap(wem::PbrSlot::BaseColor, surface.albedo, wem::ColorSpace::Srgb);
+    const auto bindMap = [&](wem::PbrSlot slot, i32 index, wem::ColorSpace space) {
+        return bind(slot, TextureFor(index, space, textures, table, document), space);
+    };
+    if (!bind(wem::PbrSlot::BaseColor, ColouredTexture(surface, colour, textures, table, document),
+              wem::ColorSpace::Srgb))
+        bindMap(wem::PbrSlot::BaseColor, surface.albedo, wem::ColorSpace::Srgb);
     bindMap(wem::PbrSlot::Normal, surface.normal, wem::ColorSpace::Linear);
     // ORM is R occlusion, G roughness, B metalness: glTF's order. Without one
     // the surface is a plain dielectric.
@@ -523,7 +638,8 @@ void BuildClips(const D2rModelAdapter& adapter, const std::vector<i32>& newIndex
 
 } // namespace
 
-bool ExportD2rToWem(D2rModelAdapter& adapter, wem::Document& out, wem::Diagnostics& diagnostics) {
+bool ExportD2rToWem(D2rModelAdapter& adapter, IContentProvider* provider, wem::Document& out,
+                    wem::Diagnostics& diagnostics, std::map<u32, tx::Texture>* media) {
     const std::span<const u8> hidden = adapter.GeosetHidden();
     std::vector<u8> shown(adapter.Geosets().size(), 1);
     for (usize g = 0; g < shown.size() && g < hidden.size(); ++g)
@@ -549,6 +665,8 @@ bool ExportD2rToWem(D2rModelAdapter& adapter, wem::Document& out, wem::Diagnosti
     const std::vector<renderer::model::TextureData> textures = adapter.GetTextures();
     const std::unique_ptr<d2rp::D2rSurfaceTable> surfaces = d2rp::BuildD2rSurfaceTable(adapter);
     MaterialTable materials;
+    materials.provider = provider;
+    materials.media = media;
     materials.set.profile = wem::ProfileId::Generic;
     materials.set.looks = wem::LookTable::Single();
     materials.textureOf.assign(textures.size(), -1);
@@ -569,6 +687,11 @@ bool ExportD2rToWem(D2rModelAdapter& adapter, wem::Document& out, wem::Diagnosti
                 section.native.set(kGlowPpm, std::llround(static_cast<f64>(surface->emissive) * 1e6));
         }
     }
+    if (materials.uncoloured != 0)
+        diagnostics.warn(wem::DiagCode::FeatureDropped,
+                         std::to_string(materials.uncoloured) +
+                             " map(s) an item's colour changes go as the game has them: the colour needs textures "
+                             "written with the model");
     if (materials.glowing != 0)
         diagnostics.info(wem::DiagCode::FeatureDropped,
                          std::to_string(materials.glowing) +

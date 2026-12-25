@@ -35,6 +35,7 @@ std::unique_ptr<D2rSurfaceTable> BuildD2rSurfaceTable(const io::D2rModelAdapter&
         s.albedo = maps.albedo;
         s.normal = maps.normal;
         s.orm = maps.orm;
+        s.mask = maps.mask;
         if (const d2r::Material* m = adapter.MaterialOf(g)) {
             s.technique = m->techniqueName;
             s.twoSided = Enabled(*m, "IsDoubleSided");
@@ -87,7 +88,19 @@ std::unique_ptr<D2rSurfaceTable> BuildD2rSurfaceTable(const io::D2rModelAdapter&
         table->Surfaces()[g].fringe = static_cast<i32>(table->Surfaces().size());
         table->Surfaces().push_back(std::move(twin));
     }
+    RefreshD2rTints(*table, adapter);
     return table;
+}
+
+void RefreshD2rTints(D2rSurfaceTable& table, const io::D2rModelAdapter& adapter) {
+    auto& surfaces = table.Surfaces();
+    for (usize g = 0; g < adapter.Geosets().size() && g < surfaces.size(); ++g) {
+        D2rSurface& s = surfaces[g];
+        const d2r::ColorTransform* tint = s.mask >= 0 ? adapter.TintOf(g) : nullptr;
+        s.tint = tint ? std::optional(*tint) : std::nullopt;
+        if (s.fringe >= 0)
+            surfaces[static_cast<usize>(s.fringe)].tint = s.tint;
+    }
 }
 
 } // namespace whiteout::flakes::renderer::profiles::diablo2r

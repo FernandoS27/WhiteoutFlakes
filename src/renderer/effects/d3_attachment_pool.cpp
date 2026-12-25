@@ -387,6 +387,15 @@ void D3AttachmentPool::ReleaseSequence(i32 seq, u32 owner,
     }
 }
 
+void D3AttachmentPool::ForgetClips(u32 owner, particle::ParticleService* particles) {
+    if (prevSeq_ >= 0)
+        ReleaseSequence(prevSeq_, owner, particles);
+    std::erase_if(bySequence_, [](const auto& list) { return SequenceOfList(list.first) >= 0; });
+    std::erase_if(choices_, [](const auto& c) { return SequenceOfList(c.first.first) >= 0; });
+    std::erase_if(pending_, [](const PendingChild& p) { return p.sequence >= 0; });
+    prevSeq_ = -1;
+}
+
 std::vector<D3AttachmentPool::PendingChild> D3AttachmentPool::TakePending() {
     std::vector<PendingChild> out;
     out.swap(pending_);

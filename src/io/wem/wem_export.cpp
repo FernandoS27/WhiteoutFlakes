@@ -8,8 +8,8 @@
 
 #if WDX_ENABLE_M2
 #include "io/m2/m2_model_adapter.h"
+#include "io/m2/m2_wem_export.h"
 #include "io/wow/wmo_model_adapter.h"
-#include <whiteout/models/m2/sequence_loader.h>
 #include <whiteout/models/wem/materials/ops.h>
 #include <whiteout/models/wem/wmo_converter.h>
 #include <whiteout/textures/blp/blp.h>
@@ -34,6 +34,7 @@
 #include <whiteout/models/wem/d3_converter.h>
 #include "io/d3/d3_asset_provider.h"
 #include "io/d3/d3_model_adapter.h"
+#include "io/d3/d3_wem_export.h"
 #endif
 
 #include <whiteout/models/cross/m2_wc3_attachments.h>
@@ -75,173 +76,7 @@ namespace whiteout::flakes::io {
 
 namespace {
 
-/// The `.m2` header version the block records.
-///
-/// `m2::Model` does not carry one — the parser consumes it and keeps nothing —
-/// and neither does the adapter, so the writer states the parser's own default.
-/// A caller that knows better cannot say so today; when the adapter starts
-/// keeping the version, this is the one line that changes.
-constexpr u32 kM2SourceVersion = 274;
-
 #if WDX_ENABLE_M2
-/// Write what the *spawn* resolved into the slots the file leaves blank.
-///
-/// A World of Warcraft creature names none of its own skins: the slot carries a
-/// texture *type* (11/12/13 for a creature, 1/6/8 for a character) and the game
-/// fills it from the display record at spawn. `fromM2` sees only the parsed
-/// model, so those refs come back keyed on nothing and the document draws
-/// white — which is exactly what a `.wem` must not do, since its whole premise
-/// is that it names its own textures.
-///
-/// `slotType` keeps the texture type, so a host that wants to restyle the model
-/// still knows the slot. `replaceableId` is cleared once the key is concrete:
-/// every generic reader (`FlattenSurface`, the glTF exporter) takes a nonzero
-/// id for a slot that names no file, and would leave the skin out.
-// One track of @p source with @p parent's arrays for @p played appended after
-// its @p own. Levelled first by the client's rule that an index past the end
-// reads array 0, so the new clips land at their own indices.
-template <class T>
-void AppendParentClips(::whiteout::m2::AnimationTrack<T>& track,
-                       const ::whiteout::m2::AnimationTrack<T>* parent, usize own,
-                       std::span<const u32> played) {
-    constexpr u16 kNoGlobalLoop = 0xFFFF;
-    if (track.globalSequenceId != kNoGlobalLoop)
-        return; // a global loop plays over every clip already
-    const bool hadKeys = !track.timestamps.empty();
-    while (track.timestamps.size() < own) {
-        track.timestamps.push_back(hadKeys ? track.timestamps[0] : std::vector<u32>{});
-        track.values.push_back(hadKeys ? track.values[0] : std::vector<T>{});
-    }
-    const bool fromParent = parent && parent->globalSequenceId == kNoGlobalLoop &&
-                            !parent->timestamps.empty();
-    if (!hadKeys && fromParent)
-        track.interpolationType = parent->interpolationType;
-    for (const u32 p : played) {
-        const usize at = fromParent && p < parent->timestamps.size() ? p : 0;
-        track.timestamps.push_back(fromParent ? parent->timestamps[at] : std::vector<u32>{});
-        track.values.push_back(fromParent && at < parent->values.size() ? parent->values[at]
-                                                                          : std::vector<T>{});
-    }
-    // Lazy-load bookkeeping has nothing left to find: the keys are all here.
-    track.timestampRefs.clear();
-    track.valueRefs.clear();
-}
-
-/// An SKPD child plays its parent skeleton's clips (M2_FLAGS_RE.md §3.15), and
-/// a `.wem` names no parent, so they go in as the child's own, posed as 12.1
-/// poses them: the parent's bone of the same index, the child's pivots.
-::whiteout::m2::Model M2WithParentClips(const M2ModelAdapter& adapter) {
-    ::whiteout::m2::Model model = adapter.SourceModel();
-    const std::vector<u32> played = adapter.ParentSequencesPlayed();
-    if (played.empty() || !model.parentSkeleton)
-        return model;
-    for (const u32 p : played) {
-        if (::whiteout::m2::parentSequenceKeysPending(model, p))
-            ::whiteout::m2::loadParentSequence(model, p);
-    }
-    const auto& parent = *model.parentSkeleton;
-    const usize own = model.sequences.size();
-    for (usize i = 0; i < model.bones.size(); ++i) {
-        auto& bone = model.bones[i];
-        const ::whiteout::m2::Bone* from = i < parent.bones.size() ? &parent.bones[i] : nullptr;
-        AppendParentClips(bone.translation, from ? &from->translation : nullptr, own, played);
-        AppendParentClips(bone.rotation, from ? &from->rotation : nullptr, own, played);
-        AppendParentClips(bone.scale, from ? &from->scale : nullptr, own, played);
-    }
-    for (const u32 p : played)
-        model.sequences.push_back(parent.sequences[p]);
-    return model;
-}
-
-void BakeM2Replaceables(wem::Document& document, const M2ModelAdapter& adapter,
-                        wem::Diagnostics& diagnostics,
-                        std::map<u32, ::whiteout::textures::Texture>* media = nullptr) {
-    namespace tx = ::whiteout::textures;
-    const std::span<const std::string> resolved = adapter.ReplaceableTextures();
-    for (usize i = 0; i < document.textures.size(); ++i) {
-        wem::TextureRef& ref = document.textures[i];
-        if (wem::KeyKind(ref.key) != wem::TextureKeyKind::None || ref.slotType == 0)
-            continue;
-        const std::string key =
-            ref.slotType < resolved.size() ? resolved[ref.slotType] : std::string();
-        const auto composed =
-            std::find_if(adapter.ComposedTextures().begin(), adapter.ComposedTextures().end(),
-                         [&](const M2ComposedTexture& sheet) {
-                             return sheet.textureType == ref.slotType && sheet.width != 0 &&
-                                    sheet.rgba.size() == static_cast<usize>(sheet.width) * sheet.height * 4;
-                         });
-        if (key.empty() && media != nullptr && composed != adapter.ComposedTextures().end()) {
-            // The sheet the game composed: no file holds it, so it travels as
-            // pixels under a name of its own.
-            tx::Texture sheet = tx::Texture::create2D(tx::PixelFormat::RGBA8, composed->width, composed->height, 1);
-            std::copy(composed->rgba.begin(), composed->rgba.end(), sheet.mipData(0).begin());
-            media->insert_or_assign(static_cast<u32>(i), std::move(sheet));
-            ref.path = "composed_" + std::to_string(ref.slotType) + ".png";
-            ref.replaceableId = 0;
-            continue;
-        }
-        if (key.empty()) {
-            // A character body composite lands here: the game builds those
-            // pixels at load and no file holds them, so there is no key to
-            // write. Saying so beats a silently white model.
-            diagnostics.warn(wem::DiagCode::TextureUnresolved,
-                             "texture type " + std::to_string(ref.slotType) +
-                                 " is filled by the game and nothing resolved it; "
-                                 "the slot is written blank",
-                             wem::ElementRef(wem::ElementKind::Texture, static_cast<u32>(i)));
-            continue;
-        }
-        // `#<id>` is ContentRef::Describe's spelling of a fileDataID, which is
-        // what WowReplaceableTextures hands back for retail content; anything
-        // else is a path.
-        if (key.size() > 1 && key[0] == '#') {
-            ref.key = wem::TextureFileDataId{
-                static_cast<u32>(std::strtoul(key.c_str() + 1, nullptr, 10))};
-        } else {
-            ref.key = wem::TexturePath{key};
-            ref.path = key;
-        }
-        ref.replaceableId = 0;
-    }
-}
-
-/// Each section of the model whose `skinSectionId` the actor's visible set
-/// leaves out is flagged hidden. Nothing for a model with no set.
-void HideUndrawnM2Sections(wem::Document& document, const M2ModelAdapter& adapter) {
-    const std::vector<u16>* drawn = adapter.VisibleGeosets();
-    if (drawn == nullptr || document.models.empty())
-        return;
-    for (wem::Mesh& mesh : document.models.front().meshes) {
-        for (wem::MeshSection& section : mesh.sections) {
-            const i64 id = section.native.value("skinSectionId", -1);
-            if (id >= 0 && !std::binary_search(drawn->begin(), drawn->end(), static_cast<u16>(id)))
-                section.flags |= wem::SectionFlags::Hidden;
-        }
-    }
-}
-
-/// A particle emitter whose colour index is 11..13 takes the creature
-/// display's particle colours, resolved at spawn like its skins. The adapter's
-/// emitter configs already carry them, in emitter order — the order the
-/// import appended the nodes in.
-void BakeM2ParticleColors(wem::Document& document, M2ModelAdapter& adapter) {
-    if (document.models.empty())
-        return;
-    const auto configs = adapter.GetM2ParticleConfigs();
-    usize emitter = 0;
-    for (wem::Node& node : document.models.front().nodes.nodes) {
-        auto* payload = std::get_if<wem::M2ParticleEmitterPayload>(&node.payload);
-        if (payload == nullptr)
-            continue;
-        const usize index = emitter++;
-        if (index >= configs.size() ||
-            renderer::M2ParticleColorOverride::SlotOf(static_cast<i32>(payload->colorIndex)) < 0 ||
-            configs[index].colorValues.size() != payload->colors.size())
-            continue;
-        payload->colors = configs[index].colorValues;
-    }
-}
-
 /// A WMO's doodads, as the loader placed them: each distinct `.m2` converted
 /// the way an exported `.m2` is and appended, and every attachment that places
 /// it pointed at it.
@@ -259,16 +94,11 @@ void AppendWmoDoodads(wem::Document& document, const WmoModelAdapter& wmo, wem::
         M2ModelAdapter* m2 = wmo.DoodadModel(static_cast<u32>(doodad));
         auto it = m2 ? modelOf.find(m2) : modelOf.end();
         if (m2 && it == modelOf.end()) {
-            wem::Result<wem::Document> converted =
-                wem::M2Converter{}.fromM2(M2WithParentClips(*m2), kM2SourceVersion);
+            wem::Result<wem::Document> converted = M2ToDocument(*m2);
             diagnostics.append(converted.diagnostics);
             u32 at = wem::kInvalidIndex;
-            if (converted.ok()) {
-                wem::Document child = converted.take();
-                BakeM2Replaceables(child, *m2, diagnostics);
-                BakeM2ParticleColors(child, *m2);
-                at = wem::AppendDocument(document, std::move(child), diagnostics);
-            }
+            if (converted.ok())
+                at = wem::AppendDocument(document, converted.take(), diagnostics);
             it = modelOf.emplace(m2, at).first;
         }
         if (!m2 || it->second == wem::kInvalidIndex) {
@@ -351,55 +181,6 @@ void BakeM3ExternalAnimations(const M3ModelAdapter& adapter, const wem::M3Conver
                          "external animation '" + attached[i].label + "': " +
                              std::to_string(merged.value.value_or(0)) + " of " +
                              std::to_string(attached[i].sequenceCount) + " sequence(s) merged");
-    }
-}
-#endif
-
-#if WDX_ENABLE_D3
-/// Stamp the host's dressing onto the sections the converter just built.
-///
-/// Which armour draws is **equipment state**: `ActorModel_ApplyLook` flips
-/// visibility on sub-objects that were there all along, and the answer lives on
-/// `D3CharacterAppearance` and reaches the adapter as `SetGeosetHidden`. The
-/// converter reads the `.app` and sees none of it, so a dressed character would
-/// export naked — the same argument the look already makes, one level down.
-///
-/// The join is the adapter's own emission order: a `D3SubObjectRef` names the
-/// geoset and the index within it, which are exactly the mesh and the section
-/// the import created.
-void BakeD3Dressing(const D3ModelAdapter& adapter, wem::Document& document) {
-    const std::span<const u8> hidden = adapter.GeosetHidden();
-    const std::span<const u32> looks = adapter.GeosetLooks();
-    const std::span<const i32> dyes = adapter.GeosetDyes();
-    if (hidden.empty() && looks.empty() && dyes.empty())
-        return;
-
-    // The actor's own appearance, not a child model riding a hardpoint.
-    const u32 model = wem::D3Converter::FindAppearanceModel(document, adapter.AppearanceSno());
-    if (model == wem::kInvalidIndex || model >= document.models.size())
-        return;
-    wem::Model& target = document.models[model];
-
-    const std::span<const D3SubObjectRef> emitted = adapter.EmittedSubObjects();
-    for (usize g = 0; g < emitted.size(); ++g) {
-        const usize mesh = emitted[g].geoSet;
-        const usize section = emitted[g].index;
-        if (mesh >= target.meshes.size() || section >= target.meshes[mesh].sections.size())
-            continue;
-        wem::MeshSection& out = target.meshes[mesh].sections[section];
-        if (g < hidden.size()) {
-            // Assigned, never or-ed in: the converter already set the flag from
-            // its own default wardrobe, and the host's answer replaces it.
-            const u32 flags = static_cast<u32>(out.flags);
-            const u32 bit = static_cast<u32>(wem::SectionFlags::Hidden);
-            out.flags = static_cast<wem::SectionFlags>(hidden[g] ? (flags | bit) : (flags & ~bit));
-        }
-        // The two per-piece overrides. Their defaults are "the model's look"
-        // and "undyed", so an entry appears only where something overrode.
-        if (g < looks.size() && looks[g] != adapter.LookIndex())
-            out.native.set("lookOverride", static_cast<i64>(looks[g]));
-        if (g < dyes.size() && dyes[g] != 0)
-            out.native.set("dye", static_cast<i64>(dyes[g]));
     }
 }
 #endif
@@ -517,20 +298,17 @@ WemExportResult ExportModelToWem(renderer::model::IModelSource& source, IContent
 #if WDX_ENABLE_M2
     if (auto* m2 = dynamic_cast<M2ModelAdapter*>(&source)) {
         result.formatId = "m2";
-        wem::M2Converter converter;
-        wem::Result<wem::Document> converted =
-            converter.fromM2(M2WithParentClips(*m2), kM2SourceVersion);
+        // What it wears with it, and only the submeshes it draws in sight
+        // (m2_wem_export.h).
+        wem::Result<wem::Document> converted = M2ToDocument(*m2);
         result.diagnostics = std::move(converted.diagnostics);
         if (!converted.ok()) {
             result.error = "the World of Warcraft model did not convert";
             return result;
         }
         result.document = converted.take();
-        BakeM2Replaceables(*result.document, *m2, result.diagnostics,
-                           options.composedMedia ? &result.media : nullptr);
-        BakeM2ParticleColors(*result.document, *m2);
-        if (options.drawnSectionsOnly)
-            HideUndrawnM2Sections(*result.document, *m2);
+        SettleComposedSheets(*result.document, *m2, options.composedMedia ? &result.media : nullptr,
+                             result.diagnostics);
         finish(result);
         return result;
     }
@@ -660,11 +438,9 @@ WemExportResult ExportModelToWem(renderer::model::IModelSource& source, IContent
         }
         result.document = converted.take();
         // **The dressing is what the user is looking at**, and the converter
-        // cannot see it: which armour draws is equipment state the host applied
-        // with `SetGeosetHidden`, not anything the `.app` says. Without this a
-        // dressed Barbarian exports naked — the same argument the look above
-        // already makes, one level down.
-        BakeD3Dressing(*d3, *result.document);
+        // cannot see it: neither which armour draws nor what hangs on the
+        // hardpoints is anything the `.app` says (d3_wem_export.h).
+        DressD3Document(*d3, converter, assets.get(), *result.document, result.diagnostics);
         finish(result);
         return result;
     }
@@ -672,11 +448,13 @@ WemExportResult ExportModelToWem(renderer::model::IModelSource& source, IContent
 
 #if WDX_ENABLE_D2R
     // From the adapter, which holds what is drawn: the shown variants, the
-    // grafted items and the poses (d2r_wem_export.h).
+    // grafted items and the poses (d2r_wem_export.h). A coloured item's albedo
+    // is media.
     if (auto* d2r = dynamic_cast<D2rModelAdapter*>(&source)) {
         result.formatId = "d2r";
         wem::Document document;
-        if (!ExportD2rToWem(*d2r, document, result.diagnostics)) {
+        if (!ExportD2rToWem(*d2r, provider, document, result.diagnostics,
+                            options.composedMedia ? &result.media : nullptr)) {
             result.error = "the Diablo II Resurrected model did not convert";
             return result;
         }

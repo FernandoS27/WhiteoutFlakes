@@ -477,7 +477,7 @@ constexpr std::array kOptions = {
             return Status{};
         }},
     Option{"--export-obj-pose", "", "s", Group::Conversion, "<clip>@<seconds>",
-        "bake the geometry at a clip time instead of the bind pose",
+        "bake the geometry at a clip time; without it the bind pose, or a dressed World of Warcraft character as it opened",
         [](CliOptions& o, Values v, std::vector<std::string>&) {
             const std::size_t at = v[0].rfind('@');
             if (at == std::string::npos || at == 0)
@@ -521,7 +521,8 @@ constexpr std::array kOptions = {
             return Fail(1, "Unknown printer: " + v[0] + " (any | filament | resin | powder | colour)\n");
         }},
     Option{"--print-pose", "", "s", Group::Conversion, "<clip>@<seconds>",
-        "the pose to print, at a clip time instead of the bind pose; global loops at the same time",
+        "the pose to print, at a clip time (global loops at the same time); without it the bind pose, or a dressed "
+        "World of Warcraft character as it opened",
         [](CliOptions& o, Values v, std::vector<std::string>&) {
             const std::size_t at = v[0].rfind('@');
             if (at == std::string::npos || at == 0)
@@ -1092,11 +1093,15 @@ constexpr std::array kOptions = {
             o.drawTraceOptions.anim.d4Dye = v[0];
             return Status{};
         }},
-    Option{"--d4-outfit", "", "s", Group::Gates, "<words>",
-        "dress a Diablo IV player, mount or NPC: tier:<n>, look:<n>, <slot>:<item>, dye:<Dye>, hair:, skin:<n> and the rest "
-        "of the body, form:<human|werebear|werewolf>, sheathed, hide_helm or item names, comma-separated",
+    Option{"--outfit", "--d4-outfit", "s", Group::Gates, "<words>",
+        "dress a Diablo or World of Warcraft player, or a Diablo IV mount or NPC: <slot>:<item>, <slot>_dye:<dye>, dye:<dye>, sheathed or item "
+        "names, comma-separated; Diablo IV: tier:<n>, look:<n>, hair:, skin:<n> and the rest of the body, "
+        "form:<human|werebear|werewolf>, hide_helm; Diablo III: set:<name>, stance:<name>, hair:<mesh>; Diablo II Resurrected: set:<name>, "
+        "stance:<weapon class>, travel; World of Warcraft: race:<name>, body:<1|2>, class:<name>, form:<word>, "
+        "<option of the body>:<choice>, <hand>_enchant:<name>, set:<name>, sheathe:<back|side|hidden>, or the game's own "
+        "/customset text",
         [](CliOptions& o, Values v, std::vector<std::string>&) {
-            o.drawTraceOptions.anim.d4Outfit = v[0];
+            o.drawTraceOptions.anim.outfit = v[0];
             return Status{};
         }},
     Option{"--ow-hide", "", "s", Group::Gates, "<n>[,<n>...]",

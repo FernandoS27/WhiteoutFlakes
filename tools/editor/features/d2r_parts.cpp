@@ -5,62 +5,19 @@
 #include "documents/playback_controller.h"
 #include "io/d2r/d2r_animation.h"
 #include "io/d2r/d2r_model_adapter.h"
-#include "io/d2r/d2r_unit_assembly.h"
 #include "io/d2r/d2r_unit_layout.h"
 #include "renderer/model/model_instance.h"
 #include "renderer/model/model_loader.h"
 #include "renderer/profiles/diablo2r/d2r_unit_appearance.h"
 #include "renderer/render_service.h"
-#include "renderer/scene_manager.h"
-#include "string_util.h"
-#include "whiteout/flakes/content_provider.h"
 
 #include <algorithm>
-#include <array>
 
 namespace whiteout::flakes {
 
 namespace {
 
 using Appearance = renderer::profiles::diablo2r::D2rUnitAppearance;
-
-// The attach locations a player carries items at, in the picker's order.
-constexpr std::array<i32, 4> kLocations = {0, 5, 6, 7};
-
-// What each location usually carries, by folder under `data/hd/items/`.
-// Monsters' own items (`_monsters/`) are left to "all items".
-bool UsualFor(i32 location, std::string_view rest) {
-    const auto under = [&](std::string_view folder) { return rest.rfind(folder, 0) == 0; };
-    switch (location) {
-    case 0:
-        return under("armor/helmet/") || under("armor/circlet/") || under("armor/pelt/");
-    case 5:
-    case 6:
-        return under("weapon/") || under("misc/torch/");
-    case 7:
-        return under("armor/shield/") || under("armor/voodoo_head/") || under("armor/grimoires/");
-    default:
-        return false;
-    }
-}
-
-// `great_helm (helmet)`: the name, and the folder it sits in.
-std::string LabelOf(std::string_view path) {
-    const usize slash = path.rfind('/');
-    std::string_view name = path.substr(slash + 1);
-    name = name.substr(0, name.rfind('.'));
-    const usize before = slash == 0 ? std::string_view::npos : path.rfind('/', slash - 1);
-    const std::string_view folder = before == std::string_view::npos
-                                        ? std::string_view{}
-                                        : path.substr(before + 1, slash - before - 1);
-    std::string label(name);
-    if (!folder.empty()) {
-        label += " (";
-        label += folder;
-        label += ')';
-    }
-    return label;
-}
 
 class D2rPartsImpl final : public D2rParts {
 public:
@@ -93,50 +50,6 @@ public:
     void SetVariant(u32 slot, i32 variant) override {
         if (const Binding b = Bind()) {
             Units().SetVariant(*b.adapter, slot, variant);
-            Restyle();
-        }
-    }
-
-    std::vector<ItemRow> ItemRows() const override {
-        const Binding b = Bind();
-        if (!b || !b.layout->playerClass)
-            return {};
-        const auto items = Units().ItemsFor(b.layout->unitKey);
-        std::vector<ItemRow> out;
-        for (const i32 location : kLocations) {
-            ItemRow row;
-            row.location = location;
-            if (const auto it = items.find(location); it != items.end())
-                row.equipped = it->second;
-            out.push_back(std::move(row));
-        }
-        return out;
-    }
-
-    std::vector<ItemEntry> ItemEntries(i32 location, std::string_view filter, usize max,
-                                       bool allItems) const override {
-        constexpr std::string_view kItems = "data/hd/items/";
-        std::vector<ItemEntry> out;
-        for (const std::string& path : ItemPaths()) {
-            const std::string_view rest = std::string_view(path).substr(kItems.size());
-            if (!allItems &&
-                (!UsualFor(location, rest) || rest.find("/_monsters/") != std::string_view::npos))
-                continue;
-            if (!tools::ContainsIgnoreCase(path, filter))
-                continue;
-            out.push_back({LabelOf(path), path});
-        }
-        std::sort(out.begin(), out.end(), [](const ItemEntry& a, const ItemEntry& b) {
-            return a.label != b.label ? a.label < b.label : a.path < b.path;
-        });
-        if (out.size() > max)
-            out.resize(max);
-        return out;
-    }
-
-    void SetItem(i32 location, std::string_view itemPath) override {
-        if (const Binding b = Bind()) {
-            Units().SetItem(b.layout->unitKey, location, itemPath);
             Restyle();
         }
     }
@@ -223,20 +136,6 @@ private:
         return service_.Loader().D2rUnits();
     }
 
-    /// The item unit files, listed once per storage: a listing walks the
-    /// whole of `data/hd/items/`.
-    const std::vector<std::string>& ItemPaths() const {
-        auto* provider = service_.Scene().ActiveContentProvider();
-        if (provider != listedFrom_) {
-            listedFrom_ = provider;
-            itemPaths_ = provider ? io::D2rItemUnitPaths(provider->ListFiles("data/hd/items", true))
-                                  : std::vector<std::string>{};
-        }
-        return itemPaths_;
-    }
-
-    /// A variant is frame state; an item is a new assembly, which the
-    /// restyle declines so the tab reloads.
     void Restyle() {
         loader_.RestyleOrReload(
             [this](u32 actor) { return service_.Loader().RestyleD2rUnit(actor); });
@@ -269,8 +168,6 @@ private:
     PlaybackController& playback_;
     std::string otherLabel_;
     std::string layerLabel_;
-    mutable const io::IContentProvider* listedFrom_ = nullptr;
-    mutable std::vector<std::string> itemPaths_;
 };
 
 } // namespace

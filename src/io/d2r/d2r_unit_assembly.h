@@ -9,9 +9,9 @@
 // picks what shows. A reference that is not shipped is skipped and logged
 // (rule 5): 210 model references and 22 skeletons name nothing shipped.
 
+#include "io/d2r/d2r_outfit.h"
 #include "whiteout/flakes/types.h"
 
-#include <map>
 #include <memory>
 #include <optional>
 #include <span>
@@ -23,10 +23,6 @@ namespace whiteout::flakes::io {
 
 class D2rAssetCache;
 class D2rModelAdapter;
-
-/// A player's items by attach location (0 head, 5 right hand, 6 left hand,
-/// 7 shield): item unit files, by game path.
-using D2rPlayerItems = std::map<i32, std::string>;
 
 /// @brief Whether @p bytes are a unit file: JSON whose `type` is `UnitDefinition`.
 bool LooksLikeD2rUnit(std::span<const u8> bytes);

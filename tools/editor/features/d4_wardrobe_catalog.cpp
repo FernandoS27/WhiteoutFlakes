@@ -1,5 +1,7 @@
 #include "features/d4_wardrobe_catalog.h"
 
+#include "features/wardrobe_text.h"
+
 #include "io/progress.h"
 
 #include <whiteout/sno/core_toc.h>
@@ -100,39 +102,6 @@ std::array<u8, 4> Srgb(const std::array<f32, 3>& linear) {
         const f32 s = v <= 0.0031308f ? v * 12.92f : 1.055f * std::pow(v, 1.f / 2.4f) - 0.055f;
         out[i] = static_cast<u8>(s * 255.f + 0.5f);
     }
-    return out;
-}
-
-// One UTF-8 character of @p s from @p at, which moves past it.
-char32_t NextChar(std::string_view s, usize& at) {
-    const u8 lead = static_cast<u8>(s[at++]);
-    usize more = lead >= 0xF0 ? 3 : lead >= 0xE0 ? 2 : lead >= 0xC0 ? 1 : 0;
-    char32_t c = more == 3 ? lead & 0x07u : more == 2 ? lead & 0x0Fu : more == 1 ? lead & 0x1Fu : lead;
-    for (; more > 0 && at < s.size(); --more)
-        c = c << 6 | (static_cast<u8>(s[at++]) & 0x3Fu);
-    return c;
-}
-
-// Lower case in the alphabets the game writes: Latin, Greek and Cyrillic.
-char32_t Lower(char32_t c) {
-    if ((c >= U'A' && c <= U'Z') || (c >= 0xC0 && c <= 0xDE && c != 0xD7) || (c >= 0x391 && c <= 0x3A9) ||
-        (c >= 0x410 && c <= 0x42F))
-        return c + 0x20;
-    if (c >= 0x400 && c <= 0x40F)
-        return c + 0x50;
-    if (c >= 0x139 && c <= 0x148)
-        return c % 2 ? c + 1 : c;
-    if ((c >= 0x100 && c <= 0x137) || (c >= 0x14A && c <= 0x177))
-        return c | 1;
-    if (c >= 0x179 && c <= 0x17E)
-        return c % 2 ? c + 1 : c;
-    return c;
-}
-
-std::u32string Folded(std::string_view s) {
-    std::u32string out;
-    for (usize at = 0; at < s.size();)
-        out.push_back(Lower(NextChar(s, at)));
     return out;
 }
 
@@ -732,23 +701,7 @@ u32 D4WardrobeCatalog::HandleOf(std::string_view imageName) {
 }
 
 bool D4WardrobeCatalog::Matches(const Item& item, std::string_view setName, std::string_view search) {
-    const std::u32string want = Folded(search);
-    for (const std::string_view text : {std::string_view(item.name), setName, std::string_view(item.file)})
-        if (Folded(text).find(want) != std::u32string::npos)
-            return true;
-    return false;
-}
-
-std::string_view D4LocaleOf(std::string_view languageCode) {
-    constexpr std::pair<std::string_view, std::string_view> kLocales[] = {
-        {"en", "enUS"},    {"es", "esES"}, {"de", "deDE"}, {"fr", "frFR"},      {"it", "itIT"}, {"pt-br", "ptBR"},
-        {"ru", "ruRU"},    {"zh", "zhCN"}, {"zh-hant", "zhTW"}, {"ja", "jaJP"}, {"ko", "koKR"}, {"pl", "plPL"},
-        {"tr", "trTR"},
-    };
-    for (const auto& [code, locale] : kLocales)
-        if (code == languageCode)
-            return locale;
-    return {};
+    return MatchesSearch({item.name, setName, item.file}, search);
 }
 
 } // namespace whiteout::flakes

@@ -1,24 +1,24 @@
 // The Preview workspace's Look group: the team colour and the lighting, and
 // each game's own look -- Warcraft III's pipeline, art and tileset, a World of
-// Warcraft model's skin, customization and doodad sets, a Diablo III
-// character's equipment, a Diablo IV player's wardrobe.
+// Warcraft model's skin, customization and doodad sets, a Diablo player's
+// wardrobe.
 
 #include "ui/workspaces/preview/ow_parts_popup.h"
 #include "ui/workspaces/preview/preview_workspace.h"
 
 #include "app/viewer_app.h"
 #include "color_pack.h"
-#include "documents/d4_wardrobe_state.h"
 #include "documents/document_loader.h"
 #include "documents/document_manager.h"
 #include "documents/model_formats.h"
 #include "documents/playback_controller.h"
+#include "documents/wardrobe_state.h"
 #include "features/d2r_parts.h"
-#include "features/d3_wardrobe.h"
 #include "features/d4_actor.h"
 #include "features/game_features.h"
 #include "features/ow_parts.h"
 #include "features/wow_appearance.h"
+#include "features/wow_wardrobe.h"
 #include "imgui_ribbon.h"
 #include "localization.h"
 #include "number_fields.h"
@@ -53,7 +53,10 @@ using ribbon_kit::Tip;
 void PreviewWorkspace::Ribbon(UiFrame&) {
     auto& settings = ctx_.app.Service().Settings();
     WowAppearance* wow = ctx_.app.Features().Wow();
-    const bool hasSkins = wow && !wow->SkinNames().empty();
+    // A character's looks are the wardrobe's.
+    const Wardrobe* dressed = ctx_.app.Features().WowOutfit();
+    const bool hasSkins =
+        wow && !wow->SkinNames().empty() && !(dressed && dressed->Who() == Wardrobe::Kind::Player);
     static constexpr std::array<const char*, 3> kRowKeys = {"toolbar.team", "toolbar.lighting", "toolbar.skin"};
 
     ui::RibbonGroup(i18n::tr("ribbon.group.look"), ui::Icon::Person, [&] {
@@ -79,43 +82,11 @@ void PreviewWorkspace::Ribbon(UiFrame&) {
 
         ui::EndRibbonRows();
 
-        // ---- Character customisation ----
-        // A dozen options behind one button rather than a dozen combos: a character
-        // offers skin, face, hair, beard, eyes and more, and no strip has room for
-        // that.
-        if (wow && !wow->CharacterOptions().empty()) {
-            const auto options = wow->CharacterOptions();
-            const bool openCustomize =
-                ui::RibbonButton("##customizebtn", ui::Icon::Person, i18n::tr("toolbar.customize"));
-            const ui::PopupAnchor anchor = ui::ItemPopupAnchor();
-            if (openCustomize)
-                ImGui::OpenPopup("##customize");
-            if (ShotHolds("##customize"))
-                ImGui::OpenPopup("##customize", ImGuiPopupFlags_NoReopen);
-            ui::SetNextPopupUnder(anchor);
-            if (ImGui::BeginPopup("##customize")) {
-                for (const auto& opt : options) {
-                    if (opt.choiceCount == 0)
-                        continue;
-                    char label[128];
-                    std::snprintf(label, sizeof(label), "%s##opt%u", opt.name.c_str(), opt.optionId);
-                    i32 sel = static_cast<i32>(opt.selected);
-                    ImGui::SetNextItemWidth(ui::kCustomizeSliderWidth);
-                    // Mostly unnamed — a skin swatch has a colour, not a name — so
-                    // the choices are numbered rather than labelled.
-                    if (ui::SliderInt(label, &sel, 0, static_cast<i32>(opt.choiceCount) - 1,
-                                      "%d", ImGuiSliderFlags_AlwaysClamp))
-                        wow->SetCharacterChoice(opt.optionId, static_cast<u32>(sel));
-                }
-                ImGui::EndPopup();
-            }
-        }
         if (wow)
             BuildWmoDoodadSets(*wow);
-        BuildD3Equip();
         BuildD2rParts();
         BuildOwParts();
-        BuildD4Wardrobe();
+        BuildWardrobe();
         BuildD4Clip();
         BuildD4Effects();
         BuildWc3Look();
@@ -245,42 +216,16 @@ void PreviewWorkspace::BuildWowControls(WowAppearance& wow) {
     }
 }
 
-// The Diablo III half of the same idea, and the opposite problem: a `.m2`
-// character leaves its geosets blank for the game to fill, while a `.app` ships
-// every armour variant at once for the game to pick between. Absent for every
-// model that is not a player character.
-void PreviewWorkspace::BuildD3Equip() {
-    D3Wardrobe* d3 = ctx_.app.Features().D3();
-    if (!d3)
-        return;
-    const auto slots = d3->CharacterSlots();
-    if (slots.empty())
-        return;
-    // The registry build starts as soon as a character is on screen, so it runs
-    // while the user is still looking at the model and the popup usually opens
-    // ready instead of onto its progress bar.
-    d3->EnsureItemRegistry();
-    const bool openEquip = ui::RibbonButton("##equipbtn", ui::Icon::Person, i18n::tr("toolbar.equip"));
-    const ui::PopupAnchor anchor = ui::ItemPopupAnchor();
-    if (openEquip)
-        ImGui::OpenPopup("##d3equip");
-    if (ShotHolds("##d3equip"))
-        ImGui::OpenPopup("##d3equip", ImGuiPopupFlags_NoReopen);
-    Tip("toolbar.equip.tip");
-    ui::SetNextPopupUnder(anchor);
-    if (ImGui::BeginPopup("##d3equip")) {
-        d3Equip_.Build(*d3, slots);
-        ImGui::EndPopup();
-    }
-}
-
-// Diablo II Resurrected's: a unit ships every variant of every part slot, and
-// a player carries what is chosen for it. Absent for anything but a unit.
+// Diablo II Resurrected's: a unit ships every variant of every part slot.
+// Absent for anything but a unit, and for a player, whose armour picks them:
+// that has its wardrobe.
 void PreviewWorkspace::BuildD2rParts() {
     D2rParts* d2r = ctx_.app.Features().D2r();
     if (!d2r)
         return;
     d2r->SyncGroupLabels(i18n::tr("toolbar.d2r_parts.other_clips"), i18n::tr("toolbar.d2r_parts.layers"));
+    if (const Wardrobe* player = ctx_.app.Features().D2rOutfit(); player && player->Dresses())
+        return;
     const auto slots = d2r->Slots();
     const auto animation = d2r->Animation();
     if (slots.empty() && !animation)
@@ -320,21 +265,19 @@ void PreviewWorkspace::BuildOwParts() {
     }
 }
 
-// Diablo IV's wardrobe, whose two panels its button opens: a player is built
-// of parts, an item's style picking which, and a mount wears barding. An NPC
-// of components has generated looks to pick from instead. Absent for anything
-// else.
-void PreviewWorkspace::BuildD4Wardrobe() {
-    D4Wardrobe* d4 = ctx_.app.Features().D4Outfit();
-    const D4Wardrobe::Kind who = d4 ? d4->Who() : D4Wardrobe::Kind::None;
-    if (who == D4Wardrobe::Kind::Npc)
+// The wardrobe, whose panels its button opens: a Diablo player's, or a Diablo
+// IV mount's barding. An NPC of components has generated looks to pick from
+// instead. Absent for anything else.
+void PreviewWorkspace::BuildWardrobe() {
+    if (D4Wardrobe* d4 = ctx_.app.Features().D4Outfit(); d4 && d4->Who() == Wardrobe::Kind::Npc)
         BuildD4NpcLooks(*d4);
-    if (who != D4Wardrobe::Kind::Player && who != D4Wardrobe::Kind::Mount)
+    Wardrobe* wardrobe = ctx_.app.Features().Dressing();
+    if (!wardrobe)
         return;
-    if (ui::RibbonButton("##d4equipbtn", ui::Icon::Person, i18n::tr("d4_wardrobe.title"), true,
-                         ctx_.app.Documents().ActiveState().d4Wardrobe->open))
-        ToggleD4Wardrobe(*d4);
-    Tip("d4_wardrobe.title.tip", hotkeys::Hotkey::Wardrobe);
+    if (ui::RibbonButton("##wardrobebtn", ui::Icon::Person, i18n::tr("wardrobe.title"), true,
+                         ctx_.app.Documents().ActiveState().wardrobe->open))
+        ToggleWardrobe(*wardrobe);
+    Tip(wardrobe->Has().tip, hotkeys::Hotkey::Wardrobe);
 }
 
 void PreviewWorkspace::BuildD4NpcLooks(D4Wardrobe& wardrobe) {

@@ -515,9 +515,12 @@ MdxExportReport ExportModelAsMdx(const MdxExportRequest& request) {
     // downstream, the surface crossing included, is written against the
     // standard material the retarget produces.
     wemOptions.retargetHeroesToStarCraft2 = true;
+    // An item's colour is no map of Diablo II's: it goes as a picture.
+    wemOptions.composedMedia = wemOptions.recolouredMediaOnly = options.textures;
+    std::map<u32, ::whiteout::textures::Texture> media;
     // The editor's recordings follow their clips past the ones left out.
     std::vector<std::shared_ptr<const wem::BakeRun>> bakeRuns = options.bakeRuns;
-    std::optional<wem::Document> exported = ConvertThroughWem(subject, wemOptions, report, options.clips, &bakeRuns);
+    std::optional<wem::Document> exported = ConvertThroughWem(subject, wemOptions, report, options.clips, &bakeRuns, &media);
     if (!exported)
         return report;
     wem::Document& document = *exported;
@@ -563,13 +566,17 @@ MdxExportReport ExportModelAsMdx(const MdxExportRequest& request) {
                                 "Classic has no PopcornFX; every StarCraft II particle system and ribbon stays a "
                                 "helper");
     }
+    SettleD3Looks(document);
     std::map<u32, BakedTexture> wowBakes;
+    TakeComposed(std::move(media), wowBakes);
     if (options.textures) {
         progress.Begin(io::ExportStage::BakingTextures);
         BakeMaskedFolds(document, subject.provider, wowBakes, report.diagnostics);
         BakeEnvAdds(document, subject.provider, wowBakes, report.diagnostics);
         BakeEffectCards(document, subject.provider, options, wowBakes, report.diagnostics);
         BakeMultiTexParticles(document, subject.provider, options, wowBakes, report.diagnostics, corn);
+        // The dyes before the glow, which multiplies what they coloured.
+        BakeD3Dyes(document, subject.provider, wowBakes, report.diagnostics);
         BakeD3Glow(document, subject.provider, wowBakes, report.diagnostics);
         BakeOverwatchMaps(document, subject.provider, wowBakes, wem::IsWc3Hd(options.profile), report.diagnostics);
         if (options.childFacesCamera)

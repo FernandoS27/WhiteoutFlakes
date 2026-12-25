@@ -350,6 +350,26 @@ void ApplyAttachmentStates(Actor& mi, const FrameState& state, const ActorEvalCo
     if (!ctx.scene)
         return;
     const i32 ancestorClock = AncestorActorTimeMs(mi, ctx.scene->Actors());
+    // The place arrives in the parent's rendered space, which carries the
+    // profile's world scale; the child applies its own on top.
+    const auto put = [&](Actor& child, const Matrix44f& place, bool visible, bool mirrored) {
+        const f32 unscale = 1.0f / child.worldScale;
+        child.worldTransform =
+            child.worldScale == 1.0f ? place : Matrix44f::scaling({unscale, unscale, unscale}) * place;
+        child.parentVisibility = visible ? 1.0f : 0.0f;
+        // SetReverseCulling recurses into the child list, so an attachment
+        // inherits its parent's winding rather than keeping its own.
+        child.mirrored = mi.mirrored != mirrored;
+    };
+    for (const Actor::HungModel& hung : mi.hungModels) {
+        auto* child = ctx.scene->Actors().Find(hung.handle);
+        const auto at = std::find_if(state.attachmentStates.begin(), state.attachmentStates.end(),
+                                     [&](const auto& as) { return as.attachmentIndex == hung.slot; });
+        const bool atOrigin = hung.slot < 0;
+        if (child && (atOrigin || at != state.attachmentStates.end()))
+            put(*child, hung.pose * (atOrigin ? mi.ScaledWorldTransform() : at->transform),
+                atOrigin || at->visibility > 0.0f, hung.mirrored);
+    }
     for (auto& as : state.attachmentStates) {
         if (as.attachmentIndex < 0 || as.attachmentIndex >= (i32)mi.attachmentSlots.size())
             continue;
@@ -361,14 +381,7 @@ void ApplyAttachmentStates(Actor& mi, const FrameState& state, const ActorEvalCo
             continue;
 
         const bool visible = (as.visibility > 0.0f);
-        // The attachment arrives in the parent's rendered space, which carries
-        // the profile's world scale; the child applies its own on top.
-        child->worldTransform = child->worldScale == 1.0f
-                                    ? as.transform
-                                    : Matrix44f::scaling({1.0f / child->worldScale,
-                                                          1.0f / child->worldScale,
-                                                          1.0f / child->worldScale}) *
-                                          as.transform;
+        put(*child, as.transform, visible, false);
 
         if (visible && !slot.wasVisible) {
             child->animation.SetBirthTimeMs(ancestorClock);
@@ -387,11 +400,6 @@ void ApplyAttachmentStates(Actor& mi, const FrameState& state, const ActorEvalCo
         } else if (!visible) {
             slot.wasVisible = false;
         }
-
-        child->parentVisibility = visible ? 1.0f : 0.0f;
-        // SetReverseCulling recurses into the child list, so an attachment
-        // inherits its parent's winding rather than keeping its own.
-        child->mirrored = mi.mirrored;
     }
 }
 

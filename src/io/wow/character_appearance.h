@@ -58,9 +58,18 @@ struct ResolvedAppearance {
     std::vector<SkinnedModelRef> skinnedModels;
 };
 
-/// The first choice of every option — what the character creator opens on, and
-/// what a viewer showing a model with no appearance picked should use.
-std::vector<u32> DefaultChoices(const ChrModelInfo& model);
+/// One choice an option of @p model, in the options' order: the one of
+/// @p made, else the first that goes with the others, the class and the race
+/// (a RosterRace::bit; -1 for any), as the client's `sub_1402EB080` picks it.
+/// Where none does, the first.
+///
+/// Nothing @p made is ever refused: a host may offer more than the game does.
+std::vector<u32> ShownChoices(const ChrModelInfo& model, std::span<const u32> made, u32 classId = 0,
+                              i32 raceBit = -1);
+
+/// The creature the choices @p shown make of a druid's animal, or null where
+/// it is the body's own model.
+const CreatureLook* CreatureLookOf(const ChrCustomizationTable& tables, std::span<const u32> shown);
 
 /// Turn @p choiceIds into geosets and a paste list.
 ///

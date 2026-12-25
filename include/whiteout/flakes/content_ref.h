@@ -13,6 +13,7 @@
 #include "types.h"
 
 #include <cstddef>
+#include <cstdlib>
 #include <functional>
 #include <string>
 #include <string_view>
@@ -76,6 +77,13 @@ struct ContentRef {
     ///        `#<id>` for an id-addressed ref.
     std::string Describe() const {
         return IsPath() ? path : ("#" + std::to_string(fileId));
+    }
+
+    /// @brief The ref @ref Describe wrote as @p text.
+    static ContentRef FromDescribed(std::string_view text) {
+        if (text.empty() || text.front() != '#')
+            return FromPath(text);
+        return FromFileId(static_cast<u32>(std::strtoul(std::string(text.substr(1)).c_str(), nullptr, 10)));
     }
 
     friend bool operator==(const ContentRef& a, const ContentRef& b) noexcept {

@@ -835,7 +835,8 @@ void AppendEditTools(std::vector<ToolDef>& out, std::vector<std::string>& errors
             "game storage in a new tab, makes it active, and enters Edit Mode. A Diablo II Resurrected unit file "
             "(data/hd/character/enemy/fallen1.json) opens the whole character, and so does a monster's name "
             "(fallen2) while that game's storage is open. A Diablo IV actor, appearance or particle system opens "
-            "by its storage path (base:meta\\Actor\\barbarianM.acr, .app, .prt); outfit dresses a player as "
+            "by its storage path (base:meta\\Actor\\barbarianM.acr, .app, .prt), and so does a Diablo III appearance "
+            "(Base/Appearance/Barbarian_Male.app); outfit dresses a Diablo player as "
             "it opens, in the words the wardrobe tool reads and changes it by. Converting to the "
             "editor's document keeps every mesh and node as the file has them unless optimize is true. Only "
             "Warcraft III Classic, Reforged and Generic documents are editable; others open for rendering. "
@@ -855,24 +856,31 @@ void AppendEditTools(std::vector<ToolDef>& out, std::vector<std::string>& errors
     {
         ToolDef t;
         t.name = "wardrobe";
-        t.title = "Dress a Diablo IV character";
+        t.title = "Dress a character";
         t.description =
-            "Reads and changes what the active document's Diablo IV player, mount or NPC wears, and lists what it "
-            "could. class and gender turn a player into another one in the same tab. outfit is comma-separated words "
-            "over what it wears now: bare (everything off), tier:<n> (one of the class's plain outfits, from 0), "
-            "helm:, chest:, gloves:, legs:, boots:, barding: and a weapon slot's name with an item or none, "
-            "<slot>_dye:<Dye>, dye:<Dye> (every worn armour piece), face:, skin:<n>, hair:, hair_color:, eyes:, beard:, "
-            "marking:, marking_color:, makeup:, jewelry:, form:<human|werebear|werewolf>, draw:<weapon slot>, "
-            "sheathed, unsheathed, hide_helm, show_helm, look:<n> (an NPC's). list names a slot, a part of the body "
-            "or dye, and returns the words to choose from with the game's names; search filters them by name, set or "
-            "file. The outfit shows in render and goes into every export.";
+            "Reads and changes what the active document's Diablo II Resurrected, III or IV player, World of Warcraft character, or Diablo IV "
+            "mount or NPC, wears, "
+            "and lists what it could. class and gender turn a player into another one in the same tab. outfit is "
+            "comma-separated words over what it wears now: bare (everything off), a slot's name with an item or none, "
+            "<slot>_dye:<dye>, dye:<dye> (everything worn that takes one), sheathed, unsheathed. The answer names the "
+            "slots. Diablo IV has also tier:<n> (one of the class's plain outfits, from 0), face:, skin:<n>, hair:, "
+            "hair_color:, eyes:, beard:, marking:, marking_color:, makeup:, jewelry:, "
+            "form:<human|werebear|werewolf>, draw:<weapon slot>, hide_helm, show_helm, look:<n> (an NPC's); Diablo III "
+            "set:<name>, stance:<name or weapons>, hair:<mesh or helm>; Diablo II Resurrected set:<name>, "
+            "stance:<weapon class or weapons>, travel, in_place, and a dye by its code (lgld, cred). World of Warcraft: race:<name>, body:<1|2>, class:<name>, "
+            "form:<word>, an option of the body by name with a choice's name or place (Hair Style:5), a slot with an "
+            "item's name, its look's number, or i<item number>, leftshoulder:, mainhand_enchant:, offhand_enchant:, "
+            "set:<number or name>, sheathe:<default|back|side|hidden>, or the game's own text, /customset v1 and "
+            "17 numbers; it has the lists race, form, enchants, sets and each option's. list names a slot, a part of the body, dye, "
+            "sets, stance or hair, and returns the words to choose from with the game's names; search filters them by "
+            "name, set or file. The outfit shows in render and goes into every export.";
         t.annotations = {false, false, true, true};
         t.mutates = true;
         if (SetSchema(t, R"({"type":"object","properties":{
             "class":{"type":"string","minLength":1,"description":"Barbarian, Sorcerer...: the whole character changes."},
             "gender":{"type":"string","enum":["male","female"]},
             "outfit":{"type":"string","minLength":1},
-            "list":{"type":"string","minLength":1,"description":"chest, main, hair, dye..."},
+            "list":{"type":"string","minLength":1,"description":"A slot of the answer's, dye, sets, hair..."},
             "search":{"type":"string"},
             "limit":{"type":"integer","minimum":1,"maximum":500,"default":30},
             "offset":{"type":"integer","minimum":0,"default":0}},

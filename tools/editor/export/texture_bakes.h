@@ -59,6 +59,11 @@ u32 AddBakedTexture(::whiteout::models::wem::Document& document, std::map<u32, B
 u32 AddBakedTexture(::whiteout::models::wem::Document& document, std::map<u32, BakedTexture>& baked,
                     std::string path, BakedTexture bake);
 
+/// The pictures a source composed (`io::WemExportResult::media`, by document
+/// texture) as bakes, so what an export makes of them reads them as it does a
+/// map of its own.
+void TakeComposed(std::map<u32, ::whiteout::textures::Texture> media, std::map<u32, BakedTexture>& baked);
+
 /// Bake WoW's `_Alpha` masked-env fold (`c·t0·lerp(t1·N, 1, t0.a)`) into the
 /// base map, for a target with no pass that reads the seed's alpha. The masked
 /// stage becomes `Pass` and the seed samples the new texture.
@@ -76,7 +81,8 @@ void BakeEnvAdds(::whiteout::models::wem::Document& document, io::IContentProvid
 
 /// Bake the glow a section's `glowPpm` records (Diablo II Resurrected's
 /// `albedo * (1 - orm.a) * strength`) into the emissive slot of the PBR
-/// material it draws with: the picture, and the strength as its factor.
+/// material it draws with: the picture, and the strength as its factor. An
+/// albedo that is a bake itself is read from @p baked.
 void BakeOrmGlow(::whiteout::models::wem::Document& document, io::IContentProvider* provider,
                  std::map<u32, BakedTexture>& baked, ::whiteout::models::wem::Diagnostics& diagnostics);
 

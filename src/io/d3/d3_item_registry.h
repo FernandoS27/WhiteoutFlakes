@@ -19,7 +19,11 @@
 // server-side in 2.8 and cannot be read. An item whose type does not crack
 // still equips — classification degrades to what its Actor's tags say.
 //
-// Built lazily on first use: 5 table reads plus ~3.4k small Actor reads,
+// The white, blue and yellow items have no table in the client. They are read
+// off their Actors' names (io/d3/d3_plain_looks.h), where the storage lists them.
+// Wings and pennants have none either: they are io/d3/d3_cosmetics.h's.
+//
+// Built lazily on first use: 5 table reads plus ~3.8k small Actor reads,
 // once per storage. Two sources, tried in order: the provider's CASC
 // (ListFiles over Base/GameBalance), then a plain directory of `.gam` files
 // (the corpus snapshot) for offline use.
@@ -37,6 +41,7 @@
 #include <whiteout/sno/d3/native/character.h>
 #include <whiteout/sno/d3/native/types.h>
 
+#include <array>
 #include <filesystem>
 #include <memory>
 #include <optional>
@@ -68,17 +73,32 @@ struct D3ItemRecord {
     /// class-typed member is that class throughout), then the curated
     /// all-generic-typed sets. `kD3AllClasses` = genuinely neutral.
     u8 classMask = kD3AllClasses;
+    u32 flags = 0;     ///< Its record's: bit 0 legendary, 0x2000 unlisted, bit 31 a season's.
+    i32 level = 0;     ///< A plain item's is its number: 103, the third of nightmare.
+    i32 lookOrder = 0; ///< Among those of one Actor and level, the lowest names the look.
+    bool product = false; ///< Of the legendary table: the others hold tests and quest props.
+    bool plain = false;   ///< Off its Actor's name alone; `name` is the Actor's.
+    /// A cosmetic's (io/d3/d3_cosmetics.h), which has no Actor of its own; `name`
+    /// is the group's, and `level` its place among them.
+    i32 effectGroup = -1;
 
     // Read off the Actor's tag map at build time (absent when snoActor is -1
     // or the Actor did not resolve).
     std::optional<u32> lookValue;    ///< tag 0x10400 — an armour piece.
     std::optional<u32> lookNameHash; ///< tag 0x10401.
     bool hasHoldType = false;        ///< tag 0x10081 — held like a weapon.
+    i32 holdType = -1;               ///< Its value: a weapon class (io/d3/d3_weapon_class.h).
     bool hasPerClassArt = false;     ///< tag 0x17020.
     u32 hairStyle = 0;               ///< tag 0x10404 — a helm's hair cutaway.
+    /// Its inventory icons, a man's and a woman's per `PlayerClass`: the
+    /// gbidHash of a frame's name. 0 where the Actor names none.
+    std::array<std::array<u32, 2>, d3n::kPlayerClassCount> icons{};
 
-    /// Bit per `EVisualSlot` 0..7 this item is offered under.
+    /// Bit per slot this item is offered under: `EVisualSlot` 0..7, and past
+    /// those the cosmetics' two.
     u16 slotMask = 0;
+    std::string type;       ///< Its type's name without a class ("Helm", "Bow"); empty when none cracked.
+    bool twoHanded = false; ///< Goes in the right hand alone.
 
     bool CanGo(d3n::EVisualSlot slot) const {
         return (slotMask >> static_cast<u32>(slot)) & 1u;
@@ -120,6 +140,10 @@ public:
     void SetFallbackStringListDirectory(std::filesystem::path dir) {
         fallbackStlDir_ = std::move(dir);
     }
+
+    /// @brief The language of the names ("deDE"), where the storage has it; any
+    ///        it has else. Forgets what was read in another one.
+    void SetLocale(std::string_view locale);
 
     /// @brief Parse the tables and classify, once. Safe to call every time
     ///        the dressing room opens; only the first call pays. Runs on
@@ -165,6 +189,14 @@ public:
     ///        keys first — those close the class-suffixed armour types the
     ///        builtin table cannot know.
     std::string_view TypeNameOf(u32 gbidItemType) const;
+    /// @brief What the game calls the type ("Spirit Stone"); empty without the STL.
+    std::string_view TypeText(u32 gbidItemType) const;
+    /// @brief The game's text for a dye's key ("Dye_05"), or empty.
+    std::string_view DyeText(std::string_view key) const;
+    /// @brief The game's name for a class, or empty.
+    std::string_view ClassText(d3n::PlayerClass cls) const {
+        return classTexts_[static_cast<usize>(cls)];
+    }
 
 private:
     /// What classification needs from one Actor — extracted at parse time so
@@ -173,13 +205,16 @@ private:
     struct ActorTags {
         std::optional<u32> lookValue;
         std::optional<u32> lookNameHash;
-        bool hasHoldType = false;
+        i32 holdType = -1;
         bool hasPerClassArt = false;
         u32 hairStyle = 0;
+        decltype(D3ItemRecord::icons) icons{};
     };
 
     static ActorTags TagsOf(const d3n::Actor& actor);
     bool LoadTables(IContentProvider* provider, ProgressMonitor* progress);
+    void LoadPlain(IContentProvider& provider);
+    void LoadCosmetics(IContentProvider& provider);
     void LoadStringLists(IContentProvider* provider);
     void Classify(IContentProvider* provider, ProgressMonitor* progress);
     void BuildSets();
@@ -203,6 +238,12 @@ private:
     /// gbidHash(ItemTypeNames.stl key) -> the key spelling. Values are
     /// node-stable, so TypeNameOf can hand out views into them.
     std::unordered_map<u32, std::string> typeNames_;
+    std::unordered_map<u32, std::string> typeTexts_; ///< By the same hash, the values.
+    std::unordered_map<u32, std::string> dyeTexts_;
+    std::array<std::string, d3n::kPlayerClassCount> classTexts_;
+    /// gbidHash of the Items.stl key of an item no table has -> its index.
+    std::unordered_map<u32, u32> tablelessByKey_;
+    std::string locale_;
 };
 
 } // namespace whiteout::flakes::io

@@ -7,7 +7,9 @@
      "parts": ["nodes", "mesh", "uv", "normals", "skin", "physics", "materials", "effects", "animations",
                "profiles", "workshop"]},
     {"id": "tutorials", "open": true, "parts": ["tutorial-house", "tutorial-uv", "tutorial-materials", "tutorial-mana", "tutorial-repose", "tutorial-soft", "tutorial-sword", "tutorial-attack", "tutorial-tracksets"]},
+    "wow",
     "diablo2r",
+    "diablo3",
     "diablo4",
     "overwatch"
   ]

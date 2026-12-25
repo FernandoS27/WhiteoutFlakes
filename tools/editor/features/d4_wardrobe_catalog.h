@@ -184,8 +184,4 @@ private:
     std::unordered_map<i32, std::string> atlases_;
 };
 
-/// The CASC locale of an interface language ("pt-br": "ptBR"); empty for one
-/// the game has no text in.
-std::string_view D4LocaleOf(std::string_view languageCode);
-
 } // namespace whiteout::flakes

@@ -271,8 +271,12 @@ bool AssetManager::IsTextureCached(std::string_view path) const {
 }
 
 AssetManager::FetchState AssetManager::FetchStateOf(AssetKind kind, std::string_view path) const {
-    if (path.empty()) return FetchState::Unrequested;
-    const ContentRef norm = ContentRef::FromPath(Normalize(path));
+    return FetchStateOf(kind, ContentRef::FromPath(path));
+}
+
+AssetManager::FetchState AssetManager::FetchStateOf(AssetKind kind, const ContentRef& ref) const {
+    if (ref.Empty()) return FetchState::Unrequested;
+    const ContentRef norm = NormalizeRef(ref);
     std::lock_guard<std::mutex> lk(mu_);
     const auto it = refToSlot_.find(norm);
     if (it == refToSlot_.end()) return FetchState::Unrequested;

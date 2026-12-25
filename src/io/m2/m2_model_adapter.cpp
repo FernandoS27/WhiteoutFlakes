@@ -671,9 +671,15 @@ void M2ModelAdapter::AppendSkinMeshes(const ::whiteout::m2::SkinProfile& skin, u
     // its own mesh with indices rebased to zero, because MeshData is one
     // vertex array per mesh and the renderer's geoset upload assumes that.
     emittedSections_.reserve(emittedSections_.size() + skin.submeshes.size());
+    // The client draws batches, so a section none of them names is not drawn:
+    // the hidden ones of an opened .wem.
+    std::vector<bool> batched(skin.submeshes.size(), skin.batches.empty());
+    for (const auto& batch : skin.batches)
+        if (batch.skinSectionIndex < batched.size())
+            batched[batch.skinSectionIndex] = true;
     for (std::size_t s = 0; s < skin.submeshes.size(); ++s) {
         const auto& sec = skin.submeshes[s];
-        if (sec.vertexCount == 0 || sec.indexCount == 0)
+        if (sec.vertexCount == 0 || sec.indexCount == 0 || !batched[s])
             continue;
 
         const std::size_t vBegin = sec.vertexStart;
@@ -728,6 +734,26 @@ void M2ModelAdapter::SetVisibleGeosets(std::vector<u16> skinSectionIds) {
                            visibleSections_.end());
     hasVisibleSet_ = true;
     RebuildGeosetVisibility();
+}
+
+void M2ModelAdapter::SetClosedHands(std::array<bool, 2> closed) {
+    // `unk_1438D0968` and `unk_1438D0948`: the finger key bones of each hand.
+    constexpr std::array<std::array<i32, 7>, 2> kFingers{{
+        {8, 9, 10, 11, 12, 86, 87},
+        {13, 14, 15, 16, 17, 88, 89},
+    }};
+    closedFingers_.clear();
+    handsClosed_ = -1;
+    for (usize i = 0; i < sequenceTable_.size() && handsClosed_ < 0; ++i)
+        if (const auto* seq = SequenceOf(sequenceTable_[i]); seq && seq->id == kHandsClosed)
+            handsClosed_ = static_cast<i32>(i);
+    if (handsClosed_ < 0)
+        return;
+    for (usize hand = 0; hand < closed.size(); ++hand)
+        for (usize i = 0; closed[hand] && i < model_.bones.size(); ++i)
+            if (std::find(kFingers[hand].begin(), kFingers[hand].end(), model_.bones[i].keyBoneId) !=
+                kFingers[hand].end())
+                closedFingers_.push_back(static_cast<i32>(i));
 }
 
 void M2ModelAdapter::RebuildGeosetVisibility() {
@@ -1116,6 +1142,28 @@ M2Clocks M2ModelAdapter::BuildClocks(const PoseRequest& req) const {
             secondaryOf[k] = static_cast<i32>(c);
         }
     }
+    // A hand that holds something: its fingers' clip goes after the host's own,
+    // and gives way to one the host roots at the same bone.
+    std::span<const ClipRef> clips = req.clips;
+    std::vector<ClipRef> withHands;
+    if (!closedFingers_.empty() && primaryOf[0] >= 0 && clips[static_cast<usize>(primaryOf[0])].sequence >= 0) {
+        ClipRef closed;
+        closed.sequence = handsClosed_;
+        bool fromParent = false;
+        const u32 length = durationOf(resolve(handsClosed_, fromParent), fromParent);
+        const i32 now = (std::max)(req.globalTimeMs, 0);
+        closed.timeMs = length > 0 ? static_cast<i32>(static_cast<u32>(now) % length) : 0;
+        for (const i32 finger : closedFingers_) {
+            if (std::find(roots.begin(), roots.end(), finger) != roots.end())
+                continue;
+            roots.push_back(finger);
+            primaryOf.push_back(static_cast<i32>(clips.size()));
+            secondaryOf.push_back(-1);
+        }
+        withHands.assign(clips.begin(), clips.end());
+        withHands.push_back(closed);
+        clips = withHands;
+    }
 
     M2Clocks clocks;
     const usize owners = roots.size();
@@ -1125,7 +1173,7 @@ M2Clocks M2ModelAdapter::BuildClocks(const PoseRequest& req) const {
     for (usize k = 0; k < owners; ++k) {
         M2AnimTime& at = clocks.at[k];
         at.globalLoops = std::span<const u32>(globalLoops_);
-        const ClipRef clip = primaryOf[k] >= 0 ? req.clips[static_cast<usize>(primaryOf[k])] : ClipRef{};
+        const ClipRef clip = primaryOf[k] >= 0 ? clips[static_cast<usize>(primaryOf[k])] : ClipRef{};
         at.sequence = resolve(clip.sequence, at.primaryFromParent);
         ensureKeys(at.sequence, at.primaryFromParent);
         at.timeMs = clip.timeMs;
@@ -1141,7 +1189,7 @@ M2Clocks M2ModelAdapter::BuildClocks(const PoseRequest& req) const {
         // `smoothstep(remaining / blendTime)` off the primary's ramp, or a
         // one-shot overlay at 0.75 fading over its own duration.
         if (!bindPose && secondaryOf[k] >= 0) {
-            const ClipRef& sec = req.clips[static_cast<usize>(secondaryOf[k])];
+            const ClipRef& sec = clips[static_cast<usize>(secondaryOf[k])];
             if (sec.sequence >= 0) {
                 at.secondarySequence = resolve(sec.sequence, at.secondaryFromParent);
                 at.secondaryTimeMs = sec.timeMs;

@@ -26,8 +26,6 @@ InterchangeStaging StagingFor(const PrintDraft& draft, u32 teamColor) {
     staging.bakePhysics = options.bakePhysics;
     staging.bakeRuns = options.bakeRuns;
     staging.teamColor = teamColor;
-    // A character prints the hairstyle it wears, not all twenty-six (§5).
-    staging.drawnSectionsOnly = true;
     staging.profile = draft.request.profile;
     return staging;
 }

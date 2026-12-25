@@ -2,6 +2,7 @@
 
 #include "io/d2r/d2r_animation.h"
 #include "io/d2r/d2r_model_adapter.h"
+#include "io/d2r/d2r_outfit.h"
 #include "io/d2r/d2r_paths.h"
 #include "io/d2r/d2r_unit_layout.h"
 
@@ -50,6 +51,10 @@ D2rUnitAppearance::Choices D2rUnitAppearance::ChoicesFor(const io::D2rModelAdapt
     const Layout* layout = adapter.UnitLayout();
     if (!layout)
         return choices;
+    if (const io::D2rOutfit* outfit = adapter.Outfit()) {
+        choices.variants = Resolve(*layout, {outfit->parts.begin(), outfit->parts.end()});
+        return choices;
+    }
     const auto it = byUnit_.find(layout->unitKey);
     if (it != byUnit_.end() && it->second.variants.size() == layout->slots.size())
         choices.variants = it->second.variants;
@@ -130,13 +135,14 @@ bool D2rUnitAppearance::Apply(io::D2rModelAdapter& adapter) const {
     adapter.SetEffectHidden(EffectVisibility(adapter, choices));
     if (io::D2rAnimation* animation = adapter.Animation()) {
         const std::string& unit = adapter.UnitLayout()->unitKey;
+        const io::D2rOutfit* outfit = adapter.Outfit();
         animation->SetGroupLabels(otherLabel_, layerLabel_);
         // A class this unit offers nothing for (a monster asked for `1hs`)
         // leaves it in its own.
-        const std::string chosen = WeaponClassFor(unit);
+        const std::string chosen = outfit ? outfit->weaponClass : WeaponClassFor(unit);
         if (chosen.empty() || !animation->SetWeaponClass(chosen))
             animation->SetWeaponClass(animation->DefaultWeaponClass());
-        animation->SetHoldInPlace(!TravelsFor(unit));
+        animation->SetHoldInPlace(!(outfit ? outfit->travels : TravelsFor(unit)));
     }
     return true;
 }
@@ -202,7 +208,8 @@ void D2rUnitAppearance::SetItem(std::string_view unitPath, i32 location,
 
 bool D2rUnitAppearance::ItemsCurrent(const io::D2rModelAdapter& adapter) const {
     const Layout* layout = adapter.UnitLayout();
-    return !layout || layout->playerItems == ItemsFor(layout->unitKey);
+    // An outfit's are what it was assembled with (SetOutfit).
+    return !layout || adapter.Outfit() || layout->playerItems == ItemsFor(layout->unitKey);
 }
 
 } // namespace whiteout::flakes::renderer::profiles::diablo2r

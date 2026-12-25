@@ -434,7 +434,11 @@ TEST_CASE("The draw trace dresses a Diablo IV player", "[viewer][cli]") {
     const ParseResult dressed =
         Parse(std::vector<std::string>{"barbarianM.acr", "--d4-outfit", "tier:0,dye:Purple,sheathed"});
     REQUIRE_FALSE(dressed.exitCode.has_value());
-    CHECK(dressed.options.drawTraceOptions.anim.d4Outfit == "tier:0,dye:Purple,sheathed");
+    CHECK(dressed.options.drawTraceOptions.anim.outfit == "tier:0,dye:Purple,sheathed");
+    const ParseResult crusader =
+        Parse(std::vector<std::string>{"X1_Crusader_Female.app", "--outfit", "set:Armor of Akkhan,sheathed"});
+    REQUIRE_FALSE(crusader.exitCode.has_value());
+    CHECK(crusader.options.drawTraceOptions.anim.outfit == "set:Armor of Akkhan,sheathed");
 }
 
 TEST_CASE("A run picks Diablo IV's route", "[viewer][cli]") {

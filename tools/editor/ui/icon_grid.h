@@ -45,6 +45,10 @@ struct GridCell {
     const char* text = nullptr;
     /// Its frame's colour; 0 for the style's.
     ImU32 frame = 0;
+    /// A number in its corner; 0 for none.
+    u32 count = 0;
+    /// Worn as the chosen one is, in a grid where several may be.
+    bool on = false;
 };
 
 struct IconGridSpec {

@@ -1016,6 +1016,8 @@ void ExportDialogs::ExportObj() {
     obj_.Values().current = ctx_.app.Exports().CurrentPose();
     if (!obj_.Values().current)
         obj_.Values().pose = 0;
+    else if (ctx_.app.Exports().CarriesModels())
+        obj_.Values().pose = 1;
     obj_.Open(std::move(target));
 }
 

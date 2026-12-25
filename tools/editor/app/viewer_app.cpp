@@ -115,10 +115,14 @@ struct ViewerApp::Impl {
 };
 
 ViewerApp::ViewerApp(RenderService& service) : service_(service), impl_(std::make_unique<Impl>(service)) {
-    // A different Diablo III install means a different item registry.
+    // A different install has different items.
     impl_->session.SetOnProfileApplying([this](ProductId game) {
         if (auto* d3 = impl_->features.D3(); d3 && game == ProductId::D3)
             d3->OnProfileApplying();
+        if (auto* d2r = impl_->features.D2rOutfit(); d2r && game == ProductId::D2r)
+            d2r->OnProfileApplying();
+        if (auto* wow = impl_->features.WowOutfit(); wow && game == ProductId::Wow)
+            wow->OnProfileApplying();
     });
     // The client databases landed behind a model spawned before them.
     impl_->session.SetOnWowTablesReady([this] {

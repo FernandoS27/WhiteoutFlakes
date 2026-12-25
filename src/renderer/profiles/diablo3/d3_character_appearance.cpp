@@ -1,5 +1,6 @@
 #include "renderer/profiles/diablo3/d3_character_appearance.h"
 
+#include "io/d3/d3_cosmetics.h"
 #include "io/d3/d3_item_registry.h"
 #include "io/d3/d3_model_adapter.h"
 
@@ -144,11 +145,22 @@ D3CharacterAppearance::Entry* D3CharacterAppearance::EntryFor(
     const i32 sno = adapter.AppearanceSno();
     if (sno <= 0)
         return nullptr;
+    if (const auto& worn = adapter.Dressing())
+        return worn.get();
+    const auto dress = [&](std::shared_ptr<const Wardrobe> of) {
+        auto entry = std::make_shared<Entry>();
+        entry->selection.item.assign(of->slots.size(), 0);
+        entry->selection.look.assign(of->slots.size(), adapter.LookIndex());
+        entry->selection.extra.assign(of->extras.size(), 0);
+        entry->wardrobe = std::move(of);
+        adapter.Dressing() = std::move(entry);
+        return adapter.Dressing().get();
+    };
     if (auto it = byAppearance_.find(sno); it != byAppearance_.end())
-        return &it->second;
+        return dress(it->second);
 
-    Entry entry;
-    Wardrobe& w = entry.wardrobe;
+    const auto made = std::make_shared<Wardrobe>();
+    Wardrobe& w = *made;
 
     // One pass over the emitted geosets, sorting each into the slot the
     // ENGINE would flip it under, or into the pile nothing claims. Membership
@@ -296,11 +308,7 @@ D3CharacterAppearance::Entry* D3CharacterAppearance::EntryFor(
     }
     w.isCharacter = slotsWithChoice >= 2;
 
-    entry.selection.item.assign(w.slots.size(), 0);
-    entry.selection.look.assign(w.slots.size(), adapter.LookIndex());
-    entry.selection.extra.assign(w.extras.size(), 0);
-
-    return &byAppearance_.emplace(sno, std::move(entry)).first->second;
+    return dress(byAppearance_.emplace(sno, made).first->second);
 }
 
 i32 D3CharacterAppearance::SlotIndex(const Wardrobe& w, d3n::LookSlot slot) {
@@ -317,12 +325,12 @@ i32 D3CharacterAppearance::SlotIndex(const Wardrobe& w, d3n::LookSlot slot) {
 
 bool D3CharacterAppearance::IsCharacter(const io::D3ModelAdapter& adapter) const {
     const Entry* e = EntryFor(adapter);
-    return e && e->wardrobe.isCharacter;
+    return e && e->wardrobe->isCharacter;
 }
 
 bool D3CharacterAppearance::Apply(io::D3ModelAdapter& adapter) {
     Entry* e = EntryFor(adapter);
-    if (!e || !e->wardrobe.isCharacter)
+    if (!e || !e->wardrobe->isCharacter)
         return false;
 
     // Start from nothing drawing and turn on what is worn. The other direction
@@ -333,7 +341,7 @@ bool D3CharacterAppearance::Apply(io::D3ModelAdapter& adapter) {
     std::vector<u8> hidden(count, 1);
     std::vector<u32> looks(count, adapter.LookIndex());
 
-    const auto& w = e->wardrobe;
+    const auto& w = *e->wardrobe;
     for (usize i = 0; i < w.slots.size(); ++i) {
         const auto& slot = w.slots[i];
         if (slot.items.empty())
@@ -397,9 +405,9 @@ bool D3CharacterAppearance::Apply(io::D3ModelAdapter& adapter) {
 
 std::vector<D3WardrobeSlot> D3CharacterAppearance::Slots(const io::D3ModelAdapter& adapter) const {
     const Entry* e = EntryFor(adapter);
-    if (!e || !e->wardrobe.isCharacter)
+    if (!e || !e->wardrobe->isCharacter)
         return {};
-    std::vector<D3WardrobeSlot> out = e->wardrobe.slots;
+    std::vector<D3WardrobeSlot> out = e->wardrobe->slots;
     for (usize i = 0; i < out.size(); ++i) {
         out[i].selectedItem = (i < e->selection.item.size()) ? e->selection.item[i] : 0;
         out[i].lookIndex = (i < e->selection.look.size()) ? e->selection.look[i] : 0;
@@ -410,9 +418,9 @@ std::vector<D3WardrobeSlot> D3CharacterAppearance::Slots(const io::D3ModelAdapte
 std::vector<D3WardrobeExtra> D3CharacterAppearance::Extras(
     const io::D3ModelAdapter& adapter) const {
     const Entry* e = EntryFor(adapter);
-    if (!e || !e->wardrobe.isCharacter)
+    if (!e || !e->wardrobe->isCharacter)
         return {};
-    std::vector<D3WardrobeExtra> out = e->wardrobe.extras;
+    std::vector<D3WardrobeExtra> out = e->wardrobe->extras;
     for (usize i = 0; i < out.size(); ++i)
         out[i].shown = (i < e->selection.extra.size()) && e->selection.extra[i] != 0;
     return out;
@@ -423,8 +431,8 @@ void D3CharacterAppearance::SetItem(const io::D3ModelAdapter& adapter, d3n::Look
     Entry* e = EntryFor(adapter);
     if (!e)
         return;
-    const i32 i = SlotIndex(e->wardrobe, slot);
-    if (i < 0 || itemIndex >= e->wardrobe.slots[static_cast<usize>(i)].items.size())
+    const i32 i = SlotIndex(*e->wardrobe, slot);
+    if (i < 0 || itemIndex >= e->wardrobe->slots[static_cast<usize>(i)].items.size())
         return;
     e->selection.item[static_cast<usize>(i)] = itemIndex;
 }
@@ -434,7 +442,7 @@ void D3CharacterAppearance::SetSlotLook(const io::D3ModelAdapter& adapter, d3n::
     Entry* e = EntryFor(adapter);
     if (!e || lookIndex >= adapter.Looks().size())
         return;
-    const i32 i = SlotIndex(e->wardrobe, slot);
+    const i32 i = SlotIndex(*e->wardrobe, slot);
     if (i < 0)
         return;
     e->selection.look[static_cast<usize>(i)] = lookIndex;
@@ -470,10 +478,10 @@ d3n::LookSlot LookSlotForVisual(d3n::EVisualSlot slot) {
 void D3CharacterAppearance::ApplyOutfitArmour(Entry& e, const io::D3ModelAdapter& adapter,
                                               d3n::EVisualSlot slot) {
     const d3n::LookSlot ls = LookSlotForVisual(slot);
-    const i32 si = SlotIndex(e.wardrobe, ls);
+    const i32 si = SlotIndex(*e.wardrobe, ls);
     if (si < 0)
         return;
-    auto& wslot = e.wardrobe.slots[static_cast<usize>(si)];
+    auto& wslot = e.wardrobe->slots[static_cast<usize>(si)];
     const auto s = static_cast<usize>(slot);
     const auto& oslot = e.outfit.slots[s];
 
@@ -527,7 +535,14 @@ bool D3CharacterAppearance::SetOutfitItem(const io::D3ModelAdapter& adapter,
                                           std::shared_ptr<const d3n::Actor> itemActor) {
     Entry* e = EntryFor(adapter);
     const auto s = static_cast<usize>(slot);
-    if (!e || !e->wardrobe.isCharacter || s >= std::size(e->outfit.slots))
+    if (!e || !e->wardrobe->isCharacter)
+        return false;
+    if (const auto cosmetic = static_cast<i32>(slot); io::IsD3Cosmetic(cosmetic)) {
+        e->outfit.cosmetics[static_cast<usize>(cosmetic - io::kD3WingsSlot)] =
+            item ? D3OutfitCosmetic{static_cast<i32>(item->gbid), item->effectGroup} : D3OutfitCosmetic{};
+        return true;
+    }
+    if (s >= std::size(e->outfit.slots))
         return false;
     e->outfit.slots[s].itemGbid = item ? static_cast<i32>(item->gbid) : -1;
     e->itemActors[s] = item ? std::move(itemActor) : nullptr;
@@ -564,14 +579,14 @@ void D3CharacterAppearance::ApplyOutfitHair(Entry& e) {
         }
         style = d3n::tagMapValue(src->arTagMap, d3n::kTagItemHairStyle).value_or(0);
     }
-    const i32 hi = SlotIndex(e.wardrobe, d3n::LookSlot::Hair);
+    const i32 hi = SlotIndex(*e.wardrobe, d3n::LookSlot::Hair);
     if (hi < 0)
         return;
     // ApplyHairStyle (retail 0x764070) shows the one Hair_* sub-object whose
     // suffix matches the style and HIDES every other — so a style nothing in
     // this rig spells means no hair at all. That is how a BALD helm removes a
     // monk's beard: the beard is his Hair_NKD, and no Hair_BALD exists.
-    const auto& hairItems = e.wardrobe.slots[static_cast<usize>(hi)].items;
+    const auto& hairItems = e.wardrobe->slots[static_cast<usize>(hi)].items;
     const char* want = d3n::hairStyleName(static_cast<d3n::HairStyle>(style));
     u32 pick = kNoneItem;
     for (usize i = 0; i < hairItems.size(); ++i) {
@@ -635,6 +650,21 @@ std::vector<D3OutfitAttachment> D3CharacterAppearance::OutfitAttachments(
             out.push_back(b);
         }
     }
+    for (usize c = 0; c < e->outfit.cosmetics.size(); ++c) {
+        const D3OutfitCosmetic& worn = e->outfit.cosmetics[c];
+        const auto model = worn.effectGroup > 0 && cosmeticSource_
+                               ? cosmeticSource_(worn.effectGroup, e->outfit.cls, e->outfit.gender)
+                               : std::nullopt;
+        if (!model)
+            continue;
+        D3OutfitAttachment a;
+        a.visualSlot = io::kD3WingsSlot + static_cast<i32>(c);
+        a.itemGbid = worn.itemGbid;
+        a.actorSno = model->snoActor;
+        a.hardpoint = model->hardpoint;
+        a.scale = model->scale;
+        out.push_back(std::move(a));
+    }
     return out;
 }
 
@@ -661,8 +691,8 @@ void D3CharacterAppearance::SetExtra(const io::D3ModelAdapter& adapter, u32 geos
     Entry* e = EntryFor(adapter);
     if (!e)
         return;
-    for (usize i = 0; i < e->wardrobe.extras.size(); ++i) {
-        if (e->wardrobe.extras[i].geoset == geoset) {
+    for (usize i = 0; i < e->wardrobe->extras.size(); ++i) {
+        if (e->wardrobe->extras[i].geoset == geoset) {
             e->selection.extra[i] = shown ? u8{1} : u8{0};
             return;
         }

@@ -40,6 +40,7 @@ void D2rAssetCache::Clear() {
     animations_.clear();
     hairTables_.clear();
     monsters_.reset();
+    itemTransforms_.reset();
 }
 
 std::optional<std::vector<u8>> D2rAssetCache::ReadBytes(std::string_view path) {
@@ -183,6 +184,17 @@ const d2r::MonsterAliases* D2rAssetCache::Monsters() {
         }
     }
     return monsters_.get();
+}
+
+std::shared_ptr<const d2r::ItemTransforms> D2rAssetCache::ItemTransforms() {
+    if (!itemTransforms_) {
+        if (const auto bytes = ReadBytes("data/hd/global/palette/itemtransforms.json"); bytes && !bytes->empty()) {
+            d2r::Parser parser;
+            if (auto parsed = parser.parseItemTransforms(*bytes))
+                itemTransforms_ = std::make_shared<const d2r::ItemTransforms>(std::move(*parsed));
+        }
+    }
+    return itemTransforms_;
 }
 
 std::shared_ptr<const d2r::ModelFile> D2rAssetCache::AdoptModel(std::string_view path,

@@ -64,6 +64,11 @@ struct D2rDrawData
     float4 params2;
     // Hair: .x Specular, .y HRT bound, .z flow bound, .w the blended twin
     float4 params3;
+    // .x an item's colour, which tint is
+    float4 params4;
+    // Hue, saturation and value shifts and a power; the hues' shifts, three
+    // and three; their saturations', the same; a colour and how far to it.
+    float4 tint[6];
 }
 
 struct D2rBoneData
@@ -88,6 +93,8 @@ static const int WF_PS_BIND_OFFSET = 16;
 [[vk::binding(WF_PS_BIND_OFFSET + 1, 1)]] Texture2D texNormal : register(t1);
 [[vk::binding(WF_PS_BIND_OFFSET + 2, 1)]] Texture2D texOrm : register(t2);
 [[vk::binding(WF_PS_BIND_OFFSET + 0, 2)]] SamplerState sampWrap : register(s0);
+// An item's colour goes where this says; the tracked mesh's base map.
+[[vk::binding(WF_PS_BIND_OFFSET + 3, 1)]] Texture2D texMask : register(t3);
 // The pixel stage's t11: the vertex stage's is the tracked mesh's displacement.
 [[vk::binding(WF_PS_BIND_OFFSET + 11, 1)]] DepthTexture2DArray texShadow : register(t11);
 [[vk::binding(WF_PS_BIND_OFFSET + 3, 2)]] SamplerComparisonState sampShadow : register(s3);
@@ -239,6 +246,68 @@ float D2rKeyShadow(float3 worldPos, float3 n)
     return sum * 0.125;
 }
 
+// An item's colour (`ps_models_p`, COLOR_VARIANT; the CPU's is
+// d2r::applyItemColour). The game blends three settings by the mask's three
+// channels, and gives an item one for all of them.
+float3 D2rItemColour(float3 rgb, float2 uv)
+{
+    let high = max(rgb.r, max(rgb.g, rgb.b));
+    let range = high - min(rgb.r, min(rgb.g, rgb.b));
+    float hue = 0.0;
+    float saturation = 0.0;
+    if (range > 0.0)
+    {
+        saturation = range / high;
+        let d = ((high - rgb) / 6.0 + range * 0.5) / range;
+        hue = frac(rgb.r == high ? d.z - d.y : rgb.g == high ? 1.0 / 3.0 + d.x - d.z : 2.0 / 3.0 + d.y - d.x);
+    }
+
+    let red = frac(hue + 0.125) * 12.0;
+    let at = hue * 12.0;
+    float band[6];
+    band[0] = min(red, 1.0) * saturate(3.0 - red);
+    band[1] = saturate(at - 0.5) * saturate(3.5 - at);
+    band[2] = saturate(at - 2.5) * saturate(5.5 - at);
+    band[3] = saturate(at - 4.5) * saturate(7.5 - at);
+    band[4] = saturate(at - 6.5) * saturate(9.5 - at);
+    band[5] = saturate(at - 8.5) * saturate(11.5 - at);
+    float h = frac(hue + draw.tint[0].x);
+    float s = saturation * (1.0 + draw.tint[0].y);
+    let v = high * (1.0 + draw.tint[0].z);
+    [unroll]
+    for (int i = 0; i < 6; ++i)
+    {
+        h = frac(h + draw.tint[1 + i / 3][i % 3] * band[i]);
+        s += s * draw.tint[3 + i / 3][i % 3] * band[i];
+    }
+
+    float3 c = float3(v, v, v);
+    if (s != 0.0)
+    {
+        let sector = floor(h * 6.0);
+        let f = h * 6.0 - sector;
+        let p = v * (1.0 - s);
+        let q = v * (1.0 - s * f);
+        let u = v * (1.0 - s * (1.0 - f));
+        if (sector == 0.0)
+            c = float3(v, u, p);
+        else if (sector == 1.0)
+            c = float3(q, v, p);
+        else if (sector == 2.0)
+            c = float3(p, v, u);
+        else if (sector == 3.0)
+            c = float3(p, q, v);
+        else if (sector == 4.0)
+            c = float3(u, p, v);
+        else
+            c = float3(v, p, q);
+    }
+    c = pow(saturate(c), draw.tint[0].w);
+    c = lerp(c, c * draw.tint[5].rgb, draw.tint[5].w);
+    let mask = texMask.Sample(sampWrap, uv).rgb;
+    return lerp(rgb, c, min(mask.r + mask.g + mask.b, 1.0));
+}
+
 struct D2rShade
 {
     float4 color;
@@ -252,6 +321,8 @@ D2rShade ShadeD2r(PSInput input, bool isFront)
         albedo = texAlbedo.Sample(sampWrap, input.uv);
     if (draw.params0.x > 0.0 && albedo.a < draw.params0.x)
         discard;
+    if (draw.params4.x != 0.0)
+        albedo.rgb = D2rItemColour(albedo.rgb, input.uv);
 
     // A back face is lit as its front would be: D2R flips the normal by
     // SV_IsFrontFace before it builds the bitangent from it.
@@ -473,6 +544,8 @@ D2rShade ShadeD2rHair(PSInput input)
     let fringe = draw.params3.w != 0.0;
     if (fringe ? (albedo.a >= draw.params0.x || albedo.a <= 0.0) : albedo.a < draw.params0.x)
         discard;
+    if (draw.params4.x != 0.0)
+        albedo.rgb = D2rItemColour(albedo.rgb, input.uv);
     // Unbound maps read as a strand along the card at its tip, fully lit.
     float4 hrt = float4(1.0, 0.0, 0.0, 1.0);
     if (draw.params3.y != 0.0)
@@ -600,7 +673,8 @@ struct D2rFxMeshData
 }
 
 [[vk::binding(3, 0)]] ConstantBuffer<D2rFxMeshData> fx : register(b3);
-[[vk::binding(WF_PS_BIND_OFFSET + 3, 1)]] Texture2D fxBase : register(t3);
+// t3 is one map to this program and another to the model's.
+#define fxBase texMask
 [[vk::binding(WF_PS_BIND_OFFSET + 4, 1)]] Texture2D fxBlend : register(t4);
 [[vk::binding(WF_PS_BIND_OFFSET + 5, 1)]] Texture2D fxBlendMask : register(t5);
 [[vk::binding(WF_PS_BIND_OFFSET + 6, 1)]] Texture2D fxAlphaMask : register(t6);

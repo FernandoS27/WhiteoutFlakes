@@ -139,7 +139,6 @@ StagedInterchange StageInterchangeExport(const ExportSubject& subject,
     // MADD has to be reversed into first, as Export to MDX does.
     wemOptions.retargetHeroesToStarCraft2 = bakeSurface;
     wemOptions.composedMedia = true;
-    wemOptions.drawnSectionsOnly = options.drawnSectionsOnly;
     wemOptions.bakePhysics = options.bakePhysics;
     std::vector<std::shared_ptr<const wem::BakeRun>> bakeRuns = options.bakeRuns;
     std::map<u32, tx::Texture> media;
@@ -172,6 +171,7 @@ StagedInterchange StageInterchangeExport(const ExportSubject& subject,
     // What the source composed at run time crosses as pixels, as a bake's do.
     for (auto& [texture, pixels] : media)
         staged.baked.baked.insert_or_assign(texture, BakedTexture::BoxFiltered(std::move(pixels), tx::PixelFormat::RGBA8));
+    SettleD3Looks(document);
     // A dyed Diablo III piece wears its dye only through a mask and a ramp no
     // interchange material has: it crosses as the recoloured map.
     if (options.textures && subject.provider != nullptr && document.carries(wem::ProfileId::Diablo3))
@@ -253,6 +253,9 @@ StagedInterchange StageInterchangeExport(const ExportSubject& subject,
     }
     wem::ResampleForTarget(document, wem::ProfileId::Generic, wem::GameOf(document.defaultProfile),
                            report.diagnostics);
+    // No reader runs a loop beside a clip: what one holds still is the bone's
+    // rest (a sheathed staff lies across the back by such a loop).
+    wem::RestStillLoops(document);
 
     const f32 factor = wem::RescaleFactorBetween(authored, wem::ProfileId::Generic) /
                        static_cast<f32>(wem::CentimetresPer(options.units));

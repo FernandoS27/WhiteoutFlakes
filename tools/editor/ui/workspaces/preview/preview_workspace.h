@@ -1,15 +1,15 @@
 #pragma once
 
 // The Preview workspace to the shell: the model as the viewer shows it outside
-// Edit Mode, its Look group, and the two panels of a Diablo IV player's or
-// mount's wardrobe. Its Playback and Scene groups, and Frame's key, are the
-// shell's.
+// Edit Mode, its Look group, and the wardrobe: the inventory of a Diablo or a
+// World of Warcraft player, and beside it the body the game lets one choose. Its
+// Playback and Scene groups, and Frame's key, are the shell's.
 
 #include "ui/icon_cache.h"
 #include "ui/workspaces/preview/d2r_parts_popup.h"
-#include "ui/workspaces/preview/d3_equip_popup.h"
 #include "ui/workspaces/preview/d4_body_panel.h"
-#include "ui/workspaces/preview/d4_inventory_panel.h"
+#include "ui/workspaces/preview/inventory_panel.h"
+#include "ui/workspaces/preview/wow_body_panel.h"
 #include "ui/workspaces/workspace_ui.h"
 
 #include <cstring>
@@ -44,12 +44,11 @@ private:
     void BuildWc3Look();
     void BuildWowControls(WowAppearance& wow);
     void BuildWmoDoodadSets(WowAppearance& wow);
-    void BuildD3Equip();
     void BuildD2rParts();
     void BuildOwParts();
-    void BuildD4Wardrobe();
+    void BuildWardrobe();
     void BuildD4NpcLooks(D4Wardrobe& wardrobe);
-    void ToggleD4Wardrobe(D4Wardrobe& wardrobe);
+    void ToggleWardrobe(Wardrobe& wardrobe);
     void BuildD4Clip();
     void BuildD4Effects();
     bool ShotHolds(const char* popupId) const {
@@ -57,11 +56,12 @@ private:
     }
 
     UiContext& ctx_;
-    D3EquipPopup d3Equip_;
     D2rPartsPopup d2rParts_;
-    ui::IconCache icons_;
+    /// A game's pictures go by its own numbers, so each has a cache.
+    ui::IconCache d3Icons_, d4Icons_, wowIcons_;
     D4BodyPanel d4Body_;
-    D4InventoryPanel d4Inventory_;
+    WowBodyPanel wowBody_;
+    InventoryPanel inventory_;
     bool loading_ = false;
     /// Whether a list or a menu was up last frame: Escape was for it.
     bool popup_ = false;

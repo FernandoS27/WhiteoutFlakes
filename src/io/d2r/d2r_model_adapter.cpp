@@ -2,8 +2,11 @@
 
 #include "io/d2r/d2r_animation.h"
 #include "io/d2r/d2r_asset_cache.h"
+#include "io/d2r/d2r_outfit.h"
 #include "io/d2r/d2r_paths.h"
+#include "io/d2r/d2r_unit_layout.h"
 
+#include <whiteout/models/d2r/item_colour.h>
 #include <whiteout/models/d2r/model.h>
 #include <whiteout/models/d2r/skeleton.h>
 
@@ -425,6 +428,26 @@ void D2rModelAdapter::LoadHairTables(D2rAssetCache& cache) {
         if (const std::string* path = m->string("ReflectanceTexture"))
             maps_[g].hairTable = cache.HairTable(*path, m->scalar("SelfShadowing").value_or(1.0f));
     }
+}
+
+void D2rModelAdapter::LoadItemColours(D2rAssetCache& cache) {
+    itemTransforms_ = cache.ItemTransforms();
+    if (!itemTransforms_)
+        return;
+    for (usize g = 0; g < maps_.size(); ++g)
+        if (const d2r::Material* material = MaterialOf(g))
+            if (const std::string* t = material->texture("MaskTexture"))
+                maps_[g].mask = TextureFor(*t, true);
+}
+
+const d2r::ColorTransform* D2rModelAdapter::TintOf(usize g) const {
+    if (!outfit_ || !itemTransforms_ || !layout_ || g >= geosets_.size() || geosets_[g].part >= layout_->parts.size())
+        return nullptr;
+    const D2rUnitLayout::Part& part = layout_->parts[geosets_[g].part];
+    if (part.kind == D2rUnitLayout::PartKind::Base)
+        return nullptr;
+    const auto it = outfit_->tints.find(part.location >= 0 ? part.location : kD2rBodyLocation);
+    return it != outfit_->tints.end() ? itemTransforms_->find(it->second.materialClass, it->second.colour) : nullptr;
 }
 
 const std::string& D2rModelAdapter::NodeName(usize n) const {

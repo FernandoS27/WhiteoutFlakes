@@ -23,6 +23,8 @@
 //   ChrCustomizationSkinnedModel            → (CollectionsFile, GeosetType, ID)
 //   ChrCustomizationMaterial                → (TextureTarget, MaterialResources)
 //   TextureFileData         (by resources)  → the `.blp` fileDataID
+//   ChrCustomizationDisplayInfo             → (SpellShapeshiftForm, creature),
+//                                             a look of a druid's animal
 //
 // and, for where those textures go:
 //
@@ -47,11 +49,15 @@
 
 #include "whiteout/flakes/types.h"
 
+#include <array>
 #include <span>
 #include <string>
 #include <unordered_map>
 #include <vector>
 
+namespace whiteout::database {
+class Table;
+}
 namespace whiteout::flakes::io {
 class IContentProvider;
 class ProgressMonitor;
@@ -84,20 +90,54 @@ struct CompositeLayer {
     u32 blendMode = 0;
     u32 target = 0; ///< ChrModelTextureTargetID; matched against a material.
     i64 sectionMask = -1;
+    /// A bit per WornSlot whose pictures this sheet takes, on a body whose skin
+    /// takes none (@ref kChrModelPlain): a Dracthyr's tabard has its own.
+    u32 itemSlots = 0;
+};
+
+/// Who may take a choice, from ChrCustomizationReq. A choice with no
+/// requirement is open to everyone, which is what the defaults say.
+struct ChoiceRequirement {
+    /// Bit 0: a player may have it. Clear, only the game's own characters do.
+    bool forPlayers = true;
+    i32 classMask = -1; ///< A bit per ChrClasses id, from bit 0 for class 1.
+    u64 raceMask = 0;   ///< A bit per RosterRace::bit; 0 for every race.
+    /// Of each of these lists one choice has to be shown beside it.
+    std::vector<std::vector<u32>> needs;
+
+    bool Allows(u32 classId) const {
+        return forPlayers && (classId == 0 || classMask == -1 || classMask == 0 ||
+                              ((static_cast<u32>(classMask) >> (classId - 1)) & 1) != 0);
+    }
+    bool AllowsRace(i32 raceBit) const {
+        return raceBit < 0 || raceMask == 0 || ((raceMask >> raceBit) & 1) != 0;
+    }
+    /// Whether it goes with the choices @p shown.
+    bool Fits(std::span<const u32> shown) const;
 };
 
 /// One pickable value inside one option.
 struct CustomizationChoice {
     u32 id = 0;
     u32 orderIndex = 0;
+    u32 uiOrder = 0;  ///< Where the game's own menu lists it.
     std::string name; ///< Often empty — colour swatches are unnamed.
+    /// The swatch, 0xAARRGGBB, one or two halves; 0 where there is none.
+    std::array<u32, 2> swatch{};
+    ChoiceRequirement requirement;
 };
 
 /// One customisation axis of one model: "Hair Style", "Skin Color".
 struct CustomizationOption {
     u32 id = 0;
     u32 orderIndex = 0;
+    u32 categoryId = 0; ///< ChrCustomizationCategory: Face, Hair, Body, …
+    bool toggle = false; ///< The game draws a check box: choice 0 off, 1 on.
+    /// The others settle it, so there is nothing to pick: which display a
+    /// Haranir moonkin's ears, brows and colour come to.
+    bool settled = false;
     std::string name;
+    ChoiceRequirement requirement;
     std::vector<CustomizationChoice> choices;
 };
 
@@ -108,6 +148,9 @@ struct CustomizationOption {
 struct ChoiceElement {
     u32 relatedChoiceId = 0;
     i32 geoset = -1;        ///< skinSectionId, or -1.
+    /// What @ref geoset's group shows once something worn turns it off; -1
+    /// leaves that to the client's own table.
+    i8 geosetWhenOff = -1;
     u32 materialTarget = 0; ///< ChrModelTextureTargetID, or 0.
     u32 materialResourcesId = 0;
     /// A *second model* this choice puts on the character, from
@@ -121,6 +164,29 @@ struct ChoiceElement {
     /// other, never both.
     u32 skinnedModelFileId = 0;
     i32 skinnedGeoset = -1; ///< skinSectionId inside that model, or -1.
+    i8 skinnedWhenOff = -1; ///< As @ref geosetWhenOff, for @ref skinnedGeoset.
+    u8 skinnedFlags = 0;    ///< 0x1: the body keeps its own geoset of the group.
+    /// ChrCustItemGeoModify: with this choice, a worn item that asks group
+    /// `modifyGroup` for `modifyFrom` gets `modifyTo`. -1 where there is none.
+    i8 modifyGroup = -1;
+    u8 modifyFrom = 0;
+    u8 modifyTo = 0;
+    /// The look of a druid's animal, a @ref CreatureLook's id, and which
+    /// SpellShapeshiftForm it is a look of.
+    u32 displayId = 0;
+    u32 form = 0;
+};
+
+/// A creature display, as far as a druid's animal needs one.
+struct CreatureLook {
+    u32 displayId = 0;
+    u32 modelFileId = 0;
+    std::array<u32, 4> textures{}; ///< For @ref kMonsterSkinTypes, 0 for none.
+    u32 particleColor = 0;         ///< A ParticleColor row, or 0.
+    /// CreatureModelData names a set of geosets: the client turns 1 to 3299 off
+    /// and @ref geosets on (`sub_1402EEF50`). Clear, everything draws.
+    bool picksGeosets = false;
+    std::vector<u16> geosets;
 };
 
 /// Everything the tables know about one character model.
@@ -128,10 +194,14 @@ struct ChrModelInfo {
     u32 id = 0;
     u32 raceId = 0; ///< From ChrRaceXChrModel; 0 when no race claims it.
     u32 sex = 0;
+    u32 flags = 0; ///< See kChrModel* in character_equipment.h.
     u32 layoutId = 0;
     u32 displayId = 0;
     u32 modelFileId = 0; ///< The `.m2` this model is.
     u32 skeletonFileId = 0;
+    /// A bit per WornSlot it can show something on, 0 for all: a Mechagnome has
+    /// no boots, a Dracthyr nothing but shoulders, belt and tabard.
+    u32 shownSlots = 0;
     std::vector<CompositeTarget> composites;
     std::vector<CompositeLayer> layers; ///< Sorted by (textureType, layer).
     std::vector<TextureSection> sections;
@@ -163,6 +233,18 @@ public:
     /// model opened from a storage the tables did not come from.
     const ChrModelInfo* ModelForFile(u32 modelFileId) const;
 
+    /// The model @p raceId wears as body @p sex, or null. Two races can share
+    /// one: the neutral Pandaren and both of the factions' do.
+    const ChrModelInfo* ModelForRace(u32 raceId, u32 sex) const;
+
+    /// The model with ChrModel id @p chrModelId, or null.
+    const ChrModelInfo* Model(u32 chrModelId) const;
+    /// The body whose options are the looks of the druid's @p form, a
+    /// SpellShapeshiftForm id. Its first look is its own model, with options of
+    /// its own; the others are creatures.
+    const ChrModelInfo* ModelForForm(u32 form) const;
+    const CreatureLook* Creature(u32 displayId) const;
+
     /// Every element of @p choiceId, in table order.
     std::span<const ChoiceElement> Elements(u32 choiceId) const;
 
@@ -175,11 +257,18 @@ public:
     }
 
 private:
+    /// Fill in @ref creatures_, whose displays the elements named.
+    void ReadCreatures(IContentProvider& provider, const ::whiteout::database::Table& displays,
+                       const ::whiteout::database::Table& models);
+
     bool loaded_ = false;
     /// One failed attempt is enough — see Load. Cleared with everything else.
     bool loadFailed_ = false;
     std::unordered_map<u32, ChrModelInfo> models_; ///< By ChrModelID.
     std::unordered_map<u32, u32> modelByFile_;     ///< `.m2` fileDataID → ChrModelID.
+    std::unordered_map<u32, u32> modelByRace_;     ///< `race * 4 + sex` → ChrModelID.
+    std::unordered_map<u32, u32> modelByForm_;     ///< SpellShapeshiftForm → ChrModelID.
+    std::unordered_map<u32, CreatureLook> creatures_; ///< By display, those an element names.
     // Flattened, one contiguous run per choice — the same shape
     // CreatureSkinTable uses, and for the same reason: 36k elements is a lot of
     // little vectors.

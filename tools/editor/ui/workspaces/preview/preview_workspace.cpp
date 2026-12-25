@@ -1,12 +1,13 @@
 #include "ui/workspaces/preview/preview_workspace.h"
 
 #include "app/viewer_app.h"
-#include "documents/d4_wardrobe_state.h"
 #include "documents/document_manager.h"
+#include "documents/wardrobe_state.h"
 #include "features/game_features.h"
 #include "ui/hotkeys.h"
 #include "ui/shortcut_frame.h"
-#include "ui/workspaces/preview/d4_wardrobe_kit.h"
+#include "ui/workspaces/preview/body_panel.h"
+#include "ui/workspaces/preview/wardrobe_kit.h"
 
 #include <imgui.h>
 
@@ -18,51 +19,59 @@ using hotkeys::Hotkey;
 using hotkeys::Pressed;
 
 PreviewWorkspace::PreviewWorkspace(UiContext& ctx)
-    : WorkspaceUi(Workspace::Preview), ctx_(ctx), icons_(ctx.app.Service()), d4Body_(ctx, icons_),
-      d4Inventory_(ctx, icons_) {}
+    : WorkspaceUi(Workspace::Preview), ctx_(ctx), d3Icons_(ctx.app.Service()), d4Icons_(ctx.app.Service()),
+      wowIcons_(ctx.app.Service()), d4Body_(ctx, d4Icons_), wowBody_(ctx, wowIcons_), inventory_(ctx) {}
 
 void PreviewWorkspace::Panels(UiFrame&) {
     loading_ = false;
-    if (!D4InventoryPanelUp(ctx_.app))
+    Wardrobe* wardrobe = WardrobeUp(ctx_.app);
+    if (!wardrobe)
         return;
-    D4Wardrobe& d4 = *ctx_.app.Features().D4Outfit();
-    for (D4Wardrobe::IconImage& image : d4.TakeIcons())
-        icons_.Put(image.handle, image.width, image.height, std::move(image.pixels));
-    if (D4BodyPanelUp(ctx_.app))
-        d4Body_.Build(d4);
-    d4Inventory_.Build(d4);
-    d4.WantIcons(icons_.EndFrame());
-    loading_ = icons_.Waiting();
+    D4Wardrobe* d4 = ctx_.app.Features().D4Outfit();
+    WowWardrobe* wow = ctx_.app.Features().WowOutfit();
+    ui::IconCache& icons = wardrobe == d4 ? d4Icons_ : wardrobe == wow ? wowIcons_ : d3Icons_;
+    for (Wardrobe::IconImage& image : wardrobe->TakeIcons())
+        icons.Put(image.handle, image.width, image.height, std::move(image.pixels));
+    if (BodyPanelUp(ctx_.app)) {
+        if (wardrobe == wow)
+            wowBody_.Build(*wow);
+        else
+            d4Body_.Build(*d4);
+    }
+    inventory_.Build(*wardrobe, icons);
+    wardrobe->WantIcons(icons.EndFrame());
+    loading_ = icons.Waiting();
     popup_ = ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup);
 }
 
 bool PreviewWorkspace::Keys(const ShortcutFrame& keys) {
-    D4Wardrobe* d4 = ctx_.app.Features().D4Outfit();
-    if (!d4 || keys.asking || keys.editing)
+    if (keys.asking || keys.editing)
         return false;
-    const D4Wardrobe::Kind who = d4->Who();
-    if (who != D4Wardrobe::Kind::Player && who != D4Wardrobe::Kind::Mount)
+    Wardrobe* wardrobe = ctx_.app.Features().Dressing();
+    if (!wardrobe)
         return false;
-    if (Pressed(Hotkey::Wardrobe) || (Pressed(Hotkey::Cancel) && keys.state.d4Wardrobe->open && !popup_))
-        ToggleD4Wardrobe(*d4);
+    if (Pressed(Hotkey::Wardrobe) || (Pressed(Hotkey::Cancel) && keys.state.wardrobe->open && !popup_))
+        ToggleWardrobe(*wardrobe);
     else if (Pressed(Hotkey::Undo))
-        d4->Undo();
+        wardrobe->Undo();
     else if (Pressed(Hotkey::Redo))
-        d4->Redo();
+        wardrobe->Redo();
     else
         return false;
     return true;
 }
 
-void PreviewWorkspace::ToggleD4Wardrobe(D4Wardrobe& wardrobe) {
-    bool& open = ctx_.app.Documents().ActiveState().d4Wardrobe->open;
+void PreviewWorkspace::ToggleWardrobe(Wardrobe& wardrobe) {
+    bool& open = WardrobeViewOf(ctx_.app).open;
     open = !open;
     if (open)
         wardrobe.Stand();
 }
 
 void PreviewWorkspace::Shutdown() {
-    icons_.Release();
+    d3Icons_.Release();
+    d4Icons_.Release();
+    wowIcons_.Release();
 }
 
 } // namespace whiteout::flakes

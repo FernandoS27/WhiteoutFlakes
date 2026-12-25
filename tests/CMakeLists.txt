@@ -939,12 +939,14 @@ target_compile_definitions(viewer_setting_descriptors_test PRIVATE
 # Diablo III outfit presets: the d3_outfits.ini round trip, and the visual
 # slot names the command line shares with the equip popup.
 wdx_add_test(d3_outfit_presets_test d3_outfit_presets_test.cpp
-             "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/features/d3_outfit_presets.cpp")
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/features/d3_outfit_presets.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/features/outfit_presets.cpp")
 target_include_directories(d3_outfit_presets_test PRIVATE
                            "${WhiteoutFlakes_SOURCE_DIR}/tools/editor")
 # Diablo IV outfit presets: the d4_outfits.ini round trip.
 wdx_add_test(d4_outfit_presets_test d4_outfit_presets_test.cpp
-             "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/features/d4_outfit_presets.cpp")
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/features/d4_outfit_presets.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/features/outfit_presets.cpp")
 target_include_directories(d4_outfit_presets_test PRIVATE
                            "${WhiteoutFlakes_SOURCE_DIR}/tools/editor")
 # The viewer's model-format table: extensions, kinds, games and the Open
@@ -1232,6 +1234,23 @@ if(WDX_ENABLE_M2)
     # Corpus only: needs the `dbfilesclient/` dump beside the models.
     wdx_add_test(wow_creature_skin_test wow_creature_skin_test.cpp)
     wdx_add_test(wow_item_appearance_test wow_item_appearance_test.cpp)
+    # What worn items do to a character: 12.1's rules by hand, the tables with an install.
+    wdx_add_test(wow_equipment_test wow_equipment_test.cpp)
+    # What it wears written into its own model, for every export.
+    wdx_add_test(wow_worn_export_test wow_worn_export_test.cpp)
+    # The wardrobe's lists, its outfit words and the game's own outfit text.
+    wdx_add_test(wow_wardrobe_test wow_wardrobe_test.cpp
+                 "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/features/wow_wardrobe_catalog.cpp"
+                 "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/features/wow_outfit.cpp"
+                 "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/features/wow_rows.cpp"
+                 "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/features/wardrobe_text.cpp"
+                 "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/localization.cpp"
+                 "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/catalog_rules.cpp")
+    target_compile_definitions(wow_wardrobe_test PRIVATE
+        WDX_LANG_DIR="${WhiteoutFlakes_SOURCE_DIR}/resources/lang")
+    target_include_directories(wow_wardrobe_test PRIVATE
+        "${WhiteoutFlakes_SOURCE_DIR}/tools/editor"
+        "${WhiteoutFlakes_SOURCE_DIR}/tools/common")
     # ParticleColor x particleColorIndex: the skin recolours emitters.
     wdx_add_test(wow_particle_color_test wow_particle_color_test.cpp)
     # Bone wind: modifiers, the zone's wind walk, and the shader's sway.
@@ -1365,6 +1384,17 @@ if(WDX_ENABLE_D3)
     # corpus snapshot, the item -> look resolver against measured tags, and
     # draw-set parity between item dressing and manual dressing.
     wdx_add_test(d3_item_equip_test d3_item_equip_test.cpp)
+    # The wardrobe's catalogue and outfit words over the install
+    # (D3_WARDROBE_MODE_DESIGN.md 4).
+    wdx_add_test(d3_wardrobe_catalog_test d3_wardrobe_catalog_test.cpp
+                 "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/features/d3_wardrobe_catalog.cpp"
+                 "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/features/d3_outfit.cpp"
+                 "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/features/d3_icons.cpp"
+                 "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/features/wardrobe_text.cpp"
+                 "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/features/icon_reader.cpp")
+    target_include_directories(d3_wardrobe_catalog_test PRIVATE
+        "${WhiteoutFlakes_SOURCE_DIR}/tools/editor"
+        "${WhiteoutFlakes_SOURCE_DIR}/tools/common")
     # The rig census the CollisionShape renames are corrected against, plus the
     # physics gates. Registered outside the WDX_ENABLE_PHYSICS guard on purpose:
     # the census reads shipped records and needs no solver, so a build without
@@ -1430,6 +1460,17 @@ if(WDX_ENABLE_D2R)
     # A unit as a Generic WEM document: what is shown, its materials, a clip
     # per sequence, and the poses the adapter plays.
     wdx_add_test(d2r_wem_export_test d2r_wem_export_test.cpp)
+    # The wardrobe's catalogue, its rules and its words, over small tables and
+    # the install (D2R_WARDROBE_MODE_DESIGN.md 4).
+    wdx_add_test(d2r_wardrobe_catalog_test d2r_wardrobe_catalog_test.cpp
+                 "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/features/d2r_wardrobe_catalog.cpp"
+                 "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/features/d2r_outfit.cpp"
+                 "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/features/d2r_icon_colours.cpp"
+                 "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/features/d2r_icons.cpp"
+                 "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/features/wardrobe_text.cpp"
+                 "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/features/icon_reader.cpp")
+    target_include_directories(d2r_wardrobe_catalog_test PRIVATE
+        "${WhiteoutFlakes_SOURCE_DIR}/tools/editor")
     # The game's `.particles` through cornflakes: read, bound and run headless.
     wdx_add_test(d2r_effect_test d2r_effect_test.cpp corn_sim.cpp)
     target_link_libraries(d2r_effect_test PRIVATE WhiteoutFlakesConvert)
@@ -1494,7 +1535,9 @@ if(WDX_ENABLE_D4)
     # What the wardrobe lists of the installed game, and its icons.
     wdx_add_test(d4_wardrobe_catalog_test d4_wardrobe_catalog_test.cpp
                  "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/features/d4_wardrobe_catalog.cpp"
-                 "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/features/d4_icons.cpp")
+                 "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/features/d4_icons.cpp"
+                 "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/features/wardrobe_text.cpp"
+                 "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/features/icon_reader.cpp")
     target_include_directories(d4_wardrobe_catalog_test PRIVATE
         "${WhiteoutFlakes_SOURCE_DIR}/tools/editor")
     # Actors to WEM and, through it, glTF (D4_SUPPORT_PLAN.md P9.3).

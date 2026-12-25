@@ -294,6 +294,15 @@ public:
     /// The clip and time on screen, for an export that bakes a pose: Edit
     /// Mode's playhead, or the playing sequence. Nothing when nothing plays.
     std::optional<ExportPose> CurrentPose() const;
+    /// Whether the character on screen carries models at its hands, hips or
+    /// back. The clips place those points, so its bind pose leaves them on the
+    /// ground, and a format with no skeleton wants the pose on screen.
+    bool CarriesModels() const;
+    /// The pose of an export that has no skeleton and was asked for none: the
+    /// screen's for such a character, else the bind pose.
+    std::optional<ExportPose> UnaskedPose() const {
+        return CarriesModels() ? CurrentPose() : std::nullopt;
+    }
     ExportOutcome SaveM3(const std::filesystem::path& outPath, const M3SaveOptions& options);
     /// Save As MDX/MDL (see mdx_save.h); @p hiveDialect picks Hiveworkshop MDL.
     /// @p outPath is UTF-8. Logs its own outcome.

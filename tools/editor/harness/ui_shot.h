@@ -36,7 +36,8 @@
 // settings-general, settings-{wc3,sc2,wow,d3}[-io], animation, export,
 // face-lines (the Face group's browser on the model's own sets), face-lines-every
 // (every face's, searched for "footman"),
-// d3-equip, d4-wardrobe (a Diablo IV player's or mount's), wow-customize, wmo-doodads (a `.wmo`'s doodad sets),
+// d2r-wardrobe, d3-wardrobe, d4-wardrobe (a Diablo player's, or IV's mount's; -weapons: at its weapons; d3-wardrobe-wings:
+// at its wings), wow-wardrobe (a World of Warcraft character's; -weapons, -sets: that tab), wmo-doodads (a `.wmo`'s doodad sets),
 // dialog-mdx, dialog-mdl (Export MDX to a text target:
 // the dialect row; on a `.wem` both generations live), dialog-m3, dialog-gltf, dialog-saveas,
 // dialog-saveas-mdl, dialog-m3save, dialog-wem, dialog-print[-colour|-parts|-check] (Export for

@@ -87,6 +87,7 @@ void Padlock(Pen& p);
 void Unlocked(Pen& p);
 void SeeThrough(Pen& p);
 void Isolate(Pen& p);
+void Nothing(Pen& p);
 
 // select.cpp: the mesh levels and the selection's commands.
 void Vertex(Pen& p);

@@ -107,9 +107,9 @@ struct AnimScenario {
     std::vector<std::pair<u32, bool>> owParts;
     /// A Diablo IV actor's dye, by the install's Dye name (`Purple`).
     std::string d4Dye;
-    /// A Diablo IV player's, mount's or NPC's outfit: D4PlayerDesc::Parse's
-    /// words (`tier:3,sheathed`).
-    std::string d4Outfit;
+    /// A Diablo or World of Warcraft player's outfit, or a Diablo IV mount's
+    /// or NPC's, in its wardrobe's words (`tier:3,sheathed`). The draw trace dresses Diablo IV's.
+    std::string outfit;
     /// A world map object's doodad sets to turn on besides set 0.
     std::vector<u16> wmoDoodadSets;
     /// Print the skinning plumbing and a per-frame pose hash. A frozen palette

@@ -435,6 +435,7 @@ void D2rStandardShading::Draw(const render_detail::DrawItem& item, const core::P
     const D2rHairSurface& hair = surf->hair;
     const bool hrt = key.hair && bound(hair.hrt);
     const bool flow = key.hair && bound(hair.flow);
+    const bool tinted = surf->tint && bound(surf->mask);
     if (auto* c = static_cast<D2rDrawCb*>(gfxDev->MapBuffer(drawCb_))) {
         c->world = item.view->worldTransform.transpose();
         c->params0 = {surf->alphaThreshold, surf->alphaScale * geo.geosetAlpha * item.view->parentVisibility,
@@ -443,6 +444,10 @@ void D2rStandardShading::Draw(const render_detail::DrawItem& item, const core::P
                       key.blended ? 1.0f : 0.0f};
         c->params2 = {hair.rootInfluence, hair.heightInfluence, hair.thickness, hair.diffuse};
         c->params3 = {hair.specular, hrt ? 1.0f : 0.0f, flow ? 1.0f : 0.0f, surf->hairFringe ? 1.0f : 0.0f};
+        c->params4 = {tinted ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f};
+        static_assert(sizeof(c->tint) == sizeof(*surf->tint));
+        if (tinted)
+            std::memcpy(c->tint, &*surf->tint, sizeof(c->tint));
         gfxDev->UnmapBuffer(drawCb_);
     }
 
@@ -465,9 +470,9 @@ void D2rStandardShading::Draw(const render_detail::DrawItem& item, const core::P
     // Every slot every draw: binding fewer than the compiled PS kept is a
     // descriptor nothing writes.
     const auto& defaults = rs_.Textures().GetDefaults();
-    const i32 ids[3] = {surf->albedo, surf->normal, surf->orm};
-    const bool on[3] = {albedo, normal, orm};
-    for (u32 slot = 0; slot < 3; ++slot)
+    const i32 ids[4] = {surf->albedo, surf->normal, surf->orm, surf->mask};
+    const bool on[4] = {albedo, normal, orm, tinted};
+    for (u32 slot = 0; slot < 4; ++slot)
         cmd->BindShaderResource(gfx::ShaderStage::Pixel, slot,
                                 on[slot] ? item.view->textures->Get(ids[slot]) : defaults.White);
     cmd->BindSampler(gfx::ShaderStage::Pixel, 0,
@@ -537,6 +542,7 @@ void D2rStandardShading::DrawCaster(const render_detail::DrawItem& item, const G
         c->params1 = {albedo ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f};
         c->params2 = {};
         c->params3 = {};
+        c->params4 = {};
         gfxDev->UnmapBuffer(drawCb_);
     }
     cmd->BindPipeline(pso);
@@ -594,6 +600,7 @@ void D2rStandardShading::DrawFx(const render_detail::DrawItem& item, const GPUGe
         c->params1 = {0.0f, 0.0f, 0.0f, 1.0f};
         c->params2 = {};
         c->params3 = {};
+        c->params4 = {};
         gfxDev->UnmapBuffer(drawCb_);
     }
     if (auto* c = static_cast<D2rFxMeshCb*>(gfxDev->MapBuffer(fxCb_))) {

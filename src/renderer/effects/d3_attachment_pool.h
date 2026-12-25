@@ -148,6 +148,11 @@ public:
         prevLap_ = 0;
     }
 
+    /// @brief The adapter plays other clips under the same numbers
+    ///        (`D3ModelAdapter::SetWeaponClass`): release what the playing one
+    ///        fired and read each clip's attachments again.
+    void ForgetClips(u32 owner, particle::ParticleService* particles);
+
     /// @brief Child spawns requested since the last drain.
     std::vector<PendingChild> TakePending();
 

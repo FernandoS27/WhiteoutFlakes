@@ -158,17 +158,25 @@ void ApplySettings(ViewerApp& app, renderer::RenderService& renderer, const CliO
     app.ApplyViewport();
 }
 
-// What `--d4-outfit` dresses the model in; null without one.
-std::shared_ptr<const io::D4PlayerDesc> OutfitFor(ViewerApp& app, const CliOptions& options) {
-    const std::string& words = options.drawTraceOptions.anim.d4Outfit;
-    D4Wardrobe* wardrobe = app.Features().D4Outfit();
-    if (words.empty() || !wardrobe)
-        return nullptr;
+// The model, in what `--outfit` dresses it in: Diablo IV's opens in it, another
+// game's is put on.
+bool LoadDressed(ViewerApp& app, const CliOptions& options) {
+    const std::string& words = options.drawTraceOptions.anim.outfit;
     std::vector<std::string> issues;
-    auto outfit = wardrobe->ParseOutfit(io::PathToUtf8(options.model), words, issues);
+    std::shared_ptr<const io::D4PlayerDesc> d4;
+    if (D4Wardrobe* wardrobe = app.Features().D4Outfit(); wardrobe && !words.empty())
+        d4 = wardrobe->ParseOutfit(io::PathToUtf8(options.model), words, issues);
+    const bool worn = d4 || words.empty();
+    if (!app.Loader().LoadModel(options.model, std::move(d4)))
+        return false;
+    if (Wardrobe* wardrobe = worn ? nullptr : app.Features().Dressing()) {
+        issues.clear();
+        wardrobe->SetWords(words, issues);
+        wardrobe->Settle();
+    }
     for (const std::string& issue : issues)
-        std::cerr << "--d4-outfit: " << issue << "\n";
-    return outfit;
+        std::cerr << "--outfit: " << issue << "\n";
+    return true;
 }
 
 // The documents the command line names. A scripted run loads them now: its
@@ -186,7 +194,7 @@ void OpenDocuments(ViewerApp& app, const CliOptions& options, bool loadNow) {
         // No exists() pre-check for a synchronous load: LoadModel accepts a
         // storage-internal path and says so itself when nothing resolves it.
         if (loadNow) {
-            if (!app.Loader().LoadModel(options.model, OutfitFor(app, options)))
+            if (!LoadDressed(app, options))
                 std::cerr << "Failed to load model.\n";
         } else if (!fs::exists(options.model)) {
             std::cerr << "File not found: " << io::PathToUtf8(options.model) << "\n";
@@ -278,7 +286,10 @@ bool Convert(ViewerApp& app, const ConvertOptions& c, RunMode mode) {
         };
         ExportHooks hooks;
         hooks.progress = &progress;
-        return logged("Export 3D print", exports.PreparePrint(c.printPath, c.print)(hooks));
+        PrintExportOptions print = c.print;
+        if (!print.pose)
+            print.pose = exports.UnaskedPose();
+        return logged("Export 3D print", exports.PreparePrint(c.printPath, print)(hooks));
     }
     case RunMode::SaveM3:
         // After the attaches on purpose: --save-m3-merge-anims folds them in.

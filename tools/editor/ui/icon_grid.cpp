@@ -3,11 +3,13 @@
 #include "icon.h"
 #include "icon_paint.h"
 #include "imgui_palette.h"
+#include "ui/text_layout.h"
 #include "ui/widgets.h"
 
 #include <imgui_internal.h>
 
 #include <algorithm>
+#include <cfloat>
 #include <cmath>
 #include <string>
 #include <utility>
@@ -65,9 +67,11 @@ void Draw(ImDrawList* dl, const GridCell& cell, ImVec2 lo, ImVec2 hi, bool chose
     } else if (cell.icon != Icon::None) {
         DrawIcon(dl, cell.icon, mid, std::min(side * 0.6f, IconLarge()), IconPaint::InkOn(WellColor(), WellInkQuiet()));
     } else if (cell.text != nullptr) {
-        const ImVec2 size = ImGui::CalcTextSize(cell.text);
-        dl->AddText(ImVec2(std::floor(mid.x - size.x * 0.5f), std::floor(mid.y - size.y * 0.5f)),
-                    dim(chosen ? WellInk() : WellInkQuiet()), cell.text);
+        const ImVec2 size = MeasureWrapped(cell.text, b.x - a.x);
+        dl->PushClipRect(a, b, true);
+        AddWrappedText(dl, ImVec2(std::floor(mid.x - size.x * 0.5f), std::max(a.y, std::floor(mid.y - size.y * 0.5f))),
+                       dim(chosen ? WellInk() : WellInkQuiet()), cell.text, b.x - a.x);
+        dl->PopClipRect();
     }
     if (cell.text != nullptr && (cell.picture.width > 0 || cell.glyph.width > 0)) {
         const f32 line = ImGui::GetTextLineHeight();
@@ -75,6 +79,15 @@ void Draw(ImDrawList* dl, const GridCell& cell, ImVec2 lo, ImVec2 hi, bool chose
         dl->AddRectFilled(ImVec2(a.x, b.y - line), b, (WellColor() & ~IM_COL32_A_MASK) | IM_COL32(0, 0, 0, 190));
         dl->AddText(ImVec2(std::floor(mid.x - ImGui::CalcTextSize(name.c_str()).x * 0.5f), b.y - line), WellInk(),
                     name.c_str());
+    }
+    if (cell.count > 0) {
+        const std::string number = std::to_string(cell.count);
+        ImFont* font = ImGui::GetFont();
+        const f32 size = std::floor(ImGui::GetFontSize() * 0.8f);
+        const ImVec2 words = font->CalcTextSizeA(size, FLT_MAX, 0.0f, number.c_str());
+        const ImVec2 at(b.x - words.x - pad, b.y - words.y);
+        dl->AddRectFilled(ImVec2(at.x - pad, at.y), b, (WellColor() & ~IM_COL32_A_MASK) | IM_COL32(0, 0, 0, 200));
+        dl->AddText(font, size, at, dim(WellInk()), number.c_str());
     }
     // The choice's colour in place of the cell's own.
     const ImU32 own = cell.frame != 0 ? cell.frame : ImGui::GetColorU32(ImGuiCol_Border);
@@ -166,7 +179,9 @@ i32 IconGrid(const IconGridSpec& spec) {
             picked = i;
         }
         const bool hovered = ImGui::IsItemHovered();
-        Draw(window->DrawList, spec.at(i), lo, ImVec2(lo.x + spec.cell.x, lo.y + spec.cell.y), i == chosen, hovered);
+        const GridCell cell = spec.at(i);
+        Draw(window->DrawList, cell, lo, ImVec2(lo.x + spec.cell.x, lo.y + spec.cell.y), cell.on || i == chosen,
+             hovered);
         if (hovered && spec.tip)
             spec.tip(i);
         ImGui::PopID();

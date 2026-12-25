@@ -75,8 +75,8 @@ bool InsideAllowedFolders(ToolContext& context, const edit::EditSession* session
                           std::string& error);
 
 // tools_wardrobe.cpp
-/// A Diablo IV player's or mount's outfit: what it wears, a change to it, and
-/// what a slot or the body may have.
+/// A player's outfit, or a Diablo IV mount's: what it wears, a change to it,
+/// and what a slot or the body may have.
 ToolOutcome RunWardrobe(ToolContext& context);
 
 // tools_assets.cpp (M5)

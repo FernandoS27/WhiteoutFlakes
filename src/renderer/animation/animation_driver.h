@@ -20,6 +20,9 @@ public:
     ///        else the clip of the same name does, at its time, or the rest
     ///        clip starts. @p nowMs is the actor clock.
     void TakeOver(const AnimationDriver& from, i32 nowMs);
+    /// @brief The source plays other clips under the numbers it had: read its
+    ///        list again. What plays and the pose stages go on.
+    void RefreshSequences();
     bool HasSource() const {
         return static_cast<bool>(source_);
     }

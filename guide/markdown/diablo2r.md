@@ -20,22 +20,39 @@ A Diablo II Resurrected character opens whole, as the game puts it together: the
 
 A unit opens in the first variant of each part, the one the game draws when nothing else is asked for, and plays `Neutral`: the character standing at ease.
 
+<a id="wardrobe"></a>
+## Dressing a player character
+
+*Wardrobe* (<kbd>I</kbd>), in the ribbon's *Look* group, dresses a player character. It opens a panel on the right of the view. A choice shows at once, and the camera stays where it is.
+
+| Control | What it does |
+|---|---|
+| Class | Another of the eight classes, in the same tab. It starts with nothing on. |
+| *Item sets* | The game's item sets for this class. A click puts a whole set on. What the set has no piece for stays as it is. |
+| *Undress* | Takes everything off. |
+| *Saved outfits* | Outfits saved by name, to wear again. A right click renames, replaces or deletes one. An outfit belongs to its class. |
+| *Head*, *Body armour*, *Right hand*, *Left hand* | One slot each. Pick a slot, and every look it can take shows with the game's own picture of the item. The arrow keys step through the looks. Items that look the same share one picture, and a search finds each of them by name. |
+| *Kinds* | Which looks are listed: plain, unique or from a set. The box beside it searches them by name, set or file. |
+| *Wear whole set* | Puts on every piece of the set the chosen look belongs to. |
+| *Colour* | The colour of the chosen piece: the item's own, or one of the game's 21. *Apply to all* gives it to everything worn. Some items take no colour. |
+| *Stance* | How the character stands and moves. *Follows the weapons* holds the weapons as the game does. Any other choice stays when the weapons change. |
+
+Body armour sets the torso, the legs, the arms and the shoulders to light, medium or heavy, as the game does. Gloves, belts, boots and jewellery change nothing on the character, so they have no slot.
+
+A two-handed weapon empties the other hand. A Barbarian can hold a weapon in each hand, and an Assassin a claw in each.
+
+An item is held as the game holds it, by the bone the game names for that place. It is drawn in the pose it was made in, so a bow's string does not move with the arms.
+
+<kbd>Ctrl</kbd>+<kbd>Z</kbd> and <kbd>Ctrl</kbd>+<kbd>Y</kbd> step back and forward through the choices. The view zooms to what is being chosen; a button in the panel turns that off.
+
 <a id="parts"></a>
-## Parts and items
+## Monsters and other units
 
 The game builds a character out of parts on one skeleton: a head, a torso, legs and arms, and for some units more, up to sixteen. Each part comes in variants. A player's are `lit`, `med` and `hvy`, for light, medium and heavy armour; a monster's carry the codes of the game's first release. The weapons, the shield and the helm hang from bones of their own, as the game hangs them.
 
-*Parts*, in the ribbon's *Look* group, opens a menu with a row for each part and, for a player, a row for each place an item is carried. A change shows at once; a new item loads the unit again.
+For a unit that is not a player character, *Parts*, in the ribbon's *Look* group, opens a menu with a row for each part, under the unit file's own name for it. A row picks which variant of the part is drawn, and a change shows at once.
 
-| Row | Picks |
-|---|---|
-| A part, by the unit file's own name | Which variant of the part is drawn. A variant whose files the game does not ship is greyed. A part the unit can do without also offers *(nothing)*. |
-| *Head* | A player's helm, circlet or pelt. A helm hides the hair under it, and a circlet does not, as in the game. |
-| *Right hand*, *Left hand* | What each hand holds: a weapon, or a torch. |
-| *Shield* | A player's shield, or the shrunken head or book that some classes carry in its place. |
-| *All items* | Each place first lists what is usually carried there. With this ticked it lists every item the game has, monsters' own too. The box at the top of each list filters it by name. |
-
-An item is held as the game holds it, by the bone the game names for that place. It is drawn in the pose it was made in, so a bow's string does not move with the arms.
+A variant whose files the game does not ship is greyed. A part the unit can do without also offers *(nothing)*.
 
 <a id="animations"></a>
 ## Animations
@@ -44,13 +61,24 @@ A unit's animations are its states, by the names the game gives them: `Neutral`,
 
 | Control | What it does |
 |---|---|
-| *Weapon class* | The weapon class the states play their clips for: `hth` for empty hands, `1hs` for a one-handed swing, `bow` and the rest. Only the classes the unit has clips for are listed, and a unit opens in the one its `Neutral` is made for. It is picked here: giving the character a sword does not change it. |
+| *Weapon class* | The weapon class the states play their clips for: `hth` for empty hands, `1hs` for a one-handed swing, `bow` and the rest. Only the classes the unit has clips for are listed, and a unit opens in the one its `Neutral` is made for. |
 | *Clip* | When a state names more than one clip, which of them plays. |
 | *Travel* | Off, the character is held on the spot, as the game holds it while it moves the unit itself. On, the character follows the motion its clips carry. The game makes most of its clips on the spot, so for most of them nothing changes. |
 
 These rows are at the foot of the *Parts* menu, under the parts, and a state that was playing keeps playing when one of them changes. A switch from one state to the next blends over the time the game gives that pair.
 
+A player character has these in *Wardrobe*. *Stance* is the weapon class there, by a name instead of a code, and *Clip* is under *More*.
+
 Under the states the list has two groups, each name starting with its group's. *Other clips* are the clips in the unit's files that no state plays. *Layers* are the clips some units play over their states; here one plays over `Neutral` and takes over the bones it moves.
+
+<a id="export"></a>
+## Exporting
+
+*File* ▸ *Export* writes a Diablo II Resurrected model as glTF, FBX, OBJ or WEM (`.wem`), or as a Warcraft III or StarCraft II model.
+
+It writes everything the character wears, with the colours painted into the textures.
+
+A `.wem` names the game's own textures, and keeps the recoloured ones as pictures beside it.
 
 <a id="limits"></a>
 ## What it does not do yet

@@ -68,13 +68,51 @@ const TextureSection* SoleSection(const ChrModelInfo& model, i64 mask) {
 
 } // namespace
 
-std::vector<u32> DefaultChoices(const ChrModelInfo& model) {
-    std::vector<u32> out;
-    out.reserve(model.options.size());
-    for (const auto& opt : model.options)
-        if (!opt.choices.empty())
-            out.push_back(opt.choices.front().id);
-    return out;
+std::vector<u32> ShownChoices(const ChrModelInfo& model, std::span<const u32> made, u32 classId,
+                              i32 raceBit) {
+    std::vector<u32> shown;
+    std::vector<const CustomizationOption*> open; // Null for one that was made.
+    shown.reserve(model.options.size());
+    open.reserve(model.options.size());
+    for (const CustomizationOption& option : model.options) {
+        if (option.choices.empty())
+            continue;
+        const auto chosen = std::find_if(option.choices.begin(), option.choices.end(), [&](const auto& c) {
+            return std::find(made.begin(), made.end(), c.id) != made.end();
+        });
+        const bool unmade = chosen == option.choices.end();
+        shown.push_back(unmade ? option.choices.front().id : chosen->id);
+        open.push_back(unmade ? &option : nullptr);
+    }
+    // One settled may unsettle another, so until they all agree; the rounds
+    // are bounded for a table whose choices go in a circle.
+    bool changed = true;
+    for (usize round = 0; changed && round < shown.size(); ++round) {
+        changed = false;
+        for (usize i = 0; i < shown.size(); ++i) {
+            if (!open[i])
+                continue;
+            const std::vector<CustomizationChoice>& choices = open[i]->choices;
+            const auto fits = std::find_if(choices.begin(), choices.end(), [&](const CustomizationChoice& c) {
+                return c.requirement.Allows(classId) && c.requirement.AllowsRace(raceBit) &&
+                       c.requirement.Fits(shown);
+            });
+            const u32 now = fits != choices.end() ? fits->id : choices.front().id;
+            changed = changed || now != shown[i];
+            shown[i] = now;
+        }
+    }
+    return shown;
+}
+
+const CreatureLook* CreatureLookOf(const ChrCustomizationTable& tables, std::span<const u32> shown) {
+    for (const u32 choice : shown)
+        for (const ChoiceElement& e : tables.Elements(choice))
+            if (e.displayId != 0 &&
+                (e.relatedChoiceId == 0 ||
+                 std::find(shown.begin(), shown.end(), e.relatedChoiceId) != shown.end()))
+                return tables.Creature(e.displayId);
+    return nullptr;
 }
 
 ResolvedAppearance ResolveAppearance(const ChrCustomizationTable& tables, const ChrModelInfo& model,

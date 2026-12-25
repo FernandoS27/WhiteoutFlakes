@@ -227,6 +227,7 @@ public:
     ///        acquired.
     enum class FetchState : u8 { Unrequested, Pending, Loaded, Missing };
     FetchState FetchStateOf(AssetKind kind, std::string_view path) const;
+    FetchState FetchStateOf(AssetKind kind, const ContentRef& ref) const;
 
     /// @brief Monotonic counter bumped each time a slot's payload swaps.
     ///        Consumers cache the last-seen generation to detect changes

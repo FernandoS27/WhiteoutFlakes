@@ -43,6 +43,7 @@
 #include "renderer/profiles/sc2_heroes/sc2_model_catalog.h"
 #endif
 #if WDX_ENABLE_D3
+#include "io/d3/d3_cosmetics.h"
 #include "io/d3/d3_effect_resolver.h"
 #include "io/d3/d3_model_adapter.h"
 #include "io/d3/d3_particle_adapter.h"
@@ -89,6 +90,7 @@
 #if WDX_ENABLE_M2
 #include <whiteout/models/m2/types.h>
 #include "io/m2/m2_model_adapter.h"
+#include "model/wow_restyle.h"
 #include "io/wow/wmo_model_adapter.h"
 #include "renderer/profiles/wow/m2_surface_table.h"
 #include "renderer/profiles/wow/wmo_doodads.h"
@@ -210,6 +212,11 @@ std::vector<Vertex> MakeUv1Vertices(const std::vector<Vertex>& base,
         out[i].uv = uv1[i];
     return out;
 }
+/// A child's own scale inside its hardpoint's frame.
+Matrix44f ScaledOffset(const Matrix44f& offset, f32 scale) {
+    return scale != 1.0f ? Matrix44f::scaling({scale, scale, scale}) * offset : offset;
+}
+
 } // namespace
 
 ModelLoader::ModelLoader(RenderService& rs) : rs_(rs) {}
@@ -269,9 +276,13 @@ bool ModelLoader::RestyleD2rUnit(u32 actorHandle) {
     const u32 generation = animation ? animation->Generation() : 0;
     if (!D2rUnits().Apply(*unit))
         return false;
-    // Another weapon class is another clip list: the driver re-reads it.
-    if (animation && animation->Generation() != generation)
-        actor->animation.Bind(actor->animation.Source());
+    // Another weapon class is another clip list: the driver re-reads it, and
+    // the state it plays goes on with the new class's clip.
+    if (animation && animation->Generation() != generation) {
+        const animation::AnimationDriver was = std::exchange(actor->animation, {});
+        actor->animation.Bind(unit);
+        actor->animation.TakeOver(was, actor->cursor.actorTimeMs);
+    }
     // Which geosets draw is frame state, read on the next Evaluate; the box
     // the shadow fits follows what is shown.
     actor->bounds = unit->GetBounds();
@@ -485,7 +496,8 @@ io::D3SnoCache& ModelLoader::D3Cache() {
 
 std::shared_ptr<io::D3ModelAdapter> ModelLoader::D3Drawable(
     const std::shared_ptr<io::D3ModelAdapter>& fresh) {
-    if (!fresh || fresh->AppearanceSno() <= 0)
+    // A player character's is its own: what it wears is kept with it.
+    if (!fresh || fresh->AppearanceSno() <= 0 || D3Characters().IsCharacter(*fresh))
         return fresh;
     const u64 key = (static_cast<u64>(static_cast<u32>(fresh->AppearanceSno())) << 8) |
                     (fresh->LookIndex() & 0xFFu);
@@ -511,6 +523,9 @@ profiles::diablo3::D3CharacterAppearance& ModelLoader::D3Characters() {
         // The hair cutaway reads tag 0x10404 off the helm's per-class attach
         // model, which is an Actor the appearance discovers it needs mid-equip.
         d3Characters_->SetActorSource([this](i32 sno) { return D3Cache().Actor(sno); });
+        d3Characters_->SetCosmeticSource([this](i32 effectGroup, io::d3n::PlayerClass cls, io::d3n::Gender gender) {
+            return io::ResolveD3Cosmetic(effectGroup, cls, gender, D3Cache());
+        });
     }
     return *d3Characters_;
 }
@@ -580,6 +595,30 @@ bool ModelLoader::RestyleD3Model(u32 actorHandle) {
     return true;
 }
 
+bool ModelLoader::SetD3WeaponClass(u32 actorHandle, i32 weaponClass) {
+    const auto d3 = D3AdapterOf(actorHandle);
+    Actor* actor = rs_.Scene().Actors().Find(actorHandle);
+    if (!d3 || !actor)
+        return false;
+    const i32 now = actor->animation.ActiveSequenceIndex();
+    const i32 tag = d3->TagOfSequence(now);
+    if (!d3->SetWeaponClass(weaponClass))
+        return false;
+    actor->d3Attachments.ForgetClips(actorHandle, &rs_.Particles());
+    actor->animation.RefreshSequences();
+    if (const i32 same = d3->SequenceForTag(tag); same != now)
+        actor->animation.CutToSequenceIndex(std::max(same >= 0 ? same : d3->RestSequence(), 0));
+    return true;
+}
+
+std::vector<ModelLoader::D3WornModel> ModelLoader::D3WornModels(u32 actorHandle) const {
+    std::vector<D3WornModel> out;
+    if (const auto it = d3Equipment_.find(actorHandle); it != d3Equipment_.end())
+        for (const D3EquipChild& c : it->second)
+            out.push_back({c.visualSlot, c.hardpoint, c.child});
+    return out;
+}
+
 void ModelLoader::SyncD3Equipment(u32 actorHandle) {
     Actor* actor = rs_.Scene().Actors().Find(actorHandle);
     if (!actor)
@@ -629,10 +668,7 @@ void ModelLoader::SyncD3Equipment(u32 actorHandle) {
             match[h] = claim(have[h], /*exactHardpoint*/ false);
 
     // The engine stamps an attached item's dye onto every sub-object of the
-    // child (ActorModel_AttachItemModel, retail 0x750A70). The child adapter
-    // is a SHARED drawable — two dressed players' identical weapons share one
-    // — so, like the geoset outfit itself, the dye is per appearance rather
-    // than per actor: the documented tradeoff, worn here too.
+    // child (ActorModel_AttachItemModel, retail 0x750A70).
     auto stampDye = [&](u32 childHandle, i32 dye) {
         Actor* ch = rs_.Scene().Actors().Find(childHandle);
         if (!ch)
@@ -654,11 +690,11 @@ void ModelLoader::SyncD3Equipment(u32 actorHandle) {
             const auto at = io::d3::ResolveD3Attach(app, w.hardpoint);
             if (Actor* ch = rs_.Scene().Actors().Find(have[h].child)) {
                 ch->attachParentBone = at.bone;
-                ch->attachParentOffset = at.offset;
+                ch->attachParentOffset = ScaledOffset(at.offset, w.scale);
                 ch->worldTransform =
                     BoneRidingTransform(*actor, actor->render.skinning.NodeMatrices(), *ch);
             }
-            have[h].hardpoint.assign(w.hardpoint);
+            have[h].hardpoint = w.hardpoint;
         }
         kept.push_back(std::move(have[h]));
     }
@@ -667,7 +703,8 @@ void ModelLoader::SyncD3Equipment(u32 actorHandle) {
             continue;
         const auto& w = wanted[i];
         const auto at = io::d3::ResolveD3Attach(app, w.hardpoint);
-        Actor* child = SpawnD3ChildActor(*actor, w.actorSno, at.bone, at.offset);
+        Actor* child =
+            SpawnD3ChildActor(*actor, w.actorSno, at.bone, at.offset, false, w.scale, 0x11000, /*own*/ true);
         if (!child)
             continue;
         stampDye(child->handle, w.dyeType);
@@ -675,10 +712,17 @@ void ModelLoader::SyncD3Equipment(u32 actorHandle) {
         rec.visualSlot = w.visualSlot;
         rec.itemGbid = w.itemGbid;
         rec.actorSno = w.actorSno;
-        rec.hardpoint.assign(w.hardpoint);
+        rec.hardpoint = w.hardpoint;
+        rec.scale = w.scale;
         rec.child = child->handle;
         kept.push_back(std::move(rec));
     }
+    std::vector<io::D3ModelAdapter::Worn> worn;
+    for (const D3EquipChild& c : kept)
+        if (const Actor* child = rs_.Scene().Actors().Find(c.child))
+            worn.push_back({c.visualSlot, c.hardpoint, c.scale,
+                            std::dynamic_pointer_cast<const io::D3ModelAdapter>(child->animation.Source())});
+    d3->SetWornModels(std::move(worn));
     have = std::move(kept);
     if (have.empty())
         d3Equipment_.erase(actorHandle);
@@ -1024,7 +1068,7 @@ f32 ModelLoader::D3ActorFadeSeconds(i32 snoActor) {
 
 Actor* ModelLoader::SpawnD3ChildActor(Actor& parent, i32 snoActor, i32 bone,
                                       const Matrix44f& offset, bool detached, f32 scale,
-                                      i32 animTag) {
+                                      i32 animTag, bool own) {
     if (parent.treeDepth >= kMaxD3AttachDepth)
         return nullptr;
     auto adapter =
@@ -1033,16 +1077,15 @@ Actor* ModelLoader::SpawnD3ChildActor(Actor& parent, i32 snoActor, i32 bone,
         return nullptr;
     // Shared on `(appearanceSno, lookIndex)` like any other D3 drawable. A
     // hardpoint child is exactly the kind of model a scene holds several of.
-    adapter = D3Drawable(adapter);
+    if (!own)
+        adapter = D3Drawable(adapter);
 
     Actor* child = SpawnChildFromSource(parent, ActorRole::Attachment, adapter);
     if (!child)
         return nullptr;
     child->ridesParentBone = true;
     child->attachParentBone = bone;
-    // The payload's own scale rides inside the hardpoint frame.
-    child->attachParentOffset =
-        scale != 1.0f ? Matrix44f::scaling({scale, scale, scale}) * offset : offset;
+    child->attachParentOffset = ScaledOffset(offset, scale);
     child->shadingModel = core::ShadingModelId::Unlit;
     // Placed now, off the parent's live palette, rather than waiting for the
     // next evaluation pass: an anim attachment spawns *after* the walk that
@@ -1130,8 +1173,7 @@ bool ModelLoader::RestyleWowModel(u32 actorHandle, const ContentRef& ref) {
     replaceables.Apply(*m2, ref);
     auto& characters = WowCharacters();
     characters.SetContentProvider(provider);
-    std::vector<profiles::wow::WowCharacterAppearance::SkinnedModel> skinned;
-    characters.Apply(*m2, ref, &skinned);
+    const std::vector<io::wow::WornModel> worn = characters.Apply(*m2, ref);
 
     // Geosets need nothing more: which submeshes draw is frame state, so the
     // next Evaluate already reports the new set. The textures do — GetTextures
@@ -1143,9 +1185,8 @@ bool ModelLoader::RestyleWowModel(u32 actorHandle, const ContentRef& ref) {
     // EmitterDesc at spawn, so they need the new skin pushed at them.
     RestyleWowParticleColors(actorHandle, *m2);
     actor->wowUnit = replaceables.IsCreatureModel(ref);
-    // The one part of a restyle that is not in place. A collections model is a
-    // different file, and which file is itself a choice.
-    SpawnWowSkinnedModels(*actor, *m2, skinned, provider);
+    // The one part of a restyle that is not in place: these are other files.
+    WearWowModels(actorHandle, *m2, worn);
     return true;
 }
 
@@ -1242,22 +1283,24 @@ Actor* ModelLoader::SpawnChild(Actor& parent, ActorRole role, std::shared_ptr<Mo
     return ptr;
 }
 
-Actor* ModelLoader::AttachChild(Actor& parent, i32 attachmentId,
-                                std::shared_ptr<IModelSource> source) {
-    const auto slot = std::find_if(parent.attachmentSlots.begin(), parent.attachmentSlots.end(),
-                                   [&](const Actor::AttachmentSlot& s) {
-                                       return s.config.attachmentId == attachmentId;
-                                   });
-    if (slot == parent.attachmentSlots.end())
-        return nullptr;
-    const usize index = static_cast<usize>(slot - parent.attachmentSlots.begin());
-    if (slot->childModelHandle != 0)
-        DestroyActor(slot->childModelHandle);
+Actor* ModelLoader::AttachChild(Actor& parent, std::optional<i32> attachmentId,
+                                std::shared_ptr<IModelSource> source, const Matrix44f& pose, bool mirrored) {
+    Actor::HungModel hung{0, -1, pose, mirrored};
+    if (attachmentId) {
+        const auto slot = std::find_if(
+            parent.attachmentSlots.begin(), parent.attachmentSlots.end(),
+            [&](const Actor::AttachmentSlot& s) { return s.config.attachmentId == *attachmentId; });
+        if (slot == parent.attachmentSlots.end())
+            return nullptr;
+        hung.slot = static_cast<i32>(slot - parent.attachmentSlots.begin());
+    }
     const u32 parentHandle = parent.handle;
     Actor* child = SpawnChildFromSource(parent, ActorRole::Attachment, std::move(source));
-    // The spawn may have moved the parent; find its slot again.
-    if (Actor* p = rs_.Scene().Actors().Find(parentHandle); p && index < p->attachmentSlots.size())
-        p->attachmentSlots[index].childModelHandle = child ? child->handle : 0;
+    // The spawn may have moved the parent.
+    if (Actor* p = rs_.Scene().Actors().Find(parentHandle); p && child) {
+        hung.handle = child->handle;
+        p->hungModels.push_back(hung);
+    }
     return child;
 }
 
@@ -1352,6 +1395,7 @@ void ModelLoader::DestroyActor(u32 handle) {
         if (auto* p = rs_.Scene().Actors().Find(a.parent)) {
             auto& cs = p->children;
             cs.erase(std::remove(cs.begin(), cs.end(), handle), cs.end());
+            std::erase_if(p->hungModels, [&](const Actor::HungModel& h) { return h.handle == handle; });
         }
     }
 
@@ -1380,6 +1424,9 @@ void ModelLoader::DestroyActor(u32 handle) {
     if (rs_.Pipeline().Gfx())
         a.ReleaseGPU(*rs_.Pipeline().Gfx());
     actors.erase(it);
+#if WDX_ENABLE_M2
+    wowWorn_.erase(handle);
+#endif
     rs_.Particles().RemoveModel(handle);
     rs_.Ribbons().RemoveModel(handle);
     rs_.CornEffects().RemoveModel(handle);
@@ -2233,6 +2280,9 @@ void BuildD3Surfaces(Actor& actor) {
     auto& surfaces = actor.render.surfaces;
     surfaces.clear();
     surfaces.reserve(draws.size());
+    // A restyle finds the geosets uploaded, and a look may draw in other passes.
+    for (GPUGeoset& g : actor.render.gpuGeosets)
+        g.surfaceBegin = g.surfaceCount = 0;
     for (u32 k = 0; k < draws.size();) {
         const u32 geoset = draws[k].geoset;
         const u32 begin = static_cast<u32>(surfaces.size());
@@ -2251,6 +2301,11 @@ void BuildD3Surfaces(Actor& actor) {
             it->second.surfaceBegin = begin;
             it->second.surfaceCount = count;
         }
+        for (GPUGeoset& g : actor.render.gpuGeosets)
+            if (g.geosetId == static_cast<i32>(geoset)) {
+                g.surfaceBegin = begin;
+                g.surfaceCount = count;
+            }
     }
 }
 } // namespace
@@ -2576,7 +2631,7 @@ Actor* ModelLoader::TrySpawnForeign(const ContentRef& ref, const Matrix44f& init
     std::shared_ptr<IModelSource> source;
 #if WDX_ENABLE_M2
     std::shared_ptr<io::M2ModelAdapter> m2;
-    std::vector<profiles::wow::WowCharacterAppearance::SkinnedModel> skinnedModels;
+    std::vector<io::wow::WornModel> wornModels;
     if (isM2) {
         m2 = io::M2ModelAdapter::Load(ref, data, provider, rs_.Settings().M2LazyAnimations());
         if (m2) {
@@ -2591,7 +2646,7 @@ Actor* ModelLoader::TrySpawnForeign(const ContentRef& ref, const Matrix44f& init
             // against 11/12/13 — so both run and at most one finds anything.
             auto& characters = WowCharacters();
             characters.SetContentProvider(provider);
-            characters.Apply(*m2, ref, &skinnedModels);
+            wornModels = characters.Apply(*m2, ref);
 
             // Bone wind: the sway comes from the model's FileDataID's
             // `BoneWindModifiers` rows, and the scene's source walks a
@@ -2729,15 +2784,18 @@ Actor* ModelLoader::TrySpawnForeign(const ContentRef& ref, const Matrix44f& init
     FinishNativeActor(*actor, source);
 
 #if WDX_ENABLE_M2
-    // Not in FinishNativeActor: the collections models are what the character
-    // *pass* asked for, and that pass runs off the ContentRef this route has
-    // and the WEM route does not. A `.wem` names its own textures, so it has
-    // nothing to look up.
+    // Not in FinishNativeActor: these models are what the character *pass*
+    // asked for, and that pass runs off the ContentRef this route has and the
+    // WEM route does not. A `.wem` names its own textures, so it has nothing to
+    // look up.
     if (m2) {
-        SpawnWowSkinnedModels(*actor, *m2, skinnedModels, provider);
         // A creature's or a character's model is a unit, whose ambient takes
         // the area's multiplier.
         actor->wowUnit = WowReplaceables().IsCreatureModel(ref);
+        const u32 handle = actor->handle;
+        WearWowModels(handle, *m2, wornModels);
+        // The spawns may have moved it.
+        actor = rs_.Scene().Actors().Find(handle);
     }
 #endif
     return actor;
@@ -3288,69 +3346,6 @@ Actor* ModelLoader::SpawnWemSource(const io::WemDocument& document, const io::We
     FinishNativeActor(*actor, built.source);
     return actor;
 }
-
-#if WDX_ENABLE_M2
-// Guarded from the outside, unlike its neighbours below: the declaration is
-// too, because the signature itself names M2-only types.
-void ModelLoader::SpawnWowSkinnedModels(
-    Actor& character, io::M2ModelAdapter& characterAdapter,
-    const std::vector<profiles::wow::WowCharacterAppearance::SkinnedModel>& wanted,
-    io::IContentProvider* provider) {
-    // Whatever it was wearing goes first: a restyle changes which parts the
-    // collections model shows, and there is no cheaper way to say so than to
-    // rebuild it — unlike geosets of the character itself, these are a
-    // different file whose very identity a choice can change. Collected before
-    // destroying, because DestroyActor edits the list being walked.
-    std::vector<u32> worn;
-    for (u32 h : character.children)
-        if (auto* c = rs_.Scene().Actors().Find(h); c && c->role == ActorRole::Skinned)
-            worn.push_back(h);
-    for (u32 h : worn)
-        DestroyActor(h);
-
-    if (!provider || wanted.empty())
-        return;
-
-    for (const auto& want : wanted) {
-        const ContentRef ref = ContentRef::FromFileId(want.fileId);
-        auto bytes = provider->ReadFile(ref);
-        if (!bytes || bytes->empty()) {
-            std::fprintf(stderr, "[wow] collections model %u not readable\n", want.fileId);
-            continue;
-        }
-        auto m2 = io::M2ModelAdapter::Load(
-            ref, std::span<const ::whiteout::u8>(bytes->data(), bytes->size()), provider,
-            rs_.Settings().M2LazyAnimations());
-        if (!m2)
-            continue;
-
-        // Only the parts this appearance asked for. A collections model carries
-        // every horn, frill and band the race offers in one file, so the set is
-        // small and the default — everything draws — would be all of them at
-        // once.
-        m2->SetVisibleGeosets(want.geosets);
-        // Its blank slots are the character's composites: type 1 is the body
-        // sheet, 9 the horn colour, 20 the jewelry. Nothing of its own to
-        // resolve, which is why there is no replaceable pass here.
-        m2->SetComposedTextures(characterAdapter.ComposedTextures());
-
-        // A skeleton-bound piece is posed bone for bone from the character and
-        // plays nothing of its own; any other rides the character's origin on
-        // its own default sequence (12.1's attachment -2).
-        auto binding =
-            profiles::wow::BindCollectionsPiece(characterAdapter.SourceModel(), m2->SourceModel());
-        Actor* child = SpawnChildFromSource(character, ActorRole::Skinned, m2);
-        if (!child)
-            continue;
-        child->skinnedParentBone = std::move(binding.parentBone);
-        child->restPose = binding.skeletonBound;
-        child->shadingModel = core::ShadingModelId::M2Combiners;
-        child->render.surfaceTable =
-            profiles::wow::BuildM2SurfaceTable(m2->SourceModel(), m2->ProfileIndex());
-        BuildM2Surfaces(*child);
-    }
-}
-#endif
 
 std::shared_ptr<io::M2ModelAdapter> ModelLoader::ResolveParticleModel(const std::string& key) {
 #if WDX_ENABLE_M2

@@ -7,9 +7,13 @@
 #include "features/d4_icons.h"
 #include "features/d4_outfit_presets.h"
 #include "features/d4_wardrobe_lists.h"
+#include "features/icon_reader.h"
+#include "features/pose_bounds.h"
+#include "features/wardrobe_text.h"
 #include "io/d4/d4_animation.h"
 #include "io/d4/d4_asset_cache.h"
 #include "io/d4/d4_model_adapter.h"
+#include "io/d4/d4_paths.h"
 #include "io/d4/d4_player.h"
 #include "io/load_task.h"
 #include "localization.h"
@@ -55,6 +59,67 @@ constexpr usize kMostSteps = 100;
 constexpr i32 kIconEdge = 192;
 constexpr std::string_view kReadTitle = "Reading the wardrobe";
 
+constexpr std::array<const char*, D4Wardrobe::kOrigins> kOriginKeys = {
+    "d4_wardrobe.origin.found",     "d4_wardrobe.origin.shop",      "d4_wardrobe.origin.season",
+    "d4_wardrobe.origin.reliquary", "d4_wardrobe.origin.expansion", "d4_wardrobe.origin.achievement"};
+
+constexpr Wardrobe::Traits kTraits{
+    .tip = "d4_wardrobe.title.tip",
+    .tabs = {"wardrobe.tab.armour", "wardrobe.tab.weapons", "d4_wardrobe.tab.back"},
+    .kinds = kOriginKeys,
+    .kindsKey = "d4_wardrobe.sources",
+    .kindsTip = "d4_wardrobe.sources.tip",
+    .bundles = "d4_wardrobe.plain",
+    .bundlesTip = "d4_wardrobe.plain.tip",
+    .bundleWord = "tier:",
+    .bundleByName = false,
+    .undressTip = "d4_wardrobe.undress.tip",
+    .saveTip = "d4_wardrobe.outfits.save.tip",
+    .colour = "d4_wardrobe.pigment",
+    .colourAllTip = "d4_wardrobe.pigment.all.tip",
+    .weaponUncoloured = "d4_wardrobe.pigment.weapon",
+    .classTip = "d4_wardrobe.class.tip",
+    .arms = true,
+    .hideHelm = true,
+    .noneIcon = 2107336544,
+    .firstSlot = D4Wardrobe::kChest,
+};
+
+const char* SlotKey(i32 slot) {
+    switch (slot) {
+    case D4Wardrobe::kHelm:
+        return "wardrobe.helm";
+    case D4Wardrobe::kChest:
+        return "wardrobe.chest";
+    case D4Wardrobe::kGloves:
+        return "wardrobe.gloves";
+    case D4Wardrobe::kLegs:
+        return "wardrobe.legs";
+    case D4Wardrobe::kBoots:
+        return "wardrobe.boots";
+    case D4Wardrobe::kMainHand:
+        return "wardrobe.main_hand";
+    case D4Wardrobe::kOffHand:
+        return "wardrobe.off_hand";
+    case D4Wardrobe::kBludgeoning:
+        return "d4_wardrobe.bludgeoning";
+    case D4Wardrobe::kSlashing:
+        return "d4_wardrobe.slashing";
+    case D4Wardrobe::kRanged:
+        return "d4_wardrobe.ranged";
+    case D4Wardrobe::kDualMain:
+        return "d4_wardrobe.dual_main";
+    case D4Wardrobe::kDualOff:
+        return "d4_wardrobe.dual_off";
+    case D4Wardrobe::kBack:
+        return "d4_wardrobe.back";
+    case D4Wardrobe::kBarding:
+        return "d4_wardrobe.barding";
+    default:
+        return "d4_wardrobe.trophy";
+    }
+}
+
 /// Each of @p from's geosets in @p to: the same sub-object of the same
 /// appearance, or -1.
 std::vector<i32> GeosetsIn(const io::D4ModelAdapter& from, const io::D4ModelAdapter& to) {
@@ -72,8 +137,8 @@ std::vector<i32> GeosetsIn(const io::D4ModelAdapter& from, const io::D4ModelAdap
     return out;
 }
 
-fs::path PresetFile() {
-    return SettingsIniPath().parent_path() / "d4_outfits.ini";
+OutfitFile Outfits() {
+    return D4Outfits(SettingsIniPath().parent_path() / "d4_outfits.ini");
 }
 
 std::string NameOf(const d4::Game& game, i32 snoId) {
@@ -86,6 +151,10 @@ public:
     D4WardrobeImpl(renderer::RenderService& service, io::LoadTaskRunner& tasks, DocumentManager& documents,
                    PlaybackController& playback, DocumentLoader& loader)
         : service_(service), tasks_(tasks), documents_(documents), playback_(playback), loader_(loader) {}
+
+    const Traits& Has() const override {
+        return kTraits;
+    }
 
     // ---- The frame ----
 
@@ -229,11 +298,14 @@ public:
         for (const i32 id : D4SlotsOf(*f->actor)) {
             Slot s;
             s.id = id;
+            s.key = SlotKey(id);
             s.word = D4SlotWord(id);
             s.glyph = D4SlotGlyph(id);
             const auto body = io::D4SlotOfBodySlot(id);
             s.dyed = body.has_value();
             s.weapon = !body && id != kBack && id != kTrophy;
+            s.inSets = id != kBack;
+            s.tab = s.weapon ? 1 : id == kBack ? 2 : 0;
             s.drawn = s.weapon && SetHeld(id) == SetHeld(io::D4BodySlot(inHand));
             if (const i32 item = D4ItemAt(f->desc, id); item >= 0) {
                 s.worn = D4ItemCell(who, item);
@@ -261,7 +333,7 @@ public:
         return looks_;
     }
 
-    const std::vector<Cell>& Pigments() override {
+    const std::vector<Cell>& Colours(i32) override {
         const auto f = Current();
         if (!f || !catalog_ || f->actor->npc)
             return kNone;
@@ -421,13 +493,18 @@ public:
             Apply(*f, D4RandomOutfit(Wearer(*f), rng_, f->desc.form));
     }
 
-    usize TierCount() const override {
+    // The class's plain outfits (`arItemTiers`) go by number: the game keeps
+    // their names as hashes. A mount has none.
+    std::vector<std::string> Bundles() override {
         const auto f = Current();
         const d4::PlayerClass* pc = f ? ClassAt(*f->game, f->actor->playerClass) : nullptr;
-        return pc ? pc->tiers.size() : 0;
+        std::vector<std::string> out;
+        for (usize t = 0; pc && t < pc->tiers.size(); ++t)
+            out.push_back(i18n::Formatted("d4_wardrobe.plain.entry", static_cast<int>(t + 1)));
+        return out;
     }
 
-    void WearTier(usize tier) override {
+    void WearBundle(usize tier) override {
         const auto f = Current();
         const d4::PlayerClass* pc = f ? ClassAt(*f->game, f->actor->playerClass) : nullptr;
         if (!pc || tier >= pc->tiers.size())
@@ -454,12 +531,11 @@ public:
         if (!f || !io::IsD4Dressed(*f->actor))
             return kNone;
         Rekey(*f);
-        std::error_code ec;
-        const fs::file_time_type written = fs::last_write_time(PresetFile(), ec);
+        const fs::file_time_type written = Outfits().Written();
         if (!presets_ || written != presetsWritten_) {
             presetsWritten_ = written;
             presets_.emplace();
-            for (const D4OutfitPreset& p : ListD4OutfitPresets(PresetFile())) {
+            for (const OutfitPreset& p : Outfits().List()) {
                 if (!ForActor(*f, p))
                     continue;
                 const D4PlayerDesc d = D4PlayerDesc::Parse(*f->game, *f->actor, p.words);
@@ -477,13 +553,13 @@ public:
         if (!f || !io::IsD4Dressed(*f->actor))
             return false;
         presets_.reset();
-        return WriteD4OutfitPreset(PresetFile(), {std::string(name), ClassFile(*f), f->actor->gender == 1,
-                                                  f->desc.Words(*f->game, *f->actor)});
+        return Outfits().Write({std::string(name), ClassFile(*f), f->actor->gender == 1,
+                                f->desc.Words(*f->game, *f->actor)});
     }
 
     bool LoadPreset(std::string_view name) override {
         const auto f = Current();
-        const auto preset = f ? ReadD4OutfitPreset(PresetFile(), name) : std::nullopt;
+        const auto preset = f ? Outfits().Read(name) : std::nullopt;
         if (!preset || !ForActor(*f, *preset))
             return false;
         // One that says its class says its gender.
@@ -505,12 +581,12 @@ public:
 
     bool RemovePreset(std::string_view name) override {
         presets_.reset();
-        return RemoveD4OutfitPreset(PresetFile(), name);
+        return Outfits().Remove(name);
     }
 
     bool RenamePreset(std::string_view from, std::string_view to) override {
         presets_.reset();
-        return RenameD4OutfitPreset(PresetFile(), from, to);
+        return Outfits().Rename(from, to);
     }
 
     bool CanUndo() const override {
@@ -573,17 +649,16 @@ public:
         // In the actor's own space, so its transform goes on once, below.
         const std::vector<Matrix44f> pose =
             hero->animation.Evaluate(Matrix44f::identity(), {}, 0).boneWorldMatrices;
-        const ModelBounds box = adapter->BoundsAt(body ? static_cast<i32>(*body) : -1, pose);
+        ModelBounds box = adapter->BoundsAt(body ? static_cast<i32>(*body) : -1, pose);
+        // No helm leaves the head to look at.
+        if (!box.valid && slot == kHelm)
+            box = adapter->BoundsAt(-1, pose);
         if (!box.valid)
             return false;
-        const Matrix44f& world = hero->ScaledWorldTransform();
-        for (u32 corner = 0; corner < 8; ++corner) {
-            const Vector3f p = transform_point({corner & 1 ? box.max.x : box.min.x, corner & 2 ? box.max.y : box.min.y,
-                                                corner & 4 ? box.max.z : box.min.z},
-                                               world);
-            lo = corner ? Vector3f{std::min(lo.x, p.x), std::min(lo.y, p.y), std::min(lo.z, p.z)} : p;
-            hi = corner ? Vector3f{std::max(hi.x, p.x), std::max(hi.y, p.y), std::max(hi.z, p.z)} : p;
-        }
+        WorldBox at;
+        at.Add(box, hero->ScaledWorldTransform());
+        lo = at.lo;
+        hi = at.hi;
         return true;
     }
 
@@ -593,11 +668,7 @@ public:
     }
 
     std::vector<IconImage> TakeIcons() override {
-        std::vector<IconImage> out;
-        if (icons_)
-            for (D4IconImage& image : icons_->Take())
-                out.push_back({image.handle, image.width, image.height, std::move(image.pixels)});
-        return out;
+        return icons_ ? icons_->Take() : std::vector<IconImage>{};
     }
 
     // ---- As text ----
@@ -620,6 +691,11 @@ public:
 
     std::shared_ptr<const D4PlayerDesc> ParseOutfit(std::string_view path, std::string_view outfit,
                                                     std::vector<std::string>& issues) override {
+        // Another game's model: asking for the game would open the whole install.
+        if (!io::D4IsCascPath(path)) {
+            issues.push_back("'" + std::string(path) + "' is no actor of a Diablo IV install");
+            return nullptr;
+        }
         const d4::Game* game = service_.Loader().D4Cache().Game();
         if (!game) {
             issues.push_back("no Diablo IV install is open");
@@ -696,14 +772,14 @@ private:
     // What a preset calls the class of @p f: its PlayerClass's name.
     std::string ClassFile(const Focus& f) const {
         if (f.actor->playerClass < 0)
-            return std::string(D4OutfitPreset::kMount);
+            return std::string(kD4MountOutfit);
         const d4::PlayerClass* pc = ClassAt(*f.game, f.actor->playerClass);
         return pc ? NameOf(*f.game, pc->snoId) : std::string{};
     }
 
     // Whether @p p is for the class of @p f. One saved before presets said
     // so is for each class that may wear every item of it.
-    bool ForActor(const Focus& f, const D4OutfitPreset& p) const {
+    bool ForActor(const Focus& f, const OutfitPreset& p) const {
         if (!p.playerClass.empty())
             return p.playerClass == ClassFile(f);
         if (f.actor->playerClass < 0 || f.actor->playerClass >= 8)
@@ -849,7 +925,7 @@ private:
             return source;
         const io::IContentProvider::StorageView view = provider->ViewStorage(ProductId::D4);
         source.read = view.read;
-        if (const std::string locale(D4LocaleOf(language)); view.readLocale && !locale.empty())
+        if (const std::string locale(GameLocaleOf(language)); view.readLocale && !locale.empty())
             source.readText = [read = view.readLocale, locale](const std::string& path) { return read(path, locale); };
         return source;
     }
@@ -886,7 +962,7 @@ private:
         icons_.reset();
         catalog_ = std::move(catalog);
         if (catalog_ && source.read)
-            icons_ = std::make_unique<D4IconReader>(catalog_, source.read, kIconEdge);
+            icons_ = MakeD4IconReader(catalog_, source.read, kIconEdge);
     }
 
     struct LooksKey {
@@ -915,7 +991,7 @@ private:
     bool reading_ = false;
     std::shared_ptr<const Catalog> catalog_;
     std::shared_ptr<const d4::Game> catalogGame_;
-    std::unique_ptr<D4IconReader> icons_;
+    std::unique_ptr<IconReader> icons_;
 
     std::vector<Cell> looks_;
     LooksKey looksKey_;

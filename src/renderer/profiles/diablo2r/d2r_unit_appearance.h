@@ -5,7 +5,8 @@
 //
 // The Diablo III sibling's shape (D3CharacterAppearance): choices in,
 // visibility out, the choices kept per unit file so a host can step one and
-// re-apply without re-spawning. A unit's adapter already holds every variant
+// re-apply without re-spawning. A player dressed by the host has an outfit of
+// its own (io::D2rOutfit, on its adapter), and shows that instead. A unit's adapter already holds every variant
 // of every slot and every attachment (d2r_unit_assembly); this picks one
 // variant per slot, then runs D2R's layer rule on each mesh:
 //
@@ -47,8 +48,8 @@ public:
     /// @brief Whether @p adapter is a unit (not a lone `.model`).
     bool IsUnit(const io::D2rModelAdapter& adapter) const;
 
-    /// @brief What @p adapter's unit wears: its stored choices, else each
-    ///        slot's default (§6 Q2), with any choices made by name applied.
+    /// @brief What @p adapter's unit wears: its outfit's parts, or its stored
+    ///        choices, else each slot's default (§6 Q2), with any choices made by name applied.
     Choices ChoicesFor(const io::D2rModelAdapter& adapter) const;
 
     /// @brief One byte per geoset, set where @p choices hide it. Pure.
@@ -78,8 +79,8 @@ public:
     /// @brief Put @p itemPath at @p location; empty takes it off.
     void SetItem(std::string_view unitPath, i32 location, std::string_view itemPath);
 
-    /// @brief Whether @p adapter was assembled with the items its unit's
-    ///        choices name; false means it needs a new assembly.
+    /// @brief Whether @p adapter was assembled with the items its outfit or
+    ///        its unit's choices name; false means it needs a new assembly.
     bool ItemsCurrent(const io::D2rModelAdapter& adapter) const;
 
     /// @brief The weapon class a unit's states play for (`hth`, `1hs`, ...);

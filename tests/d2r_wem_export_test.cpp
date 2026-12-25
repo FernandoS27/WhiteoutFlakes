@@ -476,6 +476,39 @@ TEST_CASE("Diablo II Resurrected units export to WEM as they are drawn", "[d2r][
         }
     }
 
+    SECTION("A coloured armour's maps are pictures, one for each of its materials") {
+        auto paladin = Open(*install, "data/hd/character/player/paladin.json");
+        REQUIRE(paladin);
+        auto outfit = std::make_shared<::whiteout::flakes::io::D2rOutfit>();
+        // Light gold (15) on the armour, which is of the class most are (8).
+        outfit->tints[::whiteout::flakes::io::kD2rBodyLocation] = {8, 15};
+        paladin->SetOutfit(outfit);
+        ::whiteout::flakes::io::WemExportOptions options;
+        options.composedMedia = options.recolouredMediaOnly = true;
+        const auto gold = ::whiteout::flakes::io::ExportModelToWem(*paladin, &install->reader, options);
+        REQUIRE(gold.ok());
+        REQUIRE_FALSE(gold.media.empty());
+        for (const auto& [index, pixels] : gold.media) {
+            REQUIRE(index < gold.document->textures.size());
+            CHECK(gold.document->textures[index].path.ends_with("_coloured.png"));
+            CHECK(pixels.isSrgb());
+            // Gold: more red than blue, by a good deal over the whole of it.
+            f64 red = 0, blue = 0;
+            const auto texels = pixels.mipData(0);
+            for (usize p = 0; p + 4 <= texels.size(); p += 4)
+                red += texels[p], blue += texels[p + 2];
+            std::printf("[d2r-wem] %s: %ux%u, red %.1f, blue %.1f\n", gold.document->textures[index].path.c_str(),
+                        pixels.width(), pixels.height(), red * 4 / texels.size(), blue * 4 / texels.size());
+            CHECK(red > blue * 1.2);
+        }
+        // Without them it is as many materials, on the game's own maps.
+        const auto plain = ::whiteout::flakes::io::ExportModelToWem(*paladin, &install->reader);
+        REQUIRE(plain.ok());
+        CHECK(plain.media.empty());
+        CHECK(plain.document->models.front().materialSlots.size() == gold.document->models.front().materialSlots.size());
+        CHECK(plain.diagnostics.size() == gold.diagnostics.size() + 1);
+    }
+
     SECTION("The Barbarian, one-handed, with a broad sword") {
         D2rPlayerItems items;
         items[5] = "data/hd/items/weapon/sword/broad_sword.json";

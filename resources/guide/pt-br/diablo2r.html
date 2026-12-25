@@ -326,15 +326,31 @@
 <a class="sec" href="tutorial-tracksets.html#next">E depois</a>
 </div>
 </div>
+<div class="nav-ch" data-ch="wow">
+<a class="ch" href="wow.html"><span class="n">3</span>World of Warcraft</a>
+<a class="sec" href="wow.html#open">Abrir um arquivo</a>
+<a class="sec" href="wow.html#wear">Vestir um personagem</a>
+<a class="sec" href="wow.html#export">Exportar</a>
+<a class="sec" href="wow.html#limits">O que ainda não faz</a>
+</div>
 <div class="nav-ch current" data-ch="diablo2r">
-<a class="ch" href="diablo2r.html"><span class="n">3</span>Diablo II Resurrected</a>
+<a class="ch" href="diablo2r.html"><span class="n">4</span>Diablo II Resurrected</a>
 <a class="sec" href="diablo2r.html#open">Abrir um personagem</a>
-<a class="sec" href="diablo2r.html#parts">Partes e itens</a>
+<a class="sec" href="diablo2r.html#wardrobe">Vestir um personagem jogador</a>
+<a class="sec" href="diablo2r.html#parts">Monstros e outras unidades</a>
 <a class="sec" href="diablo2r.html#animations">Animações</a>
+<a class="sec" href="diablo2r.html#export">Exportar</a>
 <a class="sec" href="diablo2r.html#limits">O que ainda não faz</a>
 </div>
+<div class="nav-ch" data-ch="diablo3">
+<a class="ch" href="diablo3.html"><span class="n">5</span>Diablo III</a>
+<a class="sec" href="diablo3.html#open">Abrir um arquivo</a>
+<a class="sec" href="diablo3.html#wardrobe">Vestir um personagem jogador</a>
+<a class="sec" href="diablo3.html#export">Exportar</a>
+<a class="sec" href="diablo3.html#limits">O que ainda não faz</a>
+</div>
 <div class="nav-ch" data-ch="diablo4">
-<a class="ch" href="diablo4.html"><span class="n">4</span>Diablo IV</a>
+<a class="ch" href="diablo4.html"><span class="n">6</span>Diablo IV</a>
 <a class="sec" href="diablo4.html#open">Abrir um arquivo</a>
 <a class="sec" href="diablo4.html#animations">Animações</a>
 <a class="sec" href="diablo4.html#effects">Efeitos</a>
@@ -343,7 +359,7 @@
 <a class="sec" href="diablo4.html#limits">O que ainda não faz</a>
 </div>
 <div class="nav-ch" data-ch="overwatch">
-<a class="ch" href="overwatch.html"><span class="n">5</span>Overwatch</a>
+<a class="ch" href="overwatch.html"><span class="n">7</span>Overwatch</a>
 <a class="sec" href="overwatch.html#open">Abrir um arquivo</a>
 <a class="sec" href="overwatch.html#animations">Animações</a>
 <a class="sec" href="overwatch.html#parts">Partes</a>
@@ -373,22 +389,33 @@
 </div>
 <p>Uma unidade abre na primeira variante de cada parte, aquela que o jogo desenha quando nada mais é pedido, e reproduz <code>Neutral</code>: o personagem de pé, à vontade.</p>
 
-<h2 id="parts">Partes e itens</h2>
-<p>O jogo monta um personagem com partes sobre um único esqueleto: uma cabeça, um torso, pernas e braços e, em algumas unidades, mais, até dezesseis. Cada parte tem variantes. As de um jogador são <code>lit</code>, <code>med</code> e <code>hvy</code>, para armadura leve, média e pesada; as de um monstro levam os códigos do lançamento original do jogo. As armas, o escudo e o elmo ficam pendurados em ossos próprios, como o jogo os pendura.</p>
-<p><span class="ui">Partes</span>, no grupo <span class="ui">Aparência</span> da faixa de opções, abre um menu com uma linha para cada parte e, para um jogador, uma linha para cada lugar onde se carrega um item. Uma mudança aparece na hora; um item novo carrega a unidade de novo.</p>
+<h2 id="wardrobe">Vestir um personagem jogador</h2>
+<p><span class="ui">Guarda-roupa</span> (<kbd>I</kbd>), no grupo <span class="ui">Aparência</span> da faixa de opções, veste um personagem jogador. Abre um painel à direita da vista. Uma escolha aparece na hora, e a câmera fica onde está.</p>
 <div class="tw">
   <table>
-    <thead><tr><th>Linha</th><th>O que escolhe</th></tr></thead>
+    <thead><tr><th>Controle</th><th>O que faz</th></tr></thead>
     <tbody>
-      <tr><td>Uma parte, pelo nome que o arquivo da unidade lhe dá</td><td>Qual variante da parte é desenhada. Uma variante cujos arquivos o jogo não traz fica em cinza. Uma parte da qual a unidade pode abrir mão também oferece <span class="ui">(nada)</span>.</td></tr>
-      <tr><td><span class="ui">Cabeça</span></td><td>O elmo, o diadema ou a pele de um jogador. Um elmo esconde o cabelo embaixo dele, e um diadema não, como no jogo.</td></tr>
-      <tr><td><span class="ui">Mão direita</span>, <span class="ui">Mão esquerda</span></td><td>O que cada mão segura: uma arma ou uma tocha.</td></tr>
-      <tr><td><span class="ui">Escudo</span></td><td>O escudo de um jogador, ou a cabeça encolhida ou o livro que algumas classes carregam no lugar dele.</td></tr>
-      <tr><td><span class="ui">Todos os itens</span></td><td>Cada lugar lista primeiro o que costuma ser carregado ali. Com esta opção marcada, ele lista todos os itens do jogo, inclusive os próprios dos monstros. A caixa no topo de cada lista a filtra pelo nome.</td></tr>
+      <tr><td>Classe</td><td>Outra das oito classes, na mesma aba. Ela começa sem nada vestido.</td></tr>
+      <tr><td><span class="ui">Conjuntos</span></td><td>Os conjuntos do jogo para esta classe. Um clique veste um conjunto inteiro. Aquilo para que o conjunto não tem peça fica como está.</td></tr>
+      <tr><td><span class="ui">Despir</span></td><td>Tira tudo.</td></tr>
+      <tr><td><span class="ui">Visuais salvos</span></td><td>Visuais salvos com um nome, para vestir de novo. Um clique direito renomeia, substitui ou exclui um deles. Um visual pertence à sua classe.</td></tr>
+      <tr><td><span class="ui">Cabeça</span>, <span class="ui">Armadura</span>, <span class="ui">Mão direita</span>, <span class="ui">Mão esquerda</span></td><td>Um slot cada. Escolha um slot, e todas as aparências que ele aceita são mostradas com a imagem do item no jogo. As setas do teclado passam por elas. Itens com a mesma aparência compartilham uma imagem, e a busca encontra cada um pelo nome.</td></tr>
+      <tr><td><span class="ui">Tipos</span></td><td>Quais aparências são listadas: comuns, únicas ou de um conjunto. A caixa ao lado as busca por nome, conjunto ou arquivo.</td></tr>
+      <tr><td><span class="ui">Vestir o conjunto todo</span></td><td>Veste todas as peças do conjunto a que pertence a aparência escolhida.</td></tr>
+      <tr><td><span class="ui">Cor</span></td><td>A cor da peça escolhida: a do próprio item ou uma das 21 do jogo. <span class="ui">Aplicar a tudo</span> a dá a tudo o que está vestido. Alguns itens não aceitam cor.</td></tr>
+      <tr><td><span class="ui">Postura</span></td><td>Como o personagem fica parado e se move. <span class="ui">Segue as armas</span> segura as armas como o jogo faz. Qualquer outra escolha permanece quando as armas mudam.</td></tr>
     </tbody>
   </table>
 </div>
+<p>A armadura do corpo põe o torso, as pernas, os braços e os ombros em leve, médio ou pesado, como o jogo faz. Luvas, cintos, botas e joias não mudam nada no personagem, por isso não têm slot.</p>
+<p>Uma arma de duas mãos esvazia a outra mão. Um Bárbaro pode segurar uma arma em cada mão, e uma Assassina uma garra em cada uma.</p>
 <p>Um item é segurado como o jogo o segura, pelo osso que o jogo indica para esse lugar. Ele é desenhado na pose em que foi feito, então a corda de um arco não se move com os braços.</p>
+<p><kbd>Ctrl</kbd>+<kbd>Z</kbd> e <kbd>Ctrl</kbd>+<kbd>Y</kbd> voltam e avançam pelas escolhas. A vista se aproxima do que está sendo escolhido; um botão no painel desativa isso.</p>
+
+<h2 id="parts">Monstros e outras unidades</h2>
+<p>O jogo monta um personagem com partes sobre um único esqueleto: uma cabeça, um torso, pernas e braços e, em algumas unidades, mais, até dezesseis. Cada parte tem variantes. As de um jogador são <code>lit</code>, <code>med</code> e <code>hvy</code>, para armadura leve, média e pesada; as de um monstro levam os códigos do lançamento original do jogo. As armas, o escudo e o elmo ficam pendurados em ossos próprios, como o jogo os pendura.</p>
+<p>Em uma unidade que não é um personagem jogador, <span class="ui">Partes</span>, no grupo <span class="ui">Aparência</span> da faixa de opções, abre um menu com uma linha para cada parte, pelo nome que o arquivo da unidade lhe dá. Uma linha escolhe qual variante da parte é desenhada, e uma mudança aparece na hora.</p>
+<p>Uma variante cujos arquivos o jogo não traz fica em cinza. Uma parte da qual a unidade pode abrir mão também oferece <span class="ui">(nada)</span>.</p>
 
 <h2 id="animations">Animações</h2>
 <p>As animações de uma unidade são os estados dela, com os nomes que o jogo lhes dá: <code>Neutral</code>, <code>Walk</code>, <code>Attack1</code>, <code>GetHit</code>, <code>Death</code> e os demais. Eles abrem a lista suspensa <span class="ui">Animação</span> da faixa de opções, e cada um é reproduzido como a animação de qualquer modelo. Um estado reproduz o clipe que o jogo lhe dá para a classe de arma, então o <code>Attack1</code> do Bárbaro é um soco em <code>hth</code> e um golpe de espada em <code>1hs</code>.</p>
@@ -396,14 +423,20 @@
   <table>
     <thead><tr><th>Controle</th><th>O que faz</th></tr></thead>
     <tbody>
-      <tr><td><span class="ui">Classe de arma</span></td><td>A classe de arma para a qual os estados reproduzem seus clipes: <code>hth</code> para mãos vazias, <code>1hs</code> para um golpe de uma mão, <code>bow</code> e as demais. Só aparecem as classes para as quais a unidade tem clipes, e uma unidade abre naquela para a qual o <code>Neutral</code> dela foi feito. Ela é escolhida aqui: dar uma espada ao personagem não a muda.</td></tr>
+      <tr><td><span class="ui">Classe de arma</span></td><td>A classe de arma para a qual os estados reproduzem seus clipes: <code>hth</code> para mãos vazias, <code>1hs</code> para um golpe de uma mão, <code>bow</code> e as demais. Só aparecem as classes para as quais a unidade tem clipes, e uma unidade abre naquela para a qual o <code>Neutral</code> dela foi feito.</td></tr>
       <tr><td><span class="ui">Clipe</span></td><td>Quando um estado indica mais de um clipe, qual deles é reproduzido.</td></tr>
       <tr><td><span class="ui">Deslocar-se</span></td><td>Desligado, o personagem fica parado no lugar, como o jogo o mantém enquanto o próprio jogo move a unidade. Ligado, o personagem segue o movimento que os clipes dele carregam. O jogo faz a maioria dos clipes no lugar, então para a maioria deles nada muda.</td></tr>
     </tbody>
   </table>
 </div>
 <p>Essas linhas ficam no pé do menu <span class="ui">Partes</span>, abaixo das partes, e um estado que estava sendo reproduzido continua assim quando uma delas muda. A troca de um estado para o seguinte é mesclada ao longo do tempo que o jogo dá a esse par.</p>
+<p>Um personagem jogador tem tudo isso em <span class="ui">Guarda-roupa</span>. Ali <span class="ui">Postura</span> é a classe de arma, com um nome em vez de um código, e <span class="ui">Clipe</span> fica em <span class="ui">Mais</span>.</p>
 <p>Abaixo dos estados, a lista tem dois grupos, e cada nome começa pelo do seu grupo. <span class="ui">Outros clipes</span> são os clipes dos arquivos da unidade que nenhum estado reproduz. <span class="ui">Camadas</span> são os clipes que algumas unidades reproduzem por cima dos estados delas; aqui, um deles é reproduzido por cima de <code>Neutral</code> e assume os ossos que move.</p>
+
+<h2 id="export">Exportar</h2>
+<p><span class="ui">Arquivo</span> ▸ <span class="ui">Exportar</span> grava um modelo do Diablo II Resurrected como glTF, FBX, OBJ ou WEM (<code>.wem</code>), ou como um modelo do Warcraft III ou do StarCraft II.</p>
+<p>Ele grava tudo o que o personagem veste, com as cores pintadas nas texturas.</p>
+<p>Um <code>.wem</code> nomeia as texturas do próprio jogo e guarda as recoloridas como imagens ao lado dele.</p>
 
 <h2 id="limits">O que ainda não faz</h2>
 <p>Os materiais são desenhados com um modelo de luz simples que lê os mapas do próprio jogo: cor, normais, rugosidade, metalicidade e brilho. O sombreador do próprio jogo, com a luz e os efeitos dele, vem a seguir. Os efeitos de partículas dos modelos são reproduzidos, entre eles as asas de Tyrael, e também os efeitos que uma habilidade ou uma morte disparam. As luzes deles iluminam os modelos, e as marcas ficam no chão.</p>

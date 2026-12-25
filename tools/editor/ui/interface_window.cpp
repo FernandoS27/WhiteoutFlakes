@@ -149,12 +149,12 @@ void InterfaceWindow::BuildPanels() {
         ui::ResetLeftPanel();
     if (Row("tvanimwindow", T("tvanim.title"), ui::LeftPanelPlacement(ctx_.app, ui::LeftPanel::TvAnim)))
         ui::ResetLeftPanel(ui::LeftPanel::TvAnim);
-    const char* wardrobe = T("d4_wardrobe.title");
+    const char* wardrobe = T("wardrobe.title");
     if (Row("d4wardrobe", wardrobe, ui::SidePanelPlacement(Workspace::Preview)))
         ui::ResetSidePanel(Workspace::Preview);
     if (Row("d4bodywindow", i18n::Formatted("app.label_value", wardrobe, T("d4_wardrobe.body")).c_str(),
-            ui::LeftPanelPlacement(ctx_.app, ui::LeftPanel::D4Body)))
-        ui::ResetLeftPanel(ui::LeftPanel::D4Body);
+            ui::LeftPanelPlacement(ctx_.app, ui::LeftPanel::Body)))
+        ui::ResetLeftPanel(ui::LeftPanel::Body);
     ImGui::EndTable();
 }
 

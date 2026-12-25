@@ -6,6 +6,7 @@
 // ============================================================================
 
 #include "features/d3_outfit_presets.h"
+#include "features/d3_visual_slots.h"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -40,80 +41,39 @@ std::string ReadAll(const std::filesystem::path& p) {
 
 } // namespace
 
-TEST_CASE("An outfit preset round-trips by name", "[viewer][d3]") {
+TEST_CASE("A Diablo III outfit round-trips by name", "[viewer][d3]") {
     TempFile file("roundtrip.ini");
-
-    D3OutfitPreset armour;
-    armour.items[1] = "Barbarian_Torso_A";
-    armour.items[4] = "Sword_1H_101";
-    armour.dyes[1] = 7;
-    armour.sheathed = true;
-    WriteD3OutfitPreset(file.path, "Heavy", armour);
-
-    D3OutfitPreset naked;
-    naked.sheathed = false;
-    WriteD3OutfitPreset(file.path, "Naked", naked);
-
-    CHECK(ListD3OutfitPresets(file.path) == std::vector<std::string>{"Heavy", "Naked"});
-
-    const D3OutfitPreset read = ReadD3OutfitPreset(file.path, "Heavy");
-    CHECK(read.items == armour.items);
-    CHECK(read.dyes == armour.dyes);
-    CHECK(read.sheathed == std::optional<bool>(true));
-
-    // Only what is set is written: no slot or dye keys for the empty preset.
-    const std::string text = ReadAll(file.path);
-    CHECK(text.find("Dye1=7") != std::string::npos);
-    CHECK(text.find("Dye0") == std::string::npos);
-
-    const D3OutfitPreset readNaked = ReadD3OutfitPreset(file.path, "Naked");
-    for (const auto& item : readNaked.items)
-        CHECK_FALSE(item.has_value());
-    CHECK(readNaked.sheathed == std::optional<bool>(false));
+    const OutfitPreset heavy{"Heavy", "Crusader", true, "head:Unique_Helm_001,head_dye:7,righthand:x1_flail1H_norm_base_01"};
+    REQUIRE(D3Outfits(file.path).Write(heavy));
+    const auto read = D3Outfits(file.path).Read("Heavy");
+    REQUIRE(read);
+    CHECK(read->playerClass == "Crusader");
+    CHECK(read->female);
+    CHECK(read->words == heavy.words);
 }
 
-TEST_CASE("Saving a preset replaces its own section only", "[viewer][d3]") {
-    TempFile file("replace.ini");
-
-    D3OutfitPreset first;
-    first.items[0] = "Helm_A";
-    first.items[7] = "Pants_A";
-    WriteD3OutfitPreset(file.path, "Set", first);
-    D3OutfitPreset other;
-    other.items[2] = "Boots_B";
-    WriteD3OutfitPreset(file.path, "Other", other);
-
-    D3OutfitPreset second;
-    second.items[0] = "Helm_B";
-    WriteD3OutfitPreset(file.path, "Set", second);
-
-    const D3OutfitPreset read = ReadD3OutfitPreset(file.path, "Set");
-    CHECK(read.items[0] == std::optional<std::string>("Helm_B"));
-    CHECK_FALSE(read.items[7].has_value()); // the old slot went with the old section
-    CHECK(ReadD3OutfitPreset(file.path, "Other").items[2] == std::optional<std::string>("Boots_B"));
-}
-
-TEST_CASE("Preset names that would break the ini section are sanitised", "[viewer][d3]") {
-    TempFile file("names.ini");
-
-    D3OutfitPreset preset;
-    preset.items[3] = "Gloves_C";
-    WriteD3OutfitPreset(file.path, "v1.2 [test]=x", preset);
-
-    CHECK(ListD3OutfitPresets(file.path) == std::vector<std::string>{"v1_2 _test__x"});
-    // Read back under the name the user typed: the same sanitising applies.
-    CHECK(ReadD3OutfitPreset(file.path, "v1.2 [test]=x").items[3] == std::optional<std::string>("Gloves_C"));
-}
-
-TEST_CASE("A preset the file does not hold reads as empty", "[viewer][d3]") {
-    TempFile file("missing.ini");
-    const D3OutfitPreset read = ReadD3OutfitPreset(file.path, "Nothing");
-    for (usize s = 0; s < kD3VisualSlots.size(); ++s) {
-        CHECK_FALSE(read.items[s].has_value());
-        CHECK(read.dyes[s] == 0);
+TEST_CASE("A Diablo III outfit of before reads as words", "[viewer][d3]") {
+    TempFile file("old.ini");
+    {
+        std::ofstream out(file.path, std::ios::binary);
+        out << "[Heavy]\nSlot1=Barbarian_Torso_A\nSlot4=Sword_1H_101\nDye1=7\nSheathed=1\n"
+               "[Naked]\nSheathed=0\n"
+               "[v1_2 _test__x]\nSlot3=Gloves_C\nSheathed=0\n";
     }
-    CHECK_FALSE(read.sheathed.has_value());
-    CHECK(ListD3OutfitPresets(file.path).empty());
+    const std::vector<OutfitPreset> all = D3Outfits(file.path).List();
+    REQUIRE(all.size() == 3);
+    CHECK(all[0].name == "Heavy");
+    CHECK(all[0].playerClass.empty());
+    CHECK(all[0].words == "torso:Barbarian_Torso_A,torso_dye:7,righthand:Sword_1H_101,sheathed");
+    CHECK(all[1].name == "Naked");
+    CHECK(all[1].words.empty());
+    // Read back under the name the user typed.
+    CHECK(D3Outfits(file.path).Read("v1.2 [test]=x")->words == "hands:Gloves_C");
+    // Saved again, it is a section of today's.
+    REQUIRE(D3Outfits(file.path).Rename("Heavy", "Heavier"));
+    CHECK(ReadAll(file.path).find("Slot4") == std::string::npos);
+    CHECK(D3Outfits(file.path).Read("Heavier")->words == all[0].words);
+    CHECK_FALSE(D3Outfits(file.path).Read("Nothing"));
 }
 
 TEST_CASE("Command-line slot names follow the visual slot table", "[viewer][d3]") {
@@ -121,7 +81,8 @@ TEST_CASE("Command-line slot names follow the visual slot table", "[viewer][d3]"
     CHECK(D3VisualSlotFromCliName("righthand") == std::optional<i32>(4));
     CHECK(D3VisualSlotFromCliName("2") == std::optional<i32>(2));
     CHECK(D3VisualSlotFromCliName("007") == std::optional<i32>(7));
-    CHECK_FALSE(D3VisualSlotFromCliName("8").has_value());
+    CHECK(D3VisualSlotFromCliName("wings") == std::optional<i32>(8));
+    CHECK_FALSE(D3VisualSlotFromCliName("10").has_value());
     CHECK_FALSE(D3VisualSlotFromCliName("Legs").has_value());
     CHECK_FALSE(D3VisualSlotFromCliName("").has_value());
     CHECK_FALSE(D3VisualSlotFromCliName("-1").has_value());

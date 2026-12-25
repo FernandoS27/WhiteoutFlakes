@@ -43,25 +43,6 @@ public:
         RestyleActiveModel();
     }
 
-    std::vector<CharacterOption> CharacterOptions() const override {
-        const auto& path = documents_.ActiveState().modelPath;
-        if (path.empty())
-            return {};
-        std::vector<CharacterOption> out;
-        for (const auto& o : service_.Loader().WowCharacters().Options(ModelRef(path)))
-            out.push_back({o.name, o.optionId, o.choiceCount, o.selected});
-        return out;
-    }
-
-    void SetCharacterChoice(u32 optionId, u32 choiceIndex) override {
-        const auto& path = documents_.ActiveState().modelPath;
-        if (path.empty())
-            return;
-        const ContentRef ref = ModelRef(path);
-        service_.Loader().WowCharacters().SetChoice(ref, optionId, choiceIndex);
-        loader_.RestyleOrReload([&](u32 actor) { return service_.Loader().RestyleWowModel(actor, ref); });
-    }
-
     std::vector<DoodadSet> DoodadSets() const override {
         auto& loader = service_.Loader();
         const u32 actor = documents_.ActiveState().focusActor;

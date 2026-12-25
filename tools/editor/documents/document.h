@@ -43,9 +43,13 @@ namespace edit {
 class EditSession; // edit/edit_session.h
 class DrawnFile;   // edit/drawn_file.h
 }
+struct D2rWardrobeState; // documents/d2r_wardrobe_state.h
+struct D3WardrobeState; // documents/d3_wardrobe_state.h
 struct D4WardrobeState; // documents/d4_wardrobe_state.h
+struct WowWardrobeState; // documents/wow_wardrobe_state.h
 struct ReposeState;   // documents/repose_state.h
 struct WorkshopState; // documents/workshop_state.h
+struct WardrobeView;  // documents/wardrobe_state.h
 
 /// Whether this document has a live `wem::Document` behind it
 /// (EDIT_MODE_DESIGN.md §1). Independent of @ref Workspace
@@ -159,8 +163,16 @@ struct DocumentState {
     /// option as `hiddenGeosets`, kept and followed beside it.
     std::vector<i32> frozenGeosets;
     std::vector<i32> seeThroughGeosets;
+    /// Preview's wardrobe as the user left it in this tab.
+    std::unique_ptr<WardrobeView> wardrobe;
+    /// What a Diablo II Resurrected character in this tab wears.
+    std::unique_ptr<D2rWardrobeState> d2rWardrobe;
+    /// What a Diablo III character in this tab wears.
+    std::unique_ptr<D3WardrobeState> d3Wardrobe;
     /// What a Diablo IV player, mount or NPC in this tab wears.
     std::unique_ptr<D4WardrobeState> d4Wardrobe;
+    /// What a World of Warcraft character in this tab looks like and wears.
+    std::unique_ptr<WowWardrobeState> wowWardrobe;
 
     // ---- Edit Mode (EDIT_MODE_DESIGN.md) ----
     ViewerMode mode = ViewerMode::Preview;

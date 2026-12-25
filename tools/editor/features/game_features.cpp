@@ -8,16 +8,24 @@ namespace whiteout::flakes {
 std::unique_ptr<WowAppearance> MakeWowAppearance(renderer::RenderService&, DocumentManager&, DocumentLoader&) {
     return nullptr;
 }
+std::unique_ptr<WowWardrobe> MakeWowWardrobe(renderer::RenderService&, io::LoadTaskRunner&, DocumentManager&,
+                                             PlaybackController&, DocumentLoader&) {
+    return nullptr;
+}
 #endif
 #if !WDX_ENABLE_D3
 std::unique_ptr<D3Wardrobe> MakeD3Wardrobe(renderer::RenderService&, io::LoadTaskRunner&, DocumentManager&,
-                                           DocumentLoader&) {
+                                           PlaybackController&, DocumentLoader&) {
     return nullptr;
 }
 #endif
 #if !WDX_ENABLE_D2R
 std::unique_ptr<D2rParts> MakeD2rParts(renderer::RenderService&, DocumentManager&, DocumentLoader&,
                                        PlaybackController&) {
+    return nullptr;
+}
+std::unique_ptr<D2rWardrobe> MakeD2rWardrobe(renderer::RenderService&, io::LoadTaskRunner&, DocumentManager&,
+                                             PlaybackController&, DocumentLoader&, D2rParts*) {
     return nullptr;
 }
 #endif
@@ -51,17 +59,31 @@ std::unique_ptr<FacePreview> MakeFacePreview(renderer::RenderService&, io::LoadT
 GameFeatures::GameFeatures(renderer::RenderService& service, io::LoadTaskRunner& tasks, DocumentManager& documents,
                            PlaybackController& playback, DocumentLoader& loader)
     : wow_(MakeWowAppearance(service, documents, loader)),
-      d3_(MakeD3Wardrobe(service, tasks, documents, loader)),
+      wowOutfit_(MakeWowWardrobe(service, tasks, documents, playback, loader)),
+      d3_(MakeD3Wardrobe(service, tasks, documents, playback, loader)),
       sc2_(MakeSc2AnimationFiles(service, documents, playback)),
       d2r_(MakeD2rParts(service, documents, loader, playback)),
+      d2rOutfit_(MakeD2rWardrobe(service, tasks, documents, playback, loader, d2r_.get())),
       ow_(MakeOwParts(service, documents)),
       d4_(MakeD4Actor(service, documents, playback)),
       d4Outfit_(MakeD4Wardrobe(service, tasks, documents, playback, loader)),
       face_(MakeFacePreview(service, tasks, documents, playback, sc2_.get())) {}
 
 void GameFeatures::Update() {
-    if (d4Outfit_)
-        d4Outfit_->Update();
+    for (Wardrobe* w : Wardrobes())
+        if (w)
+            w->Update();
+}
+
+std::array<Wardrobe*, 4> GameFeatures::Wardrobes() const {
+    return {d2rOutfit_.get(), d3_.get(), d4Outfit_.get(), wowOutfit_.get()};
+}
+
+Wardrobe* GameFeatures::Dressing() const {
+    for (Wardrobe* w : Wardrobes())
+        if (w && w->Dresses())
+            return w;
+    return nullptr;
 }
 
 } // namespace whiteout::flakes

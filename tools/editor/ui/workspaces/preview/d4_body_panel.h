@@ -24,7 +24,6 @@ private:
     struct Row;
     static const Row kRows[];
 
-    void BuildClass(D4Wardrobe& wardrobe);
     void BuildReadyMade(D4Wardrobe& wardrobe);
     void BuildRow(D4Wardrobe& wardrobe, const Row& row);
     void BuildForm(D4Wardrobe& wardrobe);

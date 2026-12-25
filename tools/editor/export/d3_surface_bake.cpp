@@ -297,6 +297,36 @@ void BakeD3Glow(wem::Document& document, io::IContentProvider* provider,
     }
 }
 
+void SettleD3Looks(wem::Document& document) {
+    for (wem::Model& model : document.models) {
+        wem::ProfileMaterialSet* set = model.setFor(wem::ProfileId::Diablo3);
+        if (set == nullptr)
+            continue;
+        std::map<std::pair<u32, u32>, u32> settled; // (slot, look) -> the slot its pieces take
+        for (wem::Mesh& mesh : model.meshes) {
+            for (wem::MeshSection& section : mesh.sections) {
+                const i64 wanted = section.native.value("lookOverride", -1);
+                const u32 slot = section.materialSlot;
+                if (wanted < 0 || wanted == set->defaultLook || slot >= set->slotBindings.size() ||
+                    !set->slotBindings[slot].bound(static_cast<u32>(wanted)))
+                    continue;
+                const u32 look = static_cast<u32>(wanted);
+                const auto [own, fresh] = settled.try_emplace({slot, look}, wem::kInvalidIndex);
+                if (fresh) {
+                    own->second = model.addSlot(model.materialSlots[slot] + " " + set->looks.looks[look].name);
+                    for (wem::ProfileMaterialSet& each : model.profileSets) {
+                        each.resizeBindings(model.materialSlots.size());
+                        each.slotBindings[own->second] = each.slotBindings[slot];
+                    }
+                    set->slotBindings[own->second].byLook[set->defaultLook] = set->slotBindings[slot].byLook[look];
+                }
+                section.materialSlot = own->second;
+                section.native.set("lookOverride", static_cast<i64>(set->defaultLook));
+            }
+        }
+    }
+}
+
 void BakeD3Dyes(wem::Document& document, io::IContentProvider* provider, std::map<u32, BakedTexture>& baked,
                 wem::Diagnostics& diagnostics) {
     if (provider == nullptr)

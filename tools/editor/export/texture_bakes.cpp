@@ -307,6 +307,12 @@ void BakeMaskedFolds(wem::Document& document, io::IContentProvider* provider,
 /// variant also scales the add by the base's alpha, which the chain no longer
 /// says (both rows import as `AddAlpha`); shipped bases are nearly opaque
 /// there, so the add goes on whole.
+void TakeComposed(std::map<u32, tx::Texture> media, std::map<u32, BakedTexture>& baked) {
+    for (auto& [index, pixels] : media)
+        baked.insert_or_assign(index, BakedTexture(std::move(pixels), tx::PixelFormat::BC3,
+                                                   {tx::TextureKind::Diffuse, tx::TextureKind::AlphaMask, true}));
+}
+
 void BakeOrmGlow(wem::Document& document, io::IContentProvider* provider, std::map<u32, BakedTexture>& baked,
                  wem::Diagnostics& diagnostics) {
     if (provider == nullptr)
@@ -339,7 +345,10 @@ void BakeOrmGlow(wem::Document& document, io::IContentProvider* provider, std::m
                 if (const auto hit = made.find(key); hit != made.end()) {
                     index = hit->second;
                 } else {
-                    const std::optional<tx::Texture> a = DecodeRgba8(*provider, document.textures[key.first]);
+                    const auto own = baked.find(key.first);
+                    const std::optional<tx::Texture> a =
+                        own != baked.end() ? std::optional(own->second.texture)
+                                           : DecodeRgba8(*provider, document.textures[key.first]);
                     const std::optional<tx::Texture> m = DecodeRgba8(*provider, document.textures[key.second]);
                     if (!a || !m) {
                         diagnostics.info(wem::DiagCode::TextureUnresolved,

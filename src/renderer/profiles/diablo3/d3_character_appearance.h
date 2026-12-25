@@ -72,12 +72,15 @@
 
 namespace whiteout::flakes::io {
 class D3ModelAdapter;
+struct D3CosmeticModel;
 struct D3ItemRecord;
 } // namespace whiteout::flakes::io
 
 namespace whiteout::flakes::renderer::profiles::diablo3 {
 
 namespace d3n = ::whiteout::sno::d3::native;
+
+struct D3Dressing;
 
 /// One wearable piece: everything that draws when this armour weight is worn
 /// in this slot.
@@ -124,10 +127,17 @@ struct D3OutfitSlot {
     i32 dyeType = 0; ///< 0 undyed, 1 hidden, 2..22 a dye_ramp row.
 };
 
+/// Wings or a pennant: the item, and the effect group that shows it.
+struct D3OutfitCosmetic {
+    i32 itemGbid = -1;
+    i32 effectGroup = -1;
+};
+
 /// What a character is wearing, the engine way: one record per visual slot.
-/// Kept per appearance SNO next to the wardrobe selection it drives.
+/// Kept with the model that wears it, next to the wardrobe selection it drives.
 struct D3Outfit {
-    D3OutfitSlot slots[8]; ///< EVisualSlot 0..7; slot 8 (cosmetics) out of scope.
+    D3OutfitSlot slots[8];                     ///< EVisualSlot 0..7
+    std::array<D3OutfitCosmetic, 2> cosmetics; ///< io::kD3WingsSlot's, then io::kD3PennantSlot's
     bool sheathed = false;
     // Who is wearing it — only per-class/per-gender ATTACHMENT art reads
     // these (armour tags are class-blind). Supplied by the host, which knows
@@ -139,12 +149,13 @@ struct D3Outfit {
 /// One child model an equipped item wants attached: the realisable half of a
 /// resolveEquip, ready for the loader to spawn. Shoulders yield two of these.
 struct D3OutfitAttachment {
-    i32 visualSlot = 0;
+    i32 visualSlot = 0;    ///< EVisualSlot, or a cosmetic's past those
     i32 itemGbid = -1;
-    i32 actorSno = -1;                ///< what to spawn; -1 = nothing
-    std::string_view hardpoint;       ///< where; static storage, always valid
+    i32 actorSno = -1;     ///< what to spawn; -1 = nothing
+    std::string hardpoint; ///< where
     i32 dyeType = 0;
-    bool sheathed = false;            ///< riding a sheath hardpoint
+    bool sheathed = false; ///< riding a sheath hardpoint
+    f32 scale = 1.0f;
 };
 
 /// A sub-object no equipment slot claims: a death body, a skill mesh, the
@@ -223,7 +234,7 @@ public:
     ///        (retail 0x764070) clears bit 1 on every non-match, which is
     ///        how a BALD helm removes a monk's beard. Unequipping restores
     ///        `Hair_NKD`; a later manual hair pick still wins until the next
-    ///        head equip.
+    ///        head equip. A cosmetic (io::IsD3Cosmetic) needs no Actor.
     bool SetOutfitItem(const io::D3ModelAdapter& adapter, d3n::EVisualSlot slot,
                        const io::D3ItemRecord* item,
                        std::shared_ptr<const d3n::Actor> itemActor);
@@ -234,6 +245,15 @@ public:
     ///        cutaway falls back to the item Actor's own (usually absent) tag.
     void SetActorSource(std::function<std::shared_ptr<const d3n::Actor>(i32)> source) {
         actorSource_ = std::move(source);
+    }
+
+    /// @brief What an effect group hangs on a character of that class and
+    ///        gender: io::ResolveD3Cosmetic over the loader's cache. Without it
+    ///        no wings and no pennant show.
+    using CosmeticSource =
+        std::function<std::optional<io::D3CosmeticModel>(i32 effectGroup, d3n::PlayerClass, d3n::Gender)>;
+    void SetCosmeticSource(CosmeticSource source) {
+        cosmeticSource_ = std::move(source);
     }
 
     /// @brief Who wears the outfit — steers per-class attachment art only.
@@ -258,11 +278,8 @@ public:
     D3Outfit OutfitOf(const io::D3ModelAdapter& adapter) const;
     /// @}
 
-    void Clear() {
-        byAppearance_.clear();
-    }
-
 private:
+    friend struct D3Dressing;
     /// What one Appearance offers, derived once. Immutable: it is a reading of
     /// the file, and the file does not change under us.
     struct Wardrobe {
@@ -278,18 +295,7 @@ private:
         std::vector<u8> extra;  ///< Parallel to Wardrobe::extras.
     };
 
-    struct Entry {
-        Wardrobe wardrobe;
-        Selection selection;
-        D3Outfit outfit;
-        /// Each equipped item's parsed Actor, kept so dye flips, sheathe
-        /// toggles and per-class art changes re-resolve without re-reading.
-        /// Parallel to `outfit.slots`; null = slot empty. Cache-owned data;
-        /// the shared_ptr keeps it alive past eviction.
-        std::array<std::shared_ptr<const d3n::Actor>, 8> itemActors;
-        /// The item's type hash, for the traits lookup at resolve time.
-        std::array<u32, 8> itemTypes{};
-    };
+    using Entry = D3Dressing;
 
     /// Re-derive the wardrobe selection for one armour slot from its outfit
     /// entry and the stored resolution.
@@ -298,10 +304,9 @@ private:
     /// Re-derive the hair cutaway from the head slot's item and dye.
     void ApplyOutfitHair(Entry& e);
 
-    /// Keyed on the *appearance* SNO and not on the file that was asked for:
-    /// 594 actors name one appearance, ModelLoader shares one drawable between
-    /// them, and keying on the `.acr` would give each of them a private outfit
-    /// for a model they are all looking at through the same adapter.
+    /// The one @p adapter keeps, made on the first ask. The wardrobe in it is
+    /// shared by every model of the *appearance*; what is worn is not, so two
+    /// tabs of one character wear different things.
     Entry* EntryFor(const io::D3ModelAdapter& adapter) const;
 
     /// Index of @p slot in the wardrobe, or -1.
@@ -312,8 +317,23 @@ private:
     /// ApplyHairStyle's clear-every-non-match does.
     static constexpr u32 kNoneItem = 0xFFFFFFFFu;
 
-    mutable std::unordered_map<i32, Entry> byAppearance_;
+    mutable std::unordered_map<i32, std::shared_ptr<const Wardrobe>> byAppearance_;
     std::function<std::shared_ptr<const d3n::Actor>(i32)> actorSource_;
+    CosmeticSource cosmeticSource_;
+};
+
+/// What one model wears, and out of what; `D3ModelAdapter::Dressing` keeps it.
+struct D3Dressing {
+    std::shared_ptr<const D3CharacterAppearance::Wardrobe> wardrobe;
+    D3CharacterAppearance::Selection selection;
+    D3Outfit outfit;
+    /// Each equipped item's parsed Actor, kept so dye flips, sheathe
+    /// toggles and per-class art changes re-resolve without re-reading.
+    /// Parallel to `outfit.slots`; null = slot empty. Cache-owned data;
+    /// the shared_ptr keeps it alive past eviction.
+    std::array<std::shared_ptr<const d3n::Actor>, 8> itemActors;
+    /// The item's type hash, for the traits lookup at resolve time.
+    std::array<u32, 8> itemTypes{};
 };
 
 } // namespace whiteout::flakes::renderer::profiles::diablo3

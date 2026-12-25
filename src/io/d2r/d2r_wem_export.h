@@ -24,6 +24,9 @@
 //   D2R's glow mask, which a reader of Reforged's packing takes for team
 //   colour: the viewer's staging (RestateOrms) and the glTF writer clear
 //   it, and the glow, the albedo under that mask, has no PBR slot to go to.
+//   A coloured item's albedo is no map of the game's: it is composed from the
+//   albedo and the item's mask, as the shading draws it, and handed over as
+//   pixels.
 // - Animation: every sequence the adapter lists, its rest state first,
 //   sampled through PoseLocals at kD2rExportFps into the unit's own nodes;
 //   grafts keep their bind locals.
@@ -32,6 +35,9 @@
 #include "whiteout/flakes/types.h"
 
 #include <whiteout/models/wem/fwd.h>
+#include <whiteout/textures/texture.h>
+
+#include <map>
 
 namespace whiteout::models::wem {
 class Diagnostics;
@@ -40,14 +46,18 @@ class Diagnostics;
 namespace whiteout::flakes::io {
 
 class D2rModelAdapter;
+class IContentProvider;
 
 /// The rate each sequence is sampled at. D2R's curves are B-splines of degree
 /// 0 to 2, so keys this close play as the viewer does.
 inline constexpr u32 kD2rExportFps = 30;
 
 /// @brief @p adapter as it is drawn now, into @p out. False, with the reason
-///        in @p diagnostics, when it shows nothing.
-bool ExportD2rToWem(D2rModelAdapter& adapter, ::whiteout::models::wem::Document& out,
-                    ::whiteout::models::wem::Diagnostics& diagnostics);
+///        in @p diagnostics, when it shows nothing. @p provider reads the maps a
+///        coloured item's albedo is made of, into @p media by document texture;
+///        without one the item keeps the colour of its map.
+bool ExportD2rToWem(D2rModelAdapter& adapter, IContentProvider* provider, ::whiteout::models::wem::Document& out,
+                    ::whiteout::models::wem::Diagnostics& diagnostics,
+                    std::map<u32, ::whiteout::textures::Texture>* media);
 
 } // namespace whiteout::flakes::io

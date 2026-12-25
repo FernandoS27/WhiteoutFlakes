@@ -254,6 +254,7 @@ TEST_CASE("D3-G7: item dressing equals manual dressing", "[d3][items][corpus]") 
     CHECK(torsoValue == *chest->lookValue);
 
     // ---- The manual path: same piece, same look, chosen by hand.
+    adapter->Dressing().reset();
     d3p::D3CharacterAppearance manual;
     REQUIRE(manual.IsCharacter(*adapter));
     for (const auto& s : manual.Slots(*adapter)) {
@@ -288,6 +289,7 @@ TEST_CASE("D3-G7: item dressing equals manual dressing", "[d3][items][corpus]") 
     flakes::io::D3ItemRecord fake;
     fake.name = "Synthetic_LitC";
     fake.gbid = d3n::gbidHash(fake.name);
+    adapter->Dressing().reset();
     d3p::D3CharacterAppearance fb;
     auto syntheticPtr = std::make_shared<d3n::Actor>(synthetic);
     REQUIRE(fb.SetOutfitItem(*adapter, d3n::EVisualSlot::Torso, &fake, syntheticPtr));
@@ -306,6 +308,7 @@ TEST_CASE("D3-G7: item dressing equals manual dressing", "[d3][items][corpus]") 
     }
 
     // ---- Dye 1 dresses the slot naked; clearing it re-applies the item.
+    adapter->Dressing().reset();
     d3p::D3CharacterAppearance hide;
     REQUIRE(hide.SetOutfitItem(*adapter, d3n::EVisualSlot::Torso, chest, chestActor));
     hide.SetOutfitDye(*adapter, d3n::EVisualSlot::Torso, d3n::kDyeHidden);

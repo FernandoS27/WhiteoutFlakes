@@ -119,6 +119,8 @@ public:
     std::vector<std::string> TimelinesPaths() const;
     i32 ClipChoice(i32 sequence) const;
     void SetClipChoice(i32 sequence, i32 choice);
+    /// @brief The clips a host chose on @p other, where both play one state machine.
+    void TakeChoices(const D2rAnimation& other);
 
     /// @brief What the layer and other-clip groups are called (host strings).
     void SetGroupLabels(std::string_view otherClips, std::string_view layers);

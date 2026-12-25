@@ -79,6 +79,7 @@
 
 namespace whiteout::flakes::renderer::profiles::diablo3 {
 struct D3ClothPiece;
+struct D3Dressing;
 }
 
 namespace whiteout::flakes::io {
@@ -331,6 +332,22 @@ public:
     std::span<const i32> GeosetDyes() const {
         return geosetDyes_;
     }
+
+    /// A model an outfit hung on this one: its helm, a shoulder, a weapon.
+    struct Worn {
+        i32 visualSlot = 0;    ///< native::EVisualSlot, or a cosmetic's (d3_cosmetics.h)
+        std::string hardpoint; ///< Of this model
+        f32 scale = 1.0f;
+        std::shared_ptr<const D3ModelAdapter> model;
+    };
+    /// @brief What it wears now, for an export: the actors are the loader's.
+    void SetWornModels(std::vector<Worn> worn) {
+        worn_ = std::move(worn);
+    }
+    std::span<const Worn> WornModels() const {
+        return worn_;
+    }
+
     /// @brief The look geoset @p g resolves under, override or not.
     u32 LookForGeoset(usize g) const {
         return (g < geosetLooks_.size()) ? geosetLooks_[g] : lookIndex_;
@@ -433,6 +450,30 @@ public:
     ///        actor plays its event's tag (`TriggerEvent` +0x14C), 0x11000 —
     ///        the idle — on nearly all of them.
     i32 SequenceForTag(i32 tagId) const;
+    /// @brief The tag sequence @p sequence plays for, -1 past the list.
+    i32 TagOfSequence(i32 sequence) const {
+        return sequence >= 0 && static_cast<usize>(sequence) < clips_.size() ? clips_[static_cast<usize>(sequence)].tagId
+                                                                             : -1;
+    }
+
+    /// @brief How the actor holds its weapons (the engine's 28 weapon classes,
+    ///        in the order of `d3n::AnimSet`'s maps); -1 for the core map alone.
+    ///
+    /// The class's clips take the places of the core ones of their tags, so a
+    /// sequence number goes on meaning what it did; the tags only the class has
+    /// come after them. False when nothing changed.
+    bool SetWeaponClass(i32 weaponClass);
+    /// @brief Whether the model has clips of its own for @p weaponClass.
+    bool HasWeaponClass(i32 weaponClass) const;
+    i32 WeaponClass() const {
+        return weaponClass_;
+    }
+
+    /// @brief What `D3CharacterAppearance` dressed this model in, kept with it:
+    ///        two of one character wear their own.
+    std::shared_ptr<renderer::profiles::diablo3::D3Dressing>& Dressing() const {
+        return dressing_;
+    }
 
 private:
     /// @brief The half `LoadActor` and `LoadActorBySno` share: resolve the
@@ -445,6 +486,7 @@ private:
     /// @brief Decide which SubObjects are drawable, once, so every per-geoset
     ///        accessor takes the same skips and `geosetId` means one thing.
     void BuildEmittedSubObjects();
+    void BuildClips();
     void BuildSkeletonCache();
 
     /// @brief The model's cloth pieces with `geoset` and `clothSno` filled in,
@@ -526,6 +568,7 @@ private:
     std::vector<u8> geosetHidden_;
     std::vector<u32> geosetLooks_;
     std::vector<i32> geosetDyes_;
+    std::vector<Worn> worn_;
     /// @brief Parallel to `emitted_`: the FILE's own per-look answer, as
     ///        opposed to `geosetHidden_`, which is the host's.
     ///
@@ -569,6 +612,9 @@ private:
     };
     std::vector<BindTrs> localBindTrs_;
 
+    mutable std::shared_ptr<renderer::profiles::diablo3::D3Dressing> dressing_;
+
+    i32 weaponClass_ = -1;
     std::vector<Clip> clips_;
     std::vector<renderer::model::SequenceInfo> sequences_;
 

@@ -1971,7 +1971,11 @@ M3ExportReport ExportInChain(const M3ExportRequest& request, M3ExportChain& chai
 
     io::WemExportOptions wemOptions;
     wemOptions.documentName = subject.modelName;
-    std::optional<wem::Document> exported = ConvertThroughWem(subject, wemOptions, report, options.clips);
+    // An item's colour is no map of Diablo II's: it goes as a picture.
+    wemOptions.composedMedia = wemOptions.recolouredMediaOnly = options.textures;
+    std::map<u32, ::whiteout::textures::Texture> media;
+    std::optional<wem::Document> exported =
+        ConvertThroughWem(subject, wemOptions, report, options.clips, nullptr, &media);
     if (!exported)
         return report;
     wem::Document& document = *exported;
@@ -2008,6 +2012,7 @@ M3ExportReport ExportInChain(const M3ExportRequest& request, M3ExportChain& chai
         return true;
     };
 
+    SettleD3Looks(document);
     // The models its attachment points carry, written in or beside it as the
     // option says, before anything restates it: what is written in is
     // restated with it. Model particles name theirs with the emitters, below.
@@ -2049,10 +2054,13 @@ M3ExportReport ExportInChain(const M3ExportRequest& request, M3ExportChain& chai
     std::map<u32, BakedTexture> baked = std::move(restated.baked);
     for (auto& [row, bake] : eventBakes)
         baked.insert_or_assign(row, std::move(bake));
+    TakeComposed(std::move(media), baked);
     if (options.textures) {
         progress.Begin(io::ExportStage::BakingTextures);
         BakeMaskedFolds(document, subject.provider, baked, report.diagnostics);
         BakeD3AlphaChains(document, subject.provider, baked, report);
+        // The dyes before the glow, which multiplies what they coloured.
+        BakeD3Dyes(document, subject.provider, baked, report.diagnostics);
         BakeD3Glow(document, subject.provider, baked, report.diagnostics);
         BakeOverwatchMaps(document, subject.provider, baked, false, report.diagnostics);
     }

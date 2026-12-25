@@ -37,7 +37,6 @@ inline constexpr Dp kSequenceComboWidth{220.0f};
 inline constexpr Dp kCameraComboWidth{140.0f};
 inline constexpr Dp kSkinComboWidth{160.0f};
 inline constexpr Dp kLightingComboWidth{120.0f};
-inline constexpr Dp kCustomizeSliderWidth{140.0f};
 
 // ---- The viewport's menu ----
 /// How far the label sits in from the 3D view's top-left corner.
@@ -57,7 +56,8 @@ inline constexpr Dp kNodePanelWidth{320.0f};
 /// The Workshop's panel, in the same place and wider: its equivalence tree is
 /// two node names a row. Its donor picker's list.
 inline constexpr Dp kWorkshopPanelWidth{440.0f};
-/// The Diablo IV wardrobe's two panels, as shares of the window.
+/// The wardrobe's inventory, and Diablo IV's body beside it, as shares of the
+/// window.
 inline constexpr f32 kWardrobePanelShare = 0.26f;
 inline constexpr f32 kBodyPanelShare = 0.17f;
 /// How narrow and how wide (a share of the window) a docked panel's left edge
@@ -157,15 +157,9 @@ inline constexpr Dp kCurveTreeWidth{300.0f};
 inline constexpr Dp kAnimationManagerWidth{560.0f};
 inline constexpr Dp kAnimationManagerHeight{420.0f};
 
-// ---- Diablo III equip popup ----
-inline constexpr Dp kRegistryProgressWidth{320.0f};
-inline constexpr Dp kOutfitPresetComboWidth{150.0f};
-inline constexpr Dp kOutfitPresetNameWidth{120.0f};
+// ---- Preview's equipment popups ----
 inline constexpr Dp kOutfitItemComboWidth{230.0f};
-inline constexpr Dp kOutfitDyeComboWidth{90.0f};
-inline constexpr Dp kWardrobeSetComboWidth{180.0f};
 inline constexpr Dp kWardrobeItemComboWidth{130.0f};
-inline constexpr Dp kWardrobeLookComboWidth{150.0f};
 
 // ---- Settings window ----
 inline constexpr Dp kSettingsWindowWidth{660.0f};

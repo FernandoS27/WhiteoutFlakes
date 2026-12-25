@@ -171,6 +171,10 @@ public:
     const io::wow::ParticleColorTable& ParticleColors() const noexcept {
         return particleColors_;
     }
+    /// The colours of `ParticleColor` row @p id, read on the first ask.
+    bool ParticleColourOf(u32 id, renderer::M2ParticleColorOverride& out) {
+        return provider_ && particleColors_.Load(*provider_) && particleColors_.Resolve(id, out);
+    }
 
 private:
     /// The fileDataID naming @p ref, which is the key every one of these

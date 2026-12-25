@@ -1715,6 +1715,7 @@ add_library(WhiteoutFlakesLib STATIC
     src/renderer/animation/face_pose_step.cpp
     src/renderer/frame_ticker.cpp
     src/renderer/model/model_loader.cpp
+    src/renderer/model/restyle.cpp
     src/renderer/model/model_template.cpp
     src/renderer/model/model_template_manager.cpp
     src/renderer/model/render_model.cpp
@@ -1879,14 +1880,19 @@ if(WDX_ENABLE_M2)
     target_sources(WhiteoutFlakesLib PRIVATE
         src/io/m2/m2_animation.cpp
         src/io/m2/m2_model_adapter.cpp
+        src/io/m2/m2_wem_export.cpp
         src/io/wow/animation_data_table.cpp
         src/io/wow/bone_wind_table.cpp
         src/io/wow/character_appearance.cpp
+        src/io/wow/character_equipment.cpp
         src/io/wow/character_geosets.cpp
         src/io/wow/chr_customization_table.cpp
+        src/io/wow/character_roster.cpp
+        src/io/wow/client_table.cpp
         src/io/wow/creature_skin_table.cpp
         src/io/wow/helmet_anim_scaling_table.cpp
         src/io/wow/item_appearance_table.cpp
+        src/io/wow/item_catalogue.cpp
         src/io/wow/light_tables.cpp
         src/io/wow/particle_color_table.cpp
         src/io/wow/wind_settings_table.cpp
@@ -1909,6 +1915,7 @@ if(WDX_ENABLE_M2)
         src/renderer/profiles/wow/wmo_shading.cpp
         src/renderer/profiles/wow/wmo_surface_table.cpp
         src/renderer/profiles/wow/wow_character_appearance.cpp
+        src/renderer/model/wow_restyle.cpp
         src/renderer/profiles/wow/wow_replaceable_textures.cpp
         src/renderer/profiles/wow/wow_vegetation.cpp
         src/renderer/profiles/wow/wow_ground_align.cpp
@@ -1960,6 +1967,10 @@ if(WDX_ENABLE_D3)
         src/io/d3/d3_model_adapter.cpp
         src/io/d3/d3_effect_resolver.cpp
         src/io/d3/d3_item_registry.cpp
+        src/io/d3/d3_cosmetics.cpp
+        src/io/d3/d3_plain_looks.cpp
+        src/io/d3/d3_weapon_class.cpp
+        src/io/d3/d3_wem_export.cpp
         src/io/d3/d3_particle_adapter.cpp
         src/io/d3/d3_program_key.cpp
         src/io/d3/d3_sno_cache.cpp
@@ -1990,6 +2001,7 @@ if(WDX_ENABLE_D2R)
         src/io/d2r/d2r_paths.cpp
         src/io/d2r/d2r_unit_assembly.cpp
         src/io/d2r/d2r_wem_export.cpp
+        src/renderer/model/d2r_restyle.cpp
         src/renderer/profiles/diablo2r/d2r_antialiasing.cpp
         src/renderer/profiles/diablo2r/d2r_standard_shading.cpp
         src/renderer/profiles/diablo2r/d2r_surface_table.cpp
@@ -3347,12 +3359,14 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/ui/workspaces/animations/auto_camera.cpp
     tools/editor/ui/ribbon.cpp
     tools/editor/ui/ribbon_kit.cpp
-    tools/editor/ui/workspaces/preview/d3_equip_popup.cpp
     tools/editor/ui/workspaces/preview/d2r_parts_popup.cpp
     tools/editor/ui/workspaces/preview/ow_parts_popup.cpp
-    tools/editor/ui/workspaces/preview/d4_wardrobe_kit.cpp
+    tools/editor/ui/workspaces/preview/wardrobe_kit.cpp
+    tools/editor/ui/workspaces/preview/inventory_panel.cpp
+    tools/editor/ui/workspaces/preview/body_panel.cpp
     tools/editor/ui/workspaces/preview/d4_body_panel.cpp
-    tools/editor/ui/workspaces/preview/d4_inventory_panel.cpp
+    tools/editor/ui/workspaces/preview/wow_body_panel.cpp
+    tools/editor/ui/workspaces/preview/sets_panel.cpp
     tools/editor/ui/workspaces/preview/preview_workspace.cpp
     tools/editor/ui/workspaces/preview/preview_ribbon.cpp
     tools/editor/ui/tab_bar.cpp
@@ -3690,18 +3704,43 @@ if(WDX_ENABLE_M3)
     list(APPEND WHITEOUTFLAKES_VIEWER_SOURCES tools/editor/features/sc2_animation_files.cpp)
 endif()
 if(WDX_ENABLE_M2)
-    list(APPEND WHITEOUTFLAKES_VIEWER_SOURCES tools/editor/features/wow_appearance.cpp)
+    list(APPEND WHITEOUTFLAKES_VIEWER_SOURCES
+        tools/editor/features/wow_appearance.cpp
+        tools/editor/features/wow_wardrobe.cpp
+        tools/editor/features/wow_wardrobe_catalog.cpp
+        tools/editor/features/wow_rows.cpp
+        tools/editor/features/wow_outfit.cpp
+        tools/editor/features/wow_icons.cpp)
 endif()
 if(WDX_ENABLE_D3)
     list(APPEND WHITEOUTFLAKES_VIEWER_SOURCES
         tools/editor/features/d3_wardrobe.cpp
+        tools/editor/features/d3_wardrobe_catalog.cpp
+        tools/editor/features/d3_outfit.cpp
+        tools/editor/features/d3_icons.cpp
         tools/editor/features/d3_outfit_presets.cpp)
 endif()
 if(WDX_ENABLE_D2R)
-    list(APPEND WHITEOUTFLAKES_VIEWER_SOURCES tools/editor/features/d2r_parts.cpp)
+    list(APPEND WHITEOUTFLAKES_VIEWER_SOURCES
+        tools/editor/features/d2r_parts.cpp
+        tools/editor/features/d2r_wardrobe.cpp
+        tools/editor/features/d2r_wardrobe_catalog.cpp
+        tools/editor/features/d2r_outfit.cpp
+        tools/editor/features/d2r_names.cpp
+        tools/editor/features/d2r_icon_colours.cpp
+        tools/editor/features/d2r_icons.cpp)
 endif()
 if(WDX_ENABLE_OVERWATCH)
     list(APPEND WHITEOUTFLAKES_VIEWER_SOURCES tools/editor/features/ow_parts.cpp)
+endif()
+# What the games' wardrobes share: icons, cut off the interface's thread, saved
+# outfits, and the words of their lists.
+if(WDX_ENABLE_M2 OR WDX_ENABLE_D2R OR WDX_ENABLE_D3 OR WDX_ENABLE_D4)
+    list(APPEND WHITEOUTFLAKES_VIEWER_SOURCES
+        tools/editor/features/icon_reader.cpp
+        tools/editor/features/outfit_presets.cpp
+        tools/editor/features/pose_bounds.cpp
+        tools/editor/features/wardrobe_text.cpp)
 endif()
 if(WDX_ENABLE_D4)
     list(APPEND WHITEOUTFLAKES_VIEWER_SOURCES

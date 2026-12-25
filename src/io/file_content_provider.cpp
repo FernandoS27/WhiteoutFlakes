@@ -872,6 +872,12 @@ IContentProvider::StorageView FileContentProvider::ViewStorage(ProductId game) {
             return std::nullopt;
         return std::move(read.data);
     };
+    view.readId = [source](u32 fileId) -> std::optional<std::vector<u8>> {
+        SourceRead read;
+        if (!source->ReadById(fileId, read))
+            return std::nullopt;
+        return std::move(read.data);
+    };
     return view;
 }
 

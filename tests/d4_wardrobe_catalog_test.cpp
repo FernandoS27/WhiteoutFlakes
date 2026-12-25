@@ -7,6 +7,7 @@
 
 #include "features/d4_icons.h"
 #include "features/d4_wardrobe_catalog.h"
+#include "features/wardrobe_text.h"
 #include "io/d4/d4_asset_cache.h"
 #include "io/d4/d4_texture.h"
 #include "io/file_content_provider.h"
@@ -68,10 +69,10 @@ constexpr i32 kBarbarian = 2;
 } // namespace
 
 TEST_CASE("D4 catalogue: locales by interface language", "[d4]") {
-    CHECK(D4LocaleOf("en") == "enUS");
-    CHECK(D4LocaleOf("pt-br") == "ptBR");
-    CHECK(D4LocaleOf("zh-hant") == "zhTW");
-    CHECK(D4LocaleOf("he").empty());
+    CHECK(GameLocaleOf("en") == "enUS");
+    CHECK(GameLocaleOf("pt-br") == "ptBR");
+    CHECK(GameLocaleOf("zh-hant") == "zhTW");
+    CHECK(GameLocaleOf("he").empty());
 }
 
 TEST_CASE("D4 catalogue: a search ignores case in every alphabet", "[d4]") {
@@ -214,12 +215,12 @@ TEST_CASE("D4 icons: a cut is its rectangle of the atlas", "[d4][install]") {
         if (const u32 h = c.Items()[l.item].IconFor(kBarbarian, false); h && handles.size() < 100)
             handles.push_back(h);
     REQUIRE(handles.size() == 100);
-    D4IconReader reader(in->catalog, in->source.read, 4096);
+    const auto reader = MakeD4IconReader(in->catalog, in->source.read, 4096);
     const auto start = std::chrono::steady_clock::now();
-    std::vector<D4IconImage> icons;
-    reader.Want(handles);
+    std::vector<IconImage> icons;
+    reader->Want(handles);
     while (icons.size() < handles.size() && std::chrono::steady_clock::now() - start < std::chrono::seconds(30)) {
-        for (D4IconImage& i : reader.Take())
+        for (IconImage& i : reader->Take())
             icons.push_back(std::move(i));
         std::this_thread::sleep_for(std::chrono::milliseconds(2));
     }
@@ -229,7 +230,7 @@ TEST_CASE("D4 icons: a cut is its rectangle of the atlas", "[d4][install]") {
 
     std::set<u32> once;
     usize wrong = 0;
-    for (const D4IconImage& icon : icons) {
+    for (const IconImage& icon : icons) {
         CHECK(once.insert(icon.handle).second);
         const Catalog::Frame* f = c.FrameOf(icon.handle);
         REQUIRE(f);

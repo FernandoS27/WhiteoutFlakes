@@ -28,6 +28,7 @@
 #include <filesystem>
 
 using namespace whiteout::flakes::io::wow;
+using ::whiteout::u32;
 namespace m2 = ::whiteout::m2;
 
 namespace {
@@ -166,6 +167,38 @@ TEST_CASE("A customisation option owns its own ids and no others", "[m2][charact
     // Untouched groups keep the default.
     CHECK(Visible(visible, 401));
     CHECK(Visible(visible, 0));
+}
+
+TEST_CASE("An option nobody chose shows what goes with the rest", "[m2][character]") {
+    // A style, the colour it takes, and one that a class or a race has of its
+    // own. 10 has no colour, 11 has 21 or 22.
+    const auto choice = [](u32 id, std::vector<std::vector<u32>> needs = {}) {
+        CustomizationChoice c;
+        c.id = id;
+        c.requirement.needs = std::move(needs);
+        return c;
+    };
+    ChrModelInfo body;
+    body.options.resize(3);
+    body.options[0].choices = {choice(10), choice(11)};
+    body.options[1].choices = {choice(21, {{11}}), choice(22, {{11}}), choice(20, {{10}})};
+    body.options[2].choices = {choice(30), choice(31), choice(32)};
+    body.options[2].choices[0].requirement.classMask = 1 << 5;
+    body.options[2].choices[1].requirement.raceMask = 1ull << 40;
+
+    using Shown = std::vector<u32>;
+    CHECK(ShownChoices(body, {}) == Shown{10, 20, 30});
+    CHECK(ShownChoices(body, Shown{11}) == Shown{11, 21, 30});
+    // What was chosen stays, whatever it goes with.
+    CHECK(ShownChoices(body, Shown{22}) == Shown{10, 22, 30});
+    CHECK(ShownChoices(body, {}, /*classId=*/6) == Shown{10, 20, 30});
+    CHECK(ShownChoices(body, {}, /*classId=*/1, /*raceBit=*/40) == Shown{10, 20, 31});
+    CHECK(ShownChoices(body, {}, /*classId=*/1, /*raceBit=*/3) == Shown{10, 20, 32});
+
+    // Two that want each other's opposite end somewhere.
+    body.options[0].choices = {choice(1, {{4}}), choice(2, {{3}})};
+    body.options[1].choices = {choice(3, {{1}}), choice(4, {{2}})};
+    CHECK(ShownChoices(body, {}).size() == 3);
 }
 
 TEST_CASE("VisibleGeosets never names a geoset the model does not carry",

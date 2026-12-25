@@ -420,6 +420,18 @@ struct Actor {
     };
     std::vector<AttachmentSlot> attachmentSlots;
 
+    /// A model ModelLoader::AttachChild hung, any number at one place. It goes
+    /// on with the clip it has, where one the model names itself (the slot's)
+    /// draws a clip each time it shows.
+    struct HungModel {
+        u32 handle = 0;
+        i32 slot = -1; ///< Of @ref attachmentSlots, or -1 for the origin.
+        /// Between it and the place, and whether that mirrors it.
+        Matrix44f pose = Matrix44f::identity();
+        bool mirrored = false;
+    };
+    std::vector<HungModel> hungModels;
+
     // AssetManager slots this actor holds for the duration of its
     // lifetime — typically the PE1 child-MDX paths from the template's
     // pe1Configs, prefetched once at StageActor time. DestroyActor
@@ -436,8 +448,8 @@ struct Actor {
     // Draw this actor with the winding reversed. `CM2Model::SetMirrored` is the
     // client's only caller of SetReverseCulling, and that walks the child list —
     // so a mirrored actor flips culling on everything attached to it too, which
-    // is what the propagation in UpdateAttachmentChildren reproduces. Nothing
-    // sets this yet; a negative-scale host would.
+    // is what the propagation in ApplyAttachmentStates reproduces. A weapon in
+    // the hand it was not made for is mirrored (HungModel::mirrored).
     bool mirrored = false;
 
     std::shared_ptr<ModelTemplate> sourceTemplate;

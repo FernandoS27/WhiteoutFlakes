@@ -1,9 +1,9 @@
 #pragma once
 
 // ============================================================================
-// What a tab's Diablo IV player, mount or NPC wears, the outfit it is about to,
-// and the wardrobe as the user left it in this tab (features/d4_wardrobe.h
-// drives the first, ui/workspaces/preview/ the last).
+// What a tab's Diablo IV player, mount or NPC wears, and the outfit it is about
+// to (features/d4_wardrobe.h drives both; the mode as the user left it is
+// documents/wardrobe_state.h's).
 //
 // `DocumentState::d4Wardrobe` points at one; a file includes this to read it.
 // ============================================================================
@@ -45,15 +45,6 @@ struct D4WardrobeState {
     /// The clip the wardrobe stands the actor in: while it is the one that
     /// plays, it follows the weapon.
     std::string stand;
-
-    // ---- The wardrobe mode's own ----
-    bool open = false;
-    /// The slot whose looks show, a body slot; 0 before one was chosen.
-    i32 slot = 0;
-    std::string search;
-    u32 origins = ~0u;
-    /// The camera goes to what is being chosen.
-    bool follow = false;
 };
 
 } // namespace whiteout::flakes

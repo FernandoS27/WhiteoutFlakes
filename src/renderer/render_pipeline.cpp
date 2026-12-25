@@ -4857,6 +4857,10 @@ void RenderPipeline::RunTonemapPass(const RenderTarget& target, gfx::TextureHand
                                                          : kSdSceneFormat);
     if (target.swap != gfx::SwapChainHandle::Invalid && dstColor == target.colorLinear)
         dstFormat = StripSrgb(dstFormat);
+    // A captured gamma frame goes to a UNORM target, not to the back buffer.
+    if (const gfx::Format redirected = impl_->capture_.RedirectFormatOf(dstColor);
+        redirected != gfx::Format::Unknown)
+        dstFormat = redirected;
 #if WDX_ENABLE_D4
     // Route B's tone map (P14): the game's display map, or ours, in place of
     // d4_tonemap.slang.

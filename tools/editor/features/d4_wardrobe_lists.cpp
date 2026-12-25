@@ -67,7 +67,7 @@ Cell CellOf(const Catalog::Item& item, i32 playerClass, bool female) {
     c.file = item.file;
     c.icon = item.IconFor(playerClass, female);
     c.quality = item.quality;
-    c.origin = static_cast<D4Wardrobe::Origin>(item.origin);
+    c.kind = static_cast<u8>(item.origin);
     return c;
 }
 
@@ -281,7 +281,7 @@ std::vector<Cell> D4BodyCells(const D4Wearer& who, D4Wardrobe::Body body) {
         c.file = choice.file;
         c.name = who.Female() && !choice.nameFemale.empty() ? choice.nameFemale : choice.name;
         c.icon = choice.icons[static_cast<usize>(std::min(who.actor.playerClass, 7))].of(who.Female());
-        c.origin = static_cast<D4Wardrobe::Origin>(choice.origin);
+        c.kind = static_cast<u8>(choice.origin);
         c.swatches = choice.swatches;
         std::copy(choice.swatch.begin(), choice.swatch.end(), c.swatch.begin());
         out.push_back(std::move(c));

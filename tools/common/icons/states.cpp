@@ -47,4 +47,9 @@ void Isolate(Pen& p) {
             p.Dot(x, y, 1.6f, Quiet);
 }
 
+void Nothing(Pen& p) {
+    p.Ring(8, 8, 6.6f, Quiet);
+    p.Path({{3.4f, 12.6f}, {12.6f, 3.4f}}, Ink, 0, 1.7f);
+}
+
 } // namespace whiteout::flakes::ui::icons

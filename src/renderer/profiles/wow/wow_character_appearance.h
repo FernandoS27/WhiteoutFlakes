@@ -11,41 +11,69 @@
 //   which of its 113 submeshes draw   → M2ModelAdapter::SetVisibleGeosets
 //   what its blank texture slots hold → M2ModelAdapter::SetComposedTextures
 //
-// The databases are read once per install, lazily, off the first character
-// model spawned — a session that only ever opens creatures never touches them.
+// and a third that is no part of the file at all: the models of what it wears.
 //
-// The chosen appearance is kept per model rather than per actor, so a host can
-// step "Hair Style" and re-Apply to see the next one, exactly as
-// WowReplaceableTextures::SetVariation works for creature skins. Re-applying
-// need not mean re-spawning — see ModelLoader::RestyleWowModel.
+// The databases are read once per install, lazily, off the first character
+// model spawned — a session that only ever opens creatures never touches them,
+// and one that dresses nobody never reads the items'.
+//
+// What a character looks like is a CharacterDress, a host's to keep. The one
+// given for a model here is what the next spawn of that model starts in; an
+// actor on screen changes in place, ModelLoader::PrepareWowRestyle.
 // ============================================================================
 
-#include "io/wow/character_appearance.h"
+#include "io/m2/m2_model_adapter.h"
+#include "io/wow/character_equipment.h"
 #include "io/wow/chr_customization_table.h"
 #include "io/wow/helmet_anim_scaling_table.h"
+#include "io/wow/particle_color_table.h"
 #include "whiteout/flakes/content_ref.h"
 #include "whiteout/flakes/types.h"
 
 #include <whiteout/models/m2/m2.h>
 
+#include <array>
+#include <memory>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <vector>
 
 namespace whiteout::flakes::io {
 class IContentProvider;
-class M2ModelAdapter;
 class ProgressMonitor;
 } // namespace whiteout::flakes::io
 
 namespace whiteout::flakes::renderer::profiles::wow {
 
-/// What a host needs to offer a customisation picker for one model.
-struct CharacterOptionView {
-    std::string name;
-    u32 optionId = 0;
-    u32 choiceCount = 0;
-    u32 selected = 0; ///< Index into the option's choice list.
+/// Who a character is and what they have on: everything a host decides.
+struct CharacterDress {
+    /// ChrCustomizationChoice ids. An option none of them is of shows what the
+    /// character creator opens on (io::wow::ShownChoices).
+    std::vector<u32> choices;
+    u32 classId = 0; ///< ChrClasses; some armour has files of a class's own.
+    /// The model is a creature a druid has turned into, and this is its
+    /// display; what is worn does not show. 0 for a character's own body.
+    u32 creature = 0;
+    io::wow::CharacterOutfit outfit;
+
+    bool operator==(const CharacterDress&) const = default;
+};
+
+/// What a dress comes to on one model, ready to put on its adapter.
+struct CharacterLook {
+    std::vector<u16> geosets;
+    std::vector<io::M2ComposedTexture> composed;
+    std::string cape; ///< The key of the character's texture type 2.
+    /// A creature's textures by type, and what recolours its emitters.
+    std::vector<std::string> skin;
+    std::optional<M2ParticleColorOverride> colours;
+    std::vector<f32> modificators;
+    /// The second models: the body's own (a Dracthyr's horns are geosets of a
+    /// *different* `.m2`) and those of what is worn.
+    std::vector<io::wow::WornModel> models;
+    std::vector<io::wow::WornSlot> missing; ///< Worn, and the install has not got it.
+    std::array<bool, 2> closedHands{};      ///< The right and the left, on what they hold.
 };
 
 /// How 12.1 puts a collections piece on its character: `CCharacterComponent`
@@ -74,38 +102,28 @@ public:
     /// provider somewhere else drops them.
     void SetContentProvider(io::IContentProvider* provider);
 
-    /// A second model the chosen appearance puts on the character, and which of
-    /// its geosets to draw. Several entries can name one file — that is one
-    /// model wearing two of its parts, not two models.
-    struct SkinnedModel {
-        u32 fileId = 0;
-        std::vector<u16> geosets;
-    };
-
-    /// Dress @p adapter, which was parsed from @p modelRef. Returns true when
-    /// the model is a character model — whether or not the databases resolved,
-    /// because a character model with no tables in reach still needs its
-    /// geosets culled down to one per group.
+    /// What @p dress comes to on @p model, which was parsed from @p modelRef.
+    /// Null when it is no character model. One whose databases are out of reach
+    /// still gets its geosets culled down to one per group.
     ///
-    /// @p outSkinned, when given, receives the collections models this
-    /// appearance calls for — a Dracthyr's horns are geosets of a *different*
-    /// `.m2`, and the caller is the one that can spawn it. Empty for every
-    /// model that asks for none, which is most of them.
-    ///
-    /// Called before Build(): GetTextures and GetMeshes both read what this
-    /// sets.
-    bool Apply(io::M2ModelAdapter& adapter, const ContentRef& modelRef,
-               std::vector<SkinnedModel>* outSkinned = nullptr);
+    /// Reads the item tables the first time something is worn, about a second;
+    /// a host that has them already hands them over (@ref AdoptEquipment).
+    std::optional<CharacterLook> Resolve(const io::M2ModelAdapter& adapter, const ContentRef& modelRef,
+                                         const CharacterDress& dress);
+    /// Put all of @p look but its models on @p adapter: before Build(), or on a
+    /// live one whose textures are staged again after it.
+    static void Put(io::M2ModelAdapter& adapter, CharacterLook& look);
 
-    /// The options @p modelRef offers, in the client's own order. Empty for a
-    /// model that has not been through Apply, is not a character, or resolved
-    /// no ChrModel.
-    std::vector<CharacterOptionView> Options(const ContentRef& modelRef) const;
+    /// Both at once, with the dress @p modelRef was given last: a spawn's pass.
+    /// Returns the look's models, which the caller is the one that can spawn.
+    std::vector<io::wow::WornModel> Apply(io::M2ModelAdapter& adapter, const ContentRef& modelRef);
 
-    /// Choose @p choiceIndex for @p optionId on @p modelRef. Takes effect on
-    /// the next Apply — the next spawn, or sooner if the host re-dresses a live
-    /// actor through ModelLoader::RestyleWowModel.
-    void SetChoice(const ContentRef& modelRef, u32 optionId, u32 choiceIndex);
+    /// What the next spawn of @p modelRef starts in.
+    void SetDress(const ContentRef& modelRef, CharacterDress dress);
+    CharacterDress Dress(const ContentRef& modelRef) const;
+
+    /// The body @p modelRef is, or null: no character, or no tables.
+    const io::wow::ChrModelInfo* BodyOf(const ContentRef& modelRef) const;
 
     /// Read the client tables now, off the thread that draws.
     ///
@@ -135,37 +153,55 @@ public:
     static bool Read(Prepared& prepared, io::ProgressMonitor* progress = nullptr);
     void Adopt(Prepared&& prepared);
 
-    void Clear() {
-        tables_.Clear();
-        byModel_.clear();
-    }
+    /// The item tables, read by the host for the provider @p from.
+    void AdoptEquipment(const io::IContentProvider* from,
+                        std::shared_ptr<const io::wow::EquipmentTables> tables);
+
+    void Clear();
 
     const io::wow::ChrCustomizationTable& Tables() const noexcept {
         return tables_;
+    }
+    /// Null until something was worn or a host gave them.
+    const std::shared_ptr<const io::wow::EquipmentTables>& Equipment() const noexcept {
+        return equipment_;
     }
     const io::wow::HelmetAnimScalingTable& HelmetScaling() const noexcept {
         return helmet_;
     }
 
 private:
-    /// The chosen choice index per option, for one model.
-    struct Selection {
-        u32 chrModelId = 0;
-        std::vector<u32> choiceIndex; ///< Parallel to ChrModelInfo::options.
+    /// One decoded sheet. A change of belt composes the whole body again, from
+    /// a dozen sheets of which one is new.
+    struct Sheet {
+        std::vector<u8> rgba; ///< Empty for one that cannot be read.
+        u32 width = 0, height = 0;
+        u64 used = 0;
     };
 
     /// The fileDataID naming @p ref — the key every table joins on. Zero when
     /// nothing can say, which is a loose extraction with no listfile behind it.
     u32 ModelFileId(const ContentRef& ref) const;
 
-    Selection& SelectionFor(const ContentRef& ref, const io::wow::ChrModelInfo& model);
+    /// The look of a creature, on the model it was parsed from.
+    std::optional<CharacterLook> ResolveCreature(const io::M2ModelAdapter& adapter, const ContentRef& modelRef,
+                                                 u32 display);
+    bool ReadEquipment();
+    const Sheet& SheetOf(u32 fileId);
+    /// Forget the sheets longest unused, down to what is worth its memory.
+    void TrimSheets();
 
     io::IContentProvider* provider_ = nullptr;
     io::wow::ChrCustomizationTable tables_;
+    std::shared_ptr<const io::wow::EquipmentTables> equipment_;
+    bool equipmentFailed_ = false;
     io::wow::HelmetAnimScalingTable helmet_;
+    io::wow::ParticleColorTable particleColors_;
+    std::unordered_map<u32, Sheet> sheets_;
+    u64 sheetClock_ = 0;
     // Keyed by ContentRef::Describe, like WowReplaceableTextures::byModel_, so
     // a host with several documents open can ask about any of them.
-    std::unordered_map<std::string, Selection> byModel_;
+    std::unordered_map<std::string, CharacterDress> byModel_;
 };
 
 } // namespace whiteout::flakes::renderer::profiles::wow

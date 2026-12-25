@@ -18,7 +18,8 @@
 #include "ui/ui_metrics.h"
 #include "ui/workspace_layout.h"
 #include "ui/workspaces/animations/tvanim_window.h"
-#include "ui/workspaces/preview/d4_wardrobe_kit.h"
+#include "ui/workspaces/preview/body_panel.h"
+#include "ui/workspaces/preview/wardrobe_kit.h"
 
 #include <algorithm>
 #include <cmath>
@@ -36,8 +37,8 @@ f32 InspectorWidth(const ViewerApp& app) {
     // Every editing workspace has a panel, as wide as the user left it.
     if (state.mode == ViewerMode::Edit && state.workspace != Workspace::Preview)
         return DockedPanelWidth(state.workspace);
-    // Preview's is the Diablo IV wardrobe, while it is open.
-    return D4InventoryPanelUp(app) ? DockedPanelWidth(Workspace::Preview) : 0.0f;
+    // Preview's is the wardrobe, while it is open.
+    return WardrobeUp(app) ? DockedPanelWidth(Workspace::Preview) : 0.0f;
 }
 
 f32 LeftPanelWidth(const ViewerApp& app) {
@@ -47,8 +48,8 @@ f32 LeftPanelWidth(const ViewerApp& app) {
                     app.Playback().FocusActor();
     if (up)
         return DockedLeftPanelWidth(app);
-    if (D4BodyPanelUp(app))
-        return DockedLeftPanelWidth(app, LeftPanel::D4Body);
+    if (BodyPanelUp(app))
+        return DockedLeftPanelWidth(app, LeftPanel::Body);
     // Or the Animations workspace's TVAnim Editor, while it is open.
     return TvAnimWindowUp(app) ? DockedLeftPanelWidth(app, LeftPanel::TvAnim) : 0.0f;
 }

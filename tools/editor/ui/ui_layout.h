@@ -37,7 +37,7 @@ struct Rect {
 f32 ChromeTop(const ViewerApp& app);
 
 /// What the right-edge panel takes off the view — the Nodes inspector, the
-/// Materials panel, the Animations panel or Preview's Diablo IV wardrobe,
+/// Materials panel, the Animations panel or Preview's wardrobe,
 /// which share one frame — at the
 /// width the user dragged it to, and zero while none is up, or while it floats
 /// or is minimized (ui/workspace_layout.h).

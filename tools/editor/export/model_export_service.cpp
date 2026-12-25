@@ -930,9 +930,9 @@ ExportOutcome ModelExportService::ExportWem(const std::filesystem::path& outPath
     options.artTier = service_.EffectiveArtTier();
     // A `.wem` has nowhere else to say it.
     options.bakePhysics = true;
-    // A Diablo IV character's dyes, skin and hair are no map of the game's:
-    // they go beside the file as pictures.
-    options.composedMedia = options.recolouredMediaOnly = IsD4Source(actor);
+    // The colour of a Diablo II item, and a Diablo IV character's dyes, skin
+    // and hair, are no map of the game's: they go beside the file as pictures.
+    options.composedMedia = options.recolouredMediaOnly = true;
     io::WemExportResult exported = io::ExportModelToWem(*source, service_.Scene().ActiveContentProvider(), options);
     if (!exported.ok()) {
         outcome.error = exported.error;
@@ -1105,7 +1105,10 @@ ExportRun ModelExportService::PrepareGltf(const std::filesystem::path& outPath, 
 }
 
 ExportOutcome ModelExportService::ExportObj(const std::filesystem::path& outPath, const ObjExportOptions& options) {
-    return PrepareObj(outPath, options)({});
+    ObjExportOptions posed = options;
+    if (!posed.pose)
+        posed.pose = UnaskedPose();
+    return PrepareObj(outPath, posed)({});
 }
 
 ExportRun ModelExportService::PrepareObj(const std::filesystem::path& outPath, const ObjExportOptions& options) {
@@ -1181,7 +1184,10 @@ ExportRun ModelExportService::PrepareFbx(const std::filesystem::path& outPath, c
 }
 
 ExportOutcome ModelExportService::ExportPrint(const std::filesystem::path& outPath, const PrintExportOptions& options) {
-    return PreparePrint(outPath, options)({});
+    PrintExportOptions posed = options;
+    if (!posed.pose)
+        posed.pose = UnaskedPose();
+    return PreparePrint(outPath, posed)({});
 }
 
 bool ModelExportService::PrintRequestFor(const std::filesystem::path& outPath, const PrintExportOptions& options,
@@ -1248,8 +1254,10 @@ void ModelExportService::GatherPrintChildren(const model::Actor& actor, const Pr
     std::vector<std::string> skinned;
     std::vector<std::string> offPose;
 #if WDX_ENABLE_M2
-    // A map object's document carries its doodads already.
-    if (dynamic_cast<const io::WmoModelAdapter*>(actor.animation.Source().get()))
+    // A map object's document carries its doodads already, and a character's
+    // what it wears.
+    if (dynamic_cast<const io::WmoModelAdapter*>(actor.animation.Source().get()) ||
+        dynamic_cast<const io::M2ModelAdapter*>(actor.animation.Source().get()))
         return;
 #endif
     const Matrix44f toFocus = Matrix44f::inverse(actor.ScaledWorldTransform());
@@ -1381,6 +1389,18 @@ ExportRun ModelExportService::PreparePrint(const std::filesystem::path& outPath,
         }
         return outcome;
     };
+}
+
+bool ModelExportService::CarriesModels() const {
+#if WDX_ENABLE_M2
+    const model::Actor* actor = playback_.FocusActor();
+    const auto* m2 = actor ? dynamic_cast<const io::M2ModelAdapter*>(actor->animation.Source().get()) : nullptr;
+    return m2 && std::ranges::any_of(m2->WornModels(), [](const io::M2ModelAdapter::Worn& worn) {
+               return !worn.onSkeleton && worn.attachment.has_value();
+           });
+#else
+    return false;
+#endif
 }
 
 std::optional<ExportPose> ModelExportService::CurrentPose() const {

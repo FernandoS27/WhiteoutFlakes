@@ -133,7 +133,7 @@ void SetOwParts(renderer::RenderService& renderer, Actors spawned, const cli::An
 std::shared_ptr<const io::D4PlayerDesc> D4OutfitFor(renderer::RenderService& renderer, const cli::AnimScenario& anim,
                                                     const std::filesystem::path& model) {
 #if WDX_ENABLE_D4
-    if (anim.d4Outfit.empty())
+    if (anim.outfit.empty())
         return nullptr;
     // A storage path (`base:meta\Actor\barbarianM.acr`): the actor is its stem.
     std::string name = io::PathToUtf8(model);
@@ -143,15 +143,15 @@ std::shared_ptr<const io::D4PlayerDesc> D4OutfitFor(renderer::RenderService& ren
     const sno::TocEntry* e = game ? game->find(sno::SnoGroup::Actor, name) : nullptr;
     const auto actor = e ? game->actor(e->snoId) : std::nullopt;
     if (!actor) {
-        std::cerr << "[dtrace] --d4-outfit: no Diablo IV actor named '" << name << "'" << std::endl;
+        std::cerr << "[dtrace] --outfit: no Diablo IV actor named '" << name << "'" << std::endl;
         return nullptr;
     }
     std::vector<std::string> issues;
     auto outfit =
-        std::make_shared<const io::D4PlayerDesc>(io::D4PlayerDesc::Parse(*game, *actor, anim.d4Outfit, &issues));
+        std::make_shared<const io::D4PlayerDesc>(io::D4PlayerDesc::Parse(*game, *actor, anim.outfit, &issues));
     for (const std::string& issue : issues)
-        std::cerr << "[dtrace] --d4-outfit: " << issue << std::endl;
-    std::cout << "[dtrace] scenario: outfit " << anim.d4Outfit << std::endl;
+        std::cerr << "[dtrace] --outfit: " << issue << std::endl;
+    std::cout << "[dtrace] scenario: outfit " << anim.outfit << std::endl;
     return outfit;
 #else
     (void)renderer;

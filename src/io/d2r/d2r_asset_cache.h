@@ -26,6 +26,7 @@
 namespace whiteout::models::d2r {
 class AnimationSet;
 struct ModelFile;
+struct ItemTransforms;
 struct MonsterAliases;
 struct Skeleton;
 struct StateMachine;
@@ -74,6 +75,9 @@ public:
     /// @brief `data/hd/character/monsters.json`, kept once read; null when the
     ///        storage does not ship it.
     const models::d2r::MonsterAliases* Monsters();
+    /// @brief `data/hd/global/palette/itemtransforms.json`, what each colour
+    ///        does to an item; kept once read, null when it is not shipped.
+    std::shared_ptr<const models::d2r::ItemTransforms> ItemTransforms();
 
     /// @brief A hair material's lighting table (its `ReflectanceTexture`) with
     ///        the mips the game builds for @p selfShadowing; null when it is
@@ -99,6 +103,7 @@ private:
     std::unordered_map<std::string, std::shared_ptr<const models::d2r::AnimationSet>> animations_;
     std::unordered_map<std::string, std::shared_ptr<const D2rHairTable>> hairTables_;
     std::shared_ptr<const models::d2r::MonsterAliases> monsters_;
+    std::shared_ptr<const models::d2r::ItemTransforms> itemTransforms_;
 };
 
 } // namespace whiteout::flakes::io

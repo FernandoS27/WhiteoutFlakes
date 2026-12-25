@@ -394,6 +394,11 @@ void D2rAnimation::SetClipChoice(i32 sequence, i32 choice) {
     ++generation_;
 }
 
+void D2rAnimation::TakeChoices(const D2rAnimation& other) {
+    if (machine_ == other.machine_)
+        clipChoice_ = other.clipChoice_;
+}
+
 f32 D2rAnimation::Duration(ClipId id) const {
     return sets_[id.set].clips->clips()[id.clip].duration;
 }

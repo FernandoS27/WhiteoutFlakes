@@ -188,6 +188,8 @@ public:
         /// The same in one of the install's languages ("deDE"); nothing when
         /// it has none of the file in it. Empty where a storage has no such reads.
         std::function<std::optional<std::vector<u8>>(const std::string& path, const std::string& locale)> readLocale;
+        /// The same by fileDataID; nothing from a storage without them.
+        std::function<std::optional<std::vector<u8>>(u32 fileId)> readId;
     };
     /// @brief @p game's install as this provider has it configured, opened
     ///        when it is not yet. Safe from any thread.

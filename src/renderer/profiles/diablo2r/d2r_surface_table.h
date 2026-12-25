@@ -12,7 +12,10 @@
 #include "core/surface_vocabulary.h"
 #include "whiteout/flakes/types.h"
 
+#include <whiteout/models/d2r/item_colour.h>
+
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -57,6 +60,9 @@ struct D2rSurface {
     /// ModelInstanceTracking): the effect's emitter; -1 for the model's own.
     i32 fxEffect = -1;
     D2rHairSurface hair;
+    /// A player's item: the colour it has, and the map that says where.
+    i32 mask = -1;
+    std::optional<::whiteout::models::d2r::ColorTransform> tint;
     /// A hair surface's blended twin, appended after the geosets' own: the
     /// strands the cut drops, drawn as the game's ALPHA_BLEND hair program
     /// draws them. -1 for none; `hairFringe` marks the twin itself.
@@ -89,5 +95,8 @@ private:
 /// @brief One surface per geoset of @p adapter, in geoset order, then each
 ///        hair surface's blended twin.
 std::unique_ptr<D2rSurfaceTable> BuildD2rSurfaceTable(const io::D2rModelAdapter& adapter);
+
+/// @brief Give @p table's surfaces the colours @p adapter's items have now.
+void RefreshD2rTints(D2rSurfaceTable& table, const io::D2rModelAdapter& adapter);
 
 } // namespace whiteout::flakes::renderer::profiles::diablo2r

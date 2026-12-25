@@ -165,10 +165,10 @@ f32 Dot(const Vector3f& a, const Vector3f& b) {
     return a.x * b.x + a.y * b.y + a.z * b.z;
 }
 
-// Actor_PickWeightedLookIndex (0x710060A010), with a fixed seed. The engine
-// hashes a per-instance seed; a viewer that re-randomised on every reload would
-// be unreproducible, and the census says the pick almost never has a choice
-// anyway (weight 0 x 140,044 against 100 x 13,071).
+// Actor_PickWeightedLookIndex (0x710060A010, retail 0xAF1300), with a fixed
+// seed. The engine hashes a per-instance seed; a viewer that re-randomised on
+// every reload would be unreproducible, and the census says the pick almost
+// never has a choice anyway (weight 0 x 140,044 against 100 x 13,071).
 u32 PickWeightedLook(const d3n::Actor& actor, const d3n::Appearances& app) {
     const d3n::WeightedLook* looks[8] = {&actor.tLook0, &actor.tLook1, &actor.tLook2,
                                          &actor.tLook3, &actor.tLook4, &actor.tLook5,
@@ -176,24 +176,26 @@ u32 PickWeightedLook(const d3n::Actor& actor, const d3n::Appearances& app) {
     i32 total = 0;
     for (const auto* l : looks)
         total += (std::max)(0, l->nWeight);
-    if (total <= 0)
-        return 0;
 
     // Fixed seed: the appearance's own id, so two spawns of one actor agree and
     // two different actors sharing an appearance do too.
     const u32 r = static_cast<u32>(app.dwSnoId) % static_cast<u32>(total + 1);
+    // The first when none has a weight: the Ghost Queen's wings name theirs so.
+    const d3n::WeightedLook* picked = looks[0];
     i32 acc = 0;
     for (const auto* l : looks) {
-        acc += (std::max)(0, l->nWeight);
+        if (l->nWeight <= 0)
+            continue;
+        acc += l->nWeight;
         if (static_cast<i32>(r) <= acc) {
-            // Appearance_FindLookIndex: a linear scan of arLooks by name.
-            for (usize i = 0; i < app.arLooks.size(); ++i) {
-                if (EqualCi(app.arLooks[i].szName, l->szName))
-                    return static_cast<u32>(i);
-            }
-            return 0;
+            picked = l;
+            break;
         }
     }
+    // Actor_GetDefaultLookIndex: a linear scan of arLooks by name.
+    for (usize i = 0; i < app.arLooks.size(); ++i)
+        if (EqualCi(app.arLooks[i].szName, picked->szName))
+            return static_cast<u32>(i);
     return 0;
 }
 
@@ -825,33 +827,104 @@ std::vector<SkinWeightData> D3ModelAdapter::GetSkinWeights() {
 // Animation
 // ---------------------------------------------------------------------------
 
+namespace {
+
+using ClassMap = std::vector<d3n::AnimSetTagMapEntry> d3n::AnimSet::*;
+/// In the engine's order of weapon classes (`sub_ABD8B0`'s answers).
+constexpr ClassMap kClassMaps[] = {
+    &d3n::AnimSet::tmHth,
+    &d3n::AnimSet::tm1HSwing,
+    &d3n::AnimSet::tm1HThrust,
+    &d3n::AnimSet::tm2HSwing,
+    &d3n::AnimSet::tm2HThrust,
+    &d3n::AnimSet::tmStaff,
+    &d3n::AnimSet::tmBow,
+    &d3n::AnimSet::tmXBow,
+    &d3n::AnimSet::tmWand,
+    &d3n::AnimSet::tmDualWield,
+    &d3n::AnimSet::tmHthWithOrb,
+    &d3n::AnimSet::tm1HSwingWithOrb,
+    &d3n::AnimSet::tm1HThrustWithOrb,
+    &d3n::AnimSet::tmDualWieldSwordFist,
+    &d3n::AnimSet::tmDualWieldFistFist,
+    &d3n::AnimSet::tm1HFist,
+    &d3n::AnimSet::tm2HAxeMace,
+    &d3n::AnimSet::tmHandXBow,
+    &d3n::AnimSet::tmWandWithOrb,
+    &d3n::AnimSet::tm1HSwingWithShield,
+    &d3n::AnimSet::tm1HThrustWithShield,
+    &d3n::AnimSet::tmHthWithShield,
+    &d3n::AnimSet::tm2HSwingWithShield,
+    &d3n::AnimSet::tm2HThrustWithShield,
+    &d3n::AnimSet::tmStaffWithShield,
+    &d3n::AnimSet::tm2HFlail,
+    &d3n::AnimSet::tm2HFlailWithShield,
+    &d3n::AnimSet::tmOnHorse,
+};
+
+} // namespace
+
 void D3ModelAdapter::BindAnimations(D3SnoCache& cache, std::shared_ptr<const d3n::AnimSet> animSet,
                                      bool lazy) {
     cache_ = &cache;
     animSet_ = std::move(animSet);
     lazyClips_ = lazy;
+    BuildClips();
+}
+
+bool D3ModelAdapter::SetWeaponClass(i32 weaponClass) {
+    if (weaponClass >= static_cast<i32>(std::size(kClassMaps)))
+        weaponClass = -1;
+    if (weaponClass == weaponClass_)
+        return false;
+    weaponClass_ = weaponClass;
+    BuildClips();
+    return true;
+}
+
+bool D3ModelAdapter::HasWeaponClass(i32 weaponClass) const {
+    if (!animSet_ || weaponClass < 0 || weaponClass >= static_cast<i32>(std::size(kClassMaps)))
+        return false;
+    const auto& map = (*animSet_).*kClassMaps[weaponClass];
+    return std::any_of(map.begin(), map.end(), [](const auto& e) { return e.snoAnim.valid(); });
+}
+
+void D3ModelAdapter::BuildClips() {
     clips_.clear();
     sequences_.clear();
+    lapMarks_.clear();
     if (!animSet_)
         return;
+    D3SnoCache& cache = *cache_;
 
-    // The core tag map only. Without a gameplay ACD there is no weapon class,
-    // so the 28 weapon-class maps are not resolved here; they are additional
-    // named groups a host can select and they land with the UI half of the tag
-    // table. A tag the set does not map falls through to its base set
-    // (`AnimSet_ResolveAnimByTag` @0x710060C5D0 recurses into +12), so the
-    // base's tags follow the set's own; 378 of 3,212 shipped sets name one.
-    std::vector<d3n::AnimSetTagMapEntry> entries;
-    std::unordered_set<i32> mapped;
+    // The core tag map, a tag to a clip. A tag the set does not map falls
+    // through to its base set (`AnimSet_ResolveAnimByTag` @0x710060C5D0
+    // recurses into +12), so the base's tags follow the set's own; 378 of 3,212
+    // shipped sets name one. A weapon class's map goes before the core one of
+    // the same set.
+    std::vector<d3n::AnimSetTagMapEntry> entries, held;
+    std::unordered_map<i32, usize> mapped;
+    std::unordered_set<i32> heldTags;
     std::shared_ptr<const d3n::AnimSet> set = animSet_;
     for (i32 depth = 0; set && depth < 8; ++depth) {
+        if (weaponClass_ >= 0)
+            for (const auto& entry : (*set).*kClassMaps[weaponClass_])
+                if (entry.snoAnim.valid() && !mapped.contains(entry.dwTagId) && heldTags.insert(entry.dwTagId).second)
+                    held.push_back(entry);
         for (const auto& entry : set->tCoreTagMap) {
-            if (entry.snoAnim.valid() && mapped.insert(entry.dwTagId).second)
+            if (entry.snoAnim.valid() && mapped.emplace(entry.dwTagId, entries.size()).second)
                 entries.push_back(entry);
         }
         if (!set->snoBaseAnimSet.valid() || set->snoBaseAnimSet.id == set->dwSnoId)
             break;
         set = cache.AnimSet(set->snoBaseAnimSet.id);
+    }
+    for (const auto& entry : held) {
+        const auto [it, only] = mapped.emplace(entry.dwTagId, entries.size());
+        if (only)
+            entries.push_back(entry);
+        else
+            entries[it->second] = entry;
     }
     clips_.reserve(entries.size());
     std::unordered_set<std::string> taken;

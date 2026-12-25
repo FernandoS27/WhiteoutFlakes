@@ -35,6 +35,11 @@ void BakeD3Glow(::whiteout::models::wem::Document& document, io::IContentProvide
                 std::map<u32, BakedTexture>& baked,
                 ::whiteout::models::wem::Diagnostics& diagnostics);
 
+/// Give each piece that wears another look than the model's (a dressed
+/// character's armour, `lookOverride`) a slot of its own that shows it: a
+/// target has one look, the model's.
+void SettleD3Looks(::whiteout::models::wem::Document& document);
+
 /// Bake each dyed piece's recolour into its diffuse, as the `herotint`
 /// programs run it: `lerp(albedo, ramp(mask.x, row), mask.z)`, the mask the
 /// material's type-54 map and the row the section's `dye` (2..22). The dyed

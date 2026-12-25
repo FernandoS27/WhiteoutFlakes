@@ -2989,11 +2989,11 @@ exit: 0
 dump:
   anim.d3Equip=7:Pants
   mdxPath=model.app
-=== d3-equip-8=Out
-argv: model.app	--d3-equip	8=Out
+=== d3-equip-10=Out
+argv: model.app	--d3-equip	10=Out
 exit: 0
 out:
-  [dtrace] --d3-equip: bad slot '8'
+  [dtrace] --d3-equip: bad slot '10'
   backend=1
   backendFromCli=0
   wgpuBackend=
@@ -3539,8 +3539,8 @@ argv: model.app	--d3-dye	bogus=3
 exit: 0
 dump:
   mdxPath=model.app
-=== d3-dye-9=1
-argv: model.app	--d3-dye	9=1
+=== d3-dye-10=1
+argv: model.app	--d3-dye	10=1
 exit: 0
 dump:
   mdxPath=model.app

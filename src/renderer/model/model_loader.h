@@ -23,25 +23,22 @@
 // host naming a profile by integer.
 #include <whiteout/models/wem/profile.h>
 #if WDX_ENABLE_M2
-// Included rather than forward-declared: SpawnWowSkinnedModels takes its
-// nested SkinnedModel by reference, which needs the definition.
 #include "io/wow/bone_wind_table.h"
 #include "io/wow/animation_data_table.h"
 #include "io/wow/light_tables.h"
 #include "io/wow/wind_settings_table.h"
-#include "renderer/profiles/wow/wow_character_appearance.h"
 #endif
 #if WDX_ENABLE_D3
 #include "io/d3/d3_item_registry.h"
 #include "io/d3/d3_sno_cache.h"
-// Included rather than forward-declared for WowCharacterAppearance's reason:
-// the accessor hands out a reference and callers reach through it.
+// Included rather than forward-declared: the accessor hands out a reference and callers reach through it.
 #include "renderer/profiles/diablo3/d3_character_appearance.h"
 #endif
 
 #include <map>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <tuple>
@@ -73,6 +70,7 @@ class WmoModelAdapter;
 class D3ModelAdapter;
 class D2rAssetCache;
 class D2rModelAdapter;
+struct D2rOutfit;
 class D4AssetCache;
 class OwAssetCache;
 class OwModelAdapter;
@@ -81,8 +79,16 @@ struct D4PlayerDesc;
 struct WemDocument;
 struct WemSourceResult;
 } // namespace whiteout::flakes::io
+namespace whiteout::flakes::io {
+struct M2ComposedTexture;
+namespace wow {
+struct WornModel;
+}
+} // namespace whiteout::flakes::io
 namespace whiteout::flakes::renderer::profiles::wow {
+class WowCharacterAppearance;
 class WowReplaceableTextures;
+struct CharacterDress;
 } // namespace whiteout::flakes::renderer::profiles::wow
 namespace whiteout::flakes::renderer::profiles::sc2_heroes {
 class Sc2LightRigs;
@@ -95,11 +101,18 @@ class D2rUnitAppearance;
 namespace whiteout::flakes::renderer::animation {
 struct SkinningData;
 }
+namespace whiteout::flakes::renderer::assets {
+class AssetPreload;
+}
 
 namespace whiteout::flakes::renderer::model {
 
 struct Actor;
+struct D2rRestyle; // d2r_restyle.h
 struct D4Restyle; // d4_restyle.h
+struct WowRestyle; // wow_restyle.h
+struct WowWornModel;
+struct WowWornRead;
 struct ModelTemplate;
 struct SharedGeometry;
 enum class ActorRole : u8;
@@ -250,10 +263,12 @@ public:
     // is parsed straight into an adapter — so it links a SpawnUnitFromSource
     // actor into the tree instead of staging one.
     /// Hang @p source on @p parent's attachment with id @p attachmentId, the
-    /// way the game hangs an item on an `.m2` attachment. Null when the parent
-    /// has no such attachment or the spawn fails; a model already there is
-    /// replaced.
-    Actor* AttachChild(Actor& parent, i32 attachmentId, std::shared_ptr<IModelSource> source);
+    /// way the game hangs an item on an `.m2` attachment, or at its origin.
+    /// Null when the parent has no such attachment or the spawn fails. @p pose
+    /// goes between it and the place; @p mirrored says that it turns the
+    /// model's winding round.
+    Actor* AttachChild(Actor& parent, std::optional<i32> attachmentId, std::shared_ptr<IModelSource> source,
+                       const Matrix44f& pose = Matrix44f::identity(), bool mirrored = false);
     Actor* SpawnChildFromSource(Actor& parent, ActorRole role, std::shared_ptr<IModelSource> source,
                                 u32 forceHandle = 0);
 
@@ -318,8 +333,9 @@ public:
     /// first time an `.m2` loads through a provider.
     io::wow::AnimationDataTable& WowAnimationData();
 
-    // Re-dress an already-spawned `.m2` in place: runs the same two passes the
-    // spawn does against the actor's own adapter and re-stages its textures.
+    // Re-dress an already-spawned `.m2` in place, at once: runs the same two
+    // passes the spawn does against the actor's own adapter, re-stages its
+    // textures and changes the models it wears.
     //
     // Nothing else about the actor moves — same handle, same sequence, same
     // cursor — so a host can step "Hair Style" without the document reloading
@@ -331,6 +347,19 @@ public:
     // False when the handle is dead or the actor was not spawned from an `.m2`,
     // which is a caller's cue to fall back to a reload.
     bool RestyleWowModel(u32 actorHandle, const ContentRef& ref);
+
+    /// @brief Read what character @p handle, spawned from @p ref, is in
+    ///        @p dress, with the models and textures it lacks, and show nothing
+    ///        of it yet. Null for any other actor.
+    std::unique_ptr<WowRestyle> PrepareWowRestyle(u32 handle, const ContentRef& ref,
+                                                  const profiles::wow::CharacterDress& dress);
+    /// @brief Whether every texture of @p next arrived, or cannot be read.
+    bool WowRestyleReady(const WowRestyle& next) const;
+    /// @brief Put @p next on the actor where it stands. False when it is gone.
+    bool ApplyWowRestyle(u32 handle, WowRestyle& next);
+    /// @brief The models character @p handle has on now, the body's own second
+    ///        ones among them.
+    std::vector<WowWornModel> WowWornModels(u32 handle) const;
 
     /// @brief World map object @p actorHandle's doodad sets besides set 0,
     ///        which is always on. Empty for a dead handle or another format.
@@ -421,6 +450,18 @@ public:
     /// the same reason (the document's pose and the camera's framing are not a
     /// function of what the character is wearing).
     bool RestyleD3Model(u32 actorHandle);
+    /// A model an outfit hung on @ref D3WornModels's actor.
+    struct D3WornModel {
+        i32 visualSlot = 0;    ///< native::EVisualSlot
+        std::string hardpoint; ///< Of the wearer's
+        u32 actor = 0;         ///< Its handle
+    };
+    /// @brief The helm, shoulders and weapons @p actorHandle wears now.
+    std::vector<D3WornModel> D3WornModels(u32 actorHandle) const;
+    /// @brief Hold its weapons another way (`D3ModelAdapter::SetWeaponClass`):
+    ///        the tag it plays goes on, with the new class's clip. False when
+    ///        it already does, or is no D3 actor.
+    bool SetD3WeaponClass(u32 actorHandle, i32 weaponClass);
 
     /// @brief The `.acr` @p snoActor, spawned as a child of @p parent riding
     ///        one of its bones.
@@ -440,9 +481,11 @@ public:
 
     /// @p detached places the child at the hardpoint once and leaves it there
     ///  (trigger type 25) instead of riding the bone. It plays animation tag
-    ///  @p animTag, the event's, where its set maps one.
+    ///  @p animTag, the event's, where its set maps one. @p own gives it a
+    ///  drawable no other actor shares: a worn item, dyed for its wearer.
     Actor* SpawnD3ChildActor(Actor& parent, i32 snoActor, i32 bone, const Matrix44f& offset,
-                             bool detached = false, f32 scale = 1.0f, i32 animTag = 0x11000);
+                             bool detached = false, f32 scale = 1.0f, i32 animTag = 0x11000,
+                             bool own = false);
     /// io::d3::D3ActorExpiryFade for @p snoActor.
     f32 D3ActorFadeSeconds(i32 snoActor);
 
@@ -489,6 +532,19 @@ public:
     ///        gone, is not a unit, or carries other player items than its
     ///        unit's choices name: the host's cue to reload.
     bool RestyleD2rUnit(u32 actorHandle);
+
+    /// @brief Player @p handle dressed in @p outfit, read but not shown, as
+    ///        PrepareD4Restyle does it: an assembly for other items, else only
+    ///        what to tell the one there. @p pending is kept where its items
+    ///        are the ones wanted. Null when it is no player, or does not read.
+    std::unique_ptr<D2rRestyle> PrepareD2rRestyle(u32 handle, const io::D2rOutfit& outfit,
+                                                  std::unique_ptr<D2rRestyle> pending = nullptr);
+    /// @brief Whether every texture @p next waits for arrived, or cannot be read.
+    bool D2rRestyleReady(const D2rRestyle& next) const;
+    /// @brief @p next on actor @p handle, whose clip and clock go on. Every
+    ///        pointer to the old actor is stale after it. Null when the actor
+    ///        is gone or the spawn fails.
+    Actor* ApplyD2rRestyle(u32 handle, D2rRestyle& next);
 #endif
 #if WDX_ENABLE_OVERWATCH
     // Overwatch's looks, materials and catalog, shared by every actor. A host
@@ -575,19 +631,22 @@ private:
     // Wc3TableFor and its shading model is the scene's default, so stamping
     // Unlit on it here would take a WC3 model off the WC3 path.
     void FinishNativeActor(Actor& actor, const std::shared_ptr<IModelSource>& source);
+    /// @brief @p source, built as @p data, in actor @p handle's place and under
+    ///        its handle: where it stood, its clip and clock and speed carried
+    ///        over. Null when the actor is gone or the spawn fails.
+    Actor* ReplaceActor(u32 handle, const std::shared_ptr<IModelSource>& source, const ModelData& data);
+    /// @brief Whether each of @p textures arrived, or cannot be read.
+    bool PreloadLanded(const assets::AssetPreload& textures) const;
 
 #if WDX_ENABLE_M2
-    // Spawn the collections models @p wanted names as Skinned children of
-    // @p character, each showing only the geosets the appearance chose, and
-    // wearing the character's own composites. Destroys any it had already.
-    //
-    // These are where a Dracthyr's horns live: a separate `.m2` posed from the
-    // character's skeleton, because the character file declares no geoset for
-    // them at all. See profiles::wow::BindCollectionsPiece.
-    void SpawnWowSkinnedModels(
-        Actor& character, io::M2ModelAdapter& characterAdapter,
-        const std::vector<profiles::wow::WowCharacterAppearance::SkinnedModel>& wanted,
-        io::IContentProvider* provider);
+    /// One of the models @p sheets's character wears, read and dressed.
+    WowWornRead ReadWowWorn(const io::wow::WornModel& worn, const std::vector<io::M2ComposedTexture>& sheets);
+    /// Make character @p handle's worn models @p wanted: on its attachments, or
+    /// posed from its skeleton, where a Dracthyr's horns are (the character
+    /// file declares no geoset for them; profiles::wow::BindCollectionsPiece).
+    /// @p read holds those read already, by index. One it has on already stays.
+    void WearWowModels(u32 handle, io::M2ModelAdapter& character, const std::vector<io::wow::WornModel>& wanted,
+                       const std::vector<WowWornRead>* read = nullptr);
 #endif
 
 public:
@@ -698,14 +757,13 @@ private:
 #if WDX_ENABLE_D3
     std::unique_ptr<io::D3SnoCache> d3Cache_;
     std::unique_ptr<io::D3ItemRegistry> d3Items_;
-    /// One equipment child the outfit put on an actor. Keyed per focus actor:
-    /// the outfit is shared per appearance (the documented tradeoff), the
-    /// children are real scene actors and cannot be.
+    /// One equipment child the outfit put on an actor, by its wearer.
     struct D3EquipChild {
         i32 visualSlot = 0;
         i32 itemGbid = -1;
         i32 actorSno = -1;
         std::string hardpoint;
+        f32 scale = 1.0f;
         u32 child = 0;
     };
     std::unordered_map<u32, std::vector<D3EquipChild>> d3Equipment_;
@@ -770,6 +828,8 @@ private:
     // A null entry is a remembered failure: an emitter births every frame, and
     // re-reading a model that is not there would re-read it every frame.
     std::unordered_map<std::string, std::shared_ptr<io::M2ModelAdapter>> particleModels_;
+    /// What each character has on, by its actor.
+    std::unordered_map<u32, std::vector<WowWornModel>> wowWorn_;
 #endif
 #if WDX_ENABLE_M3
     std::unique_ptr<profiles::sc2_heroes::Sc2ModelCatalog> sc2Catalog_;

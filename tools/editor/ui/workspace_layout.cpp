@@ -111,7 +111,7 @@ f32 LeftWidthOf(const ViewerApp& app, LeftPanel which) {
     const f32 room = LeftRoom(app);
     const PanelState& panel = s_panels[IndexOf(which)];
     const f32 fresh =
-        which == LeftPanel::D4Body ? ImGui::GetMainViewport()->WorkSize.x * kBodyPanelShare : room * 0.5f;
+        which == LeftPanel::Body ? ImGui::GetMainViewport()->WorkSize.x * kBodyPanelShare : room * 0.5f;
     return ClampLeftWidth(panel.width > 0.0f ? panel.width : fresh, room);
 }
 

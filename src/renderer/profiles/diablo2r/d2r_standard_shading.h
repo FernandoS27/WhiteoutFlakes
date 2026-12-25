@@ -113,6 +113,8 @@ private:
         Vector4f params1; // .x albedo, .y normal, .z ORM bound; .w blended
         Vector4f params2; // hair: .x RootInfluence, .y HeightInfluence, .z Thickness, .w Diffuse
         Vector4f params3; // hair: .x Specular, .y HRT bound, .z flow bound, .w the blended twin
+        Vector4f params4; // .x an item's colour, `tint`
+        Vector4f tint[6]; // models::d2r::ColorTransform
     };
 
     struct PsoKey {

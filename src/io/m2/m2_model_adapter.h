@@ -270,6 +270,40 @@ public:
         return hasVisibleSet_ ? &visibleSections_ : nullptr;
     }
 
+    /// @brief Close the right or the left hand, whatever the body plays.
+    ///
+    /// 12.1 starts HandsClosed on the fingers' key bones when it puts a weapon
+    /// in a hand (`sub_1402EDFD0`), and each keeps a clock of its own from then.
+    void SetClosedHands(std::array<bool, 2> closed);
+    /// The sequence id a closed hand plays.
+    static constexpr u16 kHandsClosed = 15;
+    /// The finger bones that play it; what hangs from them follows.
+    const std::vector<i32>& ClosedFingers() const noexcept {
+        return closedFingers_;
+    }
+
+    /// A model that stands with this one: an item it wears or holds, a horn of
+    /// a character's own, what glows on a blade.
+    struct Worn {
+        std::shared_ptr<M2ModelAdapter> model;
+        std::string name;
+        /// Posed bone for bone from this one: by its bone, ours.
+        bool onSkeleton = false;
+        std::vector<i32> parentBone;
+        /// Else the id of our attachment it hangs at, or our origin, and the
+        /// frame between the two.
+        std::optional<i32> attachment;
+        Matrix44f pose = Matrix44f::identity();
+        bool mirrored = false; ///< @ref pose is a mirror too, across y.
+    };
+    /// @brief What it wears now, for an export: the actors are the loader's.
+    void SetWornModels(std::vector<Worn> worn) {
+        worn_ = std::move(worn);
+    }
+    const std::vector<Worn>& WornModels() const noexcept {
+        return worn_;
+    }
+
     /// @brief Fill blank texture slots with sheets built at load time.
     ///
     /// Keyed by `M2Texture::type`, like SetReplaceableTextures — but these
@@ -533,6 +567,11 @@ private:
     // The two above, joined: one flag per emitted mesh. Empty when no selection
     // is in force, which is what keeps Evaluate silent.
     std::vector<u8> geosetHidden_;
+    // SetClosedHands: the finger bones that play HandsClosed, and its place in
+    // sequenceTable_.
+    std::vector<i32> closedFingers_;
+    i32 handsClosed_ = -1;
+    std::vector<Worn> worn_;
     // Which entry of `skinProfiles` GetMeshes reads. Index 0 is the highest
     // detail level; the plan takes one LOD and no more.
     std::size_t profileIndex_ = 0;

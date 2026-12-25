@@ -57,6 +57,13 @@ void AnimationDriver::TakeOver(const AnimationDriver& from, i32 nowMs) {
     timeMs_ = playlist_.PrimaryTimeMs();
 }
 
+void AnimationDriver::RefreshSequences() {
+    if (!source_)
+        return;
+    sequences_ = source_->GetSequences();
+    playlist_.SetTransitionPolicy(source_->DefaultTransition());
+}
+
 void AnimationDriver::Play(std::string_view sequenceName) {
     for (i32 i = 0; i < (i32)sequences_.size(); ++i) {
         if (sequences_[i].name == sequenceName) {
