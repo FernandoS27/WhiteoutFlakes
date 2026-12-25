@@ -164,6 +164,12 @@ bool D4GameLights::Init(bool module) {
     td.format = gfx::Format::R32G32B32A32_FLOAT;
     const f32 one[4] = {1.0f, 1.0f, 1.0f, 1.0f};
     white_ = dev->CreateTexture(td, one);
+    td.format = gfx::Format::D32_FLOAT;
+    td.usage = gfx::TextureUsage::DepthStencil | gfx::TextureUsage::ShaderResource;
+    noCascade_ = dev->CreateTexture(td, nullptr);
+    if (auto* cmd = dev->GetImmediateContext(); cmd->BeginDepthSlicePass(noCascade_, 0, 1.0f, 0))
+        cmd->EndRenderPass();
+    td.usage = gfx::TextureUsage::ShaderResource;
     // `Hammersley1024`, texel i: (the radical inverse, (i + 0.5) / 1024).
     std::vector<f32> seq(2 * kHammersley);
     for (u32 i = 0; i < kHammersley; ++i) {
@@ -220,7 +226,7 @@ void D4GameLights::ReleaseGpu() {
     for (auto& [id, s] : samplers_)
         dev->Destroy(s);
     samplers_.clear();
-    for (gfx::TextureHandle* t : {&splitSum_, &hammersley_, &sky_, &environment_, &white_}) {
+    for (gfx::TextureHandle* t : {&splitSum_, &hammersley_, &sky_, &environment_, &white_, &noCascade_}) {
         dev->Destroy(*t);
         *t = gfx::TextureHandle::Invalid;
     }
@@ -497,7 +503,7 @@ bool D4GameLights::Draw(const D4GameGBuffer& gbuffer, const D4GameLightPrograms&
         case kSlotDepth: return depthCopy_;
         case kSlotProbe: return environment_;
         case kSlotSplitSum: return splitSum_;
-        case kSlotCascade: return frame.shadowMap != gfx::TextureHandle::Invalid ? frame.shadowMap : white_;
+        case kSlotCascade: return frame.shadowMap != gfx::TextureHandle::Invalid ? frame.shadowMap : noCascade_;
         default: return white_; // the cloud layers, which cb0[53].z = 0 skips
         }
     };

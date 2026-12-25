@@ -24,7 +24,8 @@ namespace whiteout::flakes::gfx::metal {
 
 namespace {
 
-u64 TextureBytes(const TextureDesc& desc) {
+// @p depth is a volume's, halved down its mips; 1 for every other texture.
+u64 TextureBytes(const TextureDesc& desc, u32 depth) {
     const u32 mipLevels = std::max(1u, static_cast<u32>(desc.mipLevels));
     const u32 layers = std::max(1u, static_cast<u32>(desc.arraySize));
     const u32 bpp = FormatBytesPerBlock(desc.format);
@@ -33,18 +34,22 @@ u64 TextureBytes(const TextureDesc& desc) {
     for (u32 layer = 0; layer < layers; ++layer) {
         u32 w = static_cast<u32>(desc.width);
         u32 h = static_cast<u32>(desc.height);
+        u32 d = depth;
         for (u32 mip = 0; mip < mipLevels; ++mip) {
             const u32 blocksW = block ? std::max(1u, (w + 3) / 4) : w;
             const u32 blocksH = block ? std::max(1u, (h + 3) / 4) : h;
-            total += static_cast<u64>(blocksW) * blocksH * bpp;
+            total += static_cast<u64>(blocksW) * blocksH * bpp * d;
             w = std::max(1u, w / 2);
             h = std::max(1u, h / 2);
+            d = std::max(1u, d / 2);
         }
     }
     return total;
 }
 
-void UploadInitialPixels(id<MTLTexture> tex, const TextureDesc& desc, const void* pixels) {
+// @p depth as TextureBytes': a volume's mip is its slices one after another.
+void UploadInitialPixels(id<MTLTexture> tex, const TextureDesc& desc, const void* pixels,
+                         u32 depth) {
     if (!pixels)
         return;
     const u32 mipLevels = std::max(1u, static_cast<u32>(desc.mipLevels));
@@ -56,6 +61,7 @@ void UploadInitialPixels(id<MTLTexture> tex, const TextureDesc& desc, const void
     for (u32 layer = 0; layer < layers; ++layer) {
         u32 w = desc.width;
         u32 h = desc.height;
+        u32 d = depth;
         for (u32 mip = 0; mip < mipLevels; ++mip) {
             const u32 blocksW = block ? std::max(1u, (w + 3) / 4) : w;
             const u32 blocksH = block ? std::max(1u, (h + 3) / 4) : h;
@@ -67,7 +73,7 @@ void UploadInitialPixels(id<MTLTexture> tex, const TextureDesc& desc, const void
             // rounds up to whole blocks internally. For BC mips smaller
             // than 4×4 we still pass the natural pixel extent (1×1, 2×2,
             // 4×4) and Metal handles the block-padding.
-            MTLRegion region = MTLRegionMake2D(0, 0, w, h);
+            MTLRegion region = MTLRegionMake3D(0, 0, 0, w, h, d);
             [tex replaceRegion:region
                    mipmapLevel:mip
                          slice:layer
@@ -75,9 +81,10 @@ void UploadInitialPixels(id<MTLTexture> tex, const TextureDesc& desc, const void
                    bytesPerRow:rowBytes
                  bytesPerImage:sliceBytes];
 
-            cursor += sliceBytes;
+            cursor += sliceBytes * d;
             w = std::max(1u, w / 2);
             h = std::max(1u, h / 2);
+            d = std::max(1u, d / 2);
         }
     }
 }
@@ -92,7 +99,8 @@ MTLTextureUsage ToMtlTextureUsage(TextureUsage u) {
 }
 
 TextureHandle InsertTexture(MetalDeviceState& state, id<MTLTexture> tex,
-                            const TextureDesc& desc, MTLPixelFormat fmt, bool ownsTexture) {
+                            const TextureDesc& desc, MTLPixelFormat fmt, bool ownsTexture,
+                            u32 depth = 1) {
     TextureEntry entry;
     entry.texture = tex;
     entry.format = fmt;
@@ -102,7 +110,7 @@ TextureHandle InsertTexture(MetalDeviceState& state, id<MTLTexture> tex,
     entry.arraySize = std::max(1, desc.arraySize);
     entry.ownsTexture = ownsTexture;
     entry.isDepth = IsDepthStencilFormat(fmt);
-    entry.byteSize = ownsTexture ? TextureBytes(desc) : 0;
+    entry.byteSize = ownsTexture ? TextureBytes(desc, depth) : 0;
     if (ownsTexture)
         state.gpuBytesAlloc.fetch_add(entry.byteSize, std::memory_order_relaxed);
     return static_cast<TextureHandle>(state.textures.Insert(std::move(entry)));
@@ -149,9 +157,49 @@ TextureHandle MetalDevice::CreateTexture(const TextureDesc& desc, const void* in
             tex.label = @"wf.tex";
 
         if (initialPixels)
-            UploadInitialPixels(tex, desc, initialPixels);
+            UploadInitialPixels(tex, desc, initialPixels, 1);
 
         return InsertTexture(state, tex, desc, mfmt, /*ownsTexture=*/true);
+    }
+}
+
+TextureHandle MetalDevice::CreateVolumeTexture(const VolumeTextureDesc& desc,
+                                               const void* initial) {
+    @autoreleasepool {
+        auto& state = *state_;
+        const MTLPixelFormat mfmt = ToMtlPixelFormat(desc.format);
+        // A storage volume is the native D3D12 programs' alone.
+        if (mfmt == MTLPixelFormatInvalid || IsDepthStencilFormat(mfmt) || desc.width <= 0 ||
+            desc.height <= 0 || desc.depth <= 0 || desc.storage)
+            return TextureHandle::Invalid;
+        const u32 depth = static_cast<u32>(desc.depth);
+        TextureDesc slice{};
+        slice.width = desc.width;
+        slice.height = desc.height;
+        slice.mipLevels = std::max(1, desc.mipLevels);
+        slice.format = desc.format;
+        if (desc.renderTarget)
+            slice.usage = TextureUsage::ShaderResource | TextureUsage::RenderTarget;
+
+        MTLTextureDescriptor* td = [[MTLTextureDescriptor alloc] init];
+        td.textureType = MTLTextureType3D;
+        td.pixelFormat = mfmt;
+        td.width = static_cast<NSUInteger>(desc.width);
+        td.height = static_cast<NSUInteger>(desc.height);
+        td.depth = depth;
+        td.mipmapLevelCount = static_cast<NSUInteger>(slice.mipLevels);
+        td.usage = ToMtlTextureUsage(slice.usage);
+        // Host-writable only where there is something to write, as CreateTexture's.
+        td.storageMode = initial ? MTLStorageModeShared : MTLStorageModePrivate;
+
+        id<MTLTexture> tex = [state.device newTextureWithDescriptor:td];
+        if (!tex)
+            return TextureHandle::Invalid;
+        if (state.validationRequested)
+            tex.label = @"wf.vol";
+
+        UploadInitialPixels(tex, slice, initial, depth);
+        return InsertTexture(state, tex, slice, mfmt, /*ownsTexture=*/true, depth);
     }
 }
 

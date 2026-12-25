@@ -37,6 +37,8 @@ public:
     bool SupportsMrtLoad() const override {
         return true;
     }
+    bool BeginDepthSlicePass(TextureHandle depth, u32 arraySlice, f32 clearDepth,
+                             u8 clearStencil) override;
     bool BeginColorSubresourcePass(const TextureHandle* colors, u32 colorCount, u32 mip,
                                    u32 slice, const f32 (*clearColors)[4]) override;
     void EndRenderPass() override;

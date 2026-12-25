@@ -132,8 +132,8 @@ public:
 
     /// @brief Whether this backend's bundles are staged (loads them once).
     bool Available();
-    /// @brief Whether every frame slot is built for this backend and the frame
-    ///        has run there (D3D12, Vulkan): the module can light and tone map
+    /// @brief Whether every frame slot is built for this backend and the device
+    ///        can run them (all but WebGPU's): the module can light and tone map
     ///        what it drew.
     bool FrameAvailable();
     /// @brief Release the bundles while the device is alive.

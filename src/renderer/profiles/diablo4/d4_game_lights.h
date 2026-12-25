@@ -165,8 +165,11 @@ private:
     gfx::TextureHandle environment_ = gfx::TextureHandle::Invalid;
     f32 environmentTurn_ = 0.0f;
     Vector3f environmentScale_{-1.0f, -1.0f, -1.0f};
-    /// 1 x 1 white: the cloud layers, and the cascade when there is no map.
+    /// 1 x 1 white: the cloud layers.
     gfx::TextureHandle white_ = gfx::TextureHandle::Invalid;
+    /// 1 x 1 at the far plane: the cascade when there is no map. A depth
+    /// texture, the only kind Metal and WebGPU compare against.
+    gfx::TextureHandle noCascade_ = gfx::TextureHandle::Invalid;
     /// b0, b1, b4 and b7, written once a light draw.
     gfx::BufferHandle cbStatic_ = gfx::BufferHandle::Invalid;
     gfx::BufferHandle cbCommon_ = gfx::BufferHandle::Invalid;

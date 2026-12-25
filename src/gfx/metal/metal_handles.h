@@ -191,6 +191,10 @@ struct PipelineEntry {
     MTLWinding winding = MTLWindingClockwise;
     // RasterizerDesc::depthClip: encoder state in Metal, set with the pipeline.
     MTLDepthClipMode depthClip = MTLDepthClipModeClip;
+    // RasterizerDesc's depth bias, encoder state as well.
+    f32 depthBias = 0.0f;
+    f32 slopeScaledDepthBias = 0.0f;
+    f32 depthBiasClamp = 0.0f;
     // Used by FlushBindings to pick the right indexing convention when
     // (eventually) emitting argument-buffer binds. Not consumed yet.
     bool hasFragment = false;

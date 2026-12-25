@@ -32,6 +32,7 @@ public:
     // ---- IGFXDevice ----
     BufferHandle CreateBuffer(const BufferDesc&, const void* initial) override;
     TextureHandle CreateTexture(const TextureDesc&, const void* initialPixels) override;
+    TextureHandle CreateVolumeTexture(const VolumeTextureDesc&, const void* initial) override;
     ShaderHandle CreateShader(ShaderStage, const void* bytecode, usize size) override;
     PipelineHandle CreateGraphicsPipeline(const GraphicsPipelineDesc&) override;
     PipelineHandle CreateComputePipeline(const ComputePipelineDesc&) override;

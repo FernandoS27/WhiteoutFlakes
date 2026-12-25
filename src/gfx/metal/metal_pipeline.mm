@@ -593,9 +593,10 @@ PipelineHandle MetalDevice::CreateGraphicsPipeline(const GraphicsPipelineDesc& d
         // and render pass means a pass with no depth attachment can
         // only consume a PSO whose depth attachment format is
         // Invalid; the renderer happily binds the same PSO into both
-        // pass types, so we keep two ready.
+        // pass types, so we keep two ready. A shadow caster's, with no
+        // colour, would be left with no attachment at all: no pass has none.
         id<MTLRenderPipelineState> psoColorOnly = nil;
-        if (depthFmt != MTLPixelFormatInvalid) {
+        if (depthFmt != MTLPixelFormatInvalid && desc.rtvFormat != Format::Unknown) {
             rpd.depthAttachmentPixelFormat = MTLPixelFormatInvalid;
             rpd.stencilAttachmentPixelFormat = MTLPixelFormatInvalid;
             if (state.validationRequested)
@@ -652,6 +653,9 @@ PipelineHandle MetalDevice::CreateGraphicsPipeline(const GraphicsPipelineDesc& d
         entry.winding =
             desc.rasterizer.frontCCW ? MTLWindingCounterClockwise : MTLWindingClockwise;
         entry.depthClip = desc.rasterizer.depthClip ? MTLDepthClipModeClip : MTLDepthClipModeClamp;
+        entry.depthBias = static_cast<f32>(desc.rasterizer.depthBias);
+        entry.slopeScaledDepthBias = desc.rasterizer.slopeScaledDepthBias;
+        entry.depthBiasClamp = desc.rasterizer.depthBiasClamp;
         entry.hasFragment = ps && ps->function;
         entry.phantomBufferIndices = std::move(phantomBufferIndices);
         entry.vertexSlotMask = vertexSlotMask;

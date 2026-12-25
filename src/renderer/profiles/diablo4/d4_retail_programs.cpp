@@ -102,9 +102,9 @@ bool D4RetailPrograms::FrameAvailable() {
     if (!Available())
         return false;
     const u8 backend = BackendBit();
-    // WebGPU and Metal have no volume textures yet and bind no shadow map as
-    // depth (P21's open items): their frame, and so their G-buffer, stays route A's.
-    if ((backend & (kD4RetailBackendD3D12 | kD4RetailBackendVulkan)) == 0)
+    // WebGPU has no volume textures yet (P21's open item): its frame, and so
+    // its G-buffer, stays route A's.
+    if (backend == kD4RetailBackendWebGPU)
         return false;
     bool any = false;
     for (const D4RetailSlot& s : kD4RetailSlots) {

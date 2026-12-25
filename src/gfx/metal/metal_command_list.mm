@@ -106,10 +106,12 @@ MetalCommandList::~MetalCommandList() = default;
 void MetalCommandList::BeginRenderPass(TextureHandle color, TextureHandle depth,
                                        const f32 clearColor[4], f32 clearDepth,
                                        u8 clearStencil) {
-    // The shadow pass calls with color=Invalid and clearColor=nullptr —
-    // memcpy from a null source would null-deref. Zero-init when null;
-    // the downstream MRT path skips the clear if the color handle is
-    // Invalid anyway.
+    // No colour is a depth-only pass, which comes with a null clearColor.
+    if (color == TextureHandle::Invalid) {
+        if (!BeginDepthSlicePass(depth, 0, clearDepth, clearStencil))
+            std::fprintf(stderr, "[gfx/metal] BeginRenderPass: no attachment available\n");
+        return;
+    }
     f32 clears[1][4] = {};
     if (clearColor)
         std::memcpy(clears[0], clearColor, sizeof(clears[0]));
@@ -301,6 +303,61 @@ void MetalCommandList::BeginLoadPass(const TextureHandle* colors, u32 colorCount
     }
 }
 
+bool MetalCommandList::BeginDepthSlicePass(TextureHandle depth, u32 arraySlice, f32 clearDepth,
+                                           u8 clearStencil) {
+    @autoreleasepool {
+        auto& state = device_.State();
+        auto* tex = state.textures.Get(static_cast<u64>(depth));
+        // arraySize counts a cube array's faces, as the attachment's slice does.
+        if (!tex || !tex->texture || !tex->isDepth ||
+            arraySlice >= static_cast<u32>(tex->arraySize))
+            return false;
+
+        FrameContext& frame = EnsureFrameOpen(state);
+        if (frame.computeEncoder) {
+            [frame.computeEncoder endEncoding];
+            frame.computeEncoder = nil;
+        }
+        if (frame.blitEncoder) {
+            [frame.blitEncoder endEncoding];
+            frame.blitEncoder = nil;
+        }
+
+        MTLRenderPassDescriptor* rpd = [MTLRenderPassDescriptor renderPassDescriptor];
+        rpd.depthAttachment.texture = tex->texture;
+        rpd.depthAttachment.slice = arraySlice;
+        rpd.depthAttachment.loadAction = MTLLoadActionClear;
+        rpd.depthAttachment.storeAction = MTLStoreActionStore;
+        rpd.depthAttachment.clearDepth = clearDepth;
+        if (HasStencilAspect(tex->format)) {
+            rpd.stencilAttachment.texture = tex->texture;
+            rpd.stencilAttachment.slice = arraySlice;
+            rpd.stencilAttachment.loadAction = MTLLoadActionClear;
+            rpd.stencilAttachment.storeAction = MTLStoreActionStore;
+            rpd.stencilAttachment.clearStencil = clearStencil;
+        }
+        frame.passHasDepth = true;
+
+        // The encoder's default viewport and scissor cover the attachment.
+        frame.renderEncoder = [frame.commandBuffer renderCommandEncoderWithDescriptor:rpd];
+        [frame.renderEncoder setStencilReferenceValue:stencilRef_];
+        if (frame.renderEncoder)
+            frame.renderEncoder.label =
+                [NSString stringWithFormat:@"wf.pass.depth:%p:%u", tex->texture, arraySlice];
+
+        for (auto& cb : pendingCBs_)
+            cb = {};
+        for (auto& sr : pendingSRVs_)
+            sr = {};
+        for (auto& sm : pendingSamplers_)
+            sm = {};
+        pendingVBs_ = {};
+        pendingVsStorage_ = {};
+        lastBoundPipeline_ = PipelineHandle::Invalid;
+        return frame.renderEncoder != nil;
+    }
+}
+
 bool MetalCommandList::BeginColorSubresourcePass(const TextureHandle* colors, u32 colorCount,
                                                  u32 mip, u32 slice,
                                                  const f32 (*clearColors)[4]) {
@@ -316,8 +373,13 @@ bool MetalCommandList::BeginColorSubresourcePass(const TextureHandle* colors, u3
             auto* tex = texs[i];
             if (!tex || !tex->texture || !tex->ownsTexture || tex->isDepth ||
                 !(tex->texture.usage & MTLTextureUsageRenderTarget) ||
-                mip >= static_cast<u32>(tex->mipLevels) ||
-                slice >= static_cast<u32>(tex->arraySize))
+                mip >= static_cast<u32>(tex->mipLevels))
+                return false;
+            // A volume's slices are its depth's, fewer down the mips.
+            const NSUInteger slices = tex->texture.textureType == MTLTextureType3D
+                                          ? std::max<NSUInteger>(1, tex->texture.depth >> mip)
+                                          : static_cast<NSUInteger>(tex->arraySize);
+            if (slice >= slices)
                 return false;
             const i32 w = std::max(1, tex->width >> mip);
             const i32 h = std::max(1, tex->height >> mip);
@@ -343,7 +405,10 @@ bool MetalCommandList::BeginColorSubresourcePass(const TextureHandle* colors, u3
             MTLRenderPassColorAttachmentDescriptor* ca = rpd.colorAttachments[i];
             ca.texture = texs[i]->texture;
             ca.level = mip;
-            ca.slice = slice;
+            if (texs[i]->texture.textureType == MTLTextureType3D)
+                ca.depthPlane = slice;
+            else
+                ca.slice = slice;
             ca.loadAction = clearColors ? MTLLoadActionClear : MTLLoadActionLoad;
             ca.storeAction = MTLStoreActionStore;
             if (clearColors)
@@ -495,6 +560,9 @@ void MetalCommandList::BindPipeline(PipelineHandle h) {
     [frame.renderEncoder setCullMode:pso->cull];
     [frame.renderEncoder setFrontFacingWinding:pso->winding];
     [frame.renderEncoder setDepthClipMode:pso->depthClip];
+    [frame.renderEncoder setDepthBias:pso->depthBias
+                           slopeScale:pso->slopeScaledDepthBias
+                                clamp:pso->depthBiasClamp];
 
     // Bind the zero buffer to every phantom-attribute index this PSO
     // declared. The phantom layouts use stepFunction=Constant, so the
