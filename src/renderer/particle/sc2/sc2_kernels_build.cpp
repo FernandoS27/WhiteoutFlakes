@@ -477,9 +477,10 @@ QuadResult ExpandQuad(const QuadInput& v, const QuadBatch& b,
     // corner's final position.
     const auto faceCamera = [&](const Vector3f& p, QuadCorner& c, bool useSign) {
         const f32 d = -vs::Dot3(p, c.normal);
-        const f32 dist = ((cam.eye.x * c.normal.x + cam.eye.y * c.normal.y) +
-                          cam.eye.z * c.normal.z) +
-                         1.0f * d;
+        const f32 dist = cam.parallel ? -vs::Dot3(cam.direction, c.normal)
+                                      : ((cam.eye.x * c.normal.x + cam.eye.y * c.normal.y) +
+                                         cam.eye.z * c.normal.z) +
+                                            1.0f * d;
         f32 sgn = 1.0f;
         if (useSign)
             sgn = dist > 0.0f ? 1.0f : (dist < 0.0f ? -1.0f : 0.0f);

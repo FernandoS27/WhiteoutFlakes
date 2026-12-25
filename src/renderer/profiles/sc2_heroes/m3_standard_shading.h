@@ -260,7 +260,7 @@ private:
     struct alignas(16) M3PassCb {
         Matrix44f view;
         Matrix44f projection;
-        Vector4f cameraPosWS;
+        Vector4f cameraPosWS; // Camera::SightOrigin
         Vector4f keyLightDir;      // .xyz direction the light travels
         Vector4f keyLightDiffuse;  // .rgb colour x multiplier
         Vector4f keyLightSpecular; // .rgb spec colour x multiplier (x rig HDR spec)

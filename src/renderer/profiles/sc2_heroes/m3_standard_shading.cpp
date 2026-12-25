@@ -19,6 +19,7 @@
 #include "renderer/physics/ground_plane.h"
 #include "renderer/render_pipeline.h"
 #include "renderer/render_service.h"
+#include "renderer/sc2/sc2_unproject.h"
 #include "renderer/sc2/sc2_world_vertex.h"
 #include "renderer/types.h"
 #include "sc2_light_rig.h"
@@ -372,7 +373,7 @@ Vector4f DisplaceParams(f32 strength, f32 fade, const Matrix44f& proj, f32 world
 struct alignas(16) MirrorBlurCb {
     Vector4f axis;      // .xy a tap step in UV, .z tan(angle) x the axis's scale, .w the clip epsilon
     Vector4f plane;     // the mirror plane in the mirror view's LH space
-    Vector4f unproject; // .xy 1/proj[0][0], 1/proj[1][1]
+    Vector4f unproject; // the mirror projection's Sc2Unproject
     Vector4f offsets[2];
     Vector4f weights[2];
     Vector4f centre;
@@ -969,8 +970,8 @@ void M3StandardShading::BlurMirror(gfx::IGFXCommandList* cmd, Mirror& mirror, us
             c->axis = {across ? 1.0f / static_cast<f32>(width) : 0.0f,
                        across ? 0.0f : 1.0f / static_cast<f32>(screenHeight), tanAngle * scale, epsilon};
             c->plane = plane;
-            c->unproject = {projLH.data[0][0] != 0.0f ? 1.0f / projLH.data[0][0] : 1.0f,
-                            projLH.data[1][1] != 0.0f ? 1.0f / projLH.data[1][1] : 1.0f, 0.0f, 0.0f};
+            const sc2::Sc2Unproject lens = sc2::Sc2UnprojectOf(projLH);
+            c->unproject = {lens.x, lens.y, lens.reach, 0.0f};
             for (int k = 0; k < 8; ++k) {
                 (&c->offsets[k / 4].x)[k % 4] = kernel.offsets[k];
                 (&c->weights[k / 4].x)[k % 4] = kernel.weights[k];
@@ -1110,6 +1111,10 @@ void M3StandardShading::DrawLensFlares(gfx::IGFXCommandList* cmd, const Matrix44
     const Vector4f axis = DepthCopyViewAxis(view, proj, cameraPos);
     const f32 worldScale = rs_.Pipeline().ActiveProfile().WorldScale();
     const Matrix44f viewProj = view * proj;
+    // An orthographic view has no depth in its w, and its eye stands further
+    // back than its zoom: a flare fades by the orbit's own distance there.
+    const bool parallel = proj.data[3][3] != 0.0f;
+    const Vector3f orbitEye = rs_.Pipeline().FrameCamera().GetOrbitSource();
     for (const auto& [handle, actor] : rs_.Scene().Actors().All()) {
         const auto* table =
             actor ? core::SurfaceTableCast<M3SurfaceTable>(actor->render.surfaceTable.get()) : nullptr;
@@ -1124,12 +1129,16 @@ void M3StandardShading::DrawLensFlares(gfx::IGFXCommandList* cmd, const Matrix44
             const f32 cx = p.x * m[0][0] + p.y * m[1][0] + p.z * m[2][0] + m[3][0];
             const f32 cy = p.x * m[0][1] + p.y * m[1][1] + p.z * m[2][1] + m[3][1];
             const f32 cw = p.x * m[0][3] + p.y * m[1][3] + p.z * m[2][3] + m[3][3];
-            if (cw <= 0.0f)
+            const f32 ahead = p.x * axis.x + p.y * axis.y + p.z * axis.z + axis.w;
+            if ((parallel ? ahead : cw) <= 0.0f)
                 continue; // behind the camera
+            const f32 depth = parallel ? (p.x - orbitEye.x) * axis.x + (p.y - orbitEye.y) * axis.y +
+                                             (p.z - orbitEye.z) * axis.z
+                                       : cw;
             sc2::Sc2LensFlareFrame frame;
             frame.ndcX = cx / cw;
             frame.ndcY = cy / cw;
-            frame.viewDepth = cw / (worldScale > 0.0f ? worldScale : 1.0f);
+            frame.viewDepth = depth / (worldScale > 0.0f ? worldScale : 1.0f);
             frame.aspect = static_cast<f32>(width) / static_cast<f32>(height);
             frame.intensity = st.intensity * actor->parentVisibility;
             frame.hdr = st.hdr;
@@ -1144,8 +1153,7 @@ void M3StandardShading::DrawLensFlares(gfx::IGFXCommandList* cmd, const Matrix44
                 b.atlas = actor->render.textures->Get(flare.atlas);
             if (flare.mask >= 0 && actor->render.textures)
                 b.mask = actor->render.textures->Get(flare.mask);
-            b.light = {frame.ndcX, frame.ndcY, p.x * axis.x + p.y * axis.y + p.z * axis.z + axis.w,
-                       sceneDepth != gfx::TextureHandle::Invalid ? 1.0f : 0.0f};
+            b.light = {frame.ndcX, frame.ndcY, ahead, sceneDepth != gfx::TextureHandle::Invalid ? 1.0f : 0.0f};
             batches.push_back(b);
         }
     }
@@ -1438,7 +1446,10 @@ void M3StandardShading::WritePassCb(M3PassCb& c, const Matrix44f& view, const Ma
     c = M3PassCb{};
     c.view = view.transpose();
     c.projection = proj.transpose();
-    c.cameraPosWS = {camPos.x, camPos.y, camPos.z, 0.0f};
+    // An orthographic view's lines of sight are parallel: the frame camera's
+    // direction, which a shadow caster's own light view does not have.
+    const Camera& camera = rs_.Pipeline().FrameCamera();
+    c.cameraPosWS = camera.IsOrthographic() ? camera.SightOrigin() : Vector4f{camPos.x, camPos.y, camPos.z, 1.0f};
     c.depthAxis = DepthCopyViewAxis(view, proj, camPos);
 
     // Authored in display space, and de-gamma'd only for a profile that shades

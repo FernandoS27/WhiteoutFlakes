@@ -6,6 +6,7 @@
 // with the AO into the (shadow colour, AO) mask the M3 material reads at t12.
 
 #include "gfx/gfx.h"
+#include "renderer/sc2/sc2_unproject.h"
 #include "whiteout/flakes/types.h"
 
 namespace whiteout::flakes::renderer::profiles::sc2_heroes {
@@ -26,9 +27,9 @@ Sc2ShadowFrame Sc2KeyShadowFrame(const Vector3f& center, f32 radius, const Vecto
 struct Sc2ScreenMaskView {
     /// The prepass's view space to the cascade's clip space.
     Matrix44f viewToShadow = Matrix44f::identity();
-    /// 1/proj[0][0] and 1/proj[1][1] of the prepass's (left-handed) projection.
-    f32 unprojectX = 1.0f;
-    f32 unprojectY = 1.0f;
+    /// Of the prepass's (left-handed) projection. An orthographic one's reach
+    /// is also what the blur's depth tolerance is a share of.
+    renderer::sc2::Sc2Unproject lens;
     bool shadows = false;
     bool ao = false;
     /// The kernel radius in shadow-map UV, and the depth bias.

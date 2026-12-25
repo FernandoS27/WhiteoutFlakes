@@ -3311,8 +3311,7 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
             return;
         WDX_GPU_ZONE(cmd, "Sc2ScreenMask");
         profiles::sc2_heroes::Sc2ScreenMaskView v;
-        v.unprojectX = proj.data[0][0] != 0.0f ? 1.0f / proj.data[0][0] : 1.0f;
-        v.unprojectY = proj.data[1][1] != 0.0f ? 1.0f / proj.data[1][1] : 1.0f;
+        v.lens = renderer::sc2::Sc2UnprojectOf(proj, FrameCamera().GetDistance());
         v.ao = impl_->frameSc2Ao_;
         v.shadows = impl_->frameSc2ShadowOn_;
         if (v.shadows) {
@@ -6316,6 +6315,7 @@ void RenderPipeline::RenderTransparentScene() {
 #if WDX_ENABLE_M3
         if (impl_->m3Shading_)
             streams.sc2 = &sc2Verts;
+        streams.parallelView = FrameCamera().IsOrthographic();
 #endif
         std::vector<particle::D4ParticleVertex> d4Verts;
 #if WDX_ENABLE_D4

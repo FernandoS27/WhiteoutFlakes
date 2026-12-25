@@ -10,6 +10,7 @@
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include "io/m2/m2_model_adapter.h"
 #include "renderer/camera.h"
@@ -151,7 +152,10 @@ wm2::Model OneEmitterModel() {
 } // namespace
 
 TEST_CASE("the depth copy measures along the camera's forward axis", "[wow][soft][depthcopy]") {
-    const Camera cam = Orbit();
+    const bool ortho = GENERATE(false, true);
+    INFO("orthographic " << ortho);
+    Camera cam = Orbit();
+    cam.SetOrthographic(ortho);
     const f32 aspect = 16.0f / 9.0f;
     const Matrix44f view = cam.GetViewMatrix();
     const Matrix44f proj = cam.ProjectionRH(aspect);

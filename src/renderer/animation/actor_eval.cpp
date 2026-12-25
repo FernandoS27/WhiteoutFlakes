@@ -859,7 +859,7 @@ void Actor::EvaluateAndApply(const ActorEvalContext& ctx) {
     if (ctx.scene)
         req.instanceSeed = ActorInstanceSeed(*this, ctx.scene->Actors());
     req.world = ScaledWorldTransform();
-    req.cameraPos = ctx.camPos;
+    req.cameraPos = ctx.billboardEye;
     req.view = ctx.view;
     FrameState fs = animation.Source()->Evaluate(req);
     if (facePose && render.skeleton)

@@ -63,7 +63,7 @@
   "alt.bar.view": "El menú de la primera placa: Perspectiva, Ortográfica y Cubo de vista.",
   "fig.bar.view": "Un modelo sin cámaras propias.",
   "m.perspective": "La cámara libre, que mueve el ratón.",
-  "m.orthographic": "La cámara libre sin punto de fuga: las líneas paralelas siguen paralelas, y las caras del Cubo de vista dan vistas exactas de frente, de lado y desde arriba. Para modelos de Warcraft III.",
+  "m.orthographic": "La cámara libre sin punto de fuga: las líneas paralelas siguen paralelas, y las caras del Cubo de vista dan vistas exactas de frente, de lado y desde arriba. Para modelos de Warcraft III y StarCraft II.",
   "m.cameras.name": "Las cámaras del modelo",
   "m.camera": "Cada una de las cámaras propias del modelo, por su nombre, debajo de Perspectiva. No aparecen cuando no tiene ninguna. Véase <a href=\"#cameras\">Cámaras del modelo</a>.",
   "m.viewcube": "Si se dibuja el Cubo de vista.",

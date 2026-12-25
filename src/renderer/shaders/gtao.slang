@@ -149,6 +149,9 @@ static const float PI = 3.14159265358979323846;
 // samples whose linearDepth is >= this value. Shared across main_ps,
 // denoise_ps, and temporal_ps so the value can't drift.
 static const float SKY_SENTINEL = 1.0e4;
+// Orthographic, the eye stands back by the subject's size, which puts a large
+// one past that: there it is what lies just under the clear itself (1e5).
+static const float SKY_SENTINEL_ORTHO = 9.0e4;
 
 // Decode the G-buffer normal. Despite the engine field being called
 // `normalWS`, hd_vs.slang transforms with `worldView` — the value the
@@ -169,6 +172,11 @@ float3 decodeNormalVS(float2 uv)
 bool isOrthographic()
 {
     return g_cb.proj[3][3] != 0.0;
+}
+
+float skyDepth()
+{
+    return isOrthographic() ? SKY_SENTINEL_ORTHO : SKY_SENTINEL;
 }
 
 // Reconstruct a view-space position from a screen UV + the corresponding
@@ -235,7 +243,7 @@ GtaoMainOut gtaoTrace<let SLICES : int, let STEPS : int>(VsOut input)
     // SKY_SENTINEL as "no opaque draw landed here" and return fully
     // unoccluded. Bent normal defaults to view-space camera-forward
     // (+Z encoded).
-    if (viewZ <= 0.001 || viewZ >= SKY_SENTINEL)
+    if (viewZ <= 0.001 || viewZ >= skyDepth())
     {
         o.ao         = 1.0;
         o.bentNormal = float4(0.5, 0.5, 1.0, 1.0);
@@ -296,7 +304,7 @@ GtaoMainOut gtaoTrace<let SLICES : int, let STEPS : int>(VsOut input)
             float2 uv2 = uv - sliceDirUV * float(t);
 
             float z1 = g_linearDepth.SampleLevel(g_sampler, uv1, 0).x;
-            if (z1 > 0.001 && z1 < SKY_SENTINEL)
+            if (z1 > 0.001 && z1 < skyDepth())
             {
                 float3 vp1   = viewPosFromUV(uv1, z1);
                 float3 dir1  = vp1 - viewPos;
@@ -310,7 +318,7 @@ GtaoMainOut gtaoTrace<let SLICES : int, let STEPS : int>(VsOut input)
             }
 
             float z2 = g_linearDepth.SampleLevel(g_sampler, uv2, 0).x;
-            if (z2 > 0.001 && z2 < SKY_SENTINEL)
+            if (z2 > 0.001 && z2 < skyDepth())
             {
                 float3 vp2   = viewPosFromUV(uv2, z2);
                 float3 dir2  = vp2 - viewPos;
@@ -413,7 +421,7 @@ float gtao_denoise_ps(VsOut input) : SV_Target
 
     // Sky pixels — same sentinel as the main pass — pass through with no
     // smoothing so the boundary against opaque geometry stays sharp.
-    if (zCenter >= SKY_SENTINEL)
+    if (zCenter >= skyDepth())
         return g_aoNoisy.SampleLevel(g_sampler, uv, 0).x;
 
     // depthSigma scales with viewZ so distant geometry tolerates larger
@@ -440,7 +448,7 @@ float gtao_denoise_ps(VsOut input) : SV_Target
         float  z   = g_linearDepth.SampleLevel(g_sampler, ouv, 0).x;
         float  ao  = g_aoNoisy.SampleLevel(g_sampler, ouv, 0).x;
 
-        float skyMask = (z >= SKY_SENTINEL) ? 0.0 : 1.0;
+        float skyMask = (z >= skyDepth()) ? 0.0 : 1.0;
         float wS      = kSpatial[dx + 2] * kSpatial[dy + 2];
         float dz      = z - zCenter;
         float wD      = exp(-(dz * dz) * invDS2);
@@ -483,7 +491,7 @@ float gtao_temporal_ps(VsOut input) : SV_Target
 
     // Sky / no-geometry pixels and "history-disabled" frames pass the
     // current sample through untouched.
-    if (viewZ <= 0.001 || viewZ >= SKY_SENTINEL || alpha >= 0.999)
+    if (viewZ <= 0.001 || viewZ >= skyDepth() || alpha >= 0.999)
         return current;
 
     // view-space → world-space → prev clip → prev UV.
@@ -512,7 +520,7 @@ float gtao_temporal_ps(VsOut input) : SV_Target
     if (isOrthographic())
         expectedDepth = (prevClip.z - (g_cb.proj[3][2] + g_cb.proj[2][3])) / g_cb.proj[2][2];
     float relErr        = abs(prevDepth - expectedDepth) / max(expectedDepth, 0.1);
-    if (prevDepth <= 0.001 || prevDepth >= SKY_SENTINEL || relErr > 0.1)
+    if (prevDepth <= 0.001 || prevDepth >= skyDepth() || relErr > 0.1)
         return current;
 
     float history = g_aoHistory.SampleLevel(g_sampler, prevUv, 0).x;
@@ -551,7 +559,7 @@ float4 gtao_ibl_boost_ps(VsOut input) : SV_Target
 {
     float2 uv    = input.uv;
     float  viewZ = g_linearDepth.SampleLevel(g_sampler, uv, 0).x;
-    if (viewZ <= 0.001 || viewZ >= SKY_SENTINEL)
+    if (viewZ <= 0.001 || viewZ >= skyDepth())
         return float4(0, 0, 0, 0);
 
     float4 bn     = g_bentNormalSrv.SampleLevel(g_sampler, uv, 0);

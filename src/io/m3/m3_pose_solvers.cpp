@@ -425,7 +425,7 @@ void M3TurretStage::Run(FrameState& fs, const PoseStageContext& ctx) {
 // ---------------------------------------------------------------------------
 
 void M3BillboardStage::Run(FrameState& fs, const PoseStageContext& ctx) {
-    const M3CameraFrame cam = M3BuildCameraFrame(ctx.world, ctx.view, ctx.cameraPos);
+    const M3CameraFrame cam = M3BuildCameraFrame(ctx.world, ctx.view, ctx.billboardEye);
     for (const Entry& entry : entries_) {
         const std::size_t bone = static_cast<std::size_t>(entry.bone);
         const std::size_t parent = static_cast<std::size_t>(entry.parent);

@@ -23,6 +23,8 @@ struct D4GameDecal;
 /// shader (`bls::DrawFogMode`), never here.
 struct BuildGeometryInput {
     const Matrix44f* worldToView = nullptr;
+    /// @brief See @ref ParticleStreams::parallelView.
+    bool parallelView = false;
 
     /// @brief Where a refraction or multi-texture emitter's two extra UV sets go:
     ///        `(uv1.xy, uv2.xy)` per vertex, in lockstep with @p out. Null for an

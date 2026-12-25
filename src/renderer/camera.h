@@ -202,6 +202,24 @@ public:
             return directPosition_;
         return OrbitEye(IsOrthographic() ? distance_ + 2.0f * subjectRadius_ : distance_);
     }
+    /// Where lines of sight come from, as a homogeneous point: the way to it
+    /// from p is xyz - p * w. The eye with w 1, or, orthographic, the one
+    /// direction back along the view, w 0.
+    Vector4f SightOrigin() const {
+        const Vector3f eye = GetSource();
+        if (!IsOrthographic())
+            return {eye.x, eye.y, eye.z, 1.0f};
+        const Vector3f back = (eye - GetTarget()).normalized();
+        return {back.x, back.y, back.z, 0.0f};
+    }
+    /// The eye a billboard turns to: the camera's, or, orthographic, one so
+    /// far back that every card faces the same way.
+    Vector3f BillboardEye() const {
+        constexpr f32 kFar = 1.0e6f;
+        const Vector4f from = SightOrigin();
+        const Vector3f to{from.x, from.y, from.z};
+        return from.w > 0.0f ? to : GetTarget() + to * kFar;
+    }
     /// The orbit's own eye, `GetDistance()` from its target: what a host
     /// navigates by, and takes a camera's place from.
     Vector3f GetOrbitSource() const {

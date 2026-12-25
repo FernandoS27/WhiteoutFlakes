@@ -242,6 +242,7 @@ void ParticleService::BuildGeometry(const Matrix44f& worldToView, const Particle
 
     BuildGeometryInput in{};
     in.worldToView = &worldToView;
+    in.parallelView = out.parallelView;
     in.d3 = out.d3;
     in.viewToClip = out.viewToClip;
     in.targetWidth = out.targetWidth;

@@ -243,6 +243,9 @@ struct ParticleStreams {
     /// system with a pixel size range measures its quads by. Null skips it.
     const Matrix44f* viewToClip = nullptr;
     i32 targetWidth = 0, targetHeight = 0;
+    /// The view is orthographic: a StarCraft II quad shows the face turned
+    /// against the view, there being no one eye to turn it to.
+    bool parallelView = false;
 };
 
 } // namespace whiteout::flakes::renderer::particle

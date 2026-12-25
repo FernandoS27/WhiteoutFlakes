@@ -13,8 +13,9 @@ struct ScreenMaskConstants {
     Matrix44f viewToShadow;
     f32 unproject[4] = {};
     f32 kernel[4] = {};
+    f32 lens[4] = {};
 };
-static_assert(sizeof(ScreenMaskConstants) == 96, "ScreenMaskConstants must match Sc2ScreenMaskCB");
+static_assert(sizeof(ScreenMaskConstants) == 112, "ScreenMaskConstants must match Sc2ScreenMaskCB");
 
 gfx::TextureHandle MakeDepth(gfx::IGFXDevice& gfx, i32 size) {
     gfx::TextureDesc td{};
@@ -164,8 +165,9 @@ bool Sc2ScreenMaskService::Run(gfx::IGFXCommandList* cmd, const Sc2ScreenMaskVie
     if (auto* c = static_cast<ScreenMaskConstants*>(gfx_->MapBuffer(cb_))) {
         *c = ScreenMaskConstants{};
         c->viewToShadow = view.viewToShadow.transpose();
-        c->unproject[0] = view.unprojectX;
-        c->unproject[1] = view.unprojectY;
+        c->unproject[0] = view.lens.x;
+        c->unproject[1] = view.lens.y;
+        c->lens[0] = view.lens.reach;
         c->unproject[2] = view.shadows ? 1.0f : 0.0f;
         c->unproject[3] = view.ao ? 1.0f : 0.0f;
         c->kernel[0] = view.tapRadius;

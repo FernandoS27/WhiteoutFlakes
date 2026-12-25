@@ -15,7 +15,9 @@
 #include "renderer/sc2/sc2_mirror.h"
 #include "renderer/sc2/sc2_projector_life.h"
 #include "renderer/sc2/sc2_splat.h"
+#include "renderer/sc2/sc2_unproject.h"
 
+#include <cmath>
 #include <cstring>
 #include <string_view>
 #include <utility>
@@ -2328,6 +2330,82 @@ TEST_CASE("m3_surface_table: a REF_ mirror sees the scene through the actor's pl
     CHECK_THAT(kernel.offsets[0], Catch::Matchers::WithinAbs(-kernel.offsets[7], 1e-5f));
     CHECK(kernel.offsets[3] < 0.0f);
     CHECK(kernel.offsets[3] > -4.0f);
+}
+
+TEST_CASE("m3_surface_table: the full-screen passes and the sight line follow the view's projection") {
+    namespace s2 = renderer::sc2;
+    const auto mul = [](const Vector3f& v, const Matrix44f& m) {
+        f32 c[4];
+        for (int i = 0; i < 4; ++i)
+            c[i] = v.x * m.data[0][i] + v.y * m.data[1][i] + v.z * m.data[2][i] + m.data[3][i];
+        return Vector4f{c[0], c[1], c[2], c[3]};
+    };
+    const auto toward = [](const Vector4f& from, const Vector3f& p) {
+        return Vector3f{from.x - p.x * from.w, from.y - p.y * from.w, from.z - p.z * from.w}.normalized();
+    };
+    renderer::Camera camera;
+    camera.SetOrbitalMode();
+    camera.SetTarget(1.0f, 2.0f, 5.0f);
+    camera.SetPitch(0.6f);
+    camera.SetYaw(0.8f);
+    camera.SetDistance(120.0f);
+    const f32 aspect = 16.0f / 9.0f;
+    const Vector3f points[] = {{3.0f, 2.0f, 7.0f}, {-20.0f, 14.0f, 0.0f}, {8.0f, -25.0f, 11.0f}};
+
+    for (const bool ortho : {false, true}) {
+        INFO("orthographic " << ortho);
+        camera.SetOrthographic(ortho);
+        REQUIRE(camera.IsOrthographic() == ortho);
+
+        // A pixel and its depth give back the view-space point they came from,
+        // whatever depth an orthographic view is measured at.
+        const Matrix44f proj = camera.ProjectionLH(aspect);
+        for (const f32 at : {1.0f, camera.GetDistance()}) {
+            const s2::Sc2Unproject u = s2::Sc2UnprojectOf(proj, at);
+            CHECK(u.reach == (ortho ? at : 0.0f));
+            for (const Vector3f& p : points) {
+                const Vector4f v = mul(p, camera.ViewLH());
+                const Vector4f c = mul({v.x, v.y, v.z}, proj);
+                const f32 reach = u.reach > 0.0f ? u.reach : v.z;
+                CHECK_THAT(c.x / c.w * u.x * reach, Catch::Matchers::WithinAbs(v.x, 1e-3f));
+                CHECK_THAT(c.y / c.w * u.y * reach, Catch::Matchers::WithinAbs(v.y, 1e-3f));
+            }
+        }
+
+        // The way to the eye: from each point its own in perspective, one for
+        // them all without it, and a billboard turns the same way.
+        const Vector3f eye = camera.GetSource();
+        const Vector3f back = (eye - camera.GetTarget()).normalized();
+        const Vector3f far = camera.BillboardEye();
+        for (const Vector3f& p : points) {
+            const Vector3f want = ortho ? back : (eye - p).normalized();
+            CHECK_THAT(toward(camera.SightOrigin(), p).dot(want), Catch::Matchers::WithinAbs(1.0f, 1e-5f));
+            CHECK_THAT((far - p).normalized().dot(want), Catch::Matchers::WithinAbs(1.0f, 1e-5f));
+        }
+    }
+
+    // And a mirror under it: the reflection, turned left to right, with the
+    // plane as its near plane and the distance off it spread over the depth
+    // range. The camera is orthographic from the loop above.
+    const s2::Sc2MirrorPlane plane = s2::Sc2MirrorPlaneOf(Matrix44f::translation({0.0f, 0.0f, 2.0f}), 1.0f);
+    const renderer::Camera::Mirror mirror = s2::BuildSc2Mirror(camera, aspect, plane, 0.001f);
+    const f32 range = camera.GetFarZ() - camera.GetNearZ();
+    const Matrix44f through = mirror.views.viewLH * mirror.views.projLH;
+    const Vector4f seen = mul({3.0f, 2.0f, 7.0f}, through);
+    const Vector4f real = mul({3.0f, 2.0f, -1.0f}, camera.ViewLH() * camera.ProjectionLH(aspect));
+    CHECK(seen.w == 1.0f);
+    CHECK_THAT(seen.x, Catch::Matchers::WithinAbs(-real.x, 1e-4f));
+    CHECK_THAT(seen.y, Catch::Matchers::WithinAbs(real.y, 1e-4f));
+    CHECK_THAT(seen.z * range, Catch::Matchers::WithinAbs(4.001f, 1e-2f));
+    CHECK(mul({3.0f, 2.0f, 1.0f}, through).z < 0.0f);
+    // Its own sight line is the camera's, reflected.
+    const Vector4f sight = camera.SightOrigin();
+    camera.SetMirror(mirror);
+    const Vector4f reflected = camera.SightOrigin();
+    CHECK(reflected.w == 0.0f);
+    CHECK_THAT(reflected.x, Catch::Matchers::WithinAbs(sight.x, 1e-5f));
+    CHECK_THAT(reflected.y, Catch::Matchers::WithinAbs(sight.y, 1e-5f));
+    CHECK_THAT(reflected.z, Catch::Matchers::WithinAbs(-sight.z, 1e-5f));
 }
 
 TEST_CASE("m3_surface_table: a VON_ marches from the eye only inside its box and behind every face") {

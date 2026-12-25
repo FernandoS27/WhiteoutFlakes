@@ -265,7 +265,8 @@ struct Sc2Draw {
 };
 
 /// The build's setup for @p worldToView, its batch row written into @p row.
-Sc2Draw PrepareSc2Draw(const Emitter2& e, const Matrix44f& worldToView, sc2::QuadBatch& row) {
+Sc2Draw PrepareSc2Draw(const Emitter2& e, const Matrix44f& worldToView, sc2::QuadBatch& row,
+                       bool parallelView = false) {
     const sc2::Runtime& runtime = *e.InspectSc2();
     const sc2::EmitterDesc& desc = e.Desc().sc2;
     Sc2Draw d;
@@ -290,6 +291,7 @@ Sc2Draw PrepareSc2Draw(const Emitter2& e, const Matrix44f& worldToView, sc2::Qua
                                                 : sc2::SortKey::Depth;
     // The eye into SC2 units with everything else; the directions carry no scale.
     d.camera = sc2::CameraFromView(worldToView);
+    d.camera.parallel = parallelView;
     if (d.hostScale != 1.0f)
         d.camera.eye = {d.camera.eye.x / d.hostScale, d.camera.eye.y / d.hostScale, d.camera.eye.z / d.hostScale};
     d.reverse = desc.Has(ParticleFlag::SortReverse);
@@ -303,7 +305,7 @@ i32 Emitter2::BuildGeometrySc2(const Emitter2& e, const BuildGeometryInput& in,
     if (!in.worldToView || e.sc2_->store.AliveCount() == 0)
         return 0;
     const std::size_t start = out.size();
-    const Sc2Draw d = PrepareSc2Draw(e, *in.worldToView, e.sc2_->batch);
+    const Sc2Draw d = PrepareSc2Draw(e, *in.worldToView, e.sc2_->batch, in.parallelView);
     if (in.sc2) {
         const std::size_t first = in.sc2->size();
         sc2::BuildQuads(e.sc2_->store, e.sc2_->batch, d.camera, d.flags, d.reverse, *in.sc2, d.sort,

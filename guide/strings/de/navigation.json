@@ -63,7 +63,7 @@
   "alt.bar.view": "Das Menü der ersten Plakette: Perspektive, Orthogonal und Ansichtswürfel.",
   "fig.bar.view": "Ein Modell ohne eigene Kameras.",
   "m.perspective": "Die freie Kamera, die die Maus bewegt.",
-  "m.orthographic": "Die freie Kamera ohne Fluchtpunkt: parallele Linien bleiben parallel, und die Flächen des Ansichtswürfels geben genaue Vorder-, Seiten- und Draufsichten. Für Warcraft-III-Modelle.",
+  "m.orthographic": "Die freie Kamera ohne Fluchtpunkt: parallele Linien bleiben parallel, und die Flächen des Ansichtswürfels geben genaue Vorder-, Seiten- und Draufsichten. Für Modelle aus Warcraft III und StarCraft II.",
   "m.cameras.name": "Die Kameras des Modells",
   "m.camera": "Jede der eigenen Kameras des Modells, mit ihrem Namen, unter Perspektive. Fehlt, wenn es keine hat. Siehe <a href=\"#cameras\">Modellkameras</a>.",
   "m.viewcube": "Ob der Ansichtswürfel gezeichnet wird.",

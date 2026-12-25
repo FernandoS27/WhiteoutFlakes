@@ -536,8 +536,12 @@ void ViewerApp::ApplyViewport() {
 }
 
 const char* ViewerApp::OrthographicBlocked() const {
-    // An actor that names its own shading model is an M2, an M3 or a Diablo III
-    // one; Warcraft III's leave it to the profile.
+    // The product picks the renderer, and an effect with no surfaces has no
+    // shading model of its own to tell it by.
+    if (service_.SceneAt(ViewScene()).Product() == ProductId::Sc2)
+        return nullptr;
+    // An actor that names its own shading model is another game's; Warcraft
+    // III's leave it to the profile.
     const renderer::model::Actor* actor = impl_->playback.FocusActor();
     const bool own = actor && actor->shadingModel != renderer::core::ShadingModelId::None;
     return own ? "viewport.view.orthographic.blocked" : nullptr;

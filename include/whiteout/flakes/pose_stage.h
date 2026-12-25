@@ -113,6 +113,9 @@ struct PoseStageContext {
 
     /// @brief The camera, world space: WoW's vegetation stops beyond 133 yd.
     Vector3f cameraPos{0.0f, 0.0f, 0.0f};
+    /// @brief The eye billboards turn to: @ref cameraPos, or a point far back
+    ///        along an orthographic view.
+    Vector3f billboardEye{0.0f, 0.0f, 0.0f};
     /// @brief World to view: what StarCraft II's billboards face, which it
     ///        runs after its solvers.
     Matrix44f view = Matrix44f::identity();

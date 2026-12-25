@@ -820,6 +820,7 @@ void FrameTicker::EvaluateActorTreeRec(Actor& actor, const ActorEvalContext& ctx
             sctx.queryGround = ctx.queryGround;
             sctx.aimTarget = actor.aimTarget;
             sctx.cameraPos = ctx.camPos;
+            sctx.billboardEye = ctx.billboardEye;
             sctx.view = ctx.view;
             sctx.worldScale = actor.worldScale;
             std::vector<animation::VegetationPusher> others;
@@ -1028,7 +1029,7 @@ ActorPose PoseRequestAt(const Actor& actor, i32 backMs, const ActorEvalContext& 
     if (ctx.scene)
         req.instanceSeed = model::ActorInstanceSeed(actor, ctx.scene->Actors());
     req.world = actor.ScaledWorldTransform();
-    req.cameraPos = ctx.camPos;
+    req.cameraPos = ctx.billboardEye;
     req.view = ctx.view;
     req.nodeWeights = actor.nodeWeights;
     req.nodeAbsoluteWeights = actor.nodeAbsoluteWeights;

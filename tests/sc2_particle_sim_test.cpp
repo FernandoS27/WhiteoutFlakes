@@ -21,6 +21,7 @@
 #include "renderer/particle/output/particle_geometry.h"
 #include "renderer/particle/particle_adapters.h"
 #include "renderer/particle/particle_service.h"
+#include "renderer/particle/sc2/sc2_kernels_build.h"
 #include "renderer/particle/sc2/sc2_model_particle_emitter.h"
 #include "renderer/particle/sc2/sc2_tick.h"
 #include "renderer/profiles/sc2_heroes/m3_surface_table.h"
@@ -1766,6 +1767,37 @@ TEST_CASE("an SC2 emitter's local field reaches it wherever it is",
         service.Simulate(1.0f / 60.0f);
     }
     CHECK(service.ForceFieldsSc2().World().empty());
+}
+
+TEST_CASE("an SC2 quad with a direction of its own faces an orthographic view as one",
+          "[sc2_particle][quad]") {
+    // Seen from an eye, a card turned nearly edge-on shows its other side once
+    // it has passed the eye; along one direction it never does.
+    namespace sc2p = particle::sc2;
+    using T = sc2p::InstanceType;
+    sc2p::QuadCamera cam;
+    cam.direction = {0.0f, 1.0f, 0.0f};
+    int turned = 0;
+    for (const bool parallel : {false, true})
+        for (const T type : {T::FaceTravelDir, T::FaceWorldDir, T::TerrainDirOriented}) {
+            cam.parallel = parallel;
+            sc2p::QuadFlags fl;
+            fl.instanceType = static_cast<u32>(type);
+            for (const f32 x : {-50.0f, 50.0f}) {
+                sc2p::QuadInput v;
+                v.position = {x, 20.0f, 0.0f};
+                v.velocity = v.instanceVec = {0.9f, 0.3f, 0.1f};
+                for (const sc2p::QuadCorner& c : sc2p::ExpandQuad(v, sc2p::QuadBatch{}, cam, fl).corner) {
+                    const bool away = c.normal.dot(cam.direction) > 0.0f;
+                    INFO("type " << static_cast<u32>(type) << " x " << x);
+                    if (parallel)
+                        CHECK_FALSE(away);
+                    else
+                        turned += away;
+                }
+            }
+        }
+    CHECK(turned > 0);
 }
 
 TEST_CASE("G-X5: a mid time of 0.996, the Art Tools' Mid off, sizes a particle along start to end",

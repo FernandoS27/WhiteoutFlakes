@@ -26,8 +26,9 @@ static const int kM3MaxDeferredLights = 16;
 
 struct M3DeferredLightData
 {
-    // .x = 1/proj[0][0], .y = 1/proj[1][1] — view-ray reconstruction for a
-    // standard centred perspective, the same one GTAO uses. .z = light count.
+    // .xy half the view's width and height at depth 1, .w the depth an
+    // orthographic view is measured at, 0 for a perspective one, which is
+    // measured at each pixel's own (sc2_unproject.h). .z = light count.
     float4 unproject;
     float4 lightPos[kM3MaxDeferredLights];      // view space; .w = attenuationEnd
     float4 lightColor[kM3MaxDeferredLights];    // .rgb diffuse; .w = attenuationStart
@@ -83,15 +84,16 @@ float4 psM3DeferredLight(VsOut input) : SV_Target0
         return float4(0.0, 0.0, 0.0, 0.0);
 
     // Reconstruct the view-space position: clip.xy = view.xy * proj diag,
-    // w = viewZ, so view.xy = ndc.xy * viewZ / diag.
+    // w = viewZ, so view.xy = ndc.xy * viewZ / diag. Orthographic, w is 1.
     float2 ndc = float2(input.uv.x * 2.0 - 1.0, 1.0 - input.uv.y * 2.0);
-    float3 viewPos = float3(ndc * cb.unproject.xy * viewZ, viewZ);
+    let parallel = cb.unproject.w > 0.0;
+    float3 viewPos = float3(ndc * cb.unproject.xy * (parallel ? cb.unproject.w : viewZ), viewZ);
 
     let normalSpec = g_normalSpec.SampleLevel(g_sampler, input.uv, 0);
     float3 n = normalize(normalSpec.xyz * 2.0 - 1.0);
     let specPower = max(normalSpec.w * normalSpec.w * 512.0, 1.0);
     let diffuseSpec = g_diffuseSpec.SampleLevel(g_sampler, input.uv, 0);
-    let toEye = -normalize(viewPos);
+    let toEye = parallel ? float3(0.0, 0.0, -1.0) : -normalize(viewPos);
 
     float3 c = float3(0.0, 0.0, 0.0);
     let count = int(cb.unproject.z);

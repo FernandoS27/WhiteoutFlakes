@@ -128,6 +128,8 @@ struct QuadCamera {
     Vector3f billboardUp{0, 0, 1};
     Vector3f direction{0, 1, 0};
     Vector3f eye{0, 0, 0};
+    /// An orthographic view: every quad is seen along @ref direction.
+    bool parallel = false;
 };
 
 struct QuadFlags {

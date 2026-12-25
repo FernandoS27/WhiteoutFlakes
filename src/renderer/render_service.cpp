@@ -241,6 +241,7 @@ bool RenderService::ForecastRibbon(SceneId scene, u32 actorHandle, i32 ribbonId,
     // What the pose request reads of the frame: the camera and the scene clock.
     ActorEvalContext ctx;
     ctx.camPos = sceneManager.Camera().GetSource();
+    ctx.billboardEye = sceneManager.Camera().BillboardEye();
     ctx.view = sceneManager.Camera().GetViewMatrix();
     ctx.sceneAnimationTimeMs = sceneManager.GetAnimationTime();
     const ribbon::GroundQuery ground = impl_->settings_.GetGroundQuery()
@@ -1887,6 +1888,7 @@ ActorEvalContext RenderService::MakeActorEvalContext() {
     SceneServices* svc = impl_->activeServices_;
     ActorEvalContext ctx;
     ctx.camPos = scene->Camera().GetSource();
+    ctx.billboardEye = scene->Camera().BillboardEye();
     // The same accessor the geometry pass uses, so a screen-aligned bone
     // basis lands in the space the rasterizer actually draws in.
     ctx.view = scene->Camera().GetViewMatrix();

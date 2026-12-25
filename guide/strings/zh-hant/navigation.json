@@ -63,7 +63,7 @@
   "alt.bar.view": "第一塊標牌的選單：「透視」、「正交」和「視角方塊」。",
   "fig.bar.view": "一個自己沒有攝影機的模型。",
   "m.perspective": "自由攝影機，由滑鼠移動。",
-  "m.orthographic": "沒有消失點的自由攝影機：平行線保持平行，視角方塊的各個面給出精確的前視、側視和頂視圖。適用於 Warcraft III 模型。",
+  "m.orthographic": "沒有消失點的自由攝影機：平行線保持平行，視角方塊的各個面給出精確的前視、側視和頂視圖。適用於 Warcraft III 和 StarCraft II 模型。",
   "m.cameras.name": "模型的攝影機",
   "m.camera": "模型自己的每一台攝影機，依名稱列在「透視」下方。模型沒有攝影機時不會出現。參見<a href=\"#cameras\">模型攝影機</a>。",
   "m.viewcube": "是否繪製視角方塊。",

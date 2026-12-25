@@ -58,7 +58,9 @@ struct M3PassData
 {
     float4x4 view;
     float4x4 projection;
-    float4 cameraPosWS;      // .xyz eye in world space
+    // The eye in world space, .w 1; an orthographic view's, the direction
+    // back along it, .w 0 (Camera::SightOrigin).
+    float4 cameraPosWS;
     float4 keyLightDir;      // .xyz direction the light TRAVELS, normalised
     float4 keyLightDiffuse;  // .rgb colour x multiplier
     float4 keyLightSpecular; // .rgb SpecularColor x SpecColorMultiplier (x rig HDR spec)
@@ -811,6 +813,21 @@ float4 M3SampleRegGrad(uint reg, uint wrap, float2 uv, float2 dx, float2 dy)
     }
 }
 
+// From a world point toward the eye, not normalised.
+float3 M3TowardEye(float3 worldPos)
+{
+    return pass.cameraPosWS.xyz - worldPos * pass.cameraPosWS.w;
+}
+
+// Where a world point's line of sight starts: the eye, or, orthographic, the
+// point of the eye's plane straight behind it.
+float3 M3SightStart(float3 worldPos)
+{
+    if (pass.cameraPosWS.w > 0.5)
+        return pass.cameraPosWS.xyz;
+    return worldPos - pass.depthAxis.xyz * (dot(worldPos, pass.depthAxis.xyz) + pass.depthAxis.w);
+}
+
 // psparallax.fx ApplyParallax, the arm retail keys take (b_iUsePOMNew,
 // ComputeParallaxOffsetNew): the eye in the normal map's tangent frame
 // (model.fx EmitParallaxVector), marched down the height layer's channel from
@@ -827,7 +844,7 @@ float2 M3ParallaxOffset(PSInput input)
     let n = normalize(input.normalWS);
     let t = normalize(input.tangentWS.xyz);
     let b = cross(n, t) * input.tangentWS.w;
-    let toEye = normalize(pass.cameraPosWS.xyz - input.worldPos.xyz);
+    let toEye = normalize(M3TowardEye(input.worldPos.xyz));
     float3 ray = float3(dot(t, toEye), dot(b, toEye), dot(n, toEye));
     ray /= -ray.z;
     ray.xy *= scale;
@@ -861,7 +878,7 @@ float2 M3ParallaxOffset(PSInput input)
 // copy lays it (depth_copy.slang); far where the ray never meets it.
 float M3GroundDepth(float3 worldPos)
 {
-    let eye = pass.cameraPosWS.xyz;
+    let eye = M3SightStart(worldPos);
     let dir = worldPos - eye;
     if (eye.z <= pass.ground.x || dir.z >= 0.0)
         return 3.0e38;
@@ -1043,7 +1060,7 @@ M3Shaded ShadeM3(PSInput input, bool isFront, uint wanted)
     if ((flags & 65536u) != 0u && any(abs(input.binormalWS.xyz - 0.5) > 0.5))
         discard;
     let twoSided = (flags & 2u) != 0u;
-    let toEye = normalize(pass.cameraPosWS.xyz - input.worldPos.xyz);
+    let toEye = normalize(M3TowardEye(input.worldPos.xyz));
     // Before any layer is read, the normal map's included (psmainshading.fx:136).
     gParallax = M3ParallaxOffset(input);
     M3SampleLayers(input, wanted);
@@ -1404,7 +1421,9 @@ M3Shaded ShadeM3(PSInput input, bool isFront, uint wanted)
                 dX = ddx(toEye * 0.25 * size.x);
                 dY = ddy(toEye * 0.25 * size.y);
             }
-            let base = max(0.0, 0.5 * log2(max(dot(dX, dX), dot(dY, dY))));
+            // Floored: an orthographic view vector has no derivative, and
+            // SPIR-V leaves log2(0) undefined.
+            let base = max(0.0, 0.5 * log2(max(max(dot(dX, dX), dot(dY, dY)), 1e-12)));
             envTexel = texEnv.SampleLevel(sampWrap0, envCoord,
                                           base + (1.0 - gloss) * draw.layerAdd[kM3LayerEnvironment].y);
         }
@@ -1562,7 +1581,7 @@ float4 psM3DisplaceOffset(PSInput input, bool isFront : SV_IsFrontFace) : SV_Tar
 {
     let flags = uint(draw.params0.w);
     let nGeom = normalize(input.normalWS);
-    let toEye = normalize(pass.cameraPosWS.xyz - input.worldPos.xyz);
+    let toEye = normalize(M3TowardEye(input.worldPos.xyz));
     float3 n = nGeom;
     if (draw.layerCtl[kM3LayerNormal].z == 1u)
         n = M3DecodeNormalMap(M3SampleLayer(kM3LayerNormal, input), input, nGeom, flags);
@@ -1576,9 +1595,10 @@ float4 psM3DisplaceOffset(PSInput input, bool isFront : SV_IsFrontFace) : SV_Tar
 
     // The view depth in game units, as the game divides by it; .yz is the
     // projection's (p_vStrength2D without the strength, p_vViewportScale 1).
+    // An orthographic view's is the same at every depth, so nothing divides.
     // The game adds the view normal's up to V as it is, so a normal facing up
     // pulls from below.
-    let depth = max(abs(input.worldPos.w) * draw.worldParams.x, 1e-3);
+    let depth = pass.cameraPosWS.w > 0.5 ? max(abs(input.worldPos.w) * draw.worldParams.x, 1e-3) : 1.0;
     let vN = mul(float4(n, 0.0), pass.view).xyz;
     float2 offset = vN.xy * draw.displaceParams.yz * (draw.displaceParams.x * strength / depth);
 
@@ -1609,7 +1629,7 @@ float4 psM3Reflection(PSInput input, bool isFront : SV_IsFrontFace) : SV_Target0
     let flags = uint(draw.params0.w);
     let switches = uint(draw.reflectNormal.w);
     let nGeom = normalize(input.normalWS);
-    let toEye = normalize(pass.cameraPosWS.xyz - input.worldPos.xyz);
+    let toEye = normalize(M3TowardEye(input.worldPos.xyz));
     float2 uv = input.position.xy * draw.reflectScreen.zw;
     if ((switches & 1u) != 0u && draw.layerCtl[kM3LayerNormal].z != 0u)
     {
@@ -1662,7 +1682,7 @@ float4 psM3VolumeFog(PSInput input, bool isFront : SV_IsFrontFace) : SV_Target0
     if (draw.layerCtl[kM3LayerDiffuse].z != 0u)
     {
         let n = normalize(input.normalWS);
-        let toEye = normalize(pass.cameraPosWS.xyz - input.worldPos.xyz);
+        let toEye = normalize(M3TowardEye(input.worldPos.xyz));
         color = M3LayerValue(kM3LayerDiffuse, M3SampleLayer(kM3LayerDiffuse, input), n, toEye).rgb;
     }
     if (draw.params0.x > 0.0 && density < draw.params0.x)
@@ -1721,7 +1741,7 @@ float4 M3WalkVolume(PSInput input, float3 color, float3 entryWS, float3 exitWS)
     let uvEntry = mul(float4(entryWS, 1.0), draw.volumeToUv).xyz;
     let uvExit = mul(float4(exitWS, 1.0), draw.volumeToUv).xyz;
     let uvDist = length(uvEntry - uvExit);
-    let uvViewDir = normalize(mul(input.worldPos.xyz - pass.cameraPosWS.xyz, (float3x3)draw.volumeToUv));
+    let uvViewDir = normalize(mul(-M3TowardEye(input.worldPos.xyz), (float3x3)draw.volumeToUv));
     let viewDistDelta = viewDist / 40.0;
     let uvDelta = uvViewDir * (viewDistDelta * uvDist / viewDist);
     float3 uv = uvEntry + draw.volumeScroll.xyz;
@@ -1759,7 +1779,7 @@ float4 psM3VolumeNoise(PSInput input) : SV_Target0
     if (draw.layerCtl[kM3LayerDiffuse].z != 0u)
     {
         let n = normalize(input.normalWS);
-        let toEye = normalize(pass.cameraPosWS.xyz - input.worldPos.xyz);
+        let toEye = normalize(M3TowardEye(input.worldPos.xyz));
         color = M3LayerValue(kM3LayerDiffuse, M3SampleLayer(kM3LayerDiffuse, input), n, toEye).rgb;
     }
     let at = int3(int2(input.position.xy), 0);
@@ -1771,7 +1791,7 @@ float4 psM3VolumeNoise(PSInput input) : SV_Target0
     // The exit keeps the pixel's place across the view and moves along it, as
     // the game's keeps its view x and z.
     if (draw.volumeParams.w > 0.5)
-        return M3WalkVolume(input, color, pass.cameraPosWS.xyz,
+        return M3WalkVolume(input, color, M3SightStart(input.worldPos.xyz),
                             input.worldPos.xyz + forward * (min(depth, scene) - depth));
     let back = texScreenMask.Load(at).r;
     return M3WalkVolume(input, color, input.worldPos.xyz, input.worldPos.xyz + forward * (min(back, scene) - depth));

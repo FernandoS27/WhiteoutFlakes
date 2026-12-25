@@ -85,7 +85,7 @@ A model with no cameras of its own.
 |  |  |
 |---|---|
 | *Perspective* | The free camera, which the mouse moves. |
-| *Orthographic* | The free camera with no vanishing point: parallel lines stay parallel, and the View Cube's faces give true front, side and top views. For Warcraft III models. |
+| *Orthographic* | The free camera with no vanishing point: parallel lines stay parallel, and the View Cube's faces give true front, side and top views. For Warcraft III and StarCraft II models. |
 | The model's cameras | Each of the model's own cameras, by name, under Perspective. Absent when it has none. See [Model cameras](#cameras). |
 | *View Cube* | Whether the View Cube is drawn. |
 | *Camera Sensitivity* | How far a move of the mouse turns and slides the view, how far a notch of the wheel zooms it, and how fast the fly keys carry it: a slider each, from 10% to 1000%. *Reset* puts all four back to 100%. It is one setting for every workspace. |

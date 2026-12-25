@@ -1,6 +1,7 @@
 #include "m3_deferred_light_service.h"
 
 #include "renderer/render_target.h"
+#include "renderer/sc2/sc2_unproject.h"
 
 #include "compiled_shaders.h"
 
@@ -113,10 +114,8 @@ void M3DeferredLightService::Run(gfx::IGFXCommandList* cmd, RenderTarget& target
 
     const u32 count = static_cast<u32>(std::min<usize>(lights.size(), kMaxLights));
     if (auto* c = static_cast<Cb*>(gfx_->MapBuffer(cb_))) {
-        const f32 p00 = proj.data[0][0];
-        const f32 p11 = proj.data[1][1];
-        c->unproject = {p00 != 0.0f ? 1.0f / p00 : 0.0f, p11 != 0.0f ? 1.0f / p11 : 0.0f,
-                        static_cast<f32>(count), 0.0f};
+        const Sc2Unproject lens = Sc2UnprojectOf(proj);
+        c->unproject = {lens.x, lens.y, static_cast<f32>(count), lens.reach};
         for (u32 i = 0; i < count; ++i) {
             const Light& l = lights[i];
             c->lightPos[i] = {l.posVS.x, l.posVS.y, l.posVS.z, l.attenEnd};

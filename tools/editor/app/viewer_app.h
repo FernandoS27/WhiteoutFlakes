@@ -136,8 +136,9 @@ public:
     /// settings are read.
     void ApplyViewport();
     /// Why the view cannot be orthographic now, as a catalog key, or null. A
-    /// Warcraft III model is drawn either way; the other games' renderers
-    /// rebuild positions from depth as a perspective view has them.
+    /// Warcraft III or StarCraft II model is drawn either way; the other
+    /// games' renderers rebuild positions from depth as a perspective view
+    /// has them.
     const char* OrthographicBlocked() const;
     StorageSession& Session();
     StorageExplorerHost& Explorer();

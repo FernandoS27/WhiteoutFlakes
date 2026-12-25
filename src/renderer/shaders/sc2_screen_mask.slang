@@ -28,12 +28,15 @@ struct Sc2ScreenMaskCB
     // The prepass's view space (left-handed, as GTAO reads it) to the
     // cascade's clip space, row vectors.
     float4x4 viewToShadow;
-    // .xy 1/proj[0][0], 1/proj[1][1] of the prepass projection; .z shadows
-    // on; .w AO on.
+    // .xy half the prepass view's width and height at depth 1
+    // (sc2_unproject.h); .z shadows on; .w AO on.
     float4 unproject;
     // .x the kernel radius in shadow-map UV; .y the depth bias; .z one
     // shadow-map texel in UV; .w 1 when the transparent casters' maps are on.
     float4 kernel;
+    // .x the depth an orthographic view is measured at; 0 for a perspective
+    // one, which is measured at each pixel's own.
+    float4 lens;
 }
 
 [[vk::binding(WF_PS_CB_OFFSET + 0, 0)]] ConstantBuffer<Sc2ScreenMaskCB> cb : register(b0);
@@ -49,12 +52,23 @@ struct Sc2ScreenMaskCB
 [[vk::binding(WF_PS_BIND_OFFSET + 4, 1)]] DepthTexture2DArray gTransparentDepth : register(t4);
 [[vk::binding(WF_PS_BIND_OFFSET + 5, 1)]] Texture2D<float4> gTransparentColor : register(t5);
 
-static const float kDepthSentinel = 1.0e4;
+// Past this no opaque drew. Orthographic, the eye stands back by the subject's
+// size, so there it is what lies just under the prepass's clear (1e5).
+float skyDepth()
+{
+    return cb.lens.x > 0.0 ? 9.0e4 : 1.0e4;
+}
+
 // The kernel's ring; alternate taps sit at half radius so the six cover the disk.
 static const float2 kTaps[6] = {
     float2(1.0, 0.0),  float2(0.5, 0.866),  float2(-0.5, 0.866),
     float2(-1.0, 0.0), float2(-0.5, -0.866), float2(0.5, -0.866),
 };
+
+float maskReach(float viewZ)
+{
+    return cb.lens.x > 0.0 ? cb.lens.x : viewZ;
+}
 
 struct VsOut
 {
@@ -82,7 +96,7 @@ float4 psSc2ScreenMask(VsOut input) : SV_Target
     let viewZ = gDepth.Load(pixel);
     let ao = cb.unproject.w > 0.5 ? gAo.Load(pixel) : 1.0;
     let ndc = float2(input.uv.x * 2.0 - 1.0, 1.0 - input.uv.y * 2.0);
-    let viewPos = float3(ndc * cb.unproject.xy * viewZ, viewZ);
+    let viewPos = float3(ndc * cb.unproject.xy * maskReach(viewZ), viewZ);
     let clip = mul(float4(viewPos, 1.0), cb.viewToShadow);
     let sc = clip.xyz / clip.w;
     let uv = float2(sc.x * 0.5 + 0.5, 0.5 - sc.y * 0.5);
@@ -94,7 +108,7 @@ float4 psSc2ScreenMask(VsOut input) : SV_Target
     let dx = ddx(d);
     let dy = ddy(d);
     float3 shadow = float3(1.0, 1.0, 1.0);
-    if (cb.unproject.z > 0.5 && viewZ < kDepthSentinel)
+    if (cb.unproject.z > 0.5 && viewZ < skyDepth())
     {
         if (all(uv > 0.0) && all(uv < 1.0) && sc.z < 1.0)
         {
@@ -147,7 +161,7 @@ float4 psSc2ScreenMaskBlur(VsOut input) : SV_Target
     let pixel = int2(input.position.xy);
     let centre = gRaw.Load(int3(pixel, 0));
     let viewZ = gDepth.Load(int3(pixel, 0));
-    if (viewZ >= kDepthSentinel)
+    if (viewZ >= skyDepth())
         return centre;
     uint w, h;
     gDepth.GetDimensions(w, h);
@@ -161,7 +175,7 @@ float4 psSc2ScreenMaskBlur(VsOut input) : SV_Target
         for (int x = -2; x < 2; ++x)
         {
             let at = int3(clamp(pixel + int2(x, y), int2(0, 0), limit), 0);
-            if (abs(gDepth.Load(at) - viewZ) <= 0.03 * viewZ)
+            if (abs(gDepth.Load(at) - viewZ) <= 0.03 * maskReach(viewZ))
             {
                 sum += gRaw.Load(at).rba;
                 weight += 1.0;

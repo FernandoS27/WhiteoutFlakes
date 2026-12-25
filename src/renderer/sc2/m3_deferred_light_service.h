@@ -69,7 +69,7 @@ private:
 
     // Mirror of m3_deferred_light.slang's M3DeferredLightData.
     struct alignas(16) Cb {
-        Vector4f unproject; // .x 1/p00, .y 1/p11, .z light count
+        Vector4f unproject; // .xy and .w a Sc2Unproject, .z light count
         Vector4f lightPos[kMaxLights];
         Vector4f lightColor[kMaxLights];
         Vector4f lightSpecular[kMaxLights]; // .w the cone's cosHot
