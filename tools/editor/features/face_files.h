@@ -17,6 +17,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace whiteout::flakes {
 
@@ -55,6 +56,10 @@ std::string FaceStemOf(const DocumentState& state);
 /// The active model's face: its FaceFX node's file, else what the Face group
 /// plays on it. None without one.
 std::optional<ModelFace> ActiveModelFace(ViewerApp& app);
+
+/// The bones of the model @p face was made for that it moves
+/// (`face::BonesMoved`): what an export must leave in.
+std::vector<std::string> FaceBonesOf(const ModelFace& face);
 
 /// @p face carried to the active model as it stands, and written into
 /// @p folder as `<stem>.wfd`. The outcome names the file; @p refitted says

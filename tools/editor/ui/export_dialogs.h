@@ -204,7 +204,10 @@ private:
         /// The face written beside the model as FaceFX, where it has one:
         /// the actor's file, empty for none (`PrepareFace`).
         std::string faceFile;
-        bool writeFace = true;
+        bool writeFace = false;
+        /// The model has no FaceFX node, so the face would be another game's
+        /// converted: off unless asked for, and kept apart.
+        bool addsFace = false;
         ClipChoices animations;
     };
     // Export to M3: both rows live — the two games share the container and the

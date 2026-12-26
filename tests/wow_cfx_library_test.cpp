@@ -136,14 +136,15 @@ std::string ParticleLayer(const std::string& life, const std::string& needs,
            "    }\n"
            "    " + root + "\n"
            "    init {\n"
-           "        needs { \"Position\" : f32x3; \"Enabled\" : bool; " +
+           "        needs { \"Position\" : f32x3; \"Enabled\" : bool; \"Size\" : f32; " +
            needs +
            " }\n"
            "        self.invLife = " +
            life +
            ";\n"
            "        Position = #f32x3(0.0, 0.0, 0.0);\n"
-           "        Enabled = true;\n" +
+           "        Enabled = true;\n"
+           "        Size = 0.1;\n" +
            init +
            "    }\n"
            "    evolve {\n"
@@ -153,6 +154,7 @@ std::string ParticleLayer(const std::string& life, const std::string& needs,
            "    bind Head {\n"
            "        \"Position\" -> Position;\n"
            "        \"Enabled\" -> Enabled;\n"
+           "        \"Size\" -> SizeScale;\n"
            "    }\n"
            "}\n";
 }
@@ -1173,7 +1175,7 @@ TEST_CASE("G1: an imploding sphere kills a particle once it passes the centre", 
     CHECK(whole->Alive(*ParticlesOf(*whole)) >= 110u);
 }
 
-TEST_CASE("G1: a squirting emitter bursts on its rate's rising edge and never streams", "[corn][g1]") {
+TEST_CASE("G1: a squirting emitter bursts as its rate rises, its birth in, and never streams", "[corn][g1]") {
     wem::M2ParticleEmitterPayload e = G1Emitter();
     e.flags = static_cast<u32>(PF::Squirt);
     e.emissionRate = 0.0f;
@@ -1186,14 +1188,45 @@ TEST_CASE("G1: a squirting emitter bursts on its rate's rising edge and never st
         effect->Run(n, 1.0f / 30.0f);
         return effect->Spawned(particles);
     };
-    // Up on the first frame: that frame only records.
-    CHECK(frames(20.0f, 5) == 0u);
-    CHECK(frames(0.0f, 2) == 0u);
+    // Up as it is born: the client's last key starts at none, so that is an
+    // edge, once.
+    CHECK(frames(20.0f, 5) == 20u);
+    CHECK(frames(0.0f, 2) == 20u);
     // Through 0.02: `(int)rate` at once, then nothing while it stays up.
-    CHECK(frames(20.0f, 1) == 20u);
-    CHECK(frames(20.0f, 30) == 20u);
-    CHECK(frames(0.02f, 1) == 20u);
-    CHECK(frames(7.9f, 1) == 27u);
+    CHECK(frames(20.0f, 1) == 40u);
+    CHECK(frames(20.0f, 30) == 40u);
+    CHECK(frames(0.02f, 1) == 40u);
+    CHECK(frames(7.9f, 1) == 47u);
+}
+
+TEST_CASE("G1: what the first update emits reaches an emitter born on the second", "[corn][g1]") {
+    // The first update runs the root alone, so a rate that is up on it and gone
+    // by the next would emit nothing: an impact's one-particle flash.
+    const auto pulse = [](u32 flags, f32 rate, u32 ticks, f32 dt) {
+        wem::M2ParticleEmitterPayload e = G1Emitter();
+        e.flags = flags;
+        e.emissionRate = 0.0f;
+        wem::Document doc = EmitterDoc(e);
+        const std::string lane = AnimateRate(doc, 0.0f, rate);
+        auto effect = BuildDoc(doc);
+        effect->SetAttribute(lane, {rate, 0.0f, 0.0f, 0.0f});
+        effect->Run(ticks, dt);
+        effect->SetAttribute(lane, {0.0f, 0.0f, 0.0f, 0.0f});
+        effect->Run(30, dt);
+        CHECK(effect->Issues().empty());
+        return effect->Spawned(*ParticlesOf(*effect));
+    };
+    const auto near = [](u64 got, u64 want) { return got + 1u >= want && got <= want + 1u; };
+    constexpr f32 k30 = 1.0f / 30.0f;
+    CHECK(near(pulse(0, 600.0f, 1, k30), 20u));
+    CHECK(near(pulse(0, 600.0f, 2, k30), 40u));
+    CHECK(near(pulse(0, 600.0f, 10, k30), 200u));
+    // 1.27 particles over two frames: neither frame holds one alone.
+    CHECK(pulse(0, 38.0f, 2, 1.0f / 60.0f) == 1u);
+    // A squirt's burst is one burst, however long its key stays up.
+    const u32 squirt = static_cast<u32>(PF::Squirt);
+    CHECK(pulse(squirt, 20.0f, 1, k30) == 20u);
+    CHECK(pulse(squirt, 20.0f, 5, k30) == 20u);
 }
 
 TEST_CASE("G1: a twinkling particle reads the renderer's table at its seed and age", "[corn][g1]") {
@@ -1768,6 +1801,69 @@ TEST_CASE("G1: a particle fades in toward the camera as 12.1's camera fade does"
             CHECK(colour[k][0] == 1.0f);
         }
     }
+}
+
+TEST_CASE("the runtime's view axes are the ones Warcraft III's are", "[corn][g1]") {
+    // The game's view rows are the camera's right, up and back, and its frame
+    // reads the second for `view.direction` and the third for `view.axisUp`
+    // (`pkSystem::UpdateView` 0x140307480, `CCoordinateFrame` frame 1). A
+    // library that took the names at their word drew nothing in the game.
+    const std::string needs = "\"w_dir\" : f32x3; \"w_up\" : f32x3; \"w_right\" : f32x3; ";
+    const std::string zero = "#f32x3(9.0, 9.0, 9.0);\n";
+    auto effect = BuildAndLoad(
+        Bundle("axes", kRateAttribute,
+               EmitterLayer("0.0", "#i32x2(0, 0)") +
+                   ParticleLayer("1.0", needs,
+                                 "        w_dir = " + zero + "        w_up = " + zero + "        w_right = " + zero,
+                                 "        let w_d : f32x3 = view.direction(0);\n        w_dir = w_d;\n"
+                                 "        let w_u : f32x3 = view.axisUp(0);\n        w_up = w_u;\n"
+                                 "        let w_r : f32x3 = view.axisRight(0);\n        w_right = w_r;\n")),
+        "axes");
+    // From the south and above, as the game's camera stands: 3-4-5.
+    effect->LookAt({0.0f, -3.0f, 4.0f}, {0.0f, 0.0f, 0.0f});
+    effect->SetAttribute("Game.EmissionRateMultiplier", {30.0f, 0, 0, 0});
+    effect->Run(3, 1.0f / 30.0f);
+    const std::pair<const char*, std::array<f32, 3>> axes[] = {
+        {"w_dir", {0.0f, 0.8f, 0.6f}}, {"w_up", {0.0f, -0.6f, 0.8f}}, {"w_right", {1.0f, 0.0f, 0.0f}}};
+    for (const auto& [field, want] : axes) {
+        const auto got = effect->Field(2, field);
+        REQUIRE_FALSE(got.empty());
+        INFO(field << " reads (" << got[0][0] << ", " << got[0][1] << ", " << got[0][2] << ")");
+        for (int k = 0; k < 3; ++k)
+            CHECK(std::fabs(got[0][k] - want[k]) <= 1e-5f);
+    }
+}
+
+TEST_CASE("G1: the camera fade reads the depth of a turned camera", "[corn][g1]") {
+    // The game's own stand, over the lower half of the screen as well as the
+    // upper: where the fade read the camera's up, half of these had no alpha.
+    wem::M2ParticleEmitterPayload e = G1Emitter();
+    e.flags = static_cast<u32>(PF::LodIgnoreDistance);
+    e.width = 1000.0f;
+    e.length = 1000.0f;
+    e.emissionRate = 120.0f;
+    auto effect = BuildEmitter(e);
+    const std::array<f32, 3> eye = {2.0f, -9.0f, 13.0f};
+    const f32 l = Len(eye[0], eye[1], eye[2]);
+    effect->LookAt(eye, {0.0f, 0.0f, 0.0f});
+    effect->Run(20, 1.0f / 30.0f);
+    const std::size_t layer = *ParticlesOf(*effect);
+    const auto pos = effect->Field(layer, "Position");
+    const auto colour = effect->Field(layer, "Color");
+    REQUIRE(pos.size() > 30u);
+    REQUIRE(colour.size() == pos.size());
+    u32 low = 0;
+    for (std::size_t k = 0; k < pos.size(); ++k) {
+        f32 depth = 0.0f;
+        for (int a = 0; a < 3; ++a)
+            depth += (eye[a] - pos[k][a]) * eye[a] / l;
+        INFO("particle " << k << " at depth " << depth);
+        CHECK(std::fabs(colour[k][3] - CameraFade(depth)) <= 1e-4f);
+        CHECK(colour[k][3] > 0.5f);
+        low += depth < l ? 1u : 0u;
+    }
+    CHECK(low > 5u);
+    CHECK(low + 5u < pos.size());
 }
 
 TEST_CASE("G1: a moving emitter's newborns of one frame spread along its path", "[corn][g1]") {

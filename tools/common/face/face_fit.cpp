@@ -281,6 +281,59 @@ bool HasLines(const wfd::Document& document) {
                        [](const wfd::Group& group) { return !group.lines.empty(); });
 }
 
+/// The nodes of @p model that hang under one @p rig names and are not named
+/// themselves, each the first of its name.
+std::vector<u32> BranchesOf(const wfd::Rig& rig, const BindModel& model) {
+    std::set<std::string> named;
+    for (const wfd::Bone& bone : rig.bones)
+        named.insert(bone.name);
+    std::vector<u32> branches;
+    std::vector<bool> moved(model.nodes.size(), false);
+    for (u32 n = 0; n < model.nodes.size(); ++n) {
+        const BindNode& node = model.nodes[n];
+        const bool first = model.Find(node.name) == n;
+        const bool names = first && named.count(node.name) != 0;
+        moved[n] = names || (node.parent < n && moved[node.parent]);
+        if (moved[n] && first && !names)
+            branches.push_back(n);
+    }
+    return branches;
+}
+
+/// Names in @p document's rig, at the pose they stand in unkeyed, the bones of
+/// @p before that hang under one it already names: StarCraft II moves a posed
+/// bone's whole branch, Warcraft III only the bones its actor names. Only those
+/// @p after can bind, since the game plays nothing once one is not found.
+/// Returns their names.
+std::vector<std::string> NameBranches(wfd::Document& document, const BindModel& before, const BindModel& after) {
+    std::vector<std::string> added;
+    for (const u32 n : BranchesOf(*document.rig, before)) {
+        const BindNode& node = before.nodes[n];
+        // The game cuts an actor's bone name through its last ':'.
+        const u32 a = after.Find(node.name);
+        if (!node.unkeyed || a == kNoNode || !after.nodes[a].nameable || node.name.find(':') != std::string::npos)
+            continue;
+        const BoneLocal& local = *node.unkeyed;
+        wfd::Bone bone;
+        bone.name = node.name;
+        bone.rest.position = {local.position.x, local.position.y, local.position.z};
+        bone.rest.rotation = {local.rotation.x, local.rotation.y, local.rotation.z, local.rotation.w};
+        bone.rest.scale = {local.scale.x, local.scale.y, local.scale.z};
+        document.rig->bones.push_back(std::move(bone));
+        added.push_back(node.name);
+    }
+    return added;
+}
+
+/// @p names in a log's line, the ones past a few counted.
+std::string ListOf(const std::vector<std::string>& names) {
+    constexpr usize kShown = 6;
+    std::string list;
+    for (usize i = 0; i < names.size() && i < kShown; ++i)
+        list += (i == 0 ? "" : ", ") + names[i];
+    return names.size() > kShown ? list + " and " + std::to_string(names.size() - kShown) + " more" : list;
+}
+
 /// @p name without its extension: FrostFace names a set after its group.
 std::string StemOf(std::string_view name) {
     const usize dot = name.find('.');
@@ -349,11 +402,18 @@ std::optional<WrittenFace> WriteFace(const FaceRigFile& rig, const BindModel& be
     const FrameGame frames = FramesOf(rig);
     const bool crosses = (target == FaceTarget::Warcraft3 && frames != FrameGame::Warcraft3) ||
                          (target == FaceTarget::StarCraft2 && frames != FrameGame::StarCraft2);
-    Plan plan = PlanOf(*rig.document, before, after, own || crosses);
-    const wfd::CarryResult carried = wfd::carryToModel(*rig.document, plan.map);
+    wfd::Document source = *rig.document;
+    std::vector<std::string> branches;
+    if (crosses && target == FaceTarget::Warcraft3)
+        branches = NameBranches(source, before, after);
+    Plan plan = PlanOf(source, before, after, own || crosses);
+    const wfd::CarryResult carried = wfd::carryToModel(source, plan.map);
     if (!carried.document)
         return fail(FirstRefusal(carried.report));
     WrittenFace out;
+    if (!branches.empty())
+        out.notes.push_back("named with the face, so that they move with it, and held still while a line plays: " +
+                            ListOf(branches));
     out.fit = std::move(plan.fit);
     usize more = 0;
     NoteReport(carried.report, out.notes, more);
@@ -399,6 +459,17 @@ std::optional<WrittenFace> WriteFace(const FaceRigFile& rig, const BindModel& be
     if (more != 0)
         out.notes.push_back("and " + std::to_string(more) + " more");
     return out;
+}
+
+std::vector<std::string> BonesMoved(const FaceRigFile& rig, const BindModel& model) {
+    std::vector<std::string> names;
+    if (!rig.document || !rig.document->rig)
+        return names;
+    for (const wfd::Bone& bone : rig.document->rig->bones)
+        names.push_back(bone.name);
+    for (const u32 n : BranchesOf(*rig.document->rig, model))
+        names.push_back(model.nodes[n].name);
+    return names;
 }
 
 std::vector<BoneRest> RestsOf(const FaceRigFile& rig) {

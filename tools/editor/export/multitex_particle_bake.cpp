@@ -98,17 +98,23 @@ f32 RateFactor(FlipbookRate rate) {
     }
 }
 
-/// What the PRE2 filter the crossing picks (`FilterOf`) does with a texel:
-/// blend it over, add its colour times its alpha, or test its alpha.
-enum class Target : u8 { Blend, Additive, AlphaKey };
+/// What draws a texel does with it: blend it over, add its colour times its
+/// alpha, test its alpha, or add its colour as it stands, the alpha only
+/// dimming what is behind (blend 7) or read by nothing (blend 3).
+enum class Target : u8 { Blend, Additive, AlphaKey, Premultiplied, ColourAdd };
 
-Target TargetOf(u32 blend) {
+/// With @p ownBlends the particle is drawn with its record's blend; otherwise
+/// with the PRE2 filter the crossing picks (`FilterOf`), whose only add weighs
+/// the colour by the alpha.
+Target TargetOf(u32 blend, bool ownBlends) {
     switch (blend) {
     case 1:
         return Target::AlphaKey;
     case 3:
-    case 4:
+        return ownBlends ? Target::ColourAdd : Target::Additive;
     case 7:
+        return ownBlends ? Target::Premultiplied : Target::Additive;
+    case 4:
         return Target::Additive;
     default:
         return Target::Blend;
@@ -201,6 +207,8 @@ struct Particle {
     Layer layers[2];
     bool threeColors = false;
     bool modx4 = false;
+    /// The blend takes the colour whole, whatever the alpha.
+    bool colourWhole = false;
     f32 lifespan = 1.0f;
     /// EXPT/EXP2 `colorMult`, the combiner's colour gain.
     f32 colorMult = 1.0f;
@@ -317,8 +325,13 @@ Rgba Shade(const Particle& p, u32 cell, Vector2f corner, f32 age, const Origins&
     return out;
 }
 
-f32 LightOf(const Rgba& v) {
-    return (v[0] + v[1] + v[2]) / 3.0f * v[3];
+/// The share of a texel's colour its blend draws.
+f32 ColourWeight(const Particle& p, f32 alpha) {
+    return p.colourWhole ? 1.0f : alpha;
+}
+
+f32 LightOf(const Particle& p, const Rgba& v) {
+    return (v[0] + v[1] + v[2]) / 3.0f * ColourWeight(p, v[3]);
 }
 
 /// How much light a particle shows at each of @p frames, on a coarse grid.
@@ -334,7 +347,7 @@ std::vector<f64> Light(const Particle& p, const CellCurve& cells, const std::vec
             for (u32 x = 0; x < kProbe; ++x) {
                 const Vector2f corner{(static_cast<f32>(x) + 0.5f) / kProbe,
                                       (static_cast<f32>(y) + 0.5f) / kProbe};
-                sum += LightOf(Shade(p, cell, corner, age, origins, ensemble));
+                sum += LightOf(p, Shade(p, cell, corner, age, origins, ensemble));
             }
         }
         light.push_back(sum);
@@ -354,8 +367,8 @@ f64 LayerMotion(const Particle& p, u32 cell, const Origins& origins) {
             const Rgba a = Shade(p, cell, corner, 0.25f * p.lifespan, origins, false);
             const Rgba b = Shade(p, cell, corner, 0.75f * p.lifespan, origins, false);
             for (int c = 0; c < 3; ++c) {
-                const f64 d = std::min(a[c], 1.0f) * std::min(a[3], 1.0f) -
-                              std::min(b[c], 1.0f) * std::min(b[3], 1.0f);
+                const f64 d = std::min(a[c], 1.0f) * ColourWeight(p, std::min(a[3], 1.0f)) -
+                              std::min(b[c], 1.0f) * ColourWeight(p, std::min(b[3], 1.0f));
                 sum += d * d;
             }
             const f64 d = std::min(a[3], 1.0f) - std::min(b[3], 1.0f);
@@ -388,10 +401,11 @@ f32 Quantile(std::vector<f32> values, f32 quantile) {
     return values[at];
 }
 
-f32 CurveMax(const std::vector<Vector3f>& colors) {
-    f32 top = colors.empty() ? 1.0f : 0.0f;
+Rgba CurveMax(const std::vector<Vector3f>& colors) {
+    const f32 none = colors.empty() ? 1.0f : 0.0f;
+    Rgba top{none, none, none, 1.0f};
     for (const Vector3f& c : colors) {
-        top = std::max({top, c.x, c.y, c.z});
+        top = {std::max(top[0], c.x), std::max(top[1], c.y), std::max(top[2], c.z), 1.0f};
     }
     return top;
 }
@@ -435,6 +449,8 @@ std::optional<MultiTexParticleSheet> BakeMultiTexParticle(
     p.rows = std::max<u32>(m.rows, 1);
     p.threeColors = Has(m.flags, Flag::MultitexUse3Colors);
     p.modx4 = Has(m.flags, Flag::MultitexUseModx4);
+    const Target target = TargetOf(m.blend, settings.ownBlends);
+    p.colourWhole = target == Target::Premultiplied || target == Target::ColourAdd;
     p.lifespan = std::max(m.lifespan, 1e-3f);
     p.colorMult = m.colorMult;
     const Cutoff cutoff(m);
@@ -462,7 +478,7 @@ std::optional<MultiTexParticleSheet> BakeMultiTexParticle(
     // another, and PRE2 shows every particle of that age alike: Dimensius'
     // orbs came and went together.
     const std::vector<Frame> probeFrames = Schedule(16, middle);
-    const std::vector<f64> target = Light(p, head, probeFrames, Origins{}, true);
+    const std::vector<f64> wanted = Light(p, head, probeFrames, Origins{}, true);
     Origins origins;
     f64 best = -1.0;
     for (u32 k = 1; k <= kCandidates; ++k) {
@@ -472,7 +488,7 @@ std::optional<MultiTexParticleSheet> BakeMultiTexParticle(
         const std::vector<f64> light = Light(p, head, probeFrames, candidate, false);
         f64 miss = 0.0;
         for (std::size_t f = 0; f < light.size(); ++f) {
-            miss += std::abs(light[f] - target[f]);
+            miss += std::abs(light[f] - wanted[f]);
         }
         if (best < 0.0 || miss < best) {
             best = miss;
@@ -561,8 +577,9 @@ std::optional<MultiTexParticleSheet> BakeMultiTexParticle(
     }
     const u32 rows = total / columns;
 
-    // The product, unclamped, frames in their grid: premultiplied means over
-    // the sub-samples, the plain mean where nothing is lit.
+    // The product, unclamped, frames in their grid: the colour's mean over the
+    // sub-samples weighed as the blend weighs it, the plain mean where nothing
+    // is lit.
     const std::vector<Frame> schedule = Schedule(frames, middle);
     const u32 sheetW = columns * width;
     const u32 sheetH = rows * height;
@@ -575,7 +592,8 @@ std::optional<MultiTexParticleSheet> BakeMultiTexParticle(
             const u32 cell = curve.at(schedule[f].at);
             const f32 when = frozen ? middle : schedule[f].at;
             const f32 age = when * p.lifespan;
-            const f32 cut = cutoff.at(when);
+            // 12.1 masks the alpha, and the colour too under blend 7 alone.
+            const f32 cut = target == Target::ColourAdd ? 0.0f : cutoff.at(when);
             const u32 frame = variant * perVariant + run * frames + f;
             const u32 x0 = (frame % columns) * width;
             const u32 y0 = (frame / columns) * height;
@@ -583,6 +601,7 @@ std::optional<MultiTexParticleSheet> BakeMultiTexParticle(
                 for (u32 x = 0; x < width; ++x) {
                     f32 lit[3] = {0, 0, 0};
                     f32 plain[3] = {0, 0, 0};
+                    f32 weight = 0.0f;
                     f32 alpha = 0.0f;
                     for (u32 sy = 0; sy < ssY; ++sy) {
                         for (u32 sx = 0; sx < ssX; ++sx) {
@@ -592,17 +611,19 @@ std::optional<MultiTexParticleSheet> BakeMultiTexParticle(
                                     height};
                             const Rgba v =
                                 Shade(drawn[variant], cell, corner, age, placed[variant], false, cut);
+                            const f32 w = ColourWeight(p, v[3]);
                             for (int c = 0; c < 3; ++c) {
-                                lit[c] += v[c] * v[3];
+                                lit[c] += v[c] * w;
                                 plain[c] += v[c];
                             }
+                            weight += w;
                             alpha += v[3];
                         }
                     }
                     const f32 n = static_cast<f32>(ssX * ssY);
                     Rgba& texel = product[static_cast<std::size_t>(y0 + y) * sheetW + x0 + x];
                     for (int c = 0; c < 3; ++c) {
-                        texel[c] = alpha > 1e-6f ? lit[c] / alpha : plain[c] / n;
+                        texel[c] = weight > 1e-6f ? lit[c] / weight : plain[c] / n;
                     }
                     texel[3] = alpha / n;
                 }
@@ -611,18 +632,19 @@ std::optional<MultiTexParticleSheet> BakeMultiTexParticle(
     }
 
     // The gains past one, onto the vertex colour where its curve has room.
-    const Target filter = TargetOf(m.blend);
-    std::vector<f32> colorTops;
+    std::array<std::vector<f32>, 3> colorTops;
     std::vector<f32> alphaTops;
     for (const Rgba& v : product) {
-        if (v[3] < kLit) {
+        const f32 top = std::max({v[0], v[1], v[2]});
+        if ((p.colourWhole ? std::max(top, v[3]) : v[3]) < kLit) {
             continue;
         }
-        const f32 top = std::max({v[0], v[1], v[2]});
-        if (filter == Target::Additive) {
+        if (target == Target::Additive) {
             alphaTops.push_back(top * v[3]); // what an add draws is the product
         } else {
-            colorTops.push_back(top);
+            for (std::size_t c = 0; c < 3; ++c) {
+                colorTops[c].push_back(v[c]);
+            }
             alphaTops.push_back(v[3]);
         }
     }
@@ -632,20 +654,24 @@ std::optional<MultiTexParticleSheet> BakeMultiTexParticle(
     const auto room = [&](f32 texelTop, f32 curveTop, bool floats) {
         return floats ? std::clamp(texelTop, 1.0f, kMaxHeadroom) : Headroom(texelTop, curveTop);
     };
-    if (filter != Target::Additive) {
-        sheet.colorScale =
-            room(Quantile(colorTops, kHeadroomQuantile), CurveMax(m.colors), settings.floatCurves);
+    // Never float where the light is added, whatever the curves can hold: an
+    // add's alpha, and a colour added whole, reach a target that does not cap
+    // them, so a gain past one draws brighter than WoW does — G2's Dimensius
+    // at 2.4x.
+    if (target != Target::Additive) {
+        const Rgba curve = CurveMax(m.colors);
+        const auto channel = [&](std::size_t c) {
+            return room(Quantile(std::move(colorTops[c]), kHeadroomQuantile), curve[c],
+                        settings.floatCurves && !p.colourWhole);
+        };
+        sheet.colorScale = {channel(0), channel(1), channel(2)};
     }
-    if (filter != Target::AlphaKey) {
-        // Never float, whatever the curves can hold: an add multiplies its
-        // alpha straight into light the target does not cap, so a gain past
-        // one there draws brighter than WoW does — G2's Dimensius at 2.4x.
-        // The colour above is safe because every blend that reads it clamps
-        // the shader's own output first, exactly as WoW's does.
+    if (target != Target::AlphaKey) {
         sheet.alphaScale = Headroom(Quantile(alphaTops, kHeadroomQuantile), CurveMax(m.alphas));
     }
+    const f32 scale[3] = {sheet.colorScale.x, sheet.colorScale.y, sheet.colorScale.z};
     const auto encode = [&](const Rgba& v, u8* out) {
-        if (filter == Target::Additive) {
+        if (target == Target::Additive) {
             // An add draws colour times alpha: the alpha carries the strength,
             // the colour its hue at full brightness.
             f32 added[3];
@@ -659,9 +685,9 @@ std::optional<MultiTexParticleSheet> BakeMultiTexParticle(
             out[3] = Byte(a);
         } else {
             for (int c = 0; c < 3; ++c) {
-                out[c] = Byte(v[c] / sheet.colorScale);
+                out[c] = Byte(v[c] / scale[c]);
             }
-            out[3] = filter == Target::AlphaKey ? (v[3] >= kAlphaKeyRef ? 255 : 0)
+            out[3] = target == Target::AlphaKey ? (v[3] >= kAlphaKeyRef ? 255 : 0)
                                                 : Byte(v[3] / sheet.alphaScale);
         }
     };
@@ -682,6 +708,7 @@ std::optional<MultiTexParticleSheet> BakeMultiTexParticle(
                 for (u32 x = 0; x < nextW; ++x) {
                     f32 lit[3] = {0, 0, 0};
                     f32 plain[3] = {0, 0, 0};
+                    f32 weight = 0.0f;
                     f32 alpha = 0.0f;
                     u32 n = 0;
                     for (u32 dy = 0; dy < 2; ++dy) {
@@ -689,17 +716,19 @@ std::optional<MultiTexParticleSheet> BakeMultiTexParticle(
                             const u32 sx = std::min(x * 2 + dx, levelW - 1);
                             const u32 sy = std::min(y * 2 + dy, levelH - 1);
                             const Rgba& v = product[static_cast<std::size_t>(sy) * levelW + sx];
+                            const f32 w = ColourWeight(p, v[3]);
                             for (int c = 0; c < 3; ++c) {
-                                lit[c] += v[c] * v[3];
+                                lit[c] += v[c] * w;
                                 plain[c] += v[c];
                             }
+                            weight += w;
                             alpha += v[3];
                             ++n;
                         }
                     }
                     Rgba& texel = next[static_cast<std::size_t>(y) * nextW + x];
                     for (int c = 0; c < 3; ++c) {
-                        texel[c] = alpha > 1e-6f ? lit[c] / alpha : plain[c] / static_cast<f32>(n);
+                        texel[c] = weight > 1e-6f ? lit[c] / weight : plain[c] / static_cast<f32>(n);
                     }
                     texel[3] = alpha / static_cast<f32>(n);
                 }
@@ -763,8 +792,8 @@ void PlayMultiTexSheet(wem::M2ParticleEmitterPayload& e, const MultiTexParticleS
     ramp(e.tailCellTimes, e.tailCells, sheet.tailRun ? sheet.frames : 0);
     const f32 ceiling = sheet.floatCurves ? std::numeric_limits<f32>::max() : 1.0f;
     for (Vector3f& c : e.colors) {
-        c = {std::min(c.x * sheet.colorScale, ceiling), std::min(c.y * sheet.colorScale, ceiling),
-             std::min(c.z * sheet.colorScale, ceiling)};
+        c = {std::min(c.x * sheet.colorScale.x, ceiling), std::min(c.y * sheet.colorScale.y, ceiling),
+             std::min(c.z * sheet.colorScale.z, ceiling)};
     }
     for (f32& a : e.alphas) {
         a = std::min(a * sheet.alphaScale, ceiling);
@@ -804,7 +833,10 @@ std::string BakeKey(const wem::M2ParticleEmitterPayload& m) {
                         m.texture2ScrollMid.y, m.texture3ScrollMid.x, m.texture3ScrollMid.y,
                         m.texture2ScrollRange.x, m.texture2ScrollRange.y, m.texture3ScrollRange.x,
                         m.texture3ScrollRange.y, ::whiteout::models::cross::M2EmitterMiddleTime(m),
-                        CurveMax(m.colors), CurveMax(m.alphas), m.colorMult}) {
+                        CurveMax(m.alphas), m.colorMult}) {
+        put(v);
+    }
+    for (const f32 v : CurveMax(m.colors)) {
         put(v);
     }
     for (const std::vector<f32>* times : {&m.headCellTimes, &m.tailCellTimes, &m.alphaCutoffTimes,
@@ -867,6 +899,7 @@ void BakeMultiTexParticles(wem::Document& document, io::IContentProvider* provid
         // at the same particle count and the same lit area. PRE2 keeps the
         // clamp, having nowhere to put a value past one.
         settings.floatCurves = true;
+        settings.ownBlends = true;
     }
     const std::string stem = document.name.empty() ? std::string("particle") : document.name;
 
@@ -930,13 +963,9 @@ void BakeMultiTexParticles(wem::Document& document, io::IContentProvider* provid
                 node.native.set(kM2CornVariantsNative, sheet.variants);
                 node.native.set(kM2CornVariantStrideNative, sheet.frames * (sheet.tailRun ? 2 : 1));
             }
-            // An alpha-keyed sheet's texels are the key's 0 or 1 already; an
-            // add's are encoded for an add.
-            if (forCorn && TargetOf(emitter.blend) == Target::AlphaKey) {
+            // An alpha-keyed sheet's texels are the key's 0 or 1 already.
+            if (forCorn && emitter.blend == 1) {
                 node.native.set(kM2CornAlphaKeyedNative, 1);
-            }
-            if (TargetOf(emitter.blend) == Target::Additive) {
-                node.native.set(kM2CornBakedAddNative, 1);
             }
         }
     }
@@ -962,10 +991,11 @@ void BakeMultiTexParticles(wem::Document& document, io::IContentProvider* provid
         if (sheet.variants > 1) {
             what += ", in " + std::to_string(sheet.variants) + " variants of its layers";
         }
-        if (sheet.colorScale > 1.0f || sheet.alphaScale > 1.0f) {
+        const f32 colour = std::max({sheet.colorScale.x, sheet.colorScale.y, sheet.colorScale.z});
+        if (colour > 1.0f || sheet.alphaScale > 1.0f) {
             char gain[64];
-            std::snprintf(gain, sizeof(gain), "; x%.2f colour and x%.2f alpha ride its curves",
-                          sheet.colorScale, sheet.alphaScale);
+            std::snprintf(gain, sizeof(gain), "; x%.2f colour and x%.2f alpha ride its curves", colour,
+                          sheet.alphaScale);
             what += gain;
         }
         diagnostics.info(wem::DiagCode::LossyKindConversion, what);
@@ -1029,7 +1059,7 @@ void BakeAlphaKeyParticles(wem::Document& document, io::IContentProvider* provid
                 continue;
             }
             auto& emitter = std::get<wem::M2ParticleEmitterPayload>(node.payload);
-            if (TargetOf(emitter.blend) != Target::AlphaKey || Has(emitter.flags, Flag::MultiTexture) ||
+            if (emitter.blend != 1 || Has(emitter.flags, Flag::MultiTexture) ||
                 emitter.texture >= document.textures.size()) {
                 continue;
             }

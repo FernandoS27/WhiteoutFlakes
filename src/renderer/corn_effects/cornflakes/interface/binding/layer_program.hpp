@@ -86,6 +86,8 @@ struct LayerRenderer {
     u32 billboardingMode = 0;
 
     u32 transparentSortMode = 0;
+    // Leads the game's sort of draw calls, the higher drawing later.
+    i32 drawOrder = 0;
 
     u32 atlasBlending = 0;
     u32 atlasDefinition = 0;

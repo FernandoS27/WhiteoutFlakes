@@ -3503,7 +3503,7 @@ constexpr AbsoluteAxisMap kAbsoluteAxisMap[6] = {
 };
 
 // The same six for an effect's own axes in frame 0 (Y up): frame 1's +Y is its
-// -Z, frame 1's +Z its +Y. A camera's basis is (right, forward, up) in either.
+// -Z, frame 1's +Z its +Y. A camera's is `SceneCamera::basis` in either.
 constexpr AbsoluteAxisMap kAbsoluteAxisMapYUp[6] = {
     {0U, -1.0F},
     {0U, +1.0F},
@@ -4449,9 +4449,8 @@ bool dispatchViewDirection(const CBEMInstruction& ins, BytecodeExecContext& ctx,
 }
 
 // Local fix: `view.orientation`, the quaternion of the camera's inverse view
-// (PopcornFX::_ValidateViewData). The host's view keeps its axes per frame
-// (CCoordinateFrame::AxisRemapper): Y up, its x, y, z are the camera's right,
-// up and back; Z up, its right, forward and up.
+// (PopcornFX::_ValidateViewData): its x, y, z are the camera's right, up and
+// back in either frame, which a Z-up one's basis already holds in that order.
 bool dispatchViewOrientation(const CBEMInstruction& ins, BytecodeExecContext& ctx,
                              RegisterValue& out, IssueBag& issues) noexcept {
     const u32 idx = readCameraIndex(ins, 0U, ctx, issues);

@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cmath>
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
@@ -113,6 +114,29 @@ void Effect::SetEye(f32 x, f32 y, f32 z) {
     m[14] = -z * impl_->inputs.renderUnitsPerSimUnit;
 }
 
+void Effect::LookAt(const std::array<f32, 3>& eye, const std::array<f32, 3>& target) {
+    using V = std::array<f32, 3>;
+    const auto cross = [](const V& a, const V& b) {
+        return V{a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]};
+    };
+    const auto unit = [](const V& v) {
+        const f32 l = std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+        return V{v[0] / l, v[1] / l, v[2] / l};
+    };
+    const V back = unit({eye[0] - target[0], eye[1] - target[1], eye[2] - target[2]});
+    const V right = unit(cross({0.0f, 0.0f, 1.0f}, back));
+    const std::array<V, 3> rows = {right, cross(back, right), back};
+    auto& m = impl_->inputs.view.view.m;
+    for (std::size_t r = 0; r < 3; ++r) {
+        f32 along = 0.0f;
+        for (std::size_t k = 0; k < 3; ++k) {
+            m[k * 4 + r] = rows[r][k];
+            along += rows[r][k] * eye[k];
+        }
+        m[12 + r] = -along * impl_->inputs.renderUnitsPerSimUnit;
+    }
+}
+
 void Effect::SetEmitter(const std::array<std::array<f32, 4>, 3>& localToWorld) {
     for (int r = 0; r < 3; ++r)
         for (int c = 0; c < 4; ++c)
@@ -212,7 +236,7 @@ std::vector<Effect::Renderer> Effect::Renderers(std::size_t layer) const {
         return out;
     for (const cf::LayerRenderer& r : plan->layers[layer].renderers)
         out.push_back({r.billboardingMode, r.textureRotateTexture, r.hasEnableSize2D, r.cls == cf::RendererClass::Ribbon,
-                       r.isLit, std::string(r.diffuseTexturePath)});
+                       r.isLit, std::string(r.diffuseTexturePath), r.drawOrder});
     return out;
 }
 

@@ -1048,11 +1048,17 @@ void CrossDiabloSequenceNames(wem::Document& document, wem::Diagnostics& out) {
 }
 
 /// Each model's bones of the written copy reduced at @p tier
-/// (BONE_REDUCTION_RESEARCH.md §7.3), and what went said in @p out.
-void ReduceExportBones(wem::Document& document, u32 tier, wem::Diagnostics& out) {
+/// (BONE_REDUCTION_RESEARCH.md §7.3) but for those named in @p keep, and what
+/// went said in @p out.
+void ReduceExportBones(wem::Document& document, u32 tier, const std::vector<std::string>& keep,
+                       wem::Diagnostics& out) {
     for (u32 m = 0; m < document.models.size(); ++m) {
-        const wem::skinning::BoneReducePlan plan =
-            wem::skinning::PlanBoneReduction(document, m, wem::skinning::BoneReduceTier(tier));
+        wem::skinning::BoneReduceOptions reduce = wem::skinning::BoneReduceTier(tier);
+        const std::vector<wem::Node>& nodes = document.models[m].nodes.nodes;
+        for (u32 n = 0; n < nodes.size(); ++n)
+            if (std::find(keep.begin(), keep.end(), nodes[n].name) != keep.end())
+                reduce.locked.push_back(n);
+        const wem::skinning::BoneReducePlan plan = wem::skinning::PlanBoneReduction(document, m, reduce);
         if (!wem::skinning::ApplyBoneReduction(document, m, plan))
             continue;
         char line[160];
@@ -1254,7 +1260,7 @@ MdxExportResult ConvertWemToMdx(const wem::Document& document, const MdxExportOp
     // After the cloth, whose made bones it may thin too.
     if (options.reduceBones) {
         ProgressOr(options.progress).Begin(ExportStage::Preparing);
-        ReduceExportBones(writable(), *options.reduceBones, result.diagnostics);
+        ReduceExportBones(writable(), *options.reduceBones, options.keepBones, result.diagnostics);
     }
     // What editing leaves behind, before the file is numbered: an event object
     // whose animations were deleted, and the tracks that moved only in them.
@@ -1386,7 +1392,7 @@ M3ExportResult ConvertWemToM3(const wem::Document& document, const M3ExportOptio
         if (toWrite != &scratch)
             scratch = *toWrite;
         ProgressOr(options.progress).Begin(ExportStage::Preparing);
-        ReduceExportBones(scratch, *options.reduceBones, result.diagnostics);
+        ReduceExportBones(scratch, *options.reduceBones, options.keepBones, result.diagnostics);
         toWrite = &scratch;
     }
     // A bone every vertex binds and an animation, which an authored model may

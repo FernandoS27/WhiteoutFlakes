@@ -6756,6 +6756,7 @@ void RenderPipeline::RenderTransparentScene() {
             origin = whiteout::transform_point({0, 0, 0}, owner->worldTransform);
         entries.push_back(
             {sqDistTo(origin), cornUnits[i].priorityPlane, render_detail::TransparentKind::Corn, i});
+        entries.back().cornOrder = cornUnits[i].drawOrder;
     }
     // The game's lists 14 and 15 come after the opaque ones and the reflections,
     // before the transparents (`sub_102970590`).

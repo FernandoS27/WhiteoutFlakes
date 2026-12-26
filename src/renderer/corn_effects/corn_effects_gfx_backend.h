@@ -141,6 +141,7 @@ public:
             // service feeds these to MakePsoRequest instead of one constant.
             u32 vsPerm = 0;
             u32 psPerm = 0;
+            i32 drawOrder = 0;
         };
         // One particle of a Mesh renderer, which the game draws as a model of
         // its own (`pkMeshPolicy`): the service turns these into child actors.
@@ -321,6 +322,7 @@ private:
         bool isAtlas = false;
         u32 vsPerm = 0;
         u32 psPerm = 0;
+        i32 drawOrder = 0;
         // The game remaps alpha only with a `Cursor` input bound
         // (`pkBillboardBatchKey::Configure`), which is also the LUT's row.
         bool cursor = false;

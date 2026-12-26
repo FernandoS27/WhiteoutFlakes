@@ -12,6 +12,7 @@
 #include "renderer/profiles/wow/m2_surface_table.h"
 #include "shading/shading_model.h"
 
+#include <algorithm>
 #include <cfloat>
 #include <memory>
 #include <unordered_map>
@@ -339,4 +340,24 @@ TEST_CASE("12.1 lists: an attachment sorts at the distance of the model it rides
     CHECK(rd::M2ModelDistance(*actors[2], actors, camera) == 100.0f);
     actors[2]->role = model::ActorRole::Unit;
     CHECK(rd::M2ModelDistance(*actors[2], actors, camera) == 1.0f);
+}
+
+TEST_CASE("a model's PopcornFX effects draw in their DrawOrder, other draws as before", "[corn][sort]") {
+    // All of a model's effects sit at its depth, so the order the game sorts
+    // its draw calls by first decides, and then the node.
+    const auto draw = [](f32 sqDist, rd::TransparentKind kind, u32 unit, i32 order) {
+        rd::TransparentDraw d{sqDist, 0, kind, unit};
+        d.cornOrder = order;
+        return d;
+    };
+    std::vector<rd::TransparentDraw> draws = {
+        draw(4.0f, rd::TransparentKind::Corn, 0, 1),  draw(4.0f, rd::TransparentKind::Corn, 1, 0),
+        draw(4.0f, rd::TransparentKind::Corn, 2, 2),  draw(4.0f, rd::TransparentKind::Corn, 3, 1),
+        draw(9.0f, rd::TransparentKind::Corn, 4, 5),  draw(4.0f, rd::TransparentKind::Geoset, 7, 0),
+    };
+    std::sort(draws.begin(), draws.end(), rd::TransparentDrawOrder);
+    std::vector<u32> units;
+    for (const rd::TransparentDraw& d : draws)
+        units.push_back(d.unit);
+    CHECK(units == std::vector<u32>{4, 7, 1, 0, 3, 2});
 }

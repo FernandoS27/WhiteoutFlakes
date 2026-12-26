@@ -230,6 +230,7 @@ private:
     EffectMotion motion_{};
     Mat4x3 lastL2W_ = Mat4x3::identity();
     bool hasLastL2W_ = false;
+    bool yUp_ = false;
     bool newbornFrameShare_ = true;
     bool evolveOnDeath_ = true;
     bool namedStreams_ = false;

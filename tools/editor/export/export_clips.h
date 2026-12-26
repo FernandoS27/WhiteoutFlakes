@@ -52,4 +52,9 @@ bool ListsClip(const ::whiteout::models::wem::Clip& clip);
 std::vector<std::string> ExportedClipNames(const ::whiteout::models::wem::Document& clips,
                                            const std::vector<bool>& keep, ClipNaming naming);
 
+/// The name an export to Warcraft III writes each clip of @p staged under: the
+/// one its dialog gave (`io::kExportClipName`), else the crossing's. For what
+/// is made before the crossing names them.
+std::vector<std::string> WrittenClipNames(const ::whiteout::models::wem::Document& staged);
+
 } // namespace whiteout::flakes

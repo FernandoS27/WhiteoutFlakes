@@ -209,7 +209,7 @@ TEST_CASE("a multi-texture particle's gains ride its vertex colour where the cur
         BakeMultiTexParticle(m, {&grey, &white, &white}, {}, whyNot);
     REQUIRE(baked);
     CHECK(baked->frames == 1u); // nothing moves
-    CHECK(baked->colorScale == Catch::Approx(4.0f * 128.0f / 255.0f).margin(0.01f));
+    CHECK(baked->colorScale.x == Catch::Approx(4.0f * 128.0f / 255.0f).margin(0.01f));
     CHECK(baked->alphaScale == Catch::Approx(1.0f / 0.3f).margin(0.01f));
     CHECK(FrameCentre(*baked, 0)[0] == 255);
 
@@ -304,12 +304,75 @@ TEST_CASE("a multi-texture particle baked for PopcornFX puts its colour gain on 
     const std::optional<MultiTexParticleSheet> baked =
         BakeMultiTexParticle(m, {&grey, &white, &white}, corn, whyNot);
     REQUIRE(baked);
-    CHECK(baked->colorScale == Catch::Approx(4.0f * 128.0f / 255.0f).margin(0.01f));
+    CHECK(baked->colorScale.x == Catch::Approx(4.0f * 128.0f / 255.0f).margin(0.01f));
     CHECK(baked->alphaScale == Catch::Approx(1.0f / 0.3f).margin(0.01f));
     wem::M2ParticleEmitterPayload played = m;
     PlayMultiTexSheet(played, *baked, 7);
     CHECK(played.colors[0].x == Catch::Approx(0.6f * 4.0f * 128.0f / 255.0f).margin(0.01f));
     CHECK(played.alphas[1] == Catch::Approx(1.0f));
+}
+
+TEST_CASE("a multi-texture particle whose blend adds its colour whole keeps it where the alpha is faint",
+          "[convert][particle]") {
+    // The fire elemental's flames: bright maps that carry next to no alpha,
+    // which blend 7 reads only to dim what is behind (One, InvSrcAlpha) and
+    // blend 3 not at all. Orange through two white layers, x4.
+    const tx::Texture flame = Solid(16, {60, 30, 0, 4});
+    const tx::Texture white = Solid(16, kWhite);
+    wem::M2ParticleEmitterPayload m = Emitter();
+    m.rows = 1;
+    m.columns = 1;
+    m.colorTimes = {0.0f};
+    m.colors = {Vector3f{1.0f, 1.0f, 1.0f}};
+    MultiTexParticleBakeSettings corn;
+    corn.floatCurves = true;
+    corn.ownBlends = true;
+    std::string whyNot;
+    for (const u32 blend : {3u, 7u}) {
+        INFO("blend " << blend);
+        m.blend = blend;
+        const std::optional<MultiTexParticleSheet> baked =
+            BakeMultiTexParticle(m, {&flame, &white, &white}, corn, whyNot);
+        REQUIRE(baked);
+        CHECK(FrameCentre(*baked, 0) == Rgba8{240, 120, 0, 16});
+        CHECK(baked->pixels.mipData(1)[0] == 240);
+    }
+
+    // Blend 4 weighs the colour by the alpha: hue and strength, the product.
+    m.blend = 4;
+    const std::optional<MultiTexParticleSheet> add =
+        BakeMultiTexParticle(m, {&flame, &white, &white}, corn, whyNot);
+    REQUIRE(add);
+    CHECK(FrameCentre(*add, 0) == Rgba8{255, 128, 0, 15});
+
+    // PRE2's one add weighs it too, so its sheet of a blend 7 holds the same.
+    m.blend = 7;
+    const std::optional<MultiTexParticleSheet> pre2 =
+        BakeMultiTexParticle(m, {&flame, &white, &white}, {}, whyNot);
+    REQUIRE(pre2);
+    CHECK(FrameCentre(*pre2, 0) == FrameCentre(*add, 0));
+
+    // Added light is not capped by its target, so its gain stays in the sheet
+    // where the curve has no room, as an add's does.
+    const tx::Texture bright = Solid(16, {200, 200, 200, 4});
+    const std::optional<MultiTexParticleSheet> capped =
+        BakeMultiTexParticle(m, {&bright, &white, &white}, corn, whyNot);
+    REQUIRE(capped);
+    CHECK(capped->colorScale.x == 1.0f);
+    CHECK(FrameCentre(*capped, 0)[0] == 255);
+
+    // Each channel by itself, as the client clamps it: under an orange curve
+    // the green has room for twice the texel, the red none.
+    m.colors = {Vector3f{1.0f, 0.5f, 0.0f}};
+    const std::optional<MultiTexParticleSheet> orange =
+        BakeMultiTexParticle(m, {&bright, &white, &white}, corn, whyNot);
+    REQUIRE(orange);
+    CHECK(orange->colorScale.x == 1.0f);
+    CHECK(orange->colorScale.y == Catch::Approx(2.0f));
+    wem::M2ParticleEmitterPayload played = m;
+    PlayMultiTexSheet(played, *orange, 7);
+    CHECK(played.colors[0].x * FrameCentre(*orange, 0)[0] == Catch::Approx(255.0f));
+    CHECK(played.colors[0].y * FrameCentre(*orange, 0)[1] == Catch::Approx(255.0f));
 }
 
 TEST_CASE("a multi-texture particle's alpha cutoff is baked into each frame at its time",
@@ -373,7 +436,7 @@ TEST_CASE("a multi-texture particle's colorMult scales its colour", "[convert][p
     const std::optional<MultiTexParticleSheet> baked =
         BakeMultiTexParticle(m, {&grey, &white, &white}, {}, whyNot);
     REQUIRE(baked);
-    CHECK(baked->colorScale == Catch::Approx(0.5f * 4.0f * 128.0f / 255.0f).margin(0.01f));
+    CHECK(baked->colorScale.x == Catch::Approx(0.5f * 4.0f * 128.0f / 255.0f).margin(0.01f));
     wem::M2ParticleEmitterPayload played = m;
     PlayMultiTexSheet(played, *baked, 7);
     CHECK(played.colorMult == 1.0f);

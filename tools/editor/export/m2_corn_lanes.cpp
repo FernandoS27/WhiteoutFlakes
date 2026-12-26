@@ -23,6 +23,9 @@ constexpr u32 kNone = 0xFFFFFFFFu;
 constexpr f32 kSimUnit = 100.0f;
 /// A step track sharing a linear lane holds each key up to this before the next.
 constexpr f32 kStepPair = 0.001f;
+/// The CORN chunk's guide field and an MDX sequence's name, their NULs in.
+constexpr std::size_t kGuideLength = 259;
+constexpr std::size_t kSequenceName = 80;
 
 bool IsGlobalLoop(const wem::Clip& clip) {
     return wem::hasFlag(clip.flags, wem::ClipFlags::AutoPlay) &&
@@ -234,8 +237,10 @@ f32 M2CornFillValue(M2CornTrack track) {
 }
 
 std::string M2CornVisibilityGuide(const wem::Document& staged, u32 model, u32 node,
-                                  std::vector<std::string>& notes) {
-    if (model >= staged.models.size()) {
+                                  std::vector<std::string>& notes, std::span<const std::string> names) {
+    // A placed model's own sequences are not the file's, whose names the guide
+    // is read against (`wem::InlineAttachedModels`).
+    if (model != 0 || model >= staged.models.size()) {
         return {};
     }
     const wem::AnimChannel* enabled = nullptr;
@@ -258,24 +263,17 @@ std::string M2CornVisibilityGuide(const wem::Document& staged, u32 model, u32 no
     }
 
     const u32 comps = std::max<u32>(RawComponents(*enabled), 1);
-    std::vector<const std::string*> on;
-    std::vector<const std::string*> off;
-    bool unnamedOff = false;
+    std::vector<std::string> on;
+    std::vector<std::string> off;
     for (const u32 c : SequenceClips(staged, model)) {
-        const wem::Clip& clip = staged.clips[c];
-        const wem::SubTrack* sub = FindSub(clip, enabled->id);
+        const wem::SubTrack* sub = FindSub(staged.clips[c], enabled->id);
         bool ever = sub == nullptr; // a sequence with no keys reads the fill, 1
         for (std::size_t k = 0; sub != nullptr && k < sub->times.size(); ++k) {
             ever = ever || *KeyAt(*sub, k, comps) != 0.0f;
         }
-        if (clip.name.empty()) {
-            // Nothing to name it by. On the default side that costs nothing.
-            unnamedOff = unnamedOff || !ever;
-            continue;
-        }
-        (ever ? on : off).push_back(&clip.name);
+        (ever ? on : off).push_back(c < names.size() ? names[c] : staged.clips[c].name);
     }
-    if (off.empty() && !unnamedOff) {
+    if (off.empty()) {
         return {};
     }
     if (on.empty()) {
@@ -284,44 +282,51 @@ std::string M2CornVisibilityGuide(const wem::Document& staged, u32 model, u32 no
 
     // `SetCurrentAnimationName` matches a listed name as a case-insensitive
     // SUBSTRING of the sequence playing, and only ever searches the list
-    // opposite the default — so a token that occurs in a default-side name
-    // flips that sequence too. Both directions say the same thing; take the
-    // one that mis-fires least, and the shorter of two clean ones.
-    const auto missCount = [](const std::vector<const std::string*>& listed,
-                              const std::vector<const std::string*>& others) {
-        std::size_t misses = 0;
-        for (const std::string* token : listed) {
-            for (const std::string* other : others) {
-                misses += CaseInsensitiveContains(*other, *token) ? 1 : 0;
-            }
-        }
-        return misses;
+    // opposite the default. The guide only spares the game an effect that has
+    // nothing to emit, which the `Enabled` lane says already, so it may leave
+    // the emitter on where it is off but never the other way: a name off that
+    // is part of one it plays in is left out, and the names on are all listed
+    // or none.
+    const auto tokenOf = [](const std::string& name) {
+        return !name.empty() && name.size() < kSequenceName && name.find_first_of(",=") == std::string::npos;
     };
-    const std::size_t offMisses = missCount(off, on);
-    const std::size_t onMisses = missCount(on, off);
-    const bool listOff = offMisses < onMisses ||
-                         (offMisses == onMisses && off.size() <= on.size());
-    const std::vector<const std::string*>& listed = listOff ? off : on;
-    const std::size_t misses = listOff ? offMisses : onMisses;
-    if (misses > 0) {
-        notes.push_back("its visibility guide names " + std::to_string(misses) +
-                        " sequence(s) whose name is part of another's, which the game reads as "
-                        "the same state");
-    }
-    if (unnamedOff && !listOff) {
-        notes.push_back("an unnamed sequence it is disabled in stays enabled: the guide names "
-                        "sequences and that one has no name");
-    }
+    const auto hits = [](const std::vector<std::string>& listed, const std::string& name) {
+        return std::any_of(listed.begin(), listed.end(),
+                           [&](const std::string& token) { return CaseInsensitiveContains(name, token); });
+    };
+    const auto leftOn = [&](const auto& stays) {
+        return static_cast<std::size_t>(std::count_if(off.begin(), off.end(), stays));
+    };
 
-    std::string guide = listOff ? std::string() : std::string("always=off");
-    for (const std::string* name : listed) {
-        if (!guide.empty()) {
-            guide += ',';
+    std::string offGuide;
+    std::vector<std::string> listed;
+    for (const std::string& name : off) {
+        const std::string token = (offGuide.empty() ? "" : ",") + name + "=off";
+        if (!tokenOf(name) || offGuide.size() + token.size() > kGuideLength ||
+            std::any_of(on.begin(), on.end(),
+                        [&](const std::string& other) { return CaseInsensitiveContains(other, name); })) {
+            continue;
         }
-        guide += *name;
-        if (listOff) {
-            guide += "=off";
+        offGuide += token;
+        listed.push_back(name);
+    }
+    std::size_t left = leftOn([&](const std::string& name) { return !hits(listed, name); });
+
+    std::string onGuide = "always=off";
+    for (const std::string& name : on) {
+        onGuide += "," + name;
+    }
+    std::string guide = offGuide;
+    if (std::all_of(on.begin(), on.end(), tokenOf) && onGuide.size() <= kGuideLength) {
+        const std::size_t onLeft = leftOn([&](const std::string& name) { return hits(on, name); });
+        if (onLeft < left || (onLeft == left && on.size() < off.size())) {
+            guide = onGuide;
+            left = onLeft;
         }
+    }
+    if (left > 0) {
+        notes.push_back("its visibility guide leaves it running in " + std::to_string(left) +
+                        " sequence(s) it emits nothing in: naming them would hide it in others, or does not fit");
     }
     return guide;
 }

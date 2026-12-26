@@ -198,6 +198,7 @@ LayerRenderer buildRenderer(const EffectAssetModel& model, const AssetObject& rO
 
     RendererBuildState s{out};
     out.featureSetPath = stableCopy(fieldString(rObj, "FeatureSetPath"), arena);
+    out.drawOrder = static_cast<i32>(fieldInt(rObj, "DrawOrder").value_or(0));
 
     const auto propUids = fieldLinks(rObj, "Properties");
     const auto props = arenaArray<RendererProperty>(arena, propUids.size());

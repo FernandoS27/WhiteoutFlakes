@@ -1004,7 +1004,7 @@ private:
         if (spin) {
             // A spinning quad's seat: the across frame of the camera at birth,
             // turned from then on (`SpinBirthSeat`).
-            in.Store("w_qq", "f32x4", "d3.spin_seat(view.direction(0), w_au0)");
+            in.Store("w_qq", "f32x4", "d3.spin_seat(d3.camera_forward(), w_au0)");
             const pd3::Path& axis = d.Channel(pd3::kChSpinAxis);
             if (d.Cap(pd3::kCapSpinAxis) && d.spinAxisConstant && !axis.nodes.empty()) {
                 const Vector4f& a = axis.nodes[0].start;
@@ -1653,7 +1653,7 @@ private:
         const std::string ey = ev.Read("w_qey", "f32x3");
         const std::string ez = ev.Read("w_qez", "f32x3");
         ev.Let("w_mqe", "f32x4", "d3.quat_from_axes(" + ex + ", " + ey + ", " + ez + ")");
-        ev.Let("w_mfw", "f32x3", "view.direction(0)");
+        ev.Let("w_mfw", "f32x3", "d3.camera_forward()");
         const std::string fromSystem = "(w_w1 - " + sysPos + ")";
         // Each frame for the camera's modes, and for the emitter's while a
         // carry turns it; once, at the first step, for the rest.
@@ -1793,7 +1793,7 @@ private:
 
         // The frame, mode by mode (`BuildQuadFrame`), the seat where it fails.
         const pd3::PrtRenderMode mode = d.renderMode;
-        ev.Let("w_fw", "f32x3", "view.direction(0)");
+        ev.Let("w_fw", "f32x3", "d3.camera_forward()");
         std::string right;
         std::string up;
         std::string ok = "true";

@@ -98,11 +98,10 @@ bool LitByWow(const wem::M2ParticleEmitterPayload& e) {
 /// the game still sorts the particles together.
 u32 DrawOrderOf(const wem::Document& doc, u32 model, u32 node) {
     const auto& nodes = doc.models[model].nodes.nodes;
-    using Key = std::tuple<i32, u32, u32, i64, bool>;
+    using Key = std::tuple<i32, u32, u32, bool>;
     const auto keyOf = [&](std::size_t j) {
         const auto& e = std::get<wem::M2ParticleEmitterPayload>(nodes[j].payload);
-        return Key{e.priorityPlane, e.texture, e.blend, nodes[j].native.value(kM2CornBakedAddNative, 0),
-                   LitByWow(e)};
+        return Key{e.priorityPlane, e.texture, e.blend, LitByWow(e)};
     };
     // Each group's place: its plane and its first emitter.
     std::map<Key, std::pair<i32, std::size_t>> groups;
@@ -525,7 +524,6 @@ private:
         in.Need("w_basecell", "f32");
         if (squirt) {
             in.Need("w_sqlast", "f32");
-            in.Need("w_sqseen", "f32");
         }
         if (inheritVelocity) {
             in.Need("w_vt", "f32");
@@ -550,7 +548,32 @@ private:
         }
         if (squirt) {
             in.Store("w_sqlast", "0.0");
-            in.Store("w_sqseen", "0.0");
+        }
+        const bool varies = e_.emissionRateVariation != 0.0f;
+        const auto rateOf = [&](const std::string& key) {
+            return varies ? "wow.rate(" + key + ", " + CfxFloat(e_.emissionRateVariation) + ")" : "max(" + key + ", 0.0)";
+        };
+        const auto squirtKey = [](const std::string& enabled, const std::string& key) {
+            return "select(" + enabled + " > 0.5, max(" + key + ", 0.0), 0.0)";
+        };
+        keyedRoot_ = Track(M2CornTrack::EmissionRate).animated || Track(M2CornTrack::Enabled).animated;
+        if (keyedRoot_) {
+            // Update 1's share, which only the root sees (`wow.RootKeyed`): a
+            // stream's rate, a squirt's whole burst.
+            Program& first = root_.init;
+            first.Need("w_first", "f32");
+            const std::string key = Read(root_, first, M2CornTrack::EmissionRate);
+            const std::string on = Read(root_, first, M2CornTrack::Enabled);
+            first.Let("w_frate", "f32", rateOf(key));
+            if (squirt) {
+                first.Let("w_fkey", "f32", squirtKey(on, key));
+                first.Store("w_first", "wow.squirt_amount(w_frate, w_fkey, 0.0)");
+            } else {
+                first.Store("w_first", "select(" + on + " > 0.5, w_frate, 0.0)");
+            }
+            in.Need("w_owed", "f32");
+            in.Let("w_sig", "f32", "extractPayloadElementF1(0)");
+            in.Store("w_owed", "w_sig");
         }
         if (inheritVelocity) {
             in.Store("w_vt", "0.0");
@@ -569,7 +592,6 @@ private:
         ev.Need("w_basecell", "f32");
         if (squirt) {
             ev.Need("w_sqlast", "f32");
-            ev.Need("w_sqseen", "f32");
         }
         if (inheritVelocity) {
             ev.Need("w_vt", "f32");
@@ -591,34 +613,42 @@ private:
         ev.Let("w_base", "f32", "w_basecell");
         const std::string rateKey = Read(L, ev, M2CornTrack::EmissionRate);
         const std::string enabled = Read(L, ev, M2CornTrack::Enabled);
-        const bool varies = e_.emissionRateVariation != 0.0f;
-        std::string rate = varies ? "wow.rate(" + rateKey + ", " + CfxFloat(e_.emissionRateVariation) + ")"
-                                  : "max(" + rateKey + ", 0.0)";
+        std::string rate = rateOf(rateKey);
         if (lod) {
             // The client's distance fade, after the variation draw.
             ev.Let("w_lod", "f32", "wow.lod(w_now)");
             rate += " * w_lod";
         }
         ev.Let("w_rate", "f32", rate);
+        if (keyedRoot_) {
+            // What update 1 left owing, paid on the emitter's first frame.
+            ev.Need("w_owed", "f32");
+            ev.Let("w_ow", "f32", lod ? "w_owed * w_lod" : "w_owed");
+            ev.Store("w_owed", "0.0");
+        }
         if (squirt) {
             // A burst on the enabled key's rising edge, and no stream.
             ev.Let("w_sl", "f32", "w_sqlast");
-            ev.Let("w_ss", "f32", "w_sqseen");
-            ev.Let("w_keye", "f32", "select(" + enabled + " > 0.5, max(" + rateKey + ", 0.0), 0.0)");
+            ev.Let("w_keye", "f32", squirtKey(enabled, rateKey));
+            // A key still up is the same burst, not a second one.
+            const std::string burst = keyedRoot_ ? "max(wow.squirt_amount(w_rate, w_keye, w_sl), floor(w_ow))"
+                                                 : "wow.squirt_amount(w_rate, w_keye, w_sl)";
             // No more than the client's pool holds: a burst stops when it runs
             // out of slots (`Emitter2::EmitStep`), which a short-lived one
             // does — `(int)(1.15 · rate · life)` under `(int)rate`.
             ev.Let("w_amount", "f32",
-                   ring_ ? std::string("wow.squirt_amount(w_rate, w_keye, w_sl, w_ss)")
-                         : "min(wow.squirt_amount(w_rate, w_keye, w_sl, w_ss), " +
-                               CfxFloat(static_cast<f32>(std::min<u32>(cap, 1u << 20))) + ")");
+                   ring_ ? burst
+                         : "min(" + burst + ", " + CfxFloat(static_cast<f32>(std::min<u32>(cap, 1u << 20))) + ")");
             ev.Store("w_sqlast", "w_keye");
-            ev.Store("w_sqseen", "1.0");
-        } else if (varies) {
-            ev.Let("w_amt", "f32", "wow.emit_amount(w_rate, " + enabled + ")");
-            ev.Let("w_amount", "f32", PayDebt(L, ev, "w_debt", "w_amt", "w_db"));
         } else {
-            ev.Let("w_amount", "f32", "wow.emit_amount(w_rate, " + enabled + ")");
+            const std::string amount = "wow.emit_amount(w_rate, " + enabled + ")" +
+                                       (keyedRoot_ ? " + wow.emit_amount(w_ow, 1.0)" : "");
+            if (varies) {
+                ev.Let("w_amt", "f32", amount);
+                ev.Let("w_amount", "f32", PayDebt(L, ev, "w_debt", "w_amt", "w_db"));
+            } else {
+                ev.Let("w_amount", "f32", amount);
+            }
         }
         ev.Let("w_gen0", "i32x3", "generate(w_accum, w_amount, 1.0, 0.0, 1.0)");
         if (ring_) {
@@ -1443,10 +1473,10 @@ private:
         ev.Store(field, "#" + type + "(" + value + ")");
     }
 
-    /// Whether the quad is premultiplied (blend 7, unless its sheet was baked
-    /// for an add): 12.1 then takes the opacity factor on the colour too.
+    /// Whether the quad is premultiplied (blend 7): 12.1 then takes the
+    /// opacity factor on the colour too.
     bool Premultiplied() const {
-        return e_.blend == 7 && Native(kM2CornBakedAddNative, 0) == 0;
+        return e_.blend == 7;
     }
 
     /// The colour at @p centre, under 12.1's camera fade (`particle_mod`,
@@ -1721,6 +1751,7 @@ private:
         w.Close();
         w.Open("attributes");
         std::set<std::string> attributes = emitter_.attributes;
+        attributes.insert(root_.attributes.begin(), root_.attributes.end());
         attributes.insert(particles_.attributes.begin(), particles_.attributes.end());
         for (const auto& trail : trails_) {
             attributes.insert(trail->particles_.attributes.begin(), trail->particles_.attributes.end());
@@ -1772,11 +1803,6 @@ private:
     }
 
     std::string BlendType() {
-        // A multi-texture sheet baked for an add holds colour and strength
-        // apart, which only an add that weighs colour by alpha draws right.
-        if (Native(kM2CornBakedAddNative, 0) != 0) {
-            return {};
-        }
         switch (e_.blend) {
         case 4:
             return {}; // Additive, the default
@@ -1908,6 +1934,16 @@ private:
         return out;
     }
 
+    /// The samplers and attributes @p L's programs read, as property lines.
+    static void WriteBindings(CfxWriter& w, const Layer& L) {
+        for (const auto& [sname, handle] : L.samplers) {
+            w.Line("sampler \"" + sname + "\" : Curve = &" + handle + ";");
+        }
+        for (const std::string& a : L.attributes) {
+            w.Line("attrib \"__a_" + a + "\";");
+        }
+    }
+
     static void WriteLayer(CfxWriter& w, const std::string& name, const Layer& L, const std::string& events,
                            const std::string& bind) {
         w.Open("layer " + name);
@@ -1915,12 +1951,7 @@ private:
         for (const std::string& p : Properties(L)) {
             w.Line(p);
         }
-        for (const auto& [sname, handle] : L.samplers) {
-            w.Line("sampler \"" + sname + "\" : Curve = &" + handle + ";");
-        }
-        for (const std::string& a : L.attributes) {
-            w.Line("attrib \"__a_" + a + "\";");
-        }
+        WriteBindings(w, L);
         w.Close();
         for (const std::string& line : Split(events)) {
             if (!line.empty()) {
@@ -1965,11 +1996,18 @@ private:
 
     std::string CodeText() const {
         CfxWriter w;
-        w.Open("layer w_root extends wow.Root");
+        w.Open(keyedRoot_ ? "layer w_root extends wow.RootKeyed" : "layer w_root extends wow.Root");
         w.Line("using { \"_sd_eventStream\" = w_sd0; }");
+        if (keyedRoot_) {
+            w.Open("properties");
+            WriteBindings(w, root_);
+            w.Close();
+            root_.init.Write(w, "init");
+        }
         w.Close();
         w.Blank();
-        std::string event = "root;\nevent __e_Child {\n";
+        std::string event = keyedRoot_ ? "root {\n    w_first : f32 = 1;\n}\n" : "root;\n";
+        event += "event __e_Child {\n";
         for (const auto& [name, type] : payload_) {
             event += "    " + name + " : " + type + " = 0;\n";
         }
@@ -2003,6 +2041,9 @@ private:
     /// The node's natives; none for a trail.
     const wem::NodeNative* native_ = nullptr;
 
+    /// What the root layer reads beside its template: only its `init`, only
+    /// under `keyedRoot_`.
+    Layer root_;
     Layer emitter_;
     Layer particles_;
     /// The bundle's `samplers.cfx`: this writer's own, which its trails write into.
@@ -2042,6 +2083,8 @@ private:
     /// What the Emitter hands each newborn, in element order.
     std::vector<std::pair<std::string, std::string>> payload_;
     bool ring_ = false;
+    /// The rate or enabled track is keyed, so the root carries update 1's share.
+    bool keyedRoot_ = false;
     bool inheritVelocity_ = false;
     u32 evElement_ = 0;
     u32 varqElement_ = 0;

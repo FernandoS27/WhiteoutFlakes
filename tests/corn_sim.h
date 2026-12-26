@@ -56,6 +56,8 @@ public:
     void SetEmitterPosition(f32 x, f32 y, f32 z);
     /// The camera, in sim units; 10 above the origin until set.
     void SetEye(f32 x, f32 y, f32 z);
+    /// The camera at @p eye looking at @p target, +Z up; not straight up or down.
+    void LookAt(const std::array<f32, 3>& eye, const std::array<f32, 3>& target);
     /// A `Game.*` attribute, by its effect name (`Game.Scale`).
     void SetAttribute(std::string_view name, const Lanes& value);
     /// `effect.isRunning()`: false once the game retires the instance.
@@ -115,6 +117,7 @@ public:
         bool ribbon = false;
         bool lit = false;
         std::string diffuse;
+        i32 drawOrder = 0;
     };
     std::vector<Renderer> Renderers(std::size_t layer) const;
     /// What the runtime reported while ticking (the first 16): an effect whose

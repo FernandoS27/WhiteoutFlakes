@@ -128,4 +128,13 @@ std::vector<std::string> ExportedClipNames(const wem::Document& clips, const std
     return out;
 }
 
+std::vector<std::string> WrittenClipNames(const wem::Document& staged) {
+    std::vector<std::string> out = ExportedClipNames(ClipsOf(staged), {}, ClipNaming::Mdx);
+    for (usize c = 0; c < out.size(); ++c)
+        if (const wem::NativeBag::Entry* given = staged.clips[c].native.find(io::kExportClipName);
+            given != nullptr && !given->text.empty())
+            out[c] = given->text;
+    return out;
+}
+
 } // namespace whiteout::flakes

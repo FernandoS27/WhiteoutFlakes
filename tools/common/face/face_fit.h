@@ -114,10 +114,15 @@ struct WrittenFace {
 /// its files named after @p stem: `<stem>.wfd`, `<stem>.facefx` and
 /// `<stem>_<group>.animset`, or `<stem>.fxa`. The two models are in one space
 /// (`ModelSpaceOf`), with @p before's unit. @p own as `PlanFit`'s; a face
-/// that crosses to the other game's frames is always carried. Nothing, with
-/// @p error, when FrostFace refuses it.
+/// that crosses to the other game's frames is always carried, and into
+/// Warcraft III names the bones under its own too, which that game would leave
+/// behind. Nothing, with @p error, when FrostFace refuses it.
 std::optional<WrittenFace> WriteFace(const FaceRigFile& rig, const BindModel& before, const BindModel& after,
                                      bool own, FaceTarget target, std::string_view stem, std::string* error);
+
+/// The bones @p rig moves on @p model: those it names, and those that hang
+/// under them there.
+std::vector<std::string> BonesMoved(const FaceRigFile& rig, const BindModel& model);
 
 /// Each rig bone at rest, by the node it binds to.
 std::vector<BoneRest> RestsOf(const FaceRigFile& rig);

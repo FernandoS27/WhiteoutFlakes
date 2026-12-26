@@ -20,12 +20,16 @@
 
 #if WDX_HAVE_FACE
 #include "face/face_fit.h"
+#include "face/model_frames.h"
 #include "io/file_content_provider.h"
 #include "io/storage/casc_registry.h"
 
 #include <frostface/wfd/convert.h>
 #include <frostface/wfd/document.h>
 #include <frostface/wfd/parser.h>
+#if WDX_ENABLE_M3
+#include <whiteout/models/m3/m3.h>
+#endif
 #include <whiteout/models/mdx/parser.h>
 #include <whiteout/models/wem/validate.h>
 #endif
@@ -1306,5 +1310,255 @@ TEST_CASE("a face crosses to the other game through the model's axes and unit", 
     REQUIRE(kept);
     CHECK(kept->fit.Fits());
 }
+
+#if WDX_ENABLE_M3
+
+namespace {
+
+/// A StarCraft II head whose BONE values stand every bone well off where the
+/// mesh is bound to it, as most portraits' do, and the same head as an export
+/// writes it for Warcraft III: bound where `IREF` says, a hundred times the
+/// size, its axes turned. "smoke" is no bone there.
+struct TwoGameHead {
+    whiteout::m3::Model sc2;
+    whiteout::mdx::Model wc3;
+    std::vector<std::string> names{"head", "jaw", "tongue", "tip", "smoke"};
+    std::vector<int> parents{-1, 0, 1, 2, 1};
+    std::vector<wfd::Transform> values; ///< The BONE values.
+    std::vector<M4> binds;              ///< StarCraft II's.
+    std::vector<M4> binds3;             ///< Warcraft III's.
+    M4 toWc3 = Identity();
+
+    explicit TwoGameHead(std::mt19937& random) {
+        namespace mdx = whiteout::mdx;
+        std::uniform_real_distribution<float> uniform(-1.0f, 1.0f);
+        toWc3 = {{{0, 100, 0, 0}, {-100, 0, 0, 0}, {0, 0, 100, 0}, {0, 0, 0, 1}}};
+        wc3.version = 1000;
+        for (usize i = 0; i < names.size(); ++i) {
+            wfd::Transform value;
+            value.position = {uniform(random), uniform(random), uniform(random)};
+            value.rotation = RandomTurn(random, 0.4f);
+            values.push_back(value);
+            wfd::Transform bind;
+            bind.position = {uniform(random), uniform(random), uniform(random)};
+            bind.rotation = RandomTurn(random, 0.4f);
+            binds.push_back(LocalOf(bind));
+            binds3.push_back(Mul(Mul(Invert(toWc3), binds[i]), toWc3));
+
+            whiteout::m3::Bone bone;
+            bone.name = names[i] + '\0';
+            bone.parentIndex = parents[i] < 0 ? u16{0xFFFF} : static_cast<u16>(parents[i]);
+            bone.position.initValue = {value.position.x, value.position.y, value.position.z};
+            bone.rotation.initValue = {value.rotation.x, value.rotation.y, value.rotation.z, value.rotation.w};
+            bone.scale.initValue = {1.0f, 1.0f, 1.0f};
+            sc2.bones.push_back(bone);
+            whiteout::m3::InitialReference reference;
+            const M4 inverse = Invert(binds[i]);
+            for (int r = 0; r < 4; ++r)
+                for (int c = 0; c < 4; ++c)
+                    reference.matrix.data[r][c] = static_cast<f32>(inverse[r][c]);
+            sc2.initialReference.push_back(reference);
+
+            mdx::Node node;
+            node.name = names[i];
+            node.objectId = static_cast<u32>(i);
+            node.parentId = parents[i] < 0 ? mdx::Node::NO_PARENT : static_cast<u32>(parents[i]);
+            if (names[i] == "smoke") {
+                mdx::Helper helper;
+                helper.node = node;
+                wc3.helpers.push_back(helper);
+            } else {
+                mdx::Bone record;
+                record.node = node;
+                wc3.bones.push_back(record);
+            }
+            face::BindFrame frame{};
+            for (usize r = 0; r < 4; ++r)
+                for (usize c = 0; c < 3; ++c)
+                    frame[r * 3 + c] = static_cast<f32>(binds3[i][r][c]);
+            wc3.bindPoses.push_back(frame);
+            wc3.pivotPoints.push_back({frame[9], frame[10], frame[11]});
+        }
+    }
+
+    /// Each bone's skin, in Warcraft III's space, as StarCraft II plays @p rig
+    /// at @p control's pose ("" for its rest) over the BONE values: a bone the
+    /// rig does not name follows its parent.
+    std::vector<M4> PlayedInSc2(const wfd::Rig& rig, const std::string& control) const {
+        std::vector<M4> globals, skins;
+        for (usize i = 0; i < names.size(); ++i) {
+            const M4 local = LocalOf(Named(rig, control, names[i]).value_or(values[i]));
+            globals.push_back(parents[i] < 0 ? local : Mul(local, globals[static_cast<usize>(parents[i])]));
+            skins.push_back(Mul(Mul(Invert(toWc3), Mul(Invert(binds[i]), globals[i])), toWc3));
+        }
+        return skins;
+    }
+
+    /// The same as Warcraft III plays it: a bone the rig does not name keeps
+    /// what the body gave it, here @p body.
+    std::vector<M4> PlayedInWc3(const wfd::Rig& rig, const std::string& control, const std::vector<M4>& body) const {
+        std::vector<M4> skins = body;
+        for (usize i = 0; i < names.size(); ++i) {
+            const std::optional<wfd::Transform> local = Named(rig, control, names[i]);
+            if (!local)
+                continue;
+            const usize p = static_cast<usize>(parents[i]);
+            const M4 above = parents[i] < 0 ? Identity() : Mul(binds3[p], skins[p]);
+            skins[i] = Mul(Mul(Invert(binds3[i]), LocalOf(*local)), above);
+        }
+        return skins;
+    }
+
+    static std::optional<wfd::Transform> Named(const wfd::Rig& rig, const std::string& control,
+                                               const std::string& bone) {
+        for (u32 b = 0; b < rig.bones.size(); ++b) {
+            if (rig.bones[b].name != bone)
+                continue;
+            for (const wfd::Pose& pose : rig.poses)
+                for (const wfd::PoseBone& posed : pose.bones)
+                    if (posed.bone == b && rig.controls[pose.control].name == control)
+                        return Posed(rig.bones[b].rest, posed);
+            return rig.bones[b].rest;
+        }
+        return std::nullopt;
+    }
+};
+
+std::set<std::string> BonesNamed(const wfd::Rig& rig) {
+    std::set<std::string> names;
+    for (const wfd::Bone& bone : rig.bones)
+        names.insert(bone.name);
+    return names;
+}
+
+} // namespace
+
+TEST_CASE("a face crosses the games from where the mesh is bound, not the bones' values", "[facefx]") {
+    std::mt19937 random(71);
+    const TwoGameHead head(random);
+
+    // The rig names the jaw alone, at rest where the model's own values have it.
+    wfd::Document document;
+    wfd::Rig& rig = document.rig.emplace();
+    rig.name = "head";
+    rig.playback = wfd::Playback::forGame(wfd::Game::StarCraft2);
+    rig.bones.push_back({"jaw", head.values[1]});
+    rig.controls.push_back({});
+    rig.controls.back().name = "open";
+    wfd::Pose open;
+    open.bones.push_back({0, {0.02f, -0.05f, 0.03f}, RandomTurn(random, 0.2f), {}});
+    rig.poses.push_back(open);
+    face::FaceRigFile file;
+    file.game = face::FaceGame::StarCraft2;
+    file.path = "head.fxa";
+    file.document = std::make_shared<const wfd::Document>(document);
+
+    const face::BindModel sc2 =
+        face::ModelSpaceOf(face::StarCraft2Frames(head.sc2), face::FrameGame::StarCraft2, 1.0f);
+    const face::BindModel wc3 =
+        face::ModelSpaceOf(face::Warcraft3Frames(head.wc3), face::FrameGame::Warcraft3, 0.01f);
+    std::string error;
+    const std::optional<face::WrittenFace> written =
+        face::WriteFace(file, sc2, wc3, false, face::FaceTarget::Warcraft3, "head", &error);
+    INFO(error);
+    REQUIRE(written);
+    const auto actor = ReadActor("head.facefx", written->files.at(0).bytes);
+    const wfd::Rig& made = *actor->document->rig;
+
+    // What hangs under the jaw is named too, or Warcraft III leaves it behind;
+    // a node that is no bone there is not, or the game plays no face at all.
+    CHECK(BonesNamed(made) == std::set<std::string>{"jaw", "tongue", "tip"});
+    REQUIRE_FALSE(written->notes.empty());
+    CHECK(written->notes[0].find("tongue, tip") != std::string::npos);
+
+    // What an export thinning the bones must leave in: every one it moves.
+    CHECK(face::BonesMoved(file, sc2) == std::vector<std::string>{"jaw", "tongue", "tip", "smoke"});
+
+    const std::vector<M4> body = head.PlayedInSc2({}, "");
+    for (const std::string control : {"", "open"}) {
+        const std::vector<M4> was = head.PlayedInSc2(rig, control);
+        const std::vector<M4> is = head.PlayedInWc3(made, control, body);
+        for (const usize bone : {0u, 1u, 2u, 3u}) {
+            INFO("\"" << control << "\" on " << head.names[bone]);
+            CHECK(Distance(was[bone], is[bone]) < 0.02);
+        }
+    }
+
+    // And back: the same bones, where Warcraft III plays them.
+    const face::BindModel from =
+        face::ModelSpaceOf(face::Warcraft3Frames(head.wc3), face::FrameGame::Warcraft3, 1.0f);
+    const face::BindModel to =
+        face::ModelSpaceOf(face::StarCraft2Frames(head.sc2), face::FrameGame::StarCraft2, 100.0f);
+    const std::optional<face::WrittenFace> returned =
+        face::WriteFace(*actor, from, to, false, face::FaceTarget::StarCraft2, "head", &error);
+    REQUIRE(returned);
+    const std::shared_ptr<const face::FaceRigFile> back =
+        face::ReadFaceRig("head.fxa", returned->files.at(0).bytes, &error);
+    REQUIRE(back);
+    CHECK(BonesNamed(*back->document->rig) == BonesNamed(made));
+    for (const std::string control : {"", "open"}) {
+        const std::vector<M4> was = head.PlayedInWc3(made, control, body);
+        const std::vector<M4> is = head.PlayedInSc2(*back->document->rig, control);
+        for (const usize bone : {0u, 1u, 2u, 3u}) {
+            INFO("back, \"" << control << "\" on " << head.names[bone]);
+            CHECK(Distance(was[bone], is[bone]) < 0.02);
+        }
+    }
+}
+
+TEST_CASE("an export that thins the bones leaves in the ones a face moves", "[facefx]") {
+    std::mt19937 random(79);
+    io::MdxModelAdapter adapter(MakeSpeaker("speaker.facefx", random));
+    const io::WemExportResult speaker = io::ExportModelToWem(adapter);
+    REQUIRE(speaker.ok());
+    const std::vector<std::string> face{"jaw", "lip"};
+    const auto kept = [&](const auto& bones, const auto& nameOf) {
+        u32 count = 0;
+        for (const auto& bone : bones)
+            count += nameOf(bone) == "jaw" || nameOf(bone) == "lip" ? 1u : 0u;
+        return count;
+    };
+    const auto wc3Name = [](const whiteout::mdx::Bone& bone) { return bone.node.name; };
+    const auto sc2Name = [](const whiteout::m3::Bone& bone) { return bone.name.substr(0, bone.name.find('\0')); };
+
+    // Nothing the clips play moves them, so on their own they go.
+    io::MdxExportOptions mdx;
+    mdx.profile = wem::ProfileId::Wc3Reforged;
+    mdx.reduceBones = 2;
+    io::M3ExportOptions m3;
+    m3.reduceBones = 2;
+    io::MdxExportResult toMdx = io::ConvertWemToMdx(*speaker.document, mdx);
+    io::M3ExportResult toM3 = io::ConvertWemToM3(*speaker.document, m3);
+    REQUIRE(toMdx.ok());
+    REQUIRE(toM3.ok());
+    CHECK(kept(toMdx.model->bones, wc3Name) == 0);
+    CHECK(kept(toM3.model->bones, sc2Name) == 0);
+
+    mdx.keepBones = m3.keepBones = face;
+    toMdx = io::ConvertWemToMdx(*speaker.document, mdx);
+    toM3 = io::ConvertWemToM3(*speaker.document, m3);
+    REQUIRE(toMdx.ok());
+    REQUIRE(toM3.ok());
+    CHECK(kept(toMdx.model->bones, wc3Name) == 2);
+    CHECK(kept(toM3.model->bones, sc2Name) == 2);
+}
+
+TEST_CASE("a StarCraft II bone is framed by IREF, and by its values where it has none", "[facefx]") {
+    std::mt19937 random(73);
+    TwoGameHead head(random);
+    head.sc2.initialReference.resize(2);
+    head.sc2.initialReference[1].matrix = {}; // Inverts to nothing.
+    const face::BindModel model = face::StarCraft2Frames(head.sc2);
+    REQUIRE(model.nodes.size() == head.names.size());
+    CHECK(model.nodes[0].name == "head");
+    CHECK(Distance(FromFrame(model.nodes[0].bind), head.binds[0]) < 1e-5);
+    const M4 jaw = Mul(LocalOf(head.values[1]), head.binds[0]);
+    CHECK(Distance(FromFrame(model.nodes[1].bind), jaw) < 1e-5);
+    CHECK(Distance(FromFrame(model.nodes[2].bind), Mul(LocalOf(head.values[2]), jaw)) < 1e-5);
+    REQUIRE(model.nodes[2].unkeyed);
+    CHECK(model.nodes[2].unkeyed->position.x == head.values[2].position.x);
+}
+
+#endif // WDX_ENABLE_M3
 
 #endif // WDX_HAVE_FACE

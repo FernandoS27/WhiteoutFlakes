@@ -179,6 +179,7 @@ bool CornEffectsGfxBackend::prepare(std::span<const ::whiteout::cornflakes::Laye
             }
             x.soft = rr.hasSoftParticles && rr.softParticlesDistance > 0.0f;
             x.softnessDistance = rr.softParticlesDistance;
+            st.drawOrder = rr.drawOrder;
             st.atlasX = rr.atlasSubDivX;
             st.atlasY = rr.atlasSubDivY;
             // `pkBillboardBatchKey::Configure`: TextureUVs' bits count while the
@@ -471,7 +472,7 @@ void CornEffectsGfxBackend::submit(std::span<const ::whiteout::cornflakes::Rende
         const auto& pc = cache[runPacketI];
         const auto& rs = layerStates_[pc.layerValue][pc.rendererIndex];
         draws.push_back({runFirst, endIndex - runFirst, pc.layerValue, pc.rendererIndex,
-                         pc.blendMode, rs.vsPerm, rs.psPerm});
+                         pc.blendMode, rs.vsPerm, rs.psPerm, rs.drawOrder});
     };
 
     for (const DepthOrder::Item& item : order) {
@@ -986,7 +987,7 @@ void CornEffectsGfxBackend::SubmitRibbons(
 
         draws.push_back({firstIndex, static_cast<u32>(indices.size()) - firstIndex,
                          pkt.layer.value, pkt.rendererIndex, pkt.blendMode, ls.vsPerm,
-                         ls.psPerm});
+                         ls.psPerm, ls.drawOrder});
     }
 }
 

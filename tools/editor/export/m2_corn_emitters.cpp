@@ -1,5 +1,7 @@
 #include "m2_corn_emitters.h"
 
+#include "export_clips.h"
+
 #include "wow_birth_cfx.h"
 #include "wow_emitter_cfx.h"
 #include "wow_look_cfx.h"
@@ -56,31 +58,9 @@ std::span<const CfxLibraryFile> WowCfxLibrary() {
 M2CornPlan PlanM2CornEmitters(const wem::Document& staged, const M2CornOptions& options) {
     M2CornPlan plan;
     std::set<std::string> names;
+    const std::vector<std::string> clipNames = WrittenClipNames(staged);
     for (u32 m = 0; m < staged.models.size(); ++m) {
         const wem::Model& model = staged.models[m];
-        // `mdx::CornEmitter` carries no priority plane, so emitters that used
-        // one to layer composite in node order instead. Only worth saying
-        // where this model's emitters disagree about it: one shared value
-        // orders nothing.
-        bool prioritiesDiffer = false;
-        {
-            bool seen = false;
-            i32 first = 0;
-            for (const wem::Node& node : model.nodes.nodes) {
-                if (node.kind != wem::NodeKind::M2ParticleEmitter || node.removed) {
-                    continue;
-                }
-                const i32 priority =
-                    std::get<wem::M2ParticleEmitterPayload>(node.payload).priorityPlane;
-                if (!seen) {
-                    seen = true;
-                    first = priority;
-                } else if (priority != first) {
-                    prioritiesDiffer = true;
-                    break;
-                }
-            }
-        }
         for (u32 n = 0; n < model.nodes.size(); ++n) {
             const wem::Node& node = model.nodes.nodes[n];
             if (node.kind != wem::NodeKind::M2ParticleEmitter || node.removed) {
@@ -104,20 +84,12 @@ M2CornPlan PlanM2CornEmitters(const wem::Document& staged, const M2CornOptions& 
                 continue;
             }
             M2CornBundleText text = WriteM2CornBundle(staged, m, n, lanes, options);
-            std::string guide = M2CornVisibilityGuide(staged, m, n, text.notes);
+            std::string guide = M2CornVisibilityGuide(staged, m, n, text.notes, clipNames);
             for (const std::string& note : lanes.notes) {
                 plan.diagnostics.info(wem::DiagCode::LossyKindConversion, label + ": " + note, where);
             }
             for (const std::string& note : text.notes) {
                 plan.diagnostics.info(wem::DiagCode::LossyKindConversion, label + ": " + note, where);
-            }
-            if (prioritiesDiffer) {
-                plan.diagnostics.info(wem::DiagCode::LossyKindConversion,
-                                      label + ": its priority plane " +
-                                          std::to_string(emitter.priorityPlane) +
-                                          " is not written; a CORN node has none, so it draws in "
-                                          "node order",
-                                      where);
             }
 
             const u64 hash = ContentHash(text.files);

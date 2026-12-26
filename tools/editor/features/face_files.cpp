@@ -13,6 +13,7 @@
 #include "export/texture_io.h"
 #include "face/face_fit.h"
 #include "face/face_library.h"
+#include "face/model_frames.h"
 #include "features/face_preview.h"
 #include "features/game_features.h"
 #include "renderer/model/model_instance.h"
@@ -30,8 +31,6 @@
 #include <cctype>
 #include <fstream>
 #include <iterator>
-#include <map>
-#include <set>
 #include <span>
 #endif
 
@@ -66,9 +65,7 @@ namespace {
 
 namespace mdx = ::whiteout::mdx;
 namespace wem = ::whiteout::models::wem;
-using face::BindFrame;
 using face::BindModel;
-using face::BindNode;
 using face::FrameGame;
 
 /// A StarCraft II model is a hundredth of Warcraft III's size, as the exports
@@ -107,114 +104,8 @@ std::vector<u8> ReadModelBytes(io::IContentProvider* provider, const std::filesy
     return bytes ? std::move(*bytes) : std::vector<u8>{};
 }
 
-/// Row-vector composition: @p local, then @p parent.
-BindFrame Compose(const BindFrame& local, const BindFrame& parent) {
-    BindFrame out{};
-    for (usize r = 0; r < 4; ++r)
-        for (usize c = 0; c < 3; ++c)
-            out[r * 3 + c] = local[r * 3] * parent[c] + local[r * 3 + 1] * parent[3 + c] +
-                             local[r * 3 + 2] * parent[6 + c] + (r == 3 ? parent[9 + c] : 0.0f);
-    return out;
-}
-
-/// The nodes of a Warcraft III model in object-id order, framed as `BPOS`
-/// frames them: the identity at the pivot where it states none.
-BindModel Warcraft3Model(const mdx::Model& model) {
-    std::vector<const mdx::Node*> nodes;
-    const auto add = [&](const auto& records) {
-        for (const auto& record : records)
-            nodes.push_back(&record.node);
-    };
-    add(model.bones);
-    add(model.helpers);
-    add(model.attachments);
-    add(model.lights);
-    add(model.particleEmitters);
-    add(model.particleEmitters2);
-    add(model.ribbonEmitters);
-    add(model.cornEmitters);
-    add(model.eventObjects);
-    add(model.collisionShapes);
-    std::sort(nodes.begin(), nodes.end(), [](const mdx::Node* a, const mdx::Node* b) { return a->objectId < b->objectId; });
-    std::set<u32> ids;
-    for (const mdx::Node* node : nodes)
-        ids.insert(node->objectId);
-    std::map<u32, u32> indexOf;
-    BindModel out;
-    // Parents first: a node waits for its parent, where the file has it.
-    std::vector<bool> placed(nodes.size(), false);
-    for (bool progressed = true; progressed;) {
-        progressed = false;
-        for (usize i = 0; i < nodes.size(); ++i) {
-            const mdx::Node& node = *nodes[i];
-            const bool rooted = !ids.contains(node.parentId);
-            if (placed[i] || (!rooted && !indexOf.contains(node.parentId)))
-                continue;
-            BindNode bind;
-            bind.name = node.name;
-            bind.parent = rooted ? face::kNoNode : indexOf.at(node.parentId);
-            bind.id = node.objectId;
-            if (node.objectId < model.bindPoses.size()) {
-                std::copy(model.bindPoses[node.objectId].begin(), model.bindPoses[node.objectId].end(),
-                          bind.bind.begin());
-            } else if (node.objectId < model.pivotPoints.size()) {
-                const Vector3f& pivot = model.pivotPoints[node.objectId];
-                bind.bind[9] = pivot.x;
-                bind.bind[10] = pivot.y;
-                bind.bind[11] = pivot.z;
-            }
-            indexOf[node.objectId] = static_cast<u32>(out.nodes.size());
-            out.nodes.push_back(std::move(bind));
-            placed[i] = progressed = true;
-        }
-    }
-    return out;
-}
-
 #if WDX_ENABLE_M3
 namespace wm3 = ::whiteout::m3;
-
-/// A bone's rest as a frame: each row its scaled axis's image, then its place.
-BindFrame RestFrame(const wm3::Bone& bone) {
-    const Quaternion& q = bone.rotation.initValue;
-    const Vector3f& s = bone.scale.initValue;
-    const Vector3f& t = bone.position.initValue;
-    const f32 xx = q.x * q.x, yy = q.y * q.y, zz = q.z * q.z;
-    const f32 xy = q.x * q.y, xz = q.x * q.z, yz = q.y * q.z;
-    const f32 wx = q.w * q.x, wy = q.w * q.y, wz = q.w * q.z;
-    return {s.x * (1 - 2 * (yy + zz)), s.x * 2 * (xy + wz),       s.x * 2 * (xz - wy),
-            s.y * 2 * (xy - wz),       s.y * (1 - 2 * (xx + zz)), s.y * 2 * (yz + wx),
-            s.z * 2 * (xz + wy),       s.z * 2 * (yz - wx),       s.z * (1 - 2 * (xx + yy)),
-            t.x,                       t.y,                       t.z};
-}
-
-/// The bones of a StarCraft II model at rest, in its own frames: each local
-/// rest composed down its chain.
-BindModel StarCraft2Model(const wm3::Model& model) {
-    BindModel out;
-    constexpr u16 kRoot = 0xFFFF;
-    const usize count = model.bones.size();
-    std::vector<u32> indexOf(count, face::kNoNode);
-    // Parents first, whatever order the file keeps.
-    for (bool progressed = true; progressed;) {
-        progressed = false;
-        for (usize i = 0; i < count; ++i) {
-            const wm3::Bone& bone = model.bones[i];
-            const bool rooted = bone.parentIndex == kRoot || bone.parentIndex >= count;
-            if (indexOf[i] != face::kNoNode || (!rooted && indexOf[bone.parentIndex] == face::kNoNode))
-                continue;
-            BindNode node;
-            node.name = bone.name.substr(0, bone.name.find('\0'));
-            node.parent = rooted ? face::kNoNode : indexOf[bone.parentIndex];
-            node.bind = rooted ? RestFrame(bone) : Compose(RestFrame(bone), out.nodes[node.parent].bind);
-            node.id = static_cast<i64>(i);
-            indexOf[i] = static_cast<u32>(out.nodes.size());
-            out.nodes.push_back(std::move(node));
-            progressed = true;
-        }
-    }
-    return out;
-}
 
 const io::M3ModelAdapter* M3SourceOf(const renderer::model::Actor* actor) {
     return actor && actor->animation.HasSource()
@@ -233,7 +124,7 @@ std::optional<BindModel> FileModel(std::span<const u8> bytes, const std::filesys
             parser.parse(bytes, HasExtension(path, ".mdl") ? mdx::MDLXFormat::MDL : mdx::MDLXFormat::MDX);
         if (parser.lastParseFailed())
             return std::nullopt;
-        return Warcraft3Model(model);
+        return face::Warcraft3Frames(model);
     }
 #if WDX_ENABLE_M3
     if (HasExtension(path, ".m3")) {
@@ -241,7 +132,7 @@ std::optional<BindModel> FileModel(std::span<const u8> bytes, const std::filesys
         const wm3::Model model = parser.parse(bytes);
         if (parser.lastParseFailed())
             return std::nullopt;
-        return StarCraft2Model(model);
+        return face::StarCraft2Frames(model);
     }
 #endif
     return std::nullopt;
@@ -273,7 +164,7 @@ BindModel ModelAsItStands(ViewerApp& app, FrameGame frames) {
     }
 #if WDX_ENABLE_M3
     else if (const io::M3ModelAdapter* m3 = M3SourceOf(app.Playback().FocusActor())) {
-        return face::ModelSpaceOf(StarCraft2Model(m3->SourceModel()), FrameGame::StarCraft2, 1.0f);
+        return face::ModelSpaceOf(face::StarCraft2Frames(m3->SourceModel()), FrameGame::StarCraft2, 1.0f);
     }
 #endif
     return FileFaceModel(app);
@@ -346,8 +237,15 @@ std::optional<ModelFace> ActiveModelFace(ViewerApp& app) {
     face.rig = rig;
     face.own = rig->game == face::FaceGame::Wfd;
     face.before = FileFaceModel(app);
+    // A `.wem` is no game's file: its face was made for the model it shows.
+    if (face.before.nodes.empty())
+        face.before = ModelAsItStands(app, face::FramesOf(*rig));
     face.label = LabelOf(*rig);
     return face;
+}
+
+std::vector<std::string> FaceBonesOf(const ModelFace& face) {
+    return face.rig ? face::BonesMoved(*face.rig, face.before) : std::vector<std::string>{};
 }
 
 ExportOutcome SaveFaceWfd(ViewerApp& app, const ModelFace& face, const std::filesystem::path& folder,
@@ -416,6 +314,10 @@ ExportOutcome WriteGameFace(const ModelFace& face, const std::filesystem::path& 
 
 std::optional<ModelFace> ActiveModelFace(ViewerApp&) {
     return std::nullopt;
+}
+
+std::vector<std::string> FaceBonesOf(const ModelFace&) {
+    return {};
 }
 
 ExportOutcome SaveFaceWfd(ViewerApp&, const ModelFace&, const std::filesystem::path&, std::string_view, bool*) {

@@ -56,6 +56,9 @@ struct CornDrawUnit {
     i32 emitterId;
     i32 priorityPlane;
     u32 slice;
+    // The lowest `DrawOrder` its renderers draw with, which places it among the
+    // effects at its depth.
+    i32 drawOrder = 0;
 };
 
 class CornEffectsService {

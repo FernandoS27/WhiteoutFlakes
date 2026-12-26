@@ -53,6 +53,8 @@ inline constexpr std::size_t kScopeRegisterBuckets = 4;
 struct SceneCamera {
     std::array<f32, 3> position{0.0F, 0.0F, 0.0F};
     std::array<i32, 2> resolution{1, 1};
+    // What `view.axis*` calls right, forward and up (EffectRuntime::updateCameras):
+    // the camera's own in a Y-up frame, its right, up and back in a Z-up one.
     std::array<std::array<f32, 3>, 3> basis{
         std::array<f32, 3>{1.0F, 0.0F, 0.0F},
         std::array<f32, 3>{0.0F, 1.0F, 0.0F},

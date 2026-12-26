@@ -32,6 +32,7 @@
 #include <whiteout/models/wem/document.h>
 
 #include <array>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -121,10 +122,14 @@ f32 M2CornFillValue(M2CornTrack track);
 /// says the same thing far more finely, but the game never samples KPPV, so
 /// this is the only per-sequence gate it reads.
 ///
-/// Empty — which the game reads as always on — when every sequence enables it,
-/// and when the track runs on a global loop, which no sequence name scopes.
-/// Appends to @p notes where the naming cannot say exactly what the track does.
+/// It never hides a sequence the track turns the emitter on in; where the
+/// naming cannot say exactly what the track does it leaves the emitter on, and
+/// appends that to @p notes. Empty, which the game reads as always on, when
+/// every sequence enables it, when the track runs on a global loop, which no
+/// sequence name scopes, and on a placed model. @p names are the names the file
+/// gives the clips (`WrittenClipNames`), by clip; the clips' own without them.
 std::string M2CornVisibilityGuide(const ::whiteout::models::wem::Document& staged, u32 model,
-                                  u32 node, std::vector<std::string>& notes);
+                                  u32 node, std::vector<std::string>& notes,
+                                  std::span<const std::string> names = {});
 
 } // namespace whiteout::flakes

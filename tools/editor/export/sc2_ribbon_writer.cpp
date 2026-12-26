@@ -699,7 +699,7 @@ private:
             const std::string vel = world_ ? std::string("w_vel") : std::string("sc2.dir_now(w_vel)");
             ev.Let("w_tan", "f32x3", "sc2.unit_or(" + vel + " * #f32x3(-1.0, -1.0, -1.0), #f32x3(1.0, 0.0, 0.0))");
             if (d_.ribbonType == RibbonType::Billboard) {
-                ev.Let("w_cam", "f32x3", "view.direction(0)");
+                ev.Let("w_cam", "f32x3", "sc2.camera_forward()");
                 ev.Store("w_axis", "f32x3", "sc2.rib_side_billboard(w_tan, w_cam)");
             } else {
                 const std::string upRead = ev.Read("w_qup", "f32x3");

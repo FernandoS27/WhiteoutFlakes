@@ -516,8 +516,17 @@ void CornEffectsService::PrepareInterleavedDraws(std::vector<CornDrawUnit>& out)
     if (!ConsolidatePending())
         return;
     out.reserve(out.size() + preparedSlices_.size());
-    for (u32 i = 0; i < preparedSlices_.size(); ++i)
-        out.push_back({preparedSlices_[i].key.model, preparedSlices_[i].key.id, 0, i});
+    for (u32 i = 0; i < preparedSlices_.size(); ++i) {
+        CornDrawUnit unit{preparedSlices_[i].key.model, preparedSlices_[i].key.id, 0, i};
+        // Diablo II Resurrected's own sort is not read, so its effects keep
+        // their file's order.
+        const auto& draws = preparedSlices_[i].backend->Pending().draws;
+        if (!draws.empty() && !preparedSlices_[i].backend->IsD2r())
+            unit.drawOrder = std::min_element(draws.begin(), draws.end(), [](const auto& a, const auto& b) {
+                                 return a.drawOrder < b.drawOrder;
+                             })->drawOrder;
+        out.push_back(unit);
+    }
 }
 
 void CornEffectsService::DrawCornSlice(u32 slice) {

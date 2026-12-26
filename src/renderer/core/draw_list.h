@@ -174,6 +174,11 @@ struct TransparentDraw {
     TransparentKind kind = TransparentKind::Geoset;
     u32 unit = 0;
     M2SortKey m2;
+    // A PopcornFX effect's `DrawOrder`. The game puts it ahead of the depth
+    // (`SortViewDrawCalls` 0x140305b20) among its PopcornFX draw calls; here,
+    // where those interleave with geosets, it settles the effects at one depth,
+    // which a model's all are.
+    i32 cornOrder = 0;
 };
 
 inline bool TransparentDrawOrder(const TransparentDraw& a, const TransparentDraw& b) {
@@ -183,6 +188,8 @@ inline bool TransparentDrawOrder(const TransparentDraw& a, const TransparentDraw
         return a.sqDist > b.sqDist; // farther first (back-to-front)
     if (a.kind != b.kind)
         return static_cast<u8>(a.kind) < static_cast<u8>(b.kind);
+    if (a.cornOrder != b.cornOrder)
+        return a.cornOrder < b.cornOrder;
     return a.unit < b.unit;
 }
 

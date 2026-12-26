@@ -2193,6 +2193,7 @@ M3ExportReport ExportInChain(const M3ExportRequest& request, M3ExportChain& chai
     m3Options.profile = options.profile;
     m3Options.reduceKeys = ExportKeyReduction(options.reduceKeysPercent);
     m3Options.reduceBones = options.reduceBones;
+    m3Options.keepBones = options.faceBones;
     m3Options.bakedKeys = options.bakedKeys;
     m3Options.exactPasses = options.exactPasses;
     m3Options.textureAlphaClasses = std::move(restated.textureAlphaClasses);

@@ -2354,7 +2354,9 @@ if(WDX_ENABLE_FACE)
             tools/common/face/face_library.cpp
             tools/common/face/face_actor.cpp)
         if(NOT EMSCRIPTEN)
-            target_sources(WhiteoutFlakesFace PRIVATE tools/common/face/face_fit.cpp)
+            target_sources(WhiteoutFlakesFace PRIVATE
+                tools/common/face/face_fit.cpp
+                tools/common/face/model_frames.cpp)
         endif()
         set_target_properties(WhiteoutFlakesFace PROPERTIES
             CXX_STANDARD          20

@@ -287,6 +287,9 @@ struct MdxExportOptions {
     /// (`wem::skinning::BoneReduceTier`), as the Workshop's Reduce Bones
     /// does. Unset, every bone is written.
     std::optional<u32> reduceBones;
+    /// Bones @ref reduceBones leaves in, by name: a face's, which the clips it
+    /// judges by never move.
+    std::vector<std::string> keepBones;
 
     /// The clips' physics baked at export (`WemStagingOptions::bakePhysics`).
     bool bakePhysics = false;
@@ -454,6 +457,8 @@ struct M3ExportOptions {
     std::optional<wem::KeyReduceOptions> reduceKeys;
     /// @ref MdxExportOptions::reduceBones.
     std::optional<u32> reduceBones;
+    /// @ref MdxExportOptions::keepBones.
+    std::vector<std::string> keepBones;
 
     /// Baked clips as their keys (`WemStagingOptions::bakedKeys`); off, from
     /// their source with live physics.

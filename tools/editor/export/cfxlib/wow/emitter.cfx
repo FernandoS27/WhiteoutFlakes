@@ -43,10 +43,11 @@ namespace wow {
     }
 
     /// A squirting emitter's burst: `(int)rate` at once on the frame its
-    /// enabled rate key rises through 0.02 (never its first frame), else
-    /// nothing. It never streams.
-    fn squirt_amount(p_rate: f32, p_key: f32, p_last: f32, p_seen: f32) -> f32 {
-        let w_edge : bool = (p_seen > 0.5) & (p_key > 0.02) & (p_last <= 0.02);
+    /// enabled rate key rises through 0.02, else nothing. It never streams.
+    /// @p p_last is none at birth, as the client's is (`AnimateParticleST`), so
+    /// one born with its key up bursts on its first frame.
+    fn squirt_amount(p_rate: f32, p_key: f32, p_last: f32) -> f32 {
+        let w_edge : bool = (p_key > 0.02) & (p_last <= 0.02);
         let w_n : f32 = (p_rate as i32) as f32;
         select(w_edge, max(w_n, 0.0), 0.0)
     }

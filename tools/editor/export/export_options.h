@@ -151,6 +151,9 @@ struct MdxExportOptions {
     /// beside it (FACE_PLAYER_DESIGN.md §12). Empty keeps the model's. Not a
     /// setting.
     std::string faceActor;
+    /// The bones that face moves (`FaceBonesOf`), which `reduceBones` leaves
+    /// in. Not a setting.
+    std::vector<std::string> faceBones;
 
     template <class V>
     void reflect(V& v) {
@@ -210,6 +213,8 @@ struct M3ExportOptions {
     std::optional<f32> reduceKeysPercent;
     /// As `MdxExportOptions::reduceBones`.
     std::optional<u32> reduceBones;
+    /// As `MdxExportOptions::faceBones`.
+    std::vector<std::string> faceBones;
     /// Baked clips as their keys, their bodies off there (D6); off, from their
     /// source with the game's physics.
     bool bakedKeys = false;

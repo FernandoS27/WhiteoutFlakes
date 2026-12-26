@@ -10,6 +10,12 @@
 
 namespace sc2 {
 
+    /// Where the camera looks: Warcraft III's view keeps its back where
+    /// PopcornFX looks for its up (`wow/look.cfx`).
+    fn camera_forward() -> f32x3 {
+        view.axisUp(0) * #f32x3(-1.0, -1.0, -1.0)
+    }
+
     /// `v·YawPitchBasis`: the emission basis (`Math_MatrixFromYawPitchRoll`,
     /// roll 0) as the engine multiplies a row vector by it. @p p_a2 is the
     /// pitch and @p p_a3 the yaw, or the other way round under `SwapYawPitch`,

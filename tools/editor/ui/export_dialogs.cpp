@@ -333,7 +333,7 @@ void ExportDialogs::KeptRows(Choices& o, Row&& row) {
         row("MdxBakeQuality", o.bakeQuality, 0, 1);
         row("MdxParticles", o.particles, 0, 1);
         row("MdxKeepEffectSources", o.keepEffectSources, 0, 1);
-        row("MdxFace", o.writeFace, 0, 1);
+        row(o.addsFace ? "MdxAddFace" : "MdxFace", o.writeFace, 0, 1);
         reduceKeys(o);
     } else if constexpr (std::is_same_v<C, M3Choices>) {
         row("M3Textures", o.textures, 0, 1);
@@ -539,10 +539,11 @@ void ExportDialogs::ExportMdx() {
     if (target.empty())
         return;
     ctx_.app.Edit().PrepareExport();
+    // Before the choices: whose face it is decides whether its row starts on.
+    PrepareFace(mdx_.Values().faceFile, target, ".facefx");
     PrepareMdxChoices(mdx_.Values(), LowerExtension(target) == ".mdl");
     PreparePhysicsChoices();
     PrepareClipChoices(mdx_.Values().animations, ClipNaming::Mdx);
-    PrepareFace(mdx_.Values().faceFile, target, ".facefx");
     mdx_.Open(std::move(target));
 }
 
@@ -852,6 +853,8 @@ void ExportDialogs::PrepareMdxChoices(MdxChoices& o, bool mdl) {
         state.edit ? state.edit->DrawnProfile() : edit::DrawnProfile(state.interchangeProfile);
     o.profile = o.held && shown == wem::ProfileId::Wc3Classic ? 0 : 1;
     o.texturePrefix = LoadMdxTexturePrefix();
+    o.addsFace = face_ != nullptr && face_->nodePath.empty();
+    o.writeFace = !o.addsFace;
     RecallRows([&](auto&& row) { KeptRows(o, row); });
     o.profileTriangles = ctx_.app.Exports().SkinProfileTriangles();
     o.skinProfile = 0;
@@ -1865,8 +1868,10 @@ void ExportDialogs::Build() {
                   // Written beside it once the model is, and named by it.
                   std::shared_ptr<const ModelFace> face =
                       !o.faceFile.empty() && o.writeFace && wem::IsWc3Hd(options.profile) ? face_ : nullptr;
-                  if (face)
+                  if (face) {
                       options.faceActor = options.texturePrefix + GameFaceActorName(target);
+                      options.faceBones = FaceBonesOf(*face);
+                  }
                   RunExport("Export MDX", "dialog.export.progress", target, exports.PrepareMdx(target, options),
                             FaceAfter(face, target, options.texturePrefix));
                   return true;
@@ -1875,7 +1880,10 @@ void ExportDialogs::Build() {
     m3_.Draw("dialog.m3.title", "dialog.mdx.export", [&](M3Choices& o) { ClipTabs(o.animations, [&] { M3Rows(o); }); },
              [&](const std::filesystem::path& target, const M3Choices& o) {
                  std::shared_ptr<const ModelFace> face = !o.faceFile.empty() && o.writeFace ? face_ : nullptr;
-                 RunExport("Export M3", "dialog.export.progress", target, exports.PrepareM3(target, M3OptionsOf(o)),
+                 M3ExportOptions options = M3OptionsOf(o);
+                 if (face)
+                     options.faceBones = FaceBonesOf(*face);
+                 RunExport("Export M3", "dialog.export.progress", target, exports.PrepareM3(target, options),
                            FaceAfter(face, target, {}));
                  return true;
              });

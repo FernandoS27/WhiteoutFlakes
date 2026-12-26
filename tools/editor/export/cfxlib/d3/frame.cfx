@@ -8,6 +8,12 @@
 
 namespace d3 {
 
+    /// Where the camera looks: Warcraft III's view keeps its back where
+    /// PopcornFX looks for its up (`wow/look.cfx`).
+    fn camera_forward() -> f32x3 {
+        view.axisUp(0) * #f32x3(-1.0, -1.0, -1.0)
+    }
+
     /// @p p_v at unit length; @p p_fallback where it has none.
     fn unit_or(p_v: f32x3, p_fallback: f32x3) -> f32x3 {
         let w_l : f32 = sqrt(dot(p_v, p_v));

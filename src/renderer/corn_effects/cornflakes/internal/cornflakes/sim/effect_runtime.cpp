@@ -70,7 +70,7 @@ EffectRuntime::EffectRuntime(const EffectAssetModel& model, EffectId effectId, I
                              IMeshResourceProvider* meshProvider,
                              ITextureResourceProvider* textureProvider,
                              IVectorFieldProvider* vectorFieldProvider, bool yUp)
-    : bindArena_(bindArena), frameArena_(frameArena) {
+    : bindArena_(bindArena), frameArena_(frameArena), yUp_(yUp) {
     EffectBinder binder;
     binder.setYUp(yUp);
     binder.setMeshProvider(meshProvider);
@@ -444,9 +444,14 @@ void EffectRuntime::updateCameras(const EffectFrameInputs& inputs) noexcept {
     const auto negate = [](std::array<f32, 3> v) {
         return std::array<f32, 3>{-v[0], -v[1], -v[2]};
     };
+    // Local fix: the frame's own X, forward and up, which every host reads off a
+    // view whose rows are the camera's right, up and back. In Warcraft III's Z-up
+    // frame (`pkSystem::UpdateView` 0x140307480, `CCoordinateFrame` frame 1) that
+    // makes "forward" the camera's up and "up" its back; only in a Y-up one do
+    // the names hold.
     camera_.basis[0] = row(0);
-    camera_.basis[1] = negate(row(2));
-    camera_.basis[2] = row(1);
+    camera_.basis[1] = yUp_ ? negate(row(2)) : row(1);
+    camera_.basis[2] = yUp_ ? row(1) : row(2);
 
     const auto& pm = inputs.view.proj.m;
     std::array<f32, 16> clip{};

@@ -28,8 +28,11 @@
 #include <filesystem>
 #include <fstream>
 #include <limits>
+#include <optional>
+#include <span>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace fs = std::filesystem;
@@ -479,21 +482,25 @@ TEST_CASE("an alpha-keyed particle whose map was keyed draws unblended at full a
     CHECK(said);
 }
 
-TEST_CASE("a sheet baked for an add draws Additive whatever the record's blend", "[corn][writer]") {
-    // BlendAdd (7) is PremultipliedAlpha for a plain particle, but a baked
-    // multi-texture sheet keeps its strength in alpha, which only an add that
-    // weighs colour by it reads right.
-    wem::M2ParticleEmitterPayload e = PlaneEmitter();
-    e.blend = 7;
-    Doc plain;
-    plain.AddEmitter("glow", e);
-    CHECK(FileOf(OnlyBundle(PlanM2CornEmitters(plain.document, Options())), "renderers.cfx")
-              .find("Transparent.Type = PremultipliedAlpha;") != std::string::npos);
-    Doc baked;
-    const u32 node = baked.AddEmitter("glow", e);
-    baked.document.models[0].nodes.nodes[node].native.set("m2CornBakedAdd", 1);
-    CHECK(FileOf(OnlyBundle(PlanM2CornEmitters(baked.document, Options())), "renderers.cfx")
-              .find("Transparent.Type") == std::string::npos);
+TEST_CASE("each WoW blend draws with PopcornFX's own", "[corn][writer]") {
+    // 3 adds its colour alone and 7 adds it over a dimmed background, neither
+    // weighing it by the alpha; 4 is Additive, the default, which does.
+    const auto typeOf = [](u32 blend) {
+        wem::M2ParticleEmitterPayload e = PlaneEmitter();
+        e.blend = blend;
+        Doc doc;
+        doc.AddEmitter("glow", e);
+        const std::string text = FileOf(OnlyBundle(PlanM2CornEmitters(doc.document, Options())), "renderers.cfx");
+        const std::string key = "Transparent.Type = ";
+        const std::size_t at = text.find(key);
+        return at == std::string::npos
+                   ? std::string()
+                   : text.substr(at + key.size(), text.find(';', at) - at - key.size());
+    };
+    CHECK(typeOf(2) == "AlphaBlend");
+    CHECK(typeOf(3) == "AdditiveNoAlpha");
+    CHECK(typeOf(4).empty());
+    CHECK(typeOf(7) == "PremultipliedAlpha");
 }
 
 TEST_CASE("a spinning XY quad writes its golden", "[corn][writer]") {
@@ -656,7 +663,7 @@ TEST_CASE("a squirting emitter bursts on its rising edge and ignores the view wi
     doc.AddEmitter("burst", e);
     const M2CornPlan plan = PlanM2CornEmitters(doc.document, Options());
     const std::string code = FileOf(OnlyBundle(plan), "code.cfx");
-    CHECK(code.find("wow.squirt_amount(w_rate, w_keye, w_sl, w_ss)") != std::string::npos);
+    CHECK(code.find("wow.squirt_amount(w_rate, w_keye, w_sl)") != std::string::npos);
     CHECK(code.find("wow.emit_amount") == std::string::npos);
     CHECK(code.find("wow.lod") == std::string::npos);
 }
@@ -782,6 +789,27 @@ TEST_CASE("a variation below zero waits in the emitter's debt, as the client's s
     CHECK(steady.find("w_age = 0.0;") != std::string::npos);
 }
 
+TEST_CASE("only an emitter whose rate or enabled track is keyed takes update 1's share from its root", "[corn][writer]") {
+    const auto codeOf = [](std::optional<M2CornTrack> keyed) {
+        Doc doc;
+        const u32 node = doc.AddEmitter("e", PlaneEmitter());
+        const u32 stand = doc.AddClip("Stand", 1.0f);
+        if (keyed)
+            doc.Key(stand, doc.AddChannel(node, *keyed), wem::Interpolation::Step, {0.0f, 0.5f}, {1.0f, 0.0f});
+        return FileOf(OnlyBundle(PlanM2CornEmitters(doc.document, Options())), "code.cfx");
+    };
+    for (const M2CornTrack track : {M2CornTrack::EmissionRate, M2CornTrack::Enabled}) {
+        const std::string code = codeOf(track);
+        INFO(code);
+        CHECK(code.find("layer w_root extends wow.RootKeyed {") != std::string::npos);
+        CHECK(code.find("w_owed = 0.0;") != std::string::npos);
+    }
+    for (const std::string& code : {codeOf(std::nullopt), codeOf(M2CornTrack::Speed)}) {
+        CHECK(code.find("layer w_root extends wow.Root {") != std::string::npos);
+        CHECK(code.find("w_owed") == std::string::npos);
+    }
+}
+
 TEST_CASE("an emitter the writer cannot spell yet stays an M2 emitter", "[corn][writer]") {
     wem::M2ParticleEmitterPayload bone = PlaneEmitter();
     bone.emitterType = 4;
@@ -838,21 +866,14 @@ TEST_CASE("what the effect cannot carry is said, once, and only where it matters
     CHECK(said(flatPlan, "alpha cutoff") == 0u);
     CHECK(FileOf(OnlyBundle(flatPlan), "renderers.cfx").find("AlphaRemap") == std::string::npos);
 
-    // The priority plane: `mdx::CornEmitter` has none, so emitters that
-    // disagree about it lose their order. One shared value orders nothing, so
-    // it is not worth saying.
+    // The priority plane goes out as `DrawOrder`, so nothing is lost.
     wem::M2ParticleEmitterPayload high = PlaneEmitter();
     high.priorityPlane = 5;
     Doc mixed;
     mixed.AddEmitter("under", PlaneEmitter());
     mixed.AddEmitter("over", high);
     const M2CornPlan mixedPlan = PlanM2CornEmitters(mixed.document, Options());
-    CHECK(said(mixedPlan, "priority plane") == 2u);
-    CHECK(said(mixedPlan, "priority plane 5 is not written") == 1u);
-    Doc agreed;
-    agreed.AddEmitter("under", high);
-    agreed.AddEmitter("over", high);
-    CHECK(said(PlanM2CornEmitters(agreed.document, Options()), "priority plane") == 0u);
+    CHECK(said(mixedPlan, "priority plane") == 0u);
 }
 
 // ===========================================================================
@@ -971,8 +992,8 @@ TEST_CASE("the visibility guide names the sequences the enabled track scopes", "
 
     SECTION("a naming that cannot say it exactly says so in a note") {
         // Neither direction is clean: "Stand" is inside "Stand Ready" one way
-        // and "Walk" is inside "Walk Backwards" the other, so whichever list
-        // is written flips a sequence it should not.
+        // and "Walk" is inside "Walk Backwards" the other. Off is only a
+        // saving, so "Walk" is left running rather than its backwards hidden.
         Doc doc;
         const u32 node = doc.AddEmitter("e", PlaneEmitter());
         const u32 stand = doc.AddClip("Stand", 2.0f);
@@ -985,9 +1006,63 @@ TEST_CASE("the visibility guide names the sequences the enabled track scopes", "
         doc.Key(walk, enabled, wem::Interpolation::Step, {0.0f}, {0.0f});
         doc.Key(back, enabled, wem::Interpolation::Step, {0.0f}, {1.0f});
         const std::string guide = M2CornVisibilityGuide(doc.document, 0, node, notes);
-        CHECK(guide == "Stand Ready=off,Walk=off");
+        CHECK(guide == "Stand Ready=off");
         REQUIRE(notes.size() == 1);
-        CHECK(notes[0].find("part of another") != std::string::npos);
+        CHECK(notes[0].find("leaves it running in 1 sequence(s)") != std::string::npos);
+    }
+
+    // One emitter over sequences it is on or off in, each under its name.
+    const auto guideOf = [&](const std::vector<std::pair<std::string, bool>>& clips,
+                             std::span<const std::string> names = {}) {
+        Doc doc;
+        const u32 node = doc.AddEmitter("e", PlaneEmitter());
+        std::vector<u32> ids;
+        for (const auto& [name, on] : clips)
+            ids.push_back(doc.AddClip(name, 1.0f));
+        const u32 enabled = doc.AddChannel(node, M2CornTrack::Enabled);
+        for (std::size_t k = 0; k < clips.size(); ++k)
+            doc.Key(ids[k], enabled, wem::Interpolation::Step, {0.0f}, {clips[k].second ? 1.0f : 0.0f});
+        return M2CornVisibilityGuide(doc.document, 0, node, notes, names);
+    };
+
+    SECTION("a sequence is named as the file names it, not as the document does") {
+        const std::vector<std::string> names = {"Stand", "Decay Swim"};
+        CHECK(guideOf({{"Stand", true}, {"Drowned", false}}, names) == "Decay Swim=off");
+        CHECK(notes.empty());
+    }
+
+    SECTION("a guide too long for its field leaves sequences running, and never cuts a name") {
+        std::vector<std::pair<std::string, bool>> clips;
+        for (int k = 0; k < 40; ++k)
+            clips.push_back({"Attack Number " + std::to_string(100 + k), k % 2 == 0});
+        const std::string guide = guideOf(clips);
+        CHECK(guide.size() <= 259u);
+        CHECK(guide.ends_with("=off"));
+        CHECK(guide.starts_with("Attack Number 101=off,Attack Number 103=off"));
+        REQUIRE(notes.size() == 1);
+    }
+
+    SECTION("a sequence on that cannot be named keeps the default on") {
+        // An `always=off` that could not list it would hide it for good.
+        for (const char* on : {"", "Spell, Two", "Walk=off"}) {
+            notes.clear();
+            const std::string guide =
+                guideOf({{on, true}, {"Death", false}, {"Decay Flesh", false}, {"Birth", false}});
+            INFO("on in \"" << on << "\"");
+            CHECK(guide == "Death=off,Decay Flesh=off,Birth=off");
+            CHECK(notes.empty());
+        }
+    }
+
+    SECTION("a placed model's emitter has none: the guide reads the host's sequences") {
+        Doc doc;
+        const u32 node = doc.AddEmitter("e", PlaneEmitter());
+        const u32 walk = doc.AddClip("Walk", 1.0f);
+        const u32 enabled = doc.AddChannel(node, M2CornTrack::Enabled);
+        doc.Key(walk, enabled, wem::Interpolation::Step, {0.0f}, {0.0f});
+        REQUIRE(M2CornVisibilityGuide(doc.document, 0, node, notes) == "always=off");
+        doc.document.models.push_back(doc.document.models[0]);
+        CHECK(M2CornVisibilityGuide(doc.document, 1, node, notes).empty());
     }
 }
 

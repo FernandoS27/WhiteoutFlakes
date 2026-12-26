@@ -60,10 +60,16 @@ struct MultiTexParticleBakeSettings {
     u32 maxVariants = 1;
     /// The colour gain past one rides the curve unclamped (PopcornFX's
     /// `Color` is float) instead of clamping in the sheet: on for a CORN
-    /// export, off for PRE2, whose colour has nowhere to put it. An ADD's
-    /// alpha never rides it whatever this says — that light is not capped by
-    /// anything and drew 2.4x native (M2_CORN_EMITTER_DESIGN.md §18).
+    /// export, off for PRE2, whose colour has nowhere to put it. Light that is
+    /// added never rides it whatever this says (an add's alpha, or the colour
+    /// of blends 3 and 7 under `ownBlends`): nothing caps it, and it drew 2.4x
+    /// native (M2_CORN_EMITTER_DESIGN.md §18).
     bool floatCurves = false;
+    /// What plays the sheet draws it with the record's own blend, as PopcornFX
+    /// can: blends 3 (One, One) and 7 (One, InvSrcAlpha) add their colour
+    /// whatever the alpha, so the two are baked apart. PRE2's one add weighs
+    /// colour by alpha, and its sheets hold that product.
+    bool ownBlends = false;
 };
 
 /// A particle's baked sheet and how its emitter plays it.
@@ -89,8 +95,9 @@ struct MultiTexParticleSheet {
     u32 frameHeight = 0;
     /// What the colour and alpha curves are multiplied by, the texels divided
     /// by: the ×2 and ×4 gains a texel cannot hold ride the vertex colour where
-    /// it has room.
-    f32 colorScale = 1.0f;
+    /// it has room. The colour's is a channel's own: the client clamps each by
+    /// itself, so an orange curve's green has room its red has not.
+    Vector3f colorScale{1.0f, 1.0f, 1.0f};
     f32 alphaScale = 1.0f;
 };
 
@@ -114,10 +121,6 @@ inline constexpr const char* kM2CornVariantStrideNative = "m2CornVariantStride";
 /// Set on an alpha-keyed (blend 1) particle whose map's alpha is already the
 /// key's 0 or 1, so the CORN writer can draw it unblended.
 inline constexpr const char* kM2CornAlphaKeyedNative = "m2CornAlphaKeyed";
-/// Set on a sheet baked for an add (blends 3, 4 and 7: colour the hue at full
-/// strength, alpha the strength, as PRE2's additive filter draws it), so the
-/// CORN writer draws it `Additive` whatever the record's blend.
-inline constexpr const char* kM2CornBakedAddNative = "m2CornBakedAdd";
 
 /// @p source (RGBA8) with its alpha keyed at the client's 128/255: every level
 /// box-filtered from the unkeyed level above it, then keyed to 0 or 255, the
