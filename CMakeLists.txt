@@ -3177,6 +3177,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/edit/element_selection.cpp
     tools/editor/edit/element_refresh.cpp
     tools/editor/edit/element_view.cpp
+    tools/editor/edit/hidden_faces.cpp
     tools/editor/edit/mesh_stats.cpp
     tools/editor/edit/rig_templates.cpp
     tools/editor/edit/pose_sheet.cpp

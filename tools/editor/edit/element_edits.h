@@ -379,6 +379,10 @@ ToolRefusal RunSharpen(const ElementScope& scope, MeshLevel level, bool hard);
 /// The panel's settings as the library's types.
 wem::geom::ExtrudeType ExtrudeTypeOf(const ElementTools& tools);
 wem::geom::InsetType InsetTypeOf(const ElementTools& tools);
+/// The way @p aim stands for, unit, or @p custom's for `Custom`; zero for `Normal`.
+Vector3f ExtrudeWay(ExtrudeAim aim, const Vector3f& custom);
+/// Sets @p aim to go along @p way: the model's axis it is, or `Custom` and @p custom.
+void AimExtrude(ExtrudeAim& aim, Vector3f& custom, const Vector3f& way);
 /// The caddy's whole Extrude and Inset, type and shape both.
 wem::geom::ExtrudeParams ExtrudeParamsOf(const ElementTools& tools);
 wem::geom::EdgeExtrudeParams EdgeExtrudeParamsOf(const ElementTools& tools);

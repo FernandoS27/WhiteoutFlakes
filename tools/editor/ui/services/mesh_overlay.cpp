@@ -8,6 +8,7 @@
 #include "edit/edit_session.h"
 #include "edit/edit_space.h"
 #include "edit/element_selection.h"
+#include "edit/hidden_faces.h"
 #include "edit/mesh_pick.h"
 #include "edit/mesh_pose.h"
 #include "edit/mesh_view.h"
@@ -326,6 +327,9 @@ void MeshOverlay::IsolateMeshes(std::span<const u32> meshes) {
 
 void MeshOverlay::ShowAll() {
     ctx_.app.Documents().ActiveState().hiddenGeosets.clear();
+    // And what is hidden inside them.
+    if (edit::EditSession* session = ctx_.app.Edit().Session())
+        edit::ShowHiddenFaces(*session);
 }
 
 void MeshOverlay::FreezeSelected() {

@@ -476,6 +476,8 @@ public:
     /// last geometry step left for it while nothing since could have written
     /// it (§7.1), else a copy.
     std::shared_ptr<const wem::Mesh> CaptureMesh(u32 mesh) const;
+    /// The same, left for the next capture too: a step of now begins at it.
+    std::shared_ptr<const wem::Mesh> ShareMesh(u32 mesh);
     /// A tool's start or a move's `began`, after it wrote the document: holds
     /// @p gesture open until Apply, Cancel or anything that settles it. The
     /// touched meshes' counters move (a first edit's prepare renumbers), and a

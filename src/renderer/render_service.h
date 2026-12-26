@@ -414,6 +414,7 @@ public:
     // Clears `mask` from every element of every geoset of the actor.
     void ClearMeshElementFlags(u32 actor, u8 mask);
     /// Temporary viewport mask, indexed by drawn triangle. Empty restores the full index buffer.
+    /// A geoset still to be uploaded goes up with it, so none is drawn whole for a frame.
     bool SetHiddenTriangles(u32 actor, i32 geosetId, std::span<const u32> hidden);
 
     // ---- The modelling levels' display (EDIT_MODE_MODELLING_DESIGN.md §6.2) ----

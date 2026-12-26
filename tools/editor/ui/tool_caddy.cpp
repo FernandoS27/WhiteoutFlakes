@@ -48,7 +48,7 @@ u32 ReadChoice(edit::ToolParam param, const edit::ElementTools& tools) {
     case edit::ToolParam::InsetSide:
         return std::min<u32>(tools.insetSide, 2);
     case edit::ToolParam::ExtrudeAim:
-        return std::min<u32>(tools.extrudeAim, 4);
+        return static_cast<u32>(tools.extrudeAim);
     case edit::ToolParam::ExtrudeWallUv:
         return std::min<u32>(tools.extrudeWallUv, 4);
     case edit::ToolParam::ExtrudeProjectAxis:
@@ -56,7 +56,7 @@ u32 ReadChoice(edit::ToolParam param, const edit::ElementTools& tools) {
     case edit::ToolParam::EdgeType:
         return std::min<u32>(tools.edgeType, 2);
     case edit::ToolParam::EdgeAim:
-        return std::min<u32>(tools.edgeAim, 4);
+        return static_cast<u32>(tools.edgeAim);
     case edit::ToolParam::EdgeEnd:
         return std::min<u32>(tools.edgeEnd, 2);
     case edit::ToolParam::EdgeWallUv:
@@ -122,7 +122,7 @@ void WriteChoice(edit::ToolParam param, edit::ElementTools& tools, u32 value) {
         tools.insetSide = value;
         break;
     case edit::ToolParam::ExtrudeAim:
-        tools.extrudeAim = value;
+        tools.extrudeAim = static_cast<edit::ExtrudeAim>(value);
         break;
     case edit::ToolParam::ExtrudeWallUv:
         tools.extrudeWallUv = value;
@@ -134,7 +134,7 @@ void WriteChoice(edit::ToolParam param, edit::ElementTools& tools, u32 value) {
         tools.edgeType = value;
         break;
     case edit::ToolParam::EdgeAim:
-        tools.edgeAim = value;
+        tools.edgeAim = static_cast<edit::ExtrudeAim>(value);
         break;
     case edit::ToolParam::EdgeEnd:
         tools.edgeEnd = value;

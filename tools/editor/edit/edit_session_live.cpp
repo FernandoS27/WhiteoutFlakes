@@ -99,6 +99,15 @@ std::shared_ptr<const wem::Mesh> EditSession::CaptureMesh(u32 mesh) const {
     return std::make_shared<const wem::Mesh>(document_.models[model_].meshes[mesh]);
 }
 
+std::shared_ptr<const wem::Mesh> EditSession::ShareMesh(u32 mesh) {
+    std::shared_ptr<const wem::Mesh> now = CaptureMesh(mesh);
+    if (now) {
+        shared_.resize(std::max<usize>(shared_.size(), static_cast<usize>(mesh) + 1));
+        shared_[mesh] = now;
+    }
+    return now;
+}
+
 void EditSession::MoveCounters(u32 mesh, bool renumbered) {
     const usize size = std::max<usize>(mesh + 1, meshTopology_.size());
     meshTopology_.resize(size, 0);

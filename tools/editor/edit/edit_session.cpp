@@ -9,6 +9,7 @@
 #include "edit/element_view.h"
 #include "edit/live_symmetry.h"
 #include "edit/element_edits.h"
+#include "edit/hidden_faces.h"
 #include "edit/list_click.h"
 #include "edit/node_edits.h"
 #include "edit/pose_stage_edits.h"
@@ -414,6 +415,7 @@ void EditSession::FollowGeometry(const EditStep& step, bool forward) {
         for (u32 m = 0; m < was; ++m)
             through[m] = m < count ? m : wem::kInvalidIndex;
         FollowMeshList(through, count, numberingWas, wem::kInvalidIndex);
+        FollowHiddenMeshes(State<HiddenFaces>(), through, count, wem::kInvalidIndex, /*restored=*/false);
         // The Mesh level's picks are no step's: a mesh taken off the end
         // takes its pick with it (MIR-3).
         meshPicks_.Prune(count);
@@ -751,6 +753,7 @@ void EditSession::FollowMeshes(const EditStep& step, bool forward) {
     if (merge && merge->keep < merge->meshRemap.size())
         merged = forward ? merge->meshRemap[merge->keep] : merge->keep;
     FollowMeshList(through, count, meshNumbering_ - 1, merged);
+    FollowHiddenMeshes(State<HiddenFaces>(), through, count, merged, /*restored=*/remove && !forward);
 }
 
 void EditSession::FollowMeshList(const std::vector<u32>& through, u32 count, u32 was, u32 changed) {

@@ -222,10 +222,10 @@ public:
     void ArmSwiftLoop();
     bool SwiftArmed() const { return swift_ && LoopCutArmed(); }
     bool HideComponents(bool isolate);
+    /// Show All inside the meshes. False where the meshes are to be shown too:
+    /// with nothing hidden inside one, and at the Mesh level.
     bool ShowComponents();
-    bool HasHiddenComponents() const {
-        return !maskedGeosets_.empty();
-    }
+    bool HasHiddenComponents() const;
     void CollapsePair(bool last);
     /// Convert the active level's selection to @p to's; Ctrl+Shift encloses.
     void Convert(edit::MeshLevel to, bool enclosed);
@@ -901,17 +901,26 @@ private:
     /// What `Publish` set, taken off the actor: the cage, the dots, the flags
     /// and the hover. The Mesh level shows none of them.
     void Unpublish();
+    /// One mesh's hidden faces (`edit::HiddenFaces`), and what is left to pick.
     struct ComponentMask {
         std::vector<u8> faces;
         edit::ElementCast cast;
         edit::ViewKey key;
+        const ::whiteout::models::wem::Mesh* copy = nullptr; ///< The view's, which `key` does not tell apart.
         u64 pose = 0;
     };
     std::vector<ComponentMask> masks_;
-    std::vector<i32> maskedGeosets_;
-    u64 maskOwner_ = 0;
-    u32 maskActor_ = 0;
+    u64 maskOwner_ = 0; ///< The session they are of.
     u32 filteredSerial_ = ~0u;
+    /// `masks_` brought to the hidden faces as they stand. After the views.
+    void UpdateHidden(edit::EditSession& session);
+    void DropMasks();
+    /// The hidden faces onto @p actor, where it does not have them. False when
+    /// it refused some; a geoset still drawn from other faces than the view's
+    /// keeps what it has until its redraw lands, and is no refusal.
+    bool PublishHidden(edit::EditSession& session, u32 actor);
+    /// Off the actor, for a view that hides nothing. The document keeps them.
+    void UnpublishHidden(edit::EditSession& session);
     void FilterHidden(edit::EditSession& session);
     std::vector<u8> Barred(edit::EditSession& session, u32 mesh) const;
     edit::ShiftPath shiftPath_;
@@ -925,7 +934,7 @@ private:
         u32 masked = 0; ///< `maskSerial_` its cast was made at.
     };
     std::vector<CopyMask> copies_;
-    u32 maskSerial_ = 0;   ///< Moves when Hide, Isolate or Show All changes `masks_`.
+    u32 maskSerial_ = 0;   ///< Moves when `masks_` hides other faces, or is renumbered.
     /// `ElementScope::shownPoints`, of `masks_` at `shownFor_`.
     std::vector<std::vector<u8>> shownPoints_;
     u32 shownFor_ = 0;
@@ -934,9 +943,7 @@ private:
     std::pair<u32, u32> copiesSent_{~0u, ~0u};
     bool copyFlags_ = false;
     void UpdateCopies(edit::EditSession& session);
-    /// `masks_` onto the actor. False, with all of them shown, when it refuses.
-    bool SendHidden();
-    void PublishCopies(u32 actor);
+    void PublishCopies(edit::EditSession& session, u32 actor);
     void ClearCopyFlags();
     edit::ElementViews& Views(edit::EditSession& session);
     std::vector<edit::PickTarget> Targets(edit::EditSession& session) const;
@@ -1071,6 +1078,11 @@ private:
     /// its axis with an end to tilt it by at either side. The radius is the
     /// ring's, `RunAmountHandle`'s. True while it has the pointer.
     bool RunCylinder(ImDrawList* dl, edit::EditSession& session, const Matrix44f& toRender, bool blocked);
+    /// Both Extrudes' direction: rings about the model's axes, at the foot of
+    /// what is extruded, that turn @p way, the way it goes now, in the
+    /// document. True while they have the pointer.
+    bool RunExtrudeAim(ImDrawList* dl, edit::EditSession& session, const Matrix44f& toRender, const Vector3f& way,
+                       bool blocked);
     /// The way View and Placed stand for, taken as the choice is made.
     void HoldCircleWay(edit::EditSession& session);
     /// The move in flight was started by the gizmo, not by the shot harness:
@@ -1249,6 +1261,12 @@ private:
         Matrix44f turned = Matrix44f::identity();             ///< How far it has taken them.
         f32 reach = 0.0f;                                     ///< How far off the ends stand.
     } circleDrag_;
+    /// The drag of an Extrude's rings, from the way it went when they were taken.
+    struct AimDrag {
+        bool on = false;
+        Vector3f way{0, 0, 1};
+        Vector3f foot{0, 0, 0};
+    } aimDrag_;
     u8 shotLattice_ = 0; ///< 1 open, 2 pull once mapped, 0 done.
     u32 shotLatticeDivisions_ = 3;
     Vector3f shotLatticePull_{0, 0, 0};

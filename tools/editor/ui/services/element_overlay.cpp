@@ -13,6 +13,7 @@
 #include "edit/edit_space.h"
 #include "edit/edit_units.h"
 #include "edit/element_refresh.h"
+#include "edit/hidden_faces.h"
 #include "edit/live_symmetry.h"
 #include "edit/symmetry_tool.h"
 #include "edit/mesh_pick.h"
@@ -40,6 +41,7 @@
 #include "ui/wheel_popup.h"
 #include "ui/widgets.h"
 
+#include <whiteout/models/wem/converters.h>
 #include <whiteout/models/wem/geometry/modelling.h>
 #include <whiteout/models/wem/geometry/select.h>
 
@@ -50,6 +52,7 @@
 #include <cstring>
 #include <optional>
 #include <limits>
+#include <map>
 #include <memory>
 #include <span>
 #include <unordered_map>
@@ -387,6 +390,8 @@ void ElementOverlay::StandDown() {
     loopCutMesh_ = loopCutEdge_ = ~0u;
     caddy_.Close();
     Unpublish();
+    if (edit::EditSession* session = ctx_.app.Edit().Session())
+        UnpublishHidden(*session);
     flags_ = {};
     facesFor_ = ~0u;
     hovered_ = {};
@@ -427,11 +432,15 @@ void ElementOverlay::Build() {
         return;
     // So does Physics while *Choose faces* is armed (EDIT_MODE_PHYSICS_CLOTH_DESIGN.md §4.2).
     if (state.mode == ViewerMode::Edit && state.workspace == Workspace::Physics && session && actor &&
-        session->PhysicsView().chooseFaces)
+        session->PhysicsView().chooseFaces) {
+        UnpublishHidden(*session);
         return;
+    }
     // And the Workshop's Soft Body while *Choose points* is (EDIT_MODE_SOFTBODY_DESIGN.md §5.1).
-    if (session && actor && app.Edit().ChoosingSoft())
+    if (session && actor && app.Edit().ChoosingSoft()) {
+        UnpublishHidden(*session);
         return;
+    }
     if (!AtLevel(state, session) || !actor) {
         // Two of this overlay's things do run at the Mesh level: Create, which
         // MAKES a mesh rather than changing one, and the transform gizmo, which
@@ -457,28 +466,8 @@ void ElementOverlay::Build() {
     offeredBefore_ = offered_;
     UpdateViews(*session, offered_);
     UpdateDrawn(*session);
-    if (!masks_.empty()) {
-        if (maskOwner_ != session->Serial() || maskActor_ != actor->handle)
-            ShowComponents();
-        for (u32 m = 0; m < masks_.size(); ++m) {
-            auto& mask = masks_[m];
-            if (mask.faces.empty())
-                continue;
-            const auto* view = Views(*session).Of(m);
-            if (!view || view->key.topology != mask.key.topology ||
-                view->key.meshNumbering != mask.key.meshNumbering ||
-                view->cast.positions.size() != mask.cast.positions.size()) {
-                ShowComponents();
-                break;
-            }
-            if (view->key.positions != mask.key.positions || view->posedAt != mask.pose ||
-                session->HasLive()) {
-                edit::RefitElementCast(mask.cast, view->cast.positions);
-                mask.key = view->key;
-                mask.pose = view->posedAt;
-            }
-        }
-    }
+    UpdateHidden(*session);
+    PublishHidden(*session, actor->handle);
     UpdateCopies(*session);
     SaySymmetryLost(*session);
     FilterHidden(*session);
@@ -851,6 +840,10 @@ void ElementOverlay::BuildMeshLevel(edit::EditSession& session, bool wheelBlocke
     offeredBefore_ = offered_;
     UpdateViews(session, offered_);
     UpdateDrawn(session);
+    // What is hidden inside a mesh is hidden up here too.
+    UpdateHidden(session);
+    if (const model::Actor* actor = app.Playback().FocusActor())
+        PublishHidden(session, actor->handle);
     SaySymmetryLost(session);
     if (latticeOpen_ && !LatticeAlive(session))
         CloseLattice();
@@ -982,6 +975,13 @@ edit::ElementScope ElementOverlay::UvScope(edit::EditSession& session) {
     SetOffered(OfferedAt(session));
     UpdateViews(session, offered_);
     UpdateDrawn(session);
+    // The other tools that borrow these views choose from all of a mesh.
+    const Workspace workspace = app.Documents().ActiveState().workspace;
+    const model::Actor* actor = app.Playback().FocusActor();
+    if (actor && (workspace == Workspace::Uv || workspace == Workspace::Normals)) {
+        UpdateHidden(session);
+        PublishHidden(session, actor->handle);
+    }
     const ImGuiViewport* vp = ImGui::GetMainViewport();
     camera_ = tools::MakeCameraProjection(app.Service().Scene().Camera(), vp->Pos, vp->Size);
     return {session, Views(session), offered_};
@@ -1148,8 +1148,13 @@ bool ElementOverlay::SyncedPose(edit::EditSession& session) {
 void ElementOverlay::UpdateViews(edit::EditSession& session, const std::vector<u8>& offered) {
     const auto started = std::chrono::steady_clock::now();
     SyncPose(session);
+    // A mesh with something hidden in it too: its view numbers the hidden faces.
+    std::vector<u8> wanted = offered;
+    const edit::HiddenFaces& hidden = session.State<edit::HiddenFaces>();
+    for (u32 m = 0; m < wanted.size() && m < hidden.meshes.size(); ++m)
+        wanted[m] = wanted[m] || !hidden.meshes[m].from.empty() ? 1 : 0;
     const edit::RefreshOutcome refreshed = edit::RefreshElementViews(
-        session, Views(session), offered, {prepareNow_, kPrepareOnTaskFaces, PoseOrRest()});
+        session, Views(session), wanted, {prepareNow_, kPrepareOnTaskFaces, PoseOrRest()});
     if (refreshed.changed)
         ++mapsSerial_;
     preparing_ = refreshed.preparing;
@@ -1473,16 +1478,157 @@ void ElementOverlay::FilterHidden(edit::EditSession& session) {
 }
 
 bool ElementOverlay::ShowComponents() {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    return session && session->Level() != edit::MeshLevel::Mesh && edit::ShowHiddenFaces(*session);
+}
+
+bool ElementOverlay::HasHiddenComponents() const {
+    edit::EditSession* session = ctx_.app.Edit().Session();
+    return session && session->State<edit::HiddenFaces>().Any();
+}
+
+void ElementOverlay::DropMasks() {
     if (masks_.empty())
-        return false;
-    for (const i32 g : maskedGeosets_)
-        ctx_.app.Service().SetHiddenTriangles(maskActor_, g, {});
-    maskedGeosets_.clear();
+        return;
     masks_.clear();
-    castKey_ = 0;
     ++maskSerial_;
-    copiesSent_ = {~0u, ~0u}; // the hidden triangles' flags are the copies' too
-    return true;
+    castKey_ = 0;
+}
+
+void ElementOverlay::UpdateHidden(edit::EditSession& session) {
+    edit::FollowHiddenFaces(session);
+    const edit::HiddenFaces& hidden = session.State<edit::HiddenFaces>();
+    if (std::exchange(maskOwner_, session.Serial()) != session.Serial() || !hidden.Any())
+        DropMasks();
+    if (!hidden.Any())
+        return;
+    const edit::ElementViews& views = Views(session);
+    masks_.resize(views.views.size());
+    bool changed = false;
+    for (u32 m = 0; m < masks_.size(); ++m) {
+        ComponentMask& mask = masks_[m];
+        const edit::PreparedMesh* view = views.Of(m);
+        const std::span<const u8> faces = hidden.Of(m);
+        if (faces.empty() || !view) {
+            changed = changed || !mask.faces.empty();
+            mask = {};
+            continue;
+        }
+        // One still being prepared: the mask is of the view that stands.
+        if (view->key.topology != session.TopologyNumbering(m))
+            continue;
+        if (mask.key.topology != view->key.topology || mask.key.meshNumbering != view->key.meshNumbering ||
+            mask.copy != view->copy.get() || !std::ranges::equal(mask.faces, faces)) {
+            mask.faces.assign(faces.begin(), faces.end());
+            mask.cast = edit::VisibleCast(view->cast, view->points, mask.faces);
+            changed = true;
+        } else if (view->key.positions != mask.key.positions || view->posedAt != mask.pose || session.HasLive()) {
+            edit::RefitElementCast(mask.cast, view->cast.positions);
+        } else {
+            continue;
+        }
+        mask.key = view->key;
+        mask.copy = view->copy.get();
+        mask.pose = view->posedAt;
+    }
+    if (changed) {
+        ++maskSerial_;
+        castKey_ = 0;
+        filteredSerial_ = ~0u;
+    }
+}
+
+namespace {
+
+/// What an actor holds of the hidden faces. Kept with the document, whose
+/// actor and scene stay as they are while another tab is up.
+struct HiddenOnActor {
+    struct Sent {
+        std::vector<u32> triangles;
+        u32 drawn = ~0u; ///< `DrawnFile::Serial` they were sent at.
+    };
+    u32 actor = 0;
+    std::map<i32, Sent> geosets; ///< The ones with something hidden.
+    /// `HiddenFaces::serial` and `DrawnFile::Serial` all of it was sent at.
+    std::pair<u32, u32> at{~0u, ~0u};
+
+    /// Its flags were cleared with another's: everything goes again.
+    void Again() {
+        at = {~0u, ~0u};
+        for (auto& [geoset, sent] : geosets)
+            sent.drawn = ~0u;
+    }
+};
+
+} // namespace
+
+bool ElementOverlay::PublishHidden(edit::EditSession& session, u32 actor) {
+    const DocumentState& state = ctx_.app.Documents().ActiveState();
+    edit::DrawnFile& file = *state.drawn;
+    const edit::HiddenFaces& hidden = session.State<edit::HiddenFaces>();
+    HiddenOnActor& sent = session.State<HiddenOnActor>();
+    if (sent.actor != actor)
+        sent = {.actor = actor}; // the one before went with what it had
+    const std::pair<u32, u32> now{hidden.serial, file.Serial()};
+    if (sent.at == now)
+        return true;
+    const edit::ElementViews& views = Views(session);
+    const wem::Model& model = session.Document().models[session.ModelIndex()];
+    bool refused = false;
+    bool waits = false;
+    const bool any = hidden.Any();
+    for (u32 m = 0; m < model.meshes.size() && (any || !sent.geosets.empty()); ++m) {
+        const std::span<const u8> faces = hidden.Of(m);
+        const edit::PreparedMesh* view = views.Of(m);
+        if (!faces.empty() && (!view || view->key.topology != session.TopologyNumbering(m) ||
+                               file.MeshNumbering() != session.MeshNumbering())) {
+            waits = true;
+            continue;
+        }
+        const wem::Mesh* viewMesh = faces.empty() ? nullptr : &view->View(model, m);
+        if (viewMesh && view->origin)
+            file.FollowPrepared(m, view->origin->source, view->origin->copy, view->origin->report);
+        for (const u32 part : GeosetsOf(state, m)) {
+            const i32 geoset = static_cast<i32>(part);
+            std::vector<u32> triangles;
+            if (viewMesh) {
+                const std::shared_ptr<const wem::DrawnElements> elements = file.Elements(m, part, *viewMesh);
+                if (!elements) {
+                    waits = true;
+                    continue;
+                }
+                for (u32 t = 0; t < elements->triangleFaces.size(); ++t)
+                    if (elements->triangleFaces[t] < faces.size() && faces[elements->triangleFaces[t]])
+                        triangles.push_back(t);
+            }
+            const auto held = sent.geosets.find(geoset);
+            if (held == sent.geosets.end() ? triangles.empty()
+                                           : held->second.drawn == now.second && held->second.triangles == triangles)
+                continue;
+            if (!ctx_.app.Service().SetHiddenTriangles(actor, geoset, triangles)) {
+                refused = true;
+                continue;
+            }
+            copiesSent_ = {~0u, ~0u}; // one flag hides these and the copies
+            if (triangles.empty())
+                sent.geosets.erase(held);
+            else
+                sent.geosets[geoset] = {std::move(triangles), now.second};
+        }
+    }
+    if (!refused && !waits)
+        sent.at = now;
+    return !refused;
+}
+
+void ElementOverlay::UnpublishHidden(edit::EditSession& session) {
+    DropMasks();
+    HiddenOnActor& sent = session.State<HiddenOnActor>();
+    for (const auto& [geoset, was] : sent.geosets)
+        ctx_.app.Service().SetHiddenTriangles(sent.actor, geoset, {});
+    if (!sent.geosets.empty())
+        copiesSent_ = {~0u, ~0u};
+    sent = {};
 }
 
 void ElementOverlay::UpdateCopies(edit::EditSession& session) {
@@ -1540,7 +1686,7 @@ void ElementOverlay::UpdateCopies(edit::EditSession& session) {
         copies_.clear();
 }
 
-void ElementOverlay::PublishCopies(u32 actor) {
+void ElementOverlay::PublishCopies(edit::EditSession& session, u32 actor) {
     const std::pair<u32, u32> now{copiesSerial_, mapsSerial_};
     if (copiesSent_ == now || (copies_.empty() && !copyFlags_))
         return;
@@ -1548,12 +1694,12 @@ void ElementOverlay::PublishCopies(u32 actor) {
     // One flag hides these and what H hid.
     if (copyFlags_) {
         service.ClearMeshElementFlags(actor, core::kMeshElementHidden);
-        SendHidden();
+        session.State<HiddenOnActor>().Again();
+        PublishHidden(session, actor);
     }
     copyFlags_ = false;
     bool landed = true;
-    edit::EditSession* session = ctx_.app.Edit().Session();
-    const edit::ElementViews* views = session ? session->ElementCache().Get<edit::ElementViews>() : nullptr;
+    const edit::ElementViews* views = session.ElementCache().Get<edit::ElementViews>();
     for (u32 m = 0; views && m < copies_.size() && m < views->drawn.size(); ++m) {
         const CopyMask& mask = copies_[m];
         const edit::PreparedMesh* view = views->Of(m);
@@ -1589,7 +1735,8 @@ void ElementOverlay::PublishCopies(u32 actor) {
 void ElementOverlay::ClearCopyFlags() {
     if (copyFlags_ && publishedActor_ != 0) {
         ctx_.app.Service().ClearMeshElementFlags(publishedActor_, core::kMeshElementHidden);
-        ShowComponents();
+        if (edit::EditSession* session = ctx_.app.Edit().Session())
+            session->State<HiddenOnActor>().Again();
     }
     copyFlags_ = false;
     copiesSent_ = {~0u, ~0u};
@@ -1603,10 +1750,9 @@ bool ElementOverlay::HideComponents(bool isolate) {
         return true;
     const auto& views = Views(*s);
     const auto& model = s->Document().models[s->ModelIndex()];
-    maskOwner_ = s->Serial();
-    maskActor_ = publishedActor_;
-    masks_.resize(views.views.size());
-    for (u32 m = 0; m < masks_.size() && m < offered_.size(); ++m) {
+    edit::HiddenFaces& hidden = s->State<edit::HiddenFaces>();
+    const edit::HiddenFaces was = hidden;
+    for (u32 m = 0; m < views.views.size() && m < offered_.size(); ++m) {
         const auto* view = views.Of(m);
         if (!view || !offered_[m] || m >= views.drawn.size() || views.drawn[m].empty())
             continue;
@@ -1617,57 +1763,30 @@ bool ElementOverlay::HideComponents(bool isolate) {
                                       view->View(model, m), view->points);
         if (!isolate && selected.polygons.Empty())
             continue;
-        auto& mask = masks_[m];
-        mask.key = view->key;
-        mask.pose = view->posedAt;
-        mask.faces.resize(view->cast.faceEdgeFirst.empty() ? 0
-                                                           : view->cast.faceEdgeFirst.size() - 1);
-        for (u32 f = 0; f < mask.faces.size(); ++f)
+        const std::span<const u8> had = hidden.Of(m);
+        std::vector<u8> faces(had.begin(), had.end());
+        faces.resize(view->cast.faceEdgeFirst.empty() ? 0 : view->cast.faceEdgeFirst.size() - 1);
+        for (u32 f = 0; f < faces.size(); ++f)
             if (selected.polygons.Contains(f) != isolate)
-                mask.faces[f] = 1;
-        mask.cast = edit::VisibleCast(view->cast, view->points, mask.faces);
+                faces[f] = 1;
+        edit::SetHiddenFaces(*s, m, *view, std::move(faces));
     }
-    if (!SendHidden()) {
+    if (!PublishHidden(*s, publishedActor_)) {
+        const u32 serial = hidden.serial;
+        hidden = was;
+        hidden.serial = serial + 1;
         refusal_ = "edit.mesh.refused.mesh_changed";
         return true;
     }
     if (!isolate)
         s->ElementPicksToChange().ClearAt(s->Level());
-    ++maskSerial_;
-    copiesSent_ = {~0u, ~0u};
+    UpdateHidden(*s);
     UpdateCopies(*s);
-    filteredSerial_ = ~0u;
     FilterHidden(*s);
-    castKey_ = 0;
-    return true;
-}
-
-bool ElementOverlay::SendHidden() {
-    edit::EditSession* session = ctx_.app.Edit().Session();
-    const edit::ElementViews* views = session ? session->ElementCache().Get<edit::ElementViews>() : nullptr;
-    for (u32 m = 0; views && m < masks_.size() && m < views->drawn.size(); ++m) {
-        const std::vector<u8>& faces = masks_[m].faces;
-        for (const edit::DrawnMap& map : views->drawn[m]) {
-            std::vector<u32> hidden;
-            for (u32 t = 0; t < map.faceOf.size(); ++t)
-                if (map.faceOf[t] < faces.size() && faces[map.faceOf[t]])
-                    hidden.push_back(t);
-            if (hidden.empty())
-                continue;
-            const i32 g = static_cast<i32>(map.geoset);
-            if (!ctx_.app.Service().SetHiddenTriangles(maskActor_, g, hidden)) {
-                ShowComponents();
-                return false;
-            }
-            if (std::find(maskedGeosets_.begin(), maskedGeosets_.end(), g) == maskedGeosets_.end())
-                maskedGeosets_.push_back(g);
-        }
-    }
     return true;
 }
 
 void ElementOverlay::Unpublish() {
-    ShowComponents();
     ClearCopyFlags();
     if (publishedActor_ == 0)
         return;
@@ -1705,7 +1824,7 @@ void ElementOverlay::Publish(edit::EditSession& session) {
     publishedActor_ = handle;
     if (!handle)
         return;
-    PublishCopies(handle);
+    PublishCopies(session, handle);
     const edit::MeshLevel level = session.Level();
     const edit::ElementViews& views = Views(session);
     bool stands = true;
@@ -3238,7 +3357,7 @@ bool PicksDirection(const edit::LiveGesture* open) {
 /// Whether @p draft stands on a step its settings leave nothing to set in: a
 /// strip along a given direction has no angle left.
 bool StepIsIdle(const edit::MeshDraft& draft, const edit::ElementTools& tools) {
-    return draft.tool == edit::ToolId::ExtrudeBorder && tools.edgeAim != 0 && !edit::Done(draft) &&
+    return draft.tool == edit::ToolId::ExtrudeBorder && tools.edgeAim != edit::ExtrudeAim::Normal && !edit::Done(draft) &&
            edit::StepAt(draft) == edit::MeshStep::Angle;
 }
 
@@ -3297,8 +3416,11 @@ bool ElementOverlay::RunAmountHandle(ImDrawList* dl, edit::EditSession& session,
         // Where the faces go: one arrow on the mean normal, whatever the type.
         // An arrow per polygon would be a thicket on a 200-face selection, and
         // the preview itself is what shows By Polygon splitting them (UX §7.1).
+        // Along a direction it is given, that.
         h.shape = tools::HandleShape::Arrow;
-        h.direction = frame.axis[2];
+        h.direction = edit::ExtrudeParamsOf(session.ElementToolState()).direction;
+        if (!(h.direction.length() > 1e-6f))
+            h.direction = frame.axis[2];
         break;
     case edit::LiveTool::ExtrudeBorder:
         // Along the strips themselves, which leave their edges in the surface
@@ -3374,11 +3496,13 @@ bool ElementOverlay::RunAmountHandle(ImDrawList* dl, edit::EditSession& session,
     // Into render space, which is where the camera and the widget both are. The
     // amount is in the document's units, so it is scaled across and back.
     const Matrix44f& toRender = toDoc;
-    const Vector3f mapped = ::whiteout::transform_normal(h.direction, toRender);
+    const Vector3f way = h.direction;
+    const Vector3f mapped = ::whiteout::transform_normal(way, toRender);
     // A hinge's amount is an angle (§3.8), so its arrow measures degrees: the
     // selection's own reach stands for a right angle, whatever the model's
     // units, and the Transform group's rotate snap is the one that applies.
-    const bool angular = open->tool == edit::LiveTool::Hinge;
+    const edit::LiveTool tool = open->tool;
+    const bool angular = tool == edit::LiveTool::Hinge;
     const f32 unitsPerAmount = angular ? std::max(frame.radius, 1e-3f) / 90.0f : perAmount;
     const f32 scale = mapped.length() * unitsPerAmount;
     if (!(scale > 1e-9f))
@@ -3417,7 +3541,11 @@ bool ElementOverlay::RunAmountHandle(ImDrawList* dl, edit::EditSession& session,
     const tools::HandleResult r = tools::DrawHandle(dl, camera_, h);
     if (r.changed)
         SetAmount(r.value * sign / scale);
-    return onCylinder || r.hovered || r.dragging;
+    const bool onArrow = r.hovered || r.dragging;
+    // The rings that turn an Extrude's direction, but while it is picked.
+    const bool turns = !pickingAim_ && (tool == edit::LiveTool::Extrude || tool == edit::LiveTool::ExtrudeBorder) &&
+                       RunExtrudeAim(dl, session, toRender, way, blocked || onArrow);
+    return onCylinder || turns || onArrow;
 }
 
 void ElementOverlay::RunPreview(ImDrawList* dl, edit::EditSession& session, bool blocked) {
@@ -3726,8 +3854,7 @@ void ElementOverlay::RunAimPick(edit::EditSession& session, bool blocked) {
     if ((frame.any || strips) && aim.dot(strips ? StripsWay(*open, frame.axis[2]) : frame.axis[2]) < 0.0f)
         aim = aim * -1.0f;
     edit::ElementTools& tools = session.ElementToolState();
-    (strips ? tools.edgePicked : tools.extrudePicked) = aim;
-    (strips ? tools.edgeAim : tools.extrudeAim) = 4;
+    edit::AimExtrude(strips ? tools.edgeAim : tools.extrudeAim, strips ? tools.edgePicked : tools.extrudePicked, aim);
     pickingAim_ = false;
     aimHover_ = {};
     ReplanLive();
@@ -4065,8 +4192,8 @@ void ElementOverlay::SyncDraft(edit::EditSession& session) {
 
 void ElementOverlay::DrawStepHint(ImDrawList* dl) const {
     (void)dl;
-    // Its degrees are read there while the cylinder is in hand.
-    if (circleDrag_.on)
+    // Its degrees are read there while the cylinder or a direction is in hand.
+    if (circleDrag_.on || aimDrag_.on)
         return;
     if (SwiftArmed()) {
         ui::DrawPointerHint(ImGui::GetForegroundDrawList(), refusal_ ? Refusal().c_str() : i18n::tr("edit.mesh.swift"),
@@ -7555,7 +7682,7 @@ void ElementOverlay::ApplyGesture() {
     const f32 amount = open ? open->amount : 0.0f;
     if (!session || !session->ApplyLive())
         return;
-    if (std::exchange(circleDrag_, {}).on)
+    if (const bool turning = std::exchange(aimDrag_, {}).on; std::exchange(circleDrag_, {}).on || turning)
         tools::ResetGizmo(tools::GizmoOwner::Elements);
     if (tool == edit::LiveTool::Extrude)
         session->ElementToolState().extrudeLast = amount;
@@ -7583,6 +7710,7 @@ void ElementOverlay::CancelGesture() {
     amountDragging_ = false;
     pickingAim_ = false;
     circleDrag_ = {};
+    aimDrag_ = {};
     // A move's gizmo or the tool's own handle, whichever is held.
     tools::ResetGizmo(tools::GizmoOwner::Elements);
     moving_ = false;
@@ -7956,6 +8084,15 @@ void ElementOverlay::FieldEdited(const ToolFieldEdit& change) {
     case edit::ToolParam::CircleAxis:
         HoldCircleWay(*session);
         break;
+    // By hand begins at the way it was going, for the rings to turn from there.
+    case edit::ToolParam::ExtrudeAim:
+    case edit::ToolParam::EdgeAim: {
+        const bool strips = change.param == edit::ToolParam::EdgeAim;
+        edit::ElementTools& tools = session->ElementToolState();
+        if (open && (strips ? tools.edgeAim : tools.extrudeAim) == edit::ExtrudeAim::Custom)
+            (strips ? tools.edgePicked : tools.extrudePicked) = StripsWay(*open, ToolFrame(*session, true).axis[2]);
+        break;
+    }
     default:
         break;
     }

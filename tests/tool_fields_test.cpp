@@ -16,6 +16,7 @@
 #include <iterator>
 #include <set>
 #include <string_view>
+#include <tuple>
 #include <vector>
 
 using namespace whiteout;
@@ -104,7 +105,7 @@ TEST_CASE("Extrude's and Inset's fields follow their own choices") {
     CHECK_FALSE(has(ToolId::Extrude, ToolParam::ExtrudeEven));
     state.extrudeType = edit::ExtrudeKind::LocalNormal;
     CHECK(has(ToolId::Extrude, ToolParam::ExtrudeEven));
-    state.extrudeAim = 2;
+    state.extrudeAim = edit::ExtrudeAim::MinusX;
     CHECK_FALSE(has(ToolId::Extrude, ToolParam::ExtrudeEven));
     // Project's axis is asked only while the walls are projected.
     CHECK(has(ToolId::Extrude, ToolParam::ExtrudeWallUv));
@@ -117,11 +118,11 @@ TEST_CASE("Extrude's and Inset's fields follow their own choices") {
         const std::vector<ToolParam> params = ParamsOf(ToolId::ExtrudeBorder, MeshLevel::Edge, state);
         return std::find(params.begin(), params.end(), param) != params.end();
     };
-    state.edgeAim = 3;
+    state.edgeAim = edit::ExtrudeAim::PlusZ;
     CHECK_FALSE(strip(ToolParam::EdgeAngle));
     CHECK_FALSE(strip(ToolParam::EdgeEven));
     CHECK(strip(ToolParam::EdgeLevel));
-    state.edgeAim = 0;
+    state.edgeAim = edit::ExtrudeAim::Normal;
     state.edgeEnd = 2;
     CHECK(strip(ToolParam::EdgeAngle));
     CHECK_FALSE(strip(ToolParam::EdgeEven));
@@ -142,6 +143,19 @@ TEST_CASE("Extrude's and Inset's fields follow their own choices") {
     CHECK_FALSE(has(ToolId::Inset, ToolParam::InsetOutset));
     CHECK(has(ToolId::Inset, ToolParam::InsetKeepBorders));
     CHECK(has(ToolId::Inset, ToolParam::InsetCorners));
+}
+
+TEST_CASE("Both Extrudes offer every direction an aim can be") {
+    const edit::ElementTools state;
+    for (const auto& [tool, param, level] : {std::tuple{ToolId::Extrude, ToolParam::ExtrudeAim, MeshLevel::Polygon},
+                                             std::tuple{ToolId::ExtrudeBorder, ToolParam::EdgeAim, MeshLevel::Edge}}) {
+        const std::vector<edit::ToolField> fields = edit::FieldsOf(tool, level, state);
+        const auto aim = std::find_if(fields.begin(), fields.end(),
+                                      [param](const edit::ToolField& field) { return field.param == param; });
+        REQUIRE(aim != fields.end());
+        CHECK(aim->choices.size() == static_cast<usize>(edit::ExtrudeAim::Custom) + 1);
+        CHECK(aim->tip != nullptr);
+    }
 }
 
 TEST_CASE("Each tool's fields are the ones the design lists") {

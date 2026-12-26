@@ -97,7 +97,8 @@ forbid tools/editor/edit/edit_document.h  externals/WhiteoutLib/include/whiteout
 # 346: edit/mesh_pick.cpp and edit/mesh_stats.cpp: the pick tree and the counts as values derived from the session; edit/held_memory.cpp: what an undo step holds, measured over every kind of edit, for the undo limit in bytes (PERFORMANCE_FIX_DESIGN.md).
 # 348: edit/edit_session_live.cpp, the open gesture out of edit/edit_session.cpp; and edit/element_answers.cpp, what a selection is asked over and over, out of edit/element_edits.cpp: both were over their line ceilings.
 # 349: app/reference_images.cpp: the reference planes are the document's, which the session holds, no longer the viewer's.
-reach tools/editor/edit/edit_session.h    349
+# 350: edit/hidden_faces.cpp: what is hidden in the Mesh workspace is the session's, so that it follows edits, undo and the levels.
+reach tools/editor/edit/edit_session.h    350
 # 37: M1's shot scenarios, harness/shots/*.cpp: ViewerUI's members, which include ui/viewer_ui.h and what their scenarios name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.2).
 # 47: M3's key files, ui/*_keys.cpp: ViewerUI's members, which include ui/viewer_ui.h and what their sections name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.3).
 # 53: M5's files cut along the panels' sections (ui/physics_inspector_*, node_*_form, material_forms_*, curve_window_*, soft_effect_forms), which include what their methods name (MAINTAINABILITY_REDESIGN_PLAN.md section 4.5).
@@ -697,4 +698,5 @@ reach externals/WhiteoutLib/include/whiteout/models/gltf/gltf.h               15
 # 35: edit/anim_keys.h reaches 100 with edit/ik_end_turn.cpp, which keys the goal's turn (EDIT_MODE_IK_SOLVERS_DESIGN.md section 15.1).
 # 45 (35): C, T: forty-five more sources, so more headers pass 100.
 # 46: common/imgui_dp.h, the size at 100 % that ui/ui_metrics.h is written in (INTEGRATION_FIX_PLAN.md phase 6).
-wide 100 46
+# 47: edit/element_view.h reaches 100 with edit/hidden_faces.cpp, which reads the faces a view numbers.
+wide 100 47

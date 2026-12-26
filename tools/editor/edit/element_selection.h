@@ -111,6 +111,9 @@ using LinkStops = u8;
 /// `ExtrudeTypeOf` and `InsetTypeOf` map them across.
 enum class ExtrudeKind : u8 { Group, LocalNormal, ByPolygon };
 enum class InsetKind : u8 { Group, ByPolygon };
+/// Where an Extrude goes: its type's own ways, along an axis of the model, or
+/// along a direction given it, by the rings in the view or a pick.
+enum class ExtrudeAim : u8 { Normal, PlusX, MinusX, PlusY, MinusY, PlusZ, MinusZ, Custom };
 
 /// The shapes Create makes (§3.16), beside the tool state that sizes them:
 /// the step sequencer asks a shape for its steps and cannot reach
@@ -181,14 +184,14 @@ struct ElementTools {
     InsetKind insetType = InsetKind::Group;
     /// Extrude past its type: rows up the walls, the top's size (1 + taper) and
     /// turn in degrees, a bend in degrees toward `extrudeBendToward`, where it
-    /// goes (0 the normals, 1-3 an axis, 4 `extrudePicked`), and Local Normal's
+    /// goes (`extrudePicked` is `Custom`'s), and Local Normal's
     /// even thickness. `extrudeLast` is the last applied height, for Repeat.
     u32 extrudeSegments = 1;
     f32 extrudeTaper = 0.0f;
     f32 extrudeTwist = 0.0f;
     f32 extrudeBend = 0.0f;
     Vector3f extrudeBendToward{1.0f, 0.0f, 0.0f};
-    u32 extrudeAim = 0;
+    ExtrudeAim extrudeAim = ExtrudeAim::Normal;
     Vector3f extrudePicked{0.0f, 0.0f, 1.0f};
     bool extrudeEven = false;
     f32 extrudeLast = 0.0f;
@@ -209,7 +212,7 @@ struct ElementTools {
     f32 edgeTwist = 0.0f;
     f32 edgeBend = 0.0f;
     Vector3f edgeBendToward{1.0f, 0.0f, 0.0f};
-    u32 edgeAim = 0;
+    ExtrudeAim edgeAim = ExtrudeAim::Normal;
     Vector3f edgePicked{0.0f, 0.0f, 1.0f};
     bool edgeEven = false;
     bool edgeLevel = false;

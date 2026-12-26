@@ -14,6 +14,7 @@
 #include "edit/element_view.h"
 #include "edit/extent_edits.h"
 #include "edit/geometry_edits.h"
+#include "edit/hidden_faces.h"
 #include "edit/mesh_edits.h"
 #include "edit/live_symmetry.h"
 #include "edit/mesh_pose.h"
@@ -1225,7 +1226,7 @@ TEST_CASE("An edge extrude takes its shape from the tool and is planned again on
     edit::ElementTools& tools = bench.session.ElementToolState();
     // Nothing set is the plain strip, and the polygons' settings are not its.
     tools.extrudeSegments = 5;
-    tools.extrudeAim = 3;
+    tools.extrudeAim = edit::ExtrudeAim::PlusZ;
     const wem::geom::EdgeExtrudeParams plain = edit::EdgeExtrudeParamsOf(tools);
     CHECK(plain.segments == 1);
     CHECK(plain.direction.length() == 0.0f);
@@ -1274,15 +1275,21 @@ TEST_CASE("An edge extrude takes its shape from the tool and is planned again on
     CHECK(reach().second.z == Catch::Approx(0.6f).margin(1e-5));
 
     // A direction is the whole way: the angle no longer turns it.
-    tools.edgeAim = 1;
+    tools.edgeAim = edit::ExtrudeAim::PlusX;
     CHECK(edit::EdgeExtrudeParamsOf(tools).angle == 0.0f);
-    tools.edgeAim = 2;
+    tools.edgeAim = edit::ExtrudeAim::PlusY;
     plan();
     CHECK(reach().second.y == Catch::Approx(2.0f).margin(1e-5));
     CHECK(reach().second.z == Catch::Approx(0.0f).margin(1e-5));
 
+    // The other way along one is a direction of its own.
+    tools.edgeAim = edit::ExtrudeAim::MinusZ;
+    plan();
+    CHECK(reach().first.z == Catch::Approx(-0.6f).margin(1e-5));
+    CHECK(reach().second.z == Catch::Approx(0.0f).margin(1e-5));
+
     // Teeth: each edge to one tip, which leaves no far edge to select.
-    tools.edgeAim = 0;
+    tools.edgeAim = edit::ExtrudeAim::Normal;
     tools.edgeAngle = 0.0f;
     tools.edgeSegments = 1;
     tools.edgeType = 2;
@@ -4767,4 +4774,274 @@ TEST_CASE("Live Symmetry's copies slide with the source", "[elements][edits][sym
     CHECK(onSource());
     CHECK(bench.PointAt(0, 1, 5) != wem::kInvalidIndex);
     CHECK(bench.PointAt(0, 1, -3) != wem::kInvalidIndex);
+}
+
+TEST_CASE("A polygon Extrude goes along the axis or the direction it is given", "[elements][edits]") {
+    Bench bench;
+    bench.session.ElementPicksToChange().Of(0).polygons.SetAll({0, 1});
+    edit::ElementTools& tools = bench.session.ElementToolState();
+    const auto top = [&](edit::ExtrudeAim aim) {
+        tools.extrudeAim = aim;
+        const edit::ToolRefusal said =
+            edit::BeginExtrude(bench.Scope(), MeshLevel::Polygon, edit::ExtrudeParamsOf(tools));
+        REQUIRE_FALSE(said.Refused());
+        bench.Refresh();
+        edit::SetLiveAmount(bench.session, 0.5f);
+        // The first quad's corner at the origin goes where the extrusion does.
+        const wem::geom::ModelPlan& plan = bench.session.Live()->plans.front();
+        for (const wem::geom::VertexMotion& motion : plan.motions)
+            if (motion.base == Vector3f{0, 0, 0})
+                return PositionOf(bench.Mesh(0), motion.vertex);
+        return Vector3f{9, 9, 9};
+    };
+    const auto near = [](const Vector3f& a, const Vector3f& b) { return (a - b).length() < 1e-5f; };
+    CHECK(near(top(edit::ExtrudeAim::Normal), {0, 0, 0.5f}));
+    CHECK(near(top(edit::ExtrudeAim::PlusX), {0.5f, 0, 0}));
+    CHECK(near(top(edit::ExtrudeAim::MinusX), {-0.5f, 0, 0}));
+    CHECK(near(top(edit::ExtrudeAim::PlusY), {0, 0.5f, 0}));
+    CHECK(near(top(edit::ExtrudeAim::MinusY), {0, -0.5f, 0}));
+    CHECK(near(top(edit::ExtrudeAim::PlusZ), {0, 0, 0.5f}));
+    CHECK(near(top(edit::ExtrudeAim::MinusZ), {0, 0, -0.5f}));
+    tools.extrudePicked = Vector3f{0.6f, 0, 0.8f};
+    CHECK(near(top(edit::ExtrudeAim::Custom), {0.3f, 0, 0.4f}));
+
+    // What the rings or a pick give is the axis it is on, else its own.
+    edit::ExtrudeAim aim = edit::ExtrudeAim::Normal;
+    Vector3f custom{0, 0, 1};
+    edit::AimExtrude(aim, custom, {0, -3, 0});
+    CHECK(aim == edit::ExtrudeAim::MinusY);
+    edit::AimExtrude(aim, custom, {0, 0, 2});
+    CHECK(aim == edit::ExtrudeAim::PlusZ);
+    edit::AimExtrude(aim, custom, {3, 0, 4});
+    CHECK(aim == edit::ExtrudeAim::Custom);
+    CHECK(near(edit::ExtrudeWay(aim, custom), {0.6f, 0, 0.8f}));
+}
+
+namespace {
+
+/// The session on its own views, as the overlay has them, with faces hidden.
+struct HidingBench {
+    edit::EditSession session{Import(), wem::ProfileId::Wc3Classic};
+    std::vector<u8> offered;
+
+    HidingBench() {
+        Follow();
+    }
+    /// A frame: the views, then what is hidden.
+    void Follow() {
+        offered.assign(session.Document().models[0].meshes.size(), 1);
+        edit::RefreshElementViews(session, edit::SessionElementViews(session), offered, {.prepareNow = true});
+        edit::FollowHiddenFaces(session);
+    }
+    edit::ElementScope Scope() {
+        return {session, edit::SessionElementViews(session), offered};
+    }
+    const wem::Mesh& View(u32 m) {
+        return edit::SessionElementViews(session).Of(m)->View(session.Document().models[0], m);
+    }
+    /// The middle of each face of @p m at the places @p in says yes to.
+    std::vector<u32> FacesWhere(u32 m, bool (*in)(const Vector3f&)) {
+        std::vector<u32> faces;
+        const wem::Mesh& mesh = View(m);
+        for (u32 f = 0; f < mesh.topology().faceCount(); ++f)
+            if (!mesh.topology().isDeleted(geom::FaceId(f)) && in(MiddleOf(mesh, f)))
+                faces.push_back(f);
+        return faces;
+    }
+    static Vector3f MiddleOf(const wem::Mesh& mesh, u32 face) {
+        Vector3f sum{0, 0, 0};
+        f32 count = 0;
+        for (const geom::HalfedgeId h : mesh.topology().fh(geom::FaceId(face))) {
+            sum = sum + PositionOf(mesh, mesh.topology().from(h).value());
+            count += 1.0f;
+        }
+        return sum * (1.0f / count);
+    }
+    void Hide(u32 m, const std::vector<u32>& faces) {
+        std::vector<u8> hidden(View(m).topology().faceCount(), 0);
+        for (const u32 f : faces)
+            hidden[f] = 1;
+        edit::SetHiddenFaces(session, m, *edit::SessionElementViews(session).Of(m), hidden);
+    }
+    std::vector<u32> Hidden(u32 m) {
+        const std::span<const u8> faces = session.State<edit::HiddenFaces>().Of(m);
+        std::vector<u32> out;
+        for (u32 f = 0; f < faces.size(); ++f)
+            if (faces[f])
+                out.push_back(f);
+        return out;
+    }
+    void Select(u32 m, const std::vector<u32>& faces) {
+        session.ElementPicksToChange().ClearAt(MeshLevel::Polygon);
+        session.ElementPicksToChange().Of(m).polygons.SetAll(faces);
+    }
+};
+
+// Mesh 0 is 3 x 2 quads: its left column is hidden, its right one worked on.
+bool Left(const Vector3f& p) {
+    return p.x < 1.0f;
+}
+bool Middle(const Vector3f& p) {
+    return p.x > 1.0f && p.x < 2.0f;
+}
+bool Right(const Vector3f& p) {
+    return p.x > 2.0f;
+}
+
+} // namespace
+
+TEST_CASE("Hidden faces stay hidden through an edit, its preview, undo and redo", "[elements][hidden]") {
+    HidingBench bench;
+    bench.Hide(0, bench.FacesWhere(0, Left));
+    REQUIRE(bench.Hidden(0).size() == 4);
+    const auto left = [&] { return bench.Hidden(0) == bench.FacesWhere(0, Left) && bench.Hidden(0).size() == 4; };
+
+    // A first edit, which writes the welded copy over the file's mesh.
+    bench.Select(0, bench.FacesWhere(0, Right));
+    edit::MoveDrag drag;
+    REQUIRE_FALSE(edit::BeginMove(bench.Scope(), MeshLevel::Polygon, drag, wem::kInvalidIndex, wem::kInvalidIndex)
+                      .Refused());
+    bench.Follow();
+    CHECK(left());
+    edit::MoveTo(bench.session, drag, Matrix44f::translation({0.25f, 0, 0}), std::nullopt, true);
+    edit::EndMove(bench.Scope(), drag, false);
+    bench.Follow();
+    CHECK(left());
+
+    // A preview that makes faces, planned again, given up, and applied.
+    const auto extrude = [&](u32 rows) {
+        bench.session.ElementToolState().extrudeSegments = rows;
+        REQUIRE_FALSE(edit::BeginExtrude(bench.Scope(), MeshLevel::Polygon,
+                                         edit::ExtrudeParamsOf(bench.session.ElementToolState()))
+                          .Refused());
+        bench.Follow();
+        CHECK(left());
+        edit::SetLiveAmount(bench.session, 0.5f);
+        bench.Follow();
+        CHECK(left());
+    };
+    const u32 before = bench.View(0).faceCount();
+    bench.Select(0, bench.FacesWhere(0, Right));
+    extrude(1);
+    extrude(3);
+    CHECK(bench.View(0).faceCount() > before);
+    REQUIRE(bench.session.CancelLive());
+    bench.Follow();
+    CHECK(bench.View(0).faceCount() == before);
+    CHECK(left());
+    bench.Select(0, bench.FacesWhere(0, Right));
+    extrude(2);
+    REQUIRE(bench.session.ApplyLive());
+    bench.Follow();
+    CHECK(left());
+
+    // Faces taken out renumber the ones after them.
+    bench.Select(0, bench.FacesWhere(0, Middle));
+    REQUIRE_FALSE(edit::RunDelete(bench.Scope(), MeshLevel::Polygon).Refused());
+    bench.Follow();
+    CHECK(left());
+    const usize steps = bench.session.JournalSize();
+    for (usize i = 0; i < steps; ++i) {
+        REQUIRE(bench.session.Undo());
+        bench.Follow();
+        CHECK(left());
+    }
+    for (usize i = 0; i < steps; ++i) {
+        REQUIRE(bench.session.Redo());
+        bench.Follow();
+        CHECK(left());
+    }
+    // Several at once, with no frame between.
+    while (bench.session.Undo()) {
+    }
+    bench.Follow();
+    CHECK(left());
+
+    CHECK(edit::ShowHiddenFaces(bench.session));
+    CHECK(bench.Hidden(0).empty());
+    CHECK_FALSE(edit::ShowHiddenFaces(bench.session));
+}
+
+TEST_CASE("An edit that remakes hidden faces leaves them hidden and what it adds shown", "[elements][hidden]") {
+    HidingBench bench;
+    bench.Hide(0, bench.FacesWhere(0, Left));
+    const auto allOf = [&](bool (*in)(const Vector3f&)) {
+        bench.Select(0, bench.FacesWhere(0, in));
+    };
+
+    SECTION("cut finer") {
+        allOf([](const Vector3f&) { return true; });
+        REQUIRE_FALSE(edit::RunSubdivide(bench.Scope(), MeshLevel::Polygon, {}).Refused());
+        bench.Follow();
+        CHECK(bench.Hidden(0).size() > 4);
+        CHECK(bench.Hidden(0) == bench.FacesWhere(0, Left));
+        REQUIRE(bench.session.Undo());
+        bench.Follow();
+        CHECK(bench.Hidden(0) == bench.FacesWhere(0, Left));
+    }
+    SECTION("the edge they share with a shown face cut in two") {
+        // The faces beside it get a corner more, and are the faces they were.
+        const wem::Mesh& mesh = bench.View(0);
+        u32 shared = wem::kInvalidIndex;
+        for (u32 e = 0; e < mesh.topology().edgeCount(); ++e) {
+            const geom::HalfedgeId h = geom::Topology::halfedge(geom::EdgeId(e), 0);
+            const Vector3f a = PositionOf(mesh, mesh.topology().from(h).value());
+            const Vector3f b = PositionOf(mesh, mesh.topology().to(h).value());
+            if (a.x == 1.0f && b.x == 1.0f && std::min(a.y, b.y) == 0.0f)
+                shared = e;
+        }
+        REQUIRE(shared != wem::kInvalidIndex);
+        REQUIRE_FALSE(edit::RunInsertVertex(bench.Scope(), 0, shared, 0.5f).Refused());
+        bench.Follow();
+        CHECK(bench.Hidden(0) == bench.FacesWhere(0, Left));
+    }
+    SECTION("deleted, and brought back") {
+        allOf(Left);
+        REQUIRE_FALSE(edit::RunDelete(bench.Scope(), MeshLevel::Polygon).Refused());
+        bench.Follow();
+        CHECK(bench.Hidden(0).empty());
+        REQUIRE(bench.session.Undo());
+        bench.Follow();
+        CHECK(bench.Hidden(0).size() == 4);
+        CHECK(bench.Hidden(0) == bench.FacesWhere(0, Left));
+    }
+}
+
+TEST_CASE("Hidden faces follow a merge, a deleted mesh and their undo", "[elements][hidden]") {
+    HidingBench bench;
+    wem::Document& document = bench.session.Document();
+    const auto low = [](const Vector3f& p) { return p.y < 0.5f; };
+    bench.Hide(1, bench.FacesWhere(1, low));
+    const usize hidden = bench.Hidden(1).size();
+    REQUIRE(hidden == 2);
+
+    SECTION("merged") {
+        bench.Hide(0, bench.FacesWhere(0, Left));
+        edit::IndexSelection both;
+        both.SetAll({0, 1});
+        REQUIRE(bench.session.Commit(edit::MergeMeshes(document, 0, both)));
+        bench.Follow();
+        CHECK(bench.Hidden(0).size() == 4 + hidden);
+        REQUIRE(bench.session.Undo());
+        bench.Follow();
+        CHECK(bench.Hidden(0) == bench.FacesWhere(0, Left));
+        CHECK(bench.Hidden(1) == bench.FacesWhere(1, low));
+    }
+    SECTION("deleted, and the other one numbered down") {
+        REQUIRE(bench.session.Commit(edit::RemoveMeshes(document, 0, {0})));
+        bench.Follow();
+        CHECK(bench.Hidden(0) == bench.FacesWhere(0, low));
+        REQUIRE(bench.session.Undo());
+        bench.Follow();
+        CHECK(bench.Hidden(0).empty());
+        CHECK(bench.Hidden(1) == bench.FacesWhere(1, low));
+    }
+    SECTION("deleted itself") {
+        REQUIRE(bench.session.Commit(edit::RemoveMeshes(document, 0, {1})));
+        bench.Follow();
+        CHECK(bench.Hidden(0).empty());
+        REQUIRE(bench.session.Undo());
+        bench.Follow();
+        CHECK(bench.Hidden(1) == bench.FacesWhere(1, low));
+    }
 }

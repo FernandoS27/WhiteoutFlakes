@@ -33,6 +33,7 @@
 #include <algorithm>
 #include <array>
 #include <cfloat>
+#include <cmath>
 #include <limits>
 #include <memory>
 #include <set>
@@ -104,11 +105,27 @@ wem::geom::InsetType InsetTypeOf(const ElementTools& tools) {
                                                    : wem::geom::InsetType::Group;
 }
 
-/// The direction an Extrude's aim stands for (0 its own normals, 1-3 an axis, 4
-/// the picked one), zero for its own.
-static Vector3f AimDirection(u32 aim, const Vector3f& picked) {
-    const Vector3f kAxes[] = {{1.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f}, {0.0f, 0.0f, 1.0f}};
-    return aim >= 1 && aim <= 3 ? kAxes[aim - 1] : aim == 4 ? picked : Vector3f{0.0f, 0.0f, 0.0f};
+Vector3f ExtrudeWay(ExtrudeAim aim, const Vector3f& custom) {
+    if (aim == ExtrudeAim::Custom)
+        return custom;
+    Vector3f way{0.0f, 0.0f, 0.0f};
+    if (aim != ExtrudeAim::Normal) {
+        // +X, -X, +Y and so on, in the enum's order.
+        const u32 at = static_cast<u32>(aim) - static_cast<u32>(ExtrudeAim::PlusX);
+        way.data[at / 2] = at % 2 == 0 ? 1.0f : -1.0f;
+    }
+    return way;
+}
+
+void AimExtrude(ExtrudeAim& aim, Vector3f& custom, const Vector3f& way) {
+    if (!(way.length() > 1e-9f))
+        return;
+    custom = way.normalized();
+    aim = ExtrudeAim::Custom;
+    for (u32 a = 0; a < 3; ++a)
+        if (std::abs(custom.data[a]) > 1.0f - 1e-6f)
+            aim = static_cast<ExtrudeAim>(static_cast<u32>(ExtrudeAim::PlusX) + a * 2 +
+                                          (custom.data[a] < 0.0f ? 1u : 0u));
 }
 
 wem::geom::ExtrudeParams ExtrudeParamsOf(const ElementTools& tools) {
@@ -119,7 +136,7 @@ wem::geom::ExtrudeParams ExtrudeParamsOf(const ElementTools& tools) {
     params.twist = tools.extrudeTwist;
     params.bend = tools.extrudeBend;
     params.bendToward = tools.extrudeBendToward;
-    params.direction = AimDirection(tools.extrudeAim, tools.extrudePicked);
+    params.direction = ExtrudeWay(tools.extrudeAim, tools.extrudePicked);
     params.evenThickness = tools.extrudeEven;
     params.wallUv = static_cast<wem::geom::WallUv>(std::min(tools.extrudeWallUv, 4u));
     params.projectAxis = std::min(tools.extrudeProjectAxis, 2u);
@@ -130,8 +147,8 @@ wem::geom::EdgeExtrudeParams EdgeExtrudeParamsOf(const ElementTools& tools) {
     wem::geom::EdgeExtrudeParams params;
     params.type = static_cast<wem::geom::EdgeExtrudeType>(std::min(tools.edgeType, 2u));
     params.segments = std::clamp(tools.edgeSegments, 1u, 64u);
-    params.direction = AimDirection(tools.edgeAim, tools.edgePicked);
-    params.angle = tools.edgeAim == 0 ? tools.edgeAngle : 0.0f;
+    params.direction = ExtrudeWay(tools.edgeAim, tools.edgePicked);
+    params.angle = tools.edgeAim == ExtrudeAim::Normal ? tools.edgeAngle : 0.0f;
     params.curl = tools.edgeCurl;
     params.taper = tools.edgeTaper;
     params.twist = tools.edgeTwist;

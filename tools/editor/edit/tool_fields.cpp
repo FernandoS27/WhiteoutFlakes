@@ -4,6 +4,8 @@
 #include "edit/symmetry_tool.h"
 #include "icon.h"
 
+#include <iterator>
+
 namespace whiteout::flakes::edit {
 
 namespace {
@@ -16,10 +18,12 @@ constexpr const char* kInsetTypes[] = {"edit.mesh.tool.inset.group", "edit.mesh.
 /// The side of its edges Inset goes to, as `ElementTools::insetSide`.
 constexpr const char* kInsetSides[] = {"edit.mesh.tool.inset.side.inside", "edit.mesh.tool.inset.side.outside",
                                        "edit.mesh.tool.inset.side.both"};
-/// Where Extrude goes, as `ElementTools::extrudeAim`.
-constexpr const char* kExtrudeAims[] = {"edit.mesh.tool.extrude.aim.normal", "edit.mesh.tool.extrude.aim.x",
-                                        "edit.mesh.tool.extrude.aim.y", "edit.mesh.tool.extrude.aim.z",
-                                        "edit.mesh.tool.extrude.aim.picked"};
+/// Where Extrude goes, as `ExtrudeAim`.
+constexpr const char* kExtrudeAims[] = {
+    "edit.mesh.tool.extrude.aim.normal", "edit.mesh.tool.extrude.aim.plus_x",  "edit.mesh.tool.extrude.aim.minus_x",
+    "edit.mesh.tool.extrude.aim.plus_y", "edit.mesh.tool.extrude.aim.minus_y", "edit.mesh.tool.extrude.aim.plus_z",
+    "edit.mesh.tool.extrude.aim.minus_z", "edit.mesh.circle.axis.placed"};
+static_assert(std::size(kExtrudeAims) == static_cast<usize>(ExtrudeAim::Custom) + 1);
 /// How Extrude's walls are mapped, as `ElementTools::extrudeWallUv`.
 constexpr const char* kWallUvs[] = {"edit.mesh.tool.extrude.wall_uv.preserve", "edit.mesh.tool.extrude.wall_uv.extend",
                                     "edit.mesh.tool.extrude.wall_uv.strip", "edit.mesh.tool.extrude.wall_uv.project",
@@ -140,6 +144,12 @@ ToolField InsetDepth(ToolParam param, const char* tip) {
 }
 
 /// The button both Extrudes pick their direction with.
+ToolField ExtrudeDirection(ToolParam param) {
+    ToolField aim = Choice(param, "edit.mesh.tool.extrude.aim", kExtrudeAims, true);
+    aim.tip = "edit.mesh.tool.extrude.aim.tip";
+    return aim;
+}
+
 ToolField PickDirection() {
     return {.param = ToolParam::ExtrudePick,
             .kind = FieldKind::Press,
@@ -180,9 +190,9 @@ std::vector<ToolField> FieldsOf(ToolId tool, MeshLevel level, const ElementTools
             Shape(ToolParam::ExtrudeTaper, "edit.display.taper", -0.95f, 4.0f, "%.2f"),
             Shape(ToolParam::ExtrudeTwist, "edit.field.twist", -720.0f, 720.0f, "%.0f\xC2\xB0"),
             Shape(ToolParam::ExtrudeBend, "edit.mesh.tool.extrude.bend", -180.0f, 180.0f, "%.0f\xC2\xB0"),
-            Choice(ToolParam::ExtrudeAim, "edit.mesh.tool.extrude.aim", kExtrudeAims, true), PickDirection()};
+            ExtrudeDirection(ToolParam::ExtrudeAim), PickDirection()};
         // One direction has no corners to keep a thickness round.
-        if (tools.extrudeType == ExtrudeKind::LocalNormal && tools.extrudeAim == 0)
+        if (tools.extrudeType == ExtrudeKind::LocalNormal && tools.extrudeAim == ExtrudeAim::Normal)
             fields.push_back(Bool(ToolParam::ExtrudeEven, "edit.mesh.tool.extrude.even",
                                   "edit.mesh.tool.extrude.even.tip", true));
         fields.push_back(WallUvs(ToolParam::ExtrudeWallUv));
@@ -196,7 +206,7 @@ std::vector<ToolField> FieldsOf(ToolId tool, MeshLevel level, const ElementTools
         // (§3.8), so what the amount sets is a distance, never a height above
         // it. The Polygon level's extrude does lift along the normal, and keeps
         // the word.
-        const bool ownWay = tools.edgeAim == 0;
+        const bool ownWay = tools.edgeAim == ExtrudeAim::Normal;
         const bool point = tools.edgeEnd == 2;
         std::vector<ToolField> fields = {Choice(ToolParam::EdgeType, "edit.mesh.tool.type", kEdgeTypes, true),
                                          Amount("edit.mesh.tool.extrude.distance")};
@@ -211,7 +221,7 @@ std::vector<ToolField> FieldsOf(ToolId tool, MeshLevel level, const ElementTools
                        Shape(ToolParam::EdgeTaper, "edit.display.taper", -0.95f, 4.0f, "%.2f"),
                        Shape(ToolParam::EdgeTwist, "edit.field.twist", -720.0f, 720.0f, "%.0f\xC2\xB0"),
                        Shape(ToolParam::EdgeBend, "edit.mesh.tool.extrude.bend", -180.0f, 180.0f, "%.0f\xC2\xB0"),
-                       Choice(ToolParam::EdgeAim, "edit.mesh.tool.extrude.aim", kExtrudeAims, true),
+                       ExtrudeDirection(ToolParam::EdgeAim),
                        PickDirection()});
         // A point has neither a far edge to keep even nor one to level.
         if (tools.edgeType == 0 && ownWay && !point)

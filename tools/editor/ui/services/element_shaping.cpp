@@ -10,6 +10,7 @@
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/edit_space.h"
+#include "edit/element_edits.h"
 #include "edit/mesh_pick.h"
 #include "edit/mesh_steps.h"
 #include "edit/shape_tools.h"
@@ -255,6 +256,67 @@ bool ElementOverlay::RunCylinder(ImDrawList* dl, edit::EditSession& session, con
         }
     }
     const bool has = tilt.hovered || tilt.dragging || result.hovered || result.dragging || drag.on;
+    if (drag.on && !ImGui::IsMouseDown(ImGuiMouseButton_Left))
+        drag = {};
+    return has;
+}
+
+// ---- An Extrude's direction ------------------------------------------------------
+
+bool ElementOverlay::RunExtrudeAim(ImDrawList* dl, edit::EditSession& session, const Matrix44f& toRender,
+                                   const Vector3f& way, bool blocked) {
+    const edit::LiveGesture* open = session.Live();
+    if (!open)
+        return false;
+    // Where what moves began, which the amount does not move, nor the turn.
+    AimDrag& drag = aimDrag_;
+    Vector3f foot = drag.foot;
+    if (!drag.on) {
+        Vector3f sum{0, 0, 0};
+        f32 count = 0.0f;
+        for (const wem::geom::ModelPlan& plan : open->plans)
+            for (const wem::geom::VertexMotion& motion : plan.motions) {
+                sum = sum + motion.base;
+                count += 1.0f;
+            }
+        if (count == 0.0f)
+            return false;
+        foot = sum * (1.0f / count);
+    }
+    tools::GizmoFrame frame;
+    frame.origin = ::whiteout::transform_point(foot, toRender);
+    for (u32 a = 0; a < 3; ++a) {
+        Vector3f axis{0, 0, 0};
+        axis.data[a] = 1.0f;
+        axis = ::whiteout::transform_normal(axis, toRender);
+        if (!(axis.length() > 1e-9f))
+            return false;
+        frame.axis[a] = axis.normalized();
+    }
+    const edit::TransformOptions& opts = session.Gizmo();
+    const bool snaps = opts.snapRotate != ImGui::GetIO().KeyCtrl;
+    tools::GizmoOptions options;
+    options.owner = tools::GizmoOwner::Elements;
+    options.mode = tools::GizmoMode::Rotate;
+    options.pixelRadius = ui::kGizmoRadius * 0.75f;
+    options.dpiScale = ImGuiDpiScale();
+    options.rotateSnapRad = snaps ? std::max(opts.rotateStepDeg, 0.1f) * kDegrees : 0.0f;
+    options.inputEnabled = !blocked || drag.on;
+    const tools::GizmoResult result = tools::DrawGizmo(dl, camera_, frame, options);
+    if (result.began)
+        drag = {.on = true, .way = way, .foot = foot};
+    if (drag.on && result.changed) {
+        const Vector3f turned =
+            ::whiteout::transform_normal(drag.way, toRender * result.delta * Matrix44f::inverse(toRender));
+        const bool strips = open->tool == edit::LiveTool::ExtrudeBorder;
+        edit::ElementTools& tools = session.ElementToolState();
+        // Near an axis it is that axis, as Circularize's is; in steps it lands
+        // on one by itself.
+        edit::AimExtrude(strips ? tools.edgeAim : tools.extrudeAim, strips ? tools.edgePicked : tools.extrudePicked,
+                         snaps ? turned : edit::SettledAxis(turned, 0.0f));
+        ReplanLive();
+    }
+    const bool has = result.hovered || result.dragging || drag.on;
     if (drag.on && !ImGui::IsMouseDown(ImGuiMouseButton_Left))
         drag = {};
     return has;
