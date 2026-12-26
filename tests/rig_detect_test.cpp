@@ -630,6 +630,50 @@ TEST_CASE("a root that holds its offset in the clips rides, and one that drifts 
     CHECK(rig[held].ridesWith == wem::kInvalidNode);
 }
 
+TEST_CASE("the clips are read while a root can still ride, and no further", "[rig][detect]") {
+    // An Overwatch hero has hundreds of loose roots and hundreds of clips:
+    // measured to the end, entering Edit Mode took minutes.
+    Rig rig;
+    const u32 body = rig.Root("pelvis", {0, 0, 50});
+    const u32 loose = rig.Root("thing", {0, 25, 55});
+    const u32 count = rig.model.nodes.size();
+
+    constexpr u32 kClips = 300;
+    u32 breaks = 0; // The clip in which the loose root leaves the body.
+    u32 read = 0;
+    wem::RigDetectOptions options;
+    options.poses.clipCount = [] { return kClips; };
+    options.poses.keyTimes = [](u32) { return std::vector<f32>{0, 100}; };
+    options.poses.sampler = [&](u32 clip) -> wem::RigPoses::Sampler {
+        ++read;
+        return [&, clip](f32 ms) {
+            std::vector<Matrix44f> frames(count, Matrix44f::identity());
+            for (u32 n = 0; n < count; ++n) {
+                const Vector3f p = rig.model.nodes.nodes[n].pivot;
+                frames[n].data[3][0] = p.x;
+                frames[n].data[3][1] = p.y;
+                frames[n].data[3][2] = p.z + (n == loose && clip == breaks ? ms : 0.0f);
+            }
+            return frames;
+        };
+    };
+
+    rig.Detect(options);
+    CHECK(rig[loose].ridesWith == wem::kInvalidNode);
+    CHECK(read == 1);
+
+    // It holds until the last clip: every one has to be read to know.
+    breaks = kClips - 1;
+    read = 0;
+    rig.Detect(options);
+    CHECK(rig[loose].ridesWith == wem::kInvalidNode);
+    CHECK(read == kClips);
+
+    breaks = kClips;
+    rig.Detect(options);
+    CHECK(rig[loose].ridesWith == body);
+}
+
 namespace {
 
 /// The two-handed footman's rig (`TwoHandFooty`, a Maya `human_footman_rig`):
