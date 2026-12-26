@@ -3,10 +3,10 @@
 // `NoiseTable::Sample3D`, `Sample1D` and `ribbon::sc2::NoiseDisplacement`
 // (src/renderer/sc2/sc2_element.cpp, src/renderer/ribbon/ribbon_build.cpp).
 //
-// The table is a pure function of its seed, so the writer bakes it into three
-// curves keyed at the integers 0-255, which the layer names as samplers:
-// `w_snp` the permutation, `w_sng` the unit 3-D gradients, `w_sn1` the raw 1-D
-// ones. A permutation entry is read back rounded, so a curve's lerp at its own
+// The table is a pure function of its seed, so the writer bakes it into curves
+// keyed at the integers 0-255, which the layer names as samplers: `w_snp` the
+// permutation, `w_sng` the unit 3-D gradients, `w_sn2` the 2-D, `w_sn1` the raw
+// 1-D ones. A permutation entry is read back rounded, so a curve's lerp at its own
 // key cannot slip an index.
 //
 // The +4096 bias, the truncation and the two spellings of the fade are the
@@ -48,6 +48,48 @@ namespace sc2 {
         let w_g1 : f32 = w_sn1.sample(w_k1);
         let w_lo : f32 = w_tf * w_g0;
         w_tf * w_tf * w_fade * ((w_tf - 1.0) * w_g1 - w_lo) + w_lo
+    }
+
+    fn noise_grad2(p_i: i32) -> f32x2 {
+        needs {
+            "w_sn2" : samplerCurve2C;
+        }
+        let w_k : f32 = (p_i & 255) as f32;
+        w_sn2.sample(w_k)
+    }
+
+    /// One row of `NoiseTable::Sample`, which @p p_bias tells from the others.
+    fn noise_2d(p_x: f32, p_y: f32, p_bias: f32) -> f32 {
+        let w_tx : f32 = p_x + 4096.0;
+        let w_xi : i32 = w_tx as i32;
+        let w_xf : f32 = w_tx - (w_xi as f32);
+        let w_xm : f32 = w_xf - 1.0;
+        let w_ty : f32 = p_bias + p_y;
+        let w_yi : i32 = w_ty as i32;
+        let w_yf : f32 = w_ty - (w_yi as f32);
+        let w_ym : f32 = w_yf - 1.0;
+        let w_p0 : i32 = noise_perm(w_xi);
+        let w_p1 : i32 = noise_perm(w_xi + 1);
+        let w_a : i32 = noise_perm(w_yi + w_p0);
+        let w_b : i32 = noise_perm(w_yi + w_p1);
+        let w_c : i32 = noise_perm(w_yi + w_p0 + 1);
+        let w_d : i32 = noise_perm(w_yi + w_p1 + 1);
+        let w_ga : f32x2 = noise_grad2(w_a);
+        let w_gb : f32x2 = noise_grad2(w_b);
+        let w_gc : f32x2 = noise_grad2(w_c);
+        let w_gd : f32x2 = noise_grad2(w_d);
+        let w_fx : f32 = (-2.0 * w_xf + 3.0) * (w_xf * w_xf);
+        let w_fy : f32 = (3.0 - (w_yf + w_yf)) * (w_yf * w_yf);
+        let w_lo : f32 = w_ga.y * w_yf + w_ga.x * w_xf;
+        let w_bot : f32 = ((w_gb.x * w_xm - w_lo) + w_yf * w_gb.y) * w_fx + w_lo;
+        let w_hi : f32 = w_gc.y * w_ym + w_gc.x * w_xf;
+        let w_top : f32 = ((w_gd.x * w_xm - w_hi) + w_ym * w_gd.y) * w_fx;
+        ((w_hi - w_bot) + w_top) * w_fy + w_bot
+    }
+
+    /// `NoiseTable::Sample`, a particle's noise, in StarCraft II's axes.
+    fn noise_drift(p_x: f32, p_y: f32) -> f32x3 {
+        #f32x3(noise_2d(p_x, p_y, 4096.0), noise_2d(p_x, p_y, 3996.0), noise_2d(p_x, p_y, 3896.0))
     }
 
     /// `NoiseTable::Sample3D`: one value over the 3-D gradients.

@@ -2633,6 +2633,7 @@ add_library(WhiteoutFlakesConvert STATIC
     tools/editor/export/sc2_corn_sheet.cpp
     tools/editor/export/sc2_sheet_layer.cpp
     tools/editor/export/sc2_corn_surface.cpp
+    tools/editor/export/sc2_corn_fields.cpp
     tools/editor/export/sc2_corn_writer.cpp
     tools/editor/export/sc2_ribbon_writer.cpp
     tools/editor/export/sc2_corn_build.cpp
@@ -2742,7 +2743,7 @@ endif()
 set(WOW_CFX_LIBRARY root emitter birth motion look)
 # And the `d3` one the Diablo III effects import, and StarCraft II's `sc2`.
 set(D3_CFX_LIBRARY root path space frame)
-set(SC2_CFX_LIBRARY root space emitter birth motion look ribbon noise)
+set(SC2_CFX_LIBRARY root space emitter birth motion force look ribbon noise)
 set(WOW_CFX_HEADERS)
 foreach(lib IN ITEMS wow d3 sc2)
     if(lib STREQUAL "wow")

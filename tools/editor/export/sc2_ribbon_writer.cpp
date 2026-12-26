@@ -26,6 +26,7 @@ using cfx::Layer;
 using cfx::Lines;
 using cfx::Payload;
 using cfx::Program;
+using cfx::Sc2Shown;
 using cfx::WriteLayer;
 using R = wem::Sc2RibbonProperty;
 using RF = ::whiteout::m3::RibbonFlag;
@@ -165,34 +166,6 @@ private:
         return "w_scale";
     }
 
-    // --- the noise table ---------------------------------------------------
-
-    /// The table's curves on @p L (sc2/noise.cfx names them).
-    void UseNoise(Layer& L, bool oneD) {
-        const auto& table = renderer::sc2::GlobalNoiseTable();
-        const auto add = [&](const std::string& handle, const std::string& name, u32 channels, auto value) {
-            if (noiseCurves_.insert(handle).second) {
-                std::vector<CfxCurveKey> keys;
-                for (u32 i = 0; i < 256; ++i)
-                    keys.push_back({static_cast<f32>(i), value(i)});
-                samplers_.Blank();
-                for (const std::string& line : Lines(CfxCurve(handle, channels, keys)))
-                    samplers_.Line(line);
-            }
-            if (std::none_of(L.samplers.begin(), L.samplers.end(), [&](const auto& s) { return s.first == name; }))
-                L.samplers.emplace_back(name, handle);
-        };
-        add("w_hnp", "w_snp", 1, [&](u32 i) { return std::vector<f32>{static_cast<f32>(table.PermEntry(i))}; });
-        if (oneD) {
-            add("w_hn1", "w_sn1", 1, [&](u32 i) { return std::vector<f32>{table.Grad1Entry(i)}; });
-        } else {
-            add("w_hng", "w_sng", 3, [&](u32 i) {
-                const Vector3f g = table.Grad3Entry(i);
-                return std::vector<f32>{g.x, g.y, g.z};
-            });
-        }
-    }
-
     // --- the waves ---------------------------------------------------------
 
     /// Head wave @p channel (or the spline's, @p splineGroup) at @p clock, or
@@ -213,7 +186,7 @@ private:
         const std::string phase = "w_wp" + tag;
         p.Let(phase, "f32", Comp(L, p, props.frequency) + " * " + clock + " + " + Comp(L, p, R::Overlay));
         if (type == 6) {
-            UseNoise(L, true);
+            reads_.Noise(L, 1);
             p.Let(w, "f32", "sc2.noise_1d(" + phase + ") * " + amp);
             return w;
         }
@@ -676,7 +649,7 @@ private:
         std::string position = drawn;
         if (noise_ && legacy_) {
             // `NoiseDisplacement`, muted toward the head, in the world's axes.
-            UseNoise(L, false);
+            reads_.Noise(L, 3);
             ev.Let("w_nz", "f32x3", "sc2.noise_offset(w_t, " + ev.Read("w_qbirth", "f32") + " + w_age, " +
                                         F(d_.noiseAmplitude) + " * " + s + ", " + F(d_.noiseFrequency) + ", " +
                                         F(d_.noiseCoherence) + ", " + F(d_.noiseEdge) + ", false)");
@@ -827,7 +800,7 @@ private:
         ev.Let("w_pw0", "f32x3", "sc2.point_now(w_p * " + s + ".xxx)");
         std::string position = "w_pw0";
         if (noise_) {
-            UseNoise(L, false);
+            reads_.Noise(L, 3);
             ev.Let("w_nz", "f32x3", "sc2.noise_offset(" + t + ", w_age, " + F(d_.noiseAmplitude) + " * " + s + ", " +
                                         F(d_.noiseFrequency) + ", " + F(d_.noiseCoherence) + ", " + F(d_.noiseEdge) +
                                         ", true)");
@@ -919,14 +892,11 @@ private:
             ev.Let("w_team", "f32x4", "Wc3.Attributes.TeamColor");
             ev.Let("w_tc", "f32x3", "#f32x3(w_team.x, w_team.y, w_team.z)");
         }
-        const auto colour = [&](const Sc2CornSheet& s, f32 gain, const FoldKeys4& keys,
+        const auto colour = [&](const Sc2CornSheet& s, f32 gain, f32 level, const FoldKeys4& keys,
                                 const std::vector<Sc2CornProperty>& gains, bool team, const std::string& name,
                                 const std::string& tag) {
             std::string rgb = s.vertexColour ? std::string("saturate(w_rgb)") : V3(1, 1, 1);
             std::string a = reads_.Times(L, ev, s.vertexAlpha ? "saturate(w_alpha)" : "1.0", r_.gains.alpha);
-            // Blend 7 fades its colour by the strip's alpha, never by the masks.
-            if (s.premultiplied && s.vertexAlpha)
-                rgb = "(" + rgb + " * saturate(w_alpha).xxx)";
             if (gain != 1.0f)
                 rgb = "(" + rgb + " * " + V3(gain, gain, gain) + ")";
             if (!gains.empty())
@@ -937,6 +907,14 @@ private:
             }
             if (team)
                 rgb = "(" + rgb + " * w_tc)";
+            if (s.alphaInColour) {
+                rgb = "(" + rgb + " * (" + a + ").xxx)";
+                a = "1.0";
+            }
+            rgb = Sc2Shown(rgb, level);
+            // Blend 7 fades its colour by the strip's alpha, never by the masks.
+            if (s.premultiplied && s.vertexAlpha)
+                rgb += " * saturate(w_alpha).xxx";
             ev.Let(tag + "rgb", "f32x3", rgb);
             ev.Let(tag + "a", "f32", a);
             ev.Store(name, "f32x4", "#f32x4(" + tag + "rgb.x, " + tag + "rgb.y, " + tag + "rgb.z, " + tag + "a)");
@@ -945,10 +923,11 @@ private:
         const auto strip = [&](const Sc2RibbonSheet& sheet, const std::vector<Sc2CornProperty>& gains,
                                Sc2CornTeam team, const std::string& name, const std::string& teamName,
                                const std::string& tag) {
-            colour(sheet.look, sheet.look.gain, sheet.fold, gains, team == Sc2CornTeam::Whole, name, tag);
+            colour(sheet.look, sheet.look.gain, sheet.look.level, sheet.fold, gains,
+                   team == Sc2CornTeam::Whole, name, tag);
             if (team == Sc2CornTeam::Added)
-                colour(sheet.look, sheet.look.teamGain, sheet.teamFold.empty() ? sheet.fold : sheet.teamFold, gains,
-                       true, teamName, tag + "t");
+                colour(sheet.look, sheet.look.teamGain, sheet.look.teamLevel,
+                       sheet.teamFold.empty() ? sheet.fold : sheet.teamFold, gains, true, teamName, tag + "t");
         };
         strip(r_.sheet, r_.gains.colour, Team(0), "Color", "w_tcolor0", "w_m0");
         if (r_.add)
@@ -1248,7 +1227,6 @@ private:
     }();
     cfx::Sc2Reads reads_{r_.lanes, samplers_};
     CfxWriter renderers_;
-    std::set<std::string> noiseCurves_;
     std::vector<std::string> notes_;
     std::vector<CornGeneratedTexture> generated_;
 };

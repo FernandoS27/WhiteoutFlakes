@@ -125,6 +125,13 @@ constexpr Sc2CornProperty Sc2CornVisible(u32 n) {
     return Sc2CornMadeProperty(0x100u + n);
 }
 
+/// The made properties of the emitter's children start here.
+inline constexpr u32 kSc2CornChildMade = 0x200u;
+
+/// And those of the force fields (sc2_corn_fields.h), which it and its children
+/// read by the same number.
+inline constexpr u32 kSc2CornFieldMade = 0x800u;
+
 /// What the plan reads beside the staged document.
 struct Sc2CornLaneInputs {
     /// Per staged clip, the squirt keys of the node's own `squirtAmount`
@@ -134,6 +141,9 @@ struct Sc2CornLaneInputs {
     /// or the node itself.
     u32 propertiesOf = 0xFFFFFFFFu;
     std::vector<Sc2CornMadeSource> made;
+    /// The systems whose particles this one's ask for, however far down (each
+    /// the node its properties are of): their values take what is left.
+    std::vector<u32> children;
     /// The sequences ride a clock whatever their count: a spline whose end
     /// moves reads it from curves over the clock.
     bool forceClock = false;
@@ -157,6 +167,8 @@ struct Sc2CornLanePlan {
     /// in the effect, and those that multiply a squirt's burst.
     std::vector<Sc2CornProperty> gates;
     std::vector<Sc2CornProperty> burstGates;
+    /// Per child, the property here that stands for each of its own.
+    std::vector<std::map<Sc2CornProperty, Sc2CornProperty>> children;
     /// Something could not be laned (a diagnostic; the node stays a helper).
     bool overflow = false;
     std::vector<std::string> notes;
@@ -165,6 +177,10 @@ struct Sc2CornLanePlan {
         const auto it = reads.find(property);
         return it == reads.end() ? nullptr : &it->second;
     }
+
+    /// The plan child @p k is written with: its own properties, on these lanes
+    /// and curves.
+    Sc2CornLanePlan ofChild(std::size_t k) const;
 };
 
 /// The plan of `staged.models[model].nodes[node]`, an `Sc2ParticleEmitter` or

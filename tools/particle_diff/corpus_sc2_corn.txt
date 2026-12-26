@@ -30,3 +30,18 @@ mods/liberty.sc2mod/base.sc2assets/assets/units/terran/raven_umojan_deathragdoll
 # Two that matched when audited.
 mods/liberty.sc2mod/base.sc2assets/assets/effects/protoss/mothership_taldarim_teleportin/mothership_taldarim_teleportin.m3|anim=Birth|dist=1400|z=150|pitch=0.35|frames=80
 mods/heroes.stormmod/base.stormassets/assets/effects/storm_fx_artanis_base_purifierbeam_impact_blue/storm_fx_artanis_base_purifierbeam_impact_blue.m3|dist=500|z=40|bg=0,0,0
+
+# G1 and G2: a mesh's surface, and splines.
+campaigns/liberty.sc2campaign/base.sc2assets/assets/ui/starmap/zeratulmenu/zeratulmenu.m3|dist=900|z=100|bg=0,0,0|frames=90
+mods/heroes.stormmod/base.stormassets/assets/effects/storm_fx_butcher_butcherlisk_lambfts_impact/storm_fx_butcher_butcherlisk_lambfts_impact.m3|dist=600|z=60|bg=0,0,0|frames=90
+mods/heroes.stormmod/base.stormassets/assets/effects/storm_fx_d3wizardf_lunar_t_atherwalker/storm_fx_d3wizardf_lunar_t_atherwalker.m3|dist=600|z=80|bg=0,0,0|frames=90
+# Pieces that bounce on the ground and leave trails.
+mods/liberty.sc2mod/base.sc2assets/assets/buildings/protoss/nexus_forged_death/nexus_forged_death.m3|dist=2200|z=150|bg=0,0,0|frames=150
+# Force fields and noise.
+mods/liberty.sc2mod/base.sc2assets/assets/buildings/protoss/forge_forged_death/forge_forged_death.m3|dist=1500|z=120|bg=0,0,0|frames=150
+mods/heroes.stormmod/base.stormassets/assets/buildings/storm_building_luxcrypt_fort_fire/storm_building_luxcrypt_fort_fire.m3|dist=900|z=150|bg=0,0,0|frames=90
+mods/heroes.stormmod/base.stormassets/assets/effects/storm_fx_sylvanas_base_affliction_bounce/storm_fx_sylvanas_base_affliction_bounce.m3|dist=600|z=60|bg=0,0,0|frames=90
+mods/heroes.stormmod/base.stormassets/assets/effects/storm_fx_lili_summer20_waterdragon_doubledragon_impact/storm_fx_lili_summer20_waterdragon_doubledragon_impact.m3|dist=900|z=80|bg=0,0,0|frames=90
+mods/heroes.stormmod/base.stormassets/assets/effects/storm_fx_thrall_base_windfury_cast_ta/storm_fx_thrall_base_windfury_cast_ta.m3|dist=700|z=60|bg=0,0,0|frames=60
+mods/liberty.sc2mod/base.sc2assets/assets/effects/zerg/defiler_plague_sm/defiler_plague_sm.m3|dist=700|z=60|bg=0,0,0|frames=90
+mods/heroes.stormmod/base.stormassets/assets/effects/storm_fx_muradin_marauder_avatar/storm_fx_muradin_marauder_avatar.m3|dist=700|z=80|bg=0,0,0|frames=90

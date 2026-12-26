@@ -412,6 +412,67 @@ f32 LaneValue(const Sc2CornLanePlan& plan, u32 property, u32 clip, f32 t) {
 
 } // namespace
 
+// What a child keys rides the lanes its parent leaves, on the parent's node, and
+// holds at its average where none is left (§5.5).
+TEST_CASE("SC2 CORN: a child's values take the lanes that are left", "[corn][sc2corn][ground]") {
+    wem::Sc2ParticleEmitterPayload e;
+    e.emissionRate.initValue = 10.0f;
+    e.lifetime.initValue = 1.0f;
+    e.trailLink = 2;
+    e.flags = static_cast<u32>(::whiteout::m3::ParticleFlag::SpawnTrailingParticles);
+    wem::Sc2ParticleEmitterPayload smoke;
+    smoke.emissionRate.initValue = 0.0f;
+    smoke.lifetime.initValue = 0.25f;
+    const auto document = [&](u32 clip) {
+        MadeDocument made{wem::NodePayload(e)};
+        wem::Node child;
+        child.kind = wem::NodeKind::Sc2ParticleEmitter;
+        child.name = "smoke";
+        child.parent = MadeDocument::kBone;
+        child.payload = smoke;
+        made.doc.models[0].nodes.add(child);
+        made.Key(2, wem::Channel::EmitterProperty, Sub(P::Lifetime), clip, {0.0f, 0.5f}, {0.5f, 1.5f});
+        return made;
+    };
+    Sc2CornLaneInputs inputs;
+    inputs.children = {2};
+    {
+        const MadeDocument made = document(MadeDocument::kSequence);
+        const Sc2CornLanePlan plan = PlanSc2CornLanes(made.doc, 0, MadeDocument::kNode, inputs);
+        CHECK(plan.notes.empty());
+        CHECK(plan.find(Sub(P::Lifetime))->value[0] == 1.0f);
+        CHECK(plan.find(Sub(P::EmissionRate))->value[0] == 10.0f);
+        Sc2CornLanePlan own = plan.ofChild(0);
+        CHECK(own.find(Sub(P::EmissionRate)) == nullptr);
+        CHECK(own.find(Sub(P::InitialSpeed)) != nullptr);
+        REQUIRE(own.find(Sub(P::Lifetime))->animated);
+        own.channels = plan.channels;
+        CHECK(LaneValue(own, Sub(P::Lifetime), MadeDocument::kSequence, 0.25f) == 0.5f);
+        CHECK(LaneValue(own, Sub(P::Lifetime), MadeDocument::kSequence, 1.0f) == 1.5f);
+    }
+
+    // Seven floats of its parent's on the sequence and six on the loop leave it none.
+    e.pitch.type = e.yaw.type = e.speed.type = static_cast<wem::Sc2WaveCurve>(1);
+    MadeDocument full = document(MadeDocument::kLoop);
+    for (const P p : {P::InitialSpeed, P::InitialYaw, P::InitialPitch, P::InitialHorizontal, P::InitialVertical,
+                      P::Lifetime, P::EmissionRate})
+        full.Key(MadeDocument::kNode, wem::Channel::EmitterProperty, Sub(p), MadeDocument::kSequence, {0.0f, 1.0f},
+                 {1.0f, 2.0f});
+    for (const P p : {P::PitchAmplitude, P::PitchFrequency, P::YawAmplitude, P::YawFrequency, P::SpeedAmplitude,
+                      P::SpeedFrequency})
+        full.Key(MadeDocument::kNode, wem::Channel::EmitterProperty, Sub(p), MadeDocument::kLoop, {0.0f, 0.5f},
+                 {1.0f, 2.0f});
+    const Sc2CornLanePlan plan = PlanSc2CornLanes(full.doc, 0, MadeDocument::kNode, inputs);
+    CHECK_FALSE(plan.overflow);
+    const Sc2CornLanePlan own = plan.ofChild(0);
+    REQUIRE(own.find(Sub(P::Lifetime)) != nullptr);
+    CHECK_FALSE(own.find(Sub(P::Lifetime))->animated);
+    CHECK(std::fabs(own.find(Sub(P::Lifetime))->value[0] - 1.0f) < 1e-4f);
+    CHECK(plan.find(Sub(P::SpeedFrequency))->animated);
+    CHECK(std::any_of(plan.notes.begin(), plan.notes.end(),
+                      [](const std::string& note) { return note.find("holds at its average") != std::string::npos; }));
+}
+
 // SC2 hides an emitter by its bones, whichever timeline each is keyed on. The
 // rate's lane carries the ones on its own; another timeline's needs a lane.
 TEST_CASE("SC2 CORN: a bone hidden on another timeline still gates its emitter", "[corn][sc2corn]") {
@@ -506,7 +567,6 @@ TEST_CASE("SC2 CORN: a team diffuse splits into a sheet and a team sheet", "[cor
     diffuse.texturePath = "team.dds";
     diffuse.colorType = static_cast<nat::M3ColorChannelSelect>(1);
     m.diffuseLayer = diffuse;
-    const auto byte = [](f32 x) { return static_cast<int>(std::lround(x * 255.0f)); };
     for (const u8 mask : {u8{128}, u8{0}, u8{255}}) {
         tx::Texture image = tx::Texture::create2D(tx::PixelFormat::RGBA8, 4, 4, 1);
         const std::span<u8> px = image.data();
@@ -528,7 +588,7 @@ TEST_CASE("SC2 CORN: a team diffuse splits into a sheet and a team sheet", "[cor
             if (mask == 255) {
                 CHECK(s.team == Sc2CornTeam::None);
                 CHECK(!team);
-                CHECK(static_cast<int>(sheet[0]) == 200);
+                CHECK_THAT(Shade(sheet[0]), Catch::Matchers::WithinAbs(200.0 / 255.0, 0.005));
             } else if (mask == 0) {
                 CHECK(s.team == Sc2CornTeam::Whole);
                 CHECK(!team);
@@ -538,10 +598,10 @@ TEST_CASE("SC2 CORN: a team diffuse splits into a sheet and a team sheet", "[cor
                 CHECK(s.team == Sc2CornTeam::Added);
                 CHECK(s.teamType.empty());
                 REQUIRE(team);
-                CHECK(std::abs(static_cast<int>(sheet[0]) - byte(200.0f / 255.0f * a)) <= 1);
-                CHECK(std::abs(static_cast<int>(sheet[2]) - byte(50.0f / 255.0f * a)) <= 1);
-                CHECK(std::abs(static_cast<int>(team->data()[0]) - byte(1.0f - a)) <= 1);
-                CHECK(std::abs(static_cast<int>(team->data()[2]) - byte(1.0f - a)) <= 1);
+                CHECK_THAT(Shade(sheet[0]), Catch::Matchers::WithinAbs(200.0f / 255.0f * a, 0.005));
+                CHECK_THAT(Shade(sheet[2]), Catch::Matchers::WithinAbs(50.0f / 255.0f * a, 0.005));
+                CHECK_THAT(Shade(team->data()[0]), Catch::Matchers::WithinAbs(1.0f - a, 0.005));
+                CHECK_THAT(Shade(team->data()[2]), Catch::Matchers::WithinAbs(1.0f - a, 0.005));
                 CHECK(team->data()[3] == sheet[3]);
             }
         };
@@ -561,6 +621,10 @@ TEST_CASE("SC2 CORN: a team sheet is drawn in the player's colour", "[corn][sc2c
         Sc2CornEmitter e = made.Emitter();
         e.sheet.team = mode;
         e.sheet.teamGain = 2.0f;
+        // Each sheet's light is at a shade of its own.
+        e.sheet.level = 0.5f;
+        e.sheet.teamLevel = 0.4f;
+        const f64 near = 4.0 * kShown;
         e.texturePath = "base.dds";
         e.teamTexturePath = "team.dds";
         auto effect = Build(e, mode == Sc2CornTeam::Added ? "team_added" : "team_whole");
@@ -570,20 +634,26 @@ TEST_CASE("SC2 CORN: a team sheet is drawn in the player's colour", "[corn][sc2c
         const auto colour = effect->Field(kPart, "Color");
         REQUIRE(!colour.empty());
         if (mode == Sc2CornTeam::Whole) {
-            // (1, 0.5, 0.25) times (0, 0.25, 1).
+            const auto want =
+                ShownOver({kPaint[0] * player[0], kPaint[1] * player[1], kPaint[2] * player[2]}, e.sheet.level);
             CHECK(effect->Renderers(kPart).size() == 1);
-            for (const auto& c : colour) {
-                CHECK_THAT(c[0], WithinAbs(0.0, 1e-6));
-                CHECK_THAT(c[2], WithinAbs(2.0f * c[1], 1e-5));
-            }
+            for (const auto& c : colour)
+                for (std::size_t k = 0; k < 3; ++k)
+                    CHECK_THAT(c[k], WithinAbs(want[k], near));
             continue;
         }
         CHECK(effect->Renderers(kPart).size() == 2);
         const auto team = effect->Field(kPart, "w_color1");
         REQUIRE(team.size() == colour.size());
+        const auto own = ShownOver(kPaint, e.sheet.level);
+        const auto want = ShownOver(
+            {kPaint[0] * 2.0f * player[0], kPaint[1] * 2.0f * player[1], kPaint[2] * 2.0f * player[2]},
+            e.sheet.teamLevel);
         for (std::size_t i = 0; i < colour.size(); ++i) {
-            for (int k = 0; k < 3; ++k)
-                CHECK_THAT(team[i][k], WithinAbs(colour[i][k] * 2.0f * player[k], 1e-5));
+            for (std::size_t k = 0; k < 3; ++k) {
+                CHECK_THAT(colour[i][k], WithinAbs(own[k], near));
+                CHECK_THAT(team[i][k], WithinAbs(want[k], near));
+            }
             CHECK_THAT(team[i][3], WithinAbs(colour[i][3], 1e-6));
         }
     }
@@ -1642,10 +1712,11 @@ TEST_CASE("SC2 CORN: a material's gains multiply the particle", "[corn][sc2corn]
     REQUIRE(!colour.empty());
     REQUIRE(colour.size() == own.size());
     REQUIRE(added.size() == own.size());
+    const auto times = [](f32 gain) { return Shown({kPaint[0] * gain, kPaint[1] * gain, kPaint[2] * gain}); };
     for (std::size_t i = 0; i < own.size(); ++i) {
-        for (int k = 0; k < 3; ++k) {
-            CHECK_THAT(colour[i][k], WithinAbs(own[i][k] * 0.5f, 1e-5));
-            CHECK_THAT(added[i][k], WithinAbs(own[i][k] * 0.6f, 1e-5));
+        for (std::size_t k = 0; k < 3; ++k) {
+            CHECK_THAT(colour[i][k], WithinAbs(times(0.5f)[k], kShown));
+            CHECK_THAT(added[i][k], WithinAbs(times(0.6f)[k], kShown));
         }
         CHECK_THAT(colour[i][3], WithinAbs(own[i][3] * 0.125f, 1e-5));
         CHECK_THAT(added[i][3], WithinAbs(own[i][3] * 0.125f, 1e-5));
@@ -1658,6 +1729,19 @@ TEST_CASE("SC2 CORN: a material's gains multiply the particle", "[corn][sc2corn]
     for (const auto& [file, body] : WriteSc2CornBundle(e).files)
         if (file == "renderers.cfx")
             CHECK(body.find("Lit.NormalMap = \"base_n.dds\";") != std::string::npos);
+
+    // Added light takes its fade ahead of the curve, and draws at full alpha.
+    e.add->alphaInColour = true;
+    auto glow = Build(e, "gain_added");
+    glow->Run(30, 1.0f / 60.0f);
+    RequireClean(*glow);
+    const auto whole = glow->Field(kPart, "w_color2");
+    REQUIRE(whole.size() == own.size());
+    for (std::size_t i = 0; i < own.size(); ++i) {
+        CHECK(whole[i][3] == 1.0f);
+        for (std::size_t k = 0; k < 3; ++k)
+            CHECK_THAT(whole[i][k], WithinAbs(times(0.6f * own[i][3] * 0.125f)[k], kShown));
+    }
 
     // A strip's the same.
     const MadeRibbon strip;
@@ -1676,8 +1760,10 @@ TEST_CASE("SC2 CORN: a material's gains multiply the particle", "[corn][sc2corn]
     REQUIRE(!was.empty());
     REQUIRE(is.size() == was.size());
     for (std::size_t i = 0; i < was.size(); ++i) {
-        for (int k = 0; k < 3; ++k)
-            CHECK_THAT(is[i][k], WithinAbs(was[i][k] * 0.5f, 1e-5));
+        for (std::size_t k = 0; k < 3; ++k) {
+            CHECK_THAT(was[i][k], WithinAbs(Shown({1.0f, 1.0f, 1.0f})[k], kShown));
+            CHECK_THAT(is[i][k], WithinAbs(Shown({0.5f, 0.5f, 0.5f})[k], kShown));
+        }
         CHECK_THAT(is[i][3], WithinAbs(was[i][3] * 0.25f, 1e-5));
     }
 }
@@ -1699,11 +1785,12 @@ TEST_CASE("SC2 CORN: a premultiplied fade and an alpha map", "[corn][sc2corn]") 
     const auto colour = effect->Field(kPart, "Color");
     REQUIRE(!colour.empty());
     f32 least = 1.0f;
+    const auto whole = Shown(kPaint);
     for (const auto& c : colour) {
-        // (1, 0.5, 0.25), to a byte, times the alpha, which the mask then halves.
-        CHECK_THAT(c[0], WithinAbs(2.0f * c[3], 1e-5));
-        CHECK_THAT(c[2], WithinAbs(0.5f * c[3], 2e-3));
-        least = std::min(least, c[0]);
+        // Times the alpha, which the mask then halves.
+        for (std::size_t k = 0; k < 3; ++k)
+            CHECK_THAT(c[k], WithinAbs(whole[k] * 2.0f * c[3], kShown));
+        least = std::min(least, 2.0f * c[3]);
     }
     CHECK(least < 0.9f);
 
@@ -1854,6 +1941,7 @@ TEST_CASE("SC2 ribbon: its team sheet is drawn in the player's colour", "[corn][
     Sc2RibbonCorn ribbon = made.Ribbon();
     ribbon.sheet.look.team = Sc2CornTeam::Added;
     ribbon.sheet.look.teamGain = 2.0f;
+    ribbon.sheet.look.teamLevel = 0.5f;
     ribbon.texturePath = "base.dds";
     ribbon.teamTexturePath = "team.dds";
     auto effect = BuildRibbon(ribbon, "team");
@@ -1866,9 +1954,11 @@ TEST_CASE("SC2 ribbon: its team sheet is drawn in the player's colour", "[corn][
     const auto team = effect->Field(kNode, "w_tcolor0");
     REQUIRE(!colour.empty());
     REQUIRE(team.size() == colour.size());
+    const auto want =
+        ShownOver({2.0f * player[0], 2.0f * player[1], 2.0f * player[2]}, ribbon.sheet.look.teamLevel);
     for (std::size_t i = 0; i < colour.size(); ++i) {
-        for (int k = 0; k < 3; ++k)
-            CHECK_THAT(team[i][k], WithinAbs(colour[i][k] * 2.0f * player[k], 1e-5));
+        for (std::size_t k = 0; k < 3; ++k)
+            CHECK_THAT(team[i][k], WithinAbs(want[k], 4.0 * kShown));
         CHECK_THAT(team[i][3], WithinAbs(colour[i][3], 1e-6));
     }
 }
@@ -1965,9 +2055,10 @@ TEST_CASE("SC2 ribbon: a far wall draws first, and a lit strip is lit", "[corn][
     const auto farColour = effect->Field(kNode, "w_fcolor0");
     REQUIRE(!colour.empty());
     REQUIRE(farColour.size() == colour.size());
+    const auto bright = Shown({2.0f, 2.0f, 2.0f});
     for (std::size_t i = 0; i < colour.size(); ++i) {
-        for (int k = 0; k < 3; ++k)
-            CHECK_THAT(farColour[i][k], WithinAbs(colour[i][k] * 2.0f, 1e-5));
+        for (std::size_t k = 0; k < 3; ++k)
+            CHECK_THAT(farColour[i][k], WithinAbs(bright[k], kShown));
         CHECK_THAT(farColour[i][3], WithinAbs(colour[i][3], 1e-6));
     }
 }

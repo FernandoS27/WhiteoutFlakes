@@ -1,6 +1,7 @@
 #include "sc2_corn_build.h"
 
 #include "baked_texture.h"
+#include "sc2_corn_fields.h"
 #include "sc2_corn_gains.h"
 #include "sc2_corn_lanes.h"
 #include "sc2_corn_sheet.h"
@@ -33,6 +34,7 @@
 #include <cmath>
 #include <cstring>
 #include <array>
+#include <functional>
 #include <iterator>
 #include <map>
 #include <memory>
@@ -294,6 +296,88 @@ const nat::M3Standard* MaterialOf(const wem::Model& model, u32 slot, std::string
     return nullptr;
 }
 
+/// The system whose properties node @p n draws with: what it copies, or itself.
+u32 OwnerOf(const wem::Model& model, u32 n) {
+    const auto& self = std::get<wem::Sc2ParticleEmitterPayload>(model.nodes.nodes[n].payload);
+    return self.isCopy() && self.copyOf < model.nodes.size() ? self.copyOf : n;
+}
+
+/// A system another's particles ask for particles, and those its own ask.
+struct Kin {
+    u32 node = kNone;
+    u32 owner = kNone;
+    bool trail = false;
+    /// Its place in `Sc2CornLaneInputs::children`.
+    std::size_t index = 0;
+    std::vector<Kin> kin;
+    /// What pushes its particles.
+    std::vector<Sc2CornField> fields;
+};
+
+/// What the particles of the system @p line ends at ask for (`sc2_tick.cpp`'s
+/// `hasChildEmitter1`, `collisionChild`). A line stops at the third, and at one
+/// already in it.
+std::vector<Kin> KinOf(const wem::Model& model, std::vector<u32> line, std::vector<u32>& children) {
+    constexpr std::size_t kGenerations = 3;
+    using PF = ::whiteout::m3::ParticleFlag;
+    using AF = ::whiteout::m3::ParticleAdditionalFlag;
+    std::vector<Kin> out;
+    const auto& props = std::get<wem::Sc2ParticleEmitterPayload>(model.nodes.nodes[line.back()].payload);
+    const auto ask = [&](u32 node, bool trail) {
+        if (node >= model.nodes.size() || model.nodes.nodes[node].removed || line.size() > kGenerations ||
+            model.nodes.nodes[node].kind != wem::NodeKind::Sc2ParticleEmitter)
+            return;
+        Kin kin{node, OwnerOf(model, node), trail, children.size(), {}};
+        if (std::find(line.begin(), line.end(), kin.owner) != line.end())
+            return;
+        const auto& child = std::get<wem::Sc2ParticleEmitterPayload>(model.nodes.nodes[kin.owner].payload);
+        // A contact asks only a child that lives in the world.
+        if (!trail && (child.additionalFlags & static_cast<u32>(AF::WorldSpace)) == 0)
+            return;
+        children.push_back(kin.owner);
+        std::vector<u32> on = line;
+        on.push_back(kin.owner);
+        kin.kin = KinOf(model, std::move(on), children);
+        out.push_back(std::move(kin));
+    };
+    if ((props.flags & static_cast<u32>(PF::CollideTerrain)) != 0)
+        ask(props.collisionSpawn, false);
+    if ((props.flags & static_cast<u32>(PF::SpawnTrailingParticles)) != 0)
+        ask(props.trailLink, true);
+    return out;
+}
+
+/// Whether any of what @p emitter's particles leave is drawn.
+bool LeavesSomething(const Sc2CornEmitter& emitter) {
+    return std::any_of(emitter.children.begin(), emitter.children.end(),
+                       [](const Sc2CornChild& child) { return child.emitter != nullptr; });
+}
+
+/// What is said of the sheets @p emitter and its children draw.
+void SheetNotes(const Sc2CornEmitter& emitter, const std::string& whose, std::vector<std::string>& notes) {
+    const auto say = [&](const Sc2CornSheet& sheet) {
+        for (const std::string& note : sheet.notes)
+            notes.push_back(whose + note);
+    };
+    if (!emitter.unseen) {
+        say(emitter.sheet);
+        if (emitter.add)
+            say(*emitter.add);
+    }
+    for (const Sc2CornChild& child : emitter.children)
+        if (child.emitter)
+            SheetNotes(*child.emitter, (child.trail ? "its trail '" : "its impact effect '") + child.name + "': ",
+                       notes);
+}
+
+/// @p emitter and all its children, each with a sheet of its own.
+void Sheeted(Sc2CornEmitter& emitter, std::vector<Sc2CornEmitter*>& out) {
+    out.push_back(&emitter);
+    for (const Sc2CornChild& child : emitter.children)
+        if (child.emitter)
+            Sheeted(*child.emitter, out);
+}
+
 /// An emitter that emits nothing of its own: no rate and no squirt, neither
 /// animated (§4.1). It lives only as another's child, or not at all.
 bool EmitsNothing(const Sc2CornLanePlan& lanes) {
@@ -506,56 +590,6 @@ ScrollPlan PlanScroll(const wem::Document& source, u32 model, const nat::M3Stand
     return out;
 }
 
-/// A spline's end bone against its emitter, `M = end · inverse(emitter)`, in
-/// the source's (StarCraft II's) units, at a time of a staged clip.
-class EndFrames {
-public:
-    EndFrames(const wem::Document& source, u32 model, u32 emitter, u32 end, const std::vector<u32>& sourceOf)
-        : source_(source), model_(model), emitter_(emitter), end_(end), sourceOf_(sourceOf) {}
-
-    Matrix44f At(u32 stagedClip, f32 t) {
-        const wem::ClipPose* pose = Pose(stagedClip);
-        if (pose == nullptr || pose->empty())
-            return Matrix44f::identity();
-        return pose->frame(end_, t) * Matrix44f::inverse(pose->frame(emitter_, t));
-    }
-
-    /// The clip's own key times, and 30 Hz between them.
-    void Times(u32 stagedClip, std::vector<f32>& times) {
-        const wem::ClipPose* pose = Pose(stagedClip);
-        if (pose == nullptr)
-            return;
-        times.insert(times.end(), pose->keyTimes().begin(), pose->keyTimes().end());
-        const f32 duration = source_.clips[sourceOf_[stagedClip]].duration;
-        for (f32 t = 0.0f; t < duration; t += 1.0f / 30.0f)
-            times.push_back(t);
-    }
-
-private:
-    const wem::ClipPose* Pose(u32 stagedClip) {
-        if (stagedClip >= sourceOf_.size() || sourceOf_[stagedClip] == kNone)
-            return nullptr;
-        auto [it, fresh] = poses_.try_emplace(stagedClip);
-        if (fresh)
-            it->second = std::make_unique<wem::ClipPose>(source_, model_, sourceOf_[stagedClip]);
-        return it->second.get();
-    }
-
-    const wem::Document& source_;
-    u32 model_;
-    u32 emitter_;
-    u32 end_;
-    const std::vector<u32>& sourceOf_;
-    std::map<u32, std::unique_ptr<wem::ClipPose>> poses_;
-};
-
-std::array<Vector3f, 4> RowsOf(const Matrix44f& m) {
-    std::array<Vector3f, 4> rows;
-    for (int r = 0; r < 4; ++r)
-        rows[r] = {m.data[r][0], m.data[r][1], m.data[r][2]};
-    return rows;
-}
-
 struct Planned {
     u32 model = 0;
     u32 node = 0;
@@ -690,6 +724,75 @@ void CrossSc2EmittersToCorn(wem::Document& staged, const wem::Document& source, 
         }
         return fxFolder + "/" + it->second;
     };
+    // The material @p plan is of, baked into what @p e draws (§7), or why not.
+    const auto dress = [&](Sc2CornEmitter& e, const nat::M3Standard& material, Sc2MaterialPlan& plan,
+                           const wem::Sc2ParticleEmitterPayload& props, const std::string& label) -> std::string {
+        Sc2CornFlipbook grid;
+        grid.columns = props.flipbookColumns;
+        grid.rows = props.flipbookRows;
+        grid.columnFraction = props.flipbookColumnFraction;
+        grid.rowFraction = props.flipbookRowFraction;
+        grid.randomUv = (props.rotationFlags & static_cast<u32>(::whiteout::m3::ParticleRotationFlag::RandomUvOffset)) != 0;
+        Sc2CornSheetBake bake = BakeSc2CornSheet(material, grid, plan.sheets, fetch);
+        e.sheet = std::move(bake.sheet);
+        e.sheet.notes.insert(e.sheet.notes.end(), plan.notes.begin(), plan.notes.end());
+        e.add = std::move(bake.add);
+        e.gains = std::move(plan.gains);
+        const std::string why = Sc2CornRefusal(e);
+        if (!why.empty())
+            return why;
+        e.texturePath = writeSheet(bake.pixels, label);
+        e.teamTexturePath = writeSheet(bake.teamPixels, label);
+        e.addTexturePath = writeSheet(bake.addPixels, label);
+        e.addTeamTexturePath = writeSheet(bake.addTeamPixels, label);
+        e.normalPath = writeSheet(bake.normalPixels, label, true);
+        return {};
+    };
+    // One that cannot be drawn is still there for what its particles leave.
+    const auto hide = [](Sc2CornEmitter& e) {
+        e.unseen = true;
+        e.sheet = {};
+        e.add.reset();
+        e.gains = {};
+        return LeavesSomething(e);
+    };
+    // The systems @p kin names, as @p e's children. What moves in their
+    // materials stands still: a gain would take a lane of their parent's.
+    const std::function<void(Sc2CornEmitter&, const Sc2CornLanePlan&, const std::vector<Kin>&, u32, const std::string&,
+                             const wem::ElementRef&)>
+        adopt = [&](Sc2CornEmitter& e, const Sc2CornLanePlan& lanes, const std::vector<Kin>& kin, u32 m,
+                    const std::string& label, const wem::ElementRef& where) {
+            for (const Kin& k : kin) {
+                const wem::Model& model = staged.models[m];
+                const auto& props = std::get<wem::Sc2ParticleEmitterPayload>(model.nodes.nodes[k.owner].payload);
+                Sc2CornChild& child = e.children.emplace_back();
+                child.trail = k.trail;
+                child.name = model.nodes.nodes[k.node].name;
+                auto made = std::make_shared<Sc2CornEmitter>();
+                made->desc = renderer::particle::DescFromSc2ParticleConfig(Sc2CornConfig(props), {});
+                made->lanes = lanes.ofChild(k.index);
+                made->fields = k.fields;
+                made->generatedFolder = generatedFolder;
+                adopt(*made, lanes, k.kin, m, label, where);
+                std::string why;
+                const nat::M3Standard* material = MaterialOf(source.models[m], props.materialSlot, why);
+                bool seen = false;
+                if (material != nullptr) {
+                    Sc2MaterialPlan plan = PlanSc2Material(*material, made->desc->sc2.look.lit, fetch, nullptr);
+                    if (plan.dark)
+                        why = "its material never shows";
+                    else
+                        why = dress(*made, *material, plan, props, label);
+                    seen = why.empty();
+                }
+                if (!seen)
+                    diagnostics.info(wem::DiagCode::LossyKindConversion,
+                                     label + ": what its particles leave, '" + child.name + "', is not written: " + why,
+                                     where);
+                if (seen || hide(*made))
+                    child.emitter = std::move(made);
+            }
+        };
     // Every node first, its lanes sampled, before any node's channels go: a
     // `PARC` copy reads its source's (§4.2).
     struct Drawn {
@@ -717,7 +820,7 @@ void CrossSc2EmittersToCorn(wem::Document& staged, const wem::Document& source, 
             const u32 sourceNode = ordinal < sourceNodes.size() ? sourceNodes[ordinal] : kNone;
             ++ordinal;
             const auto& self = std::get<wem::Sc2ParticleEmitterPayload>(node.payload);
-            const u32 owner = self.isCopy() && self.copyOf < model.nodes.size() ? self.copyOf : n;
+            const u32 owner = OwnerOf(model, n);
             const auto& props = std::get<wem::Sc2ParticleEmitterPayload>(model.nodes.nodes[owner].payload);
             const std::string label = "particle system '" + node.name + "'";
             const wem::ElementRef where(wem::ElementKind::Node, n);
@@ -739,7 +842,33 @@ void CrossSc2EmittersToCorn(wem::Document& staged, const wem::Document& source, 
             Sc2MaterialPlan plan;
             if (material != nullptr)
                 plan = PlanSc2Material(*material, e.desc->sc2.look.lit, fetch, &timelines);
-            inputs.made = std::move(plan.made);
+            std::vector<Kin> kin = KinOf(model, {owner}, inputs.children);
+            // What pushes its particles, seen from the node the effect rides; a
+            // surface that stays put is one effect in the model's frame.
+            const bool mesh = props.emitterShape == wem::Sc2EmitterShape::Mesh;
+            std::vector<Sc2SurfacePart> parts;
+            if (mesh)
+                parts = Sc2SurfaceParts(staged, m, props.shapeSections, n);
+            Sc2FieldPlanner fields(source, staged, m, sourceOf);
+            if (mesh ? parts.size() == 1 && parts.front().surface.still : sourceNode != kNone) {
+                const u32 rider = mesh ? kNone : sourceNode;
+                const Vector3f origin = mesh ? parts.front().surface.modelOrigin : Vector3f{0, 0, 0};
+                e.fields = fields.Plan(config.forces, config.forcesFallback, rider, origin, inputs.made);
+                const std::function<void(std::vector<Kin>&)> push = [&](std::vector<Kin>& of) {
+                    for (Kin& k : of) {
+                        const auto theirs = Sc2CornConfig(
+                            std::get<wem::Sc2ParticleEmitterPayload>(model.nodes.nodes[k.owner].payload));
+                        k.fields = fields.Plan(theirs.forces, theirs.forcesFallback, rider, origin, inputs.made);
+                        push(k.kin);
+                    }
+                };
+                push(kin);
+            } else if (config.forcesFallback != 0) {
+                notes.insert(label + ": the force fields that push it are left out, its surface being on bones that "
+                                     "move");
+            }
+            // Last, so that they are the first given up.
+            std::move(plan.made.begin(), plan.made.end(), std::back_inserter(inputs.made));
             e.lanes = PlanSc2CornLanes(staged, m, n, inputs);
             if (EmitsNothing(e.lanes)) {
                 ++silent;
@@ -748,44 +877,24 @@ void CrossSc2EmittersToCorn(wem::Document& staged, const wem::Document& source, 
             e.preRoll = PreRollBudget(staged, m, owner, props);
             e.generatedFolder = generatedFolder;
 
-            // The material, baked (§7).
-            if (material == nullptr) {
-                ++refused;
-                diagnostics.info(wem::DiagCode::LossyKindConversion, label + " is not written: " + refusal, where);
+            adopt(e, e.lanes, kin, m, label, where);
+            const bool dark = material != nullptr && plan.dark;
+            if (material != nullptr && !dark)
+                refusal = dress(e, *material, plan, props, label);
+            if ((dark || !refusal.empty()) && (e.lanes.overflow || !hide(e))) {
+                ++(dark ? black : refused);
+                if (!dark)
+                    diagnostics.info(wem::DiagCode::LossyKindConversion, label + " is not written: " + refusal, where);
                 continue;
             }
-            if (plan.dark) {
-                ++black;
-                continue;
-            }
-            Sc2CornFlipbook grid;
-            grid.columns = props.flipbookColumns;
-            grid.rows = props.flipbookRows;
-            grid.columnFraction = props.flipbookColumnFraction;
-            grid.rowFraction = props.flipbookRowFraction;
-            grid.randomUv = (props.rotationFlags & static_cast<u32>(::whiteout::m3::ParticleRotationFlag::RandomUvOffset)) != 0;
-            Sc2CornSheetBake bake = BakeSc2CornSheet(*material, grid, plan.sheets, fetch);
-            e.sheet = std::move(bake.sheet);
-            e.sheet.notes.insert(e.sheet.notes.end(), plan.notes.begin(), plan.notes.end());
-            e.add = std::move(bake.add);
-            e.gains = std::move(plan.gains);
-            const std::string why = Sc2CornRefusal(e);
-            if (!why.empty()) {
-                ++refused;
-                diagnostics.info(wem::DiagCode::LossyKindConversion, label + " is not written: " + why, where);
-                continue;
-            }
-            e.texturePath = writeSheet(bake.pixels, label);
-            e.teamTexturePath = writeSheet(bake.teamPixels, label);
-            e.addTexturePath = writeSheet(bake.addPixels, label);
-            e.addTeamTexturePath = writeSheet(bake.addTeamPixels, label);
-            e.normalPath = writeSheet(bake.normalPixels, label, true);
-            if (props.emitterShape != wem::Sc2EmitterShape::Mesh) {
+            if (e.unseen && !dark)
+                diagnostics.info(wem::DiagCode::LossyKindConversion,
+                                 label + ": only what its particles leave is written: " + refusal, where);
+            if (!mesh) {
                 drawn.push_back({m, n, std::move(e), label});
                 continue;
             }
             // Off the mesh: an effect for each bone its surface follows (§5.6).
-            std::vector<Sc2SurfacePart> parts = Sc2SurfaceParts(staged, m, props.shapeSections, n);
             for (u32 k = 0; k < parts.size(); ++k) {
                 Sc2CornEmitter one = e;
                 one.surface = std::move(parts[k].surface);
@@ -900,44 +1009,26 @@ void CrossSc2EmittersToCorn(wem::Document& staged, const wem::Document& source, 
 
             // A spline's end bone against its emitter (§6.2): a constant, or
             // four rows baked over the clock where the two move apart.
-            std::optional<EndFrames> ends;
+            std::optional<Sc2NodeFrames> ends;
             if (spline && sourceNode != kNone) {
                 const auto& sourceRibbon =
                     std::get<wem::Sc2RibbonEmitterPayload>(source.models[m].nodes.nodes[sourceNode].payload);
                 const u32 endNode = sourceRibbon.splinePoints.empty() ? kNone : sourceRibbon.splinePoints.front().node;
                 if (endNode < source.models[m].nodes.size()) {
                     ends.emplace(source, m, sourceNode, endNode, sourceOf);
-                    std::optional<std::array<Vector3f, 4>> first;
-                    bool moves = false;
-                    for (u32 c = 0; c < staged.clips.size() && !moves; ++c) {
-                        if (staged.clips[c].model != m || wem::IsGlobalLoop(staged.clips[c]) || sourceOf[c] == kNone)
-                            continue;
-                        std::vector<f32> times;
-                        ends->Times(c, times);
-                        times.push_back(0.0f);
-                        for (const f32 t : times) {
-                            const std::array<Vector3f, 4> rows = RowsOf(ends->At(c, t));
-                            if (!first) {
-                                first = rows;
-                                continue;
-                            }
-                            for (int k = 0; k < 4; ++k)
-                                moves = moves || (rows[k] - (*first)[k]).length() > 1e-4f;
-                        }
-                    }
-                    if (first)
-                        e.end.rows = *first;
-                    if (moves) {
+                    const Sc2NodeFrames::Motion motion = ends->Over(staged);
+                    e.end.rows = motion.rows;
+                    if (std::find(motion.moves.begin(), motion.moves.end(), true) != motion.moves.end()) {
                         e.end.baked = true;
                         inputs.forceClock = true;
-                        EndFrames* frames = &*ends;
+                        Sc2NodeFrames* frames = &*ends;
                         for (u32 k = 0; k < 4; ++k) {
                             Sc2CornMadeSource made;
                             made.property = Sc2CornMadeProperty(kSc2RibbonEndMade + k);
                             made.components = 3;
                             made.rest = {e.end.rows[k].x, e.end.rows[k].y, e.end.rows[k].z};
                             made.at = [frames, k](u32 clip, f32 t) {
-                                const Vector3f row = RowsOf(frames->At(clip, t))[k];
+                                const Vector3f row = frames->RowsAt(clip, t)[k];
                                 return std::vector<f32>{row.x, row.y, row.z};
                             };
                             made.times = [frames](u32 clip, std::vector<f32>& times) { frames->Times(clip, times); };
@@ -984,16 +1075,19 @@ void CrossSc2EmittersToCorn(wem::Document& staged, const wem::Document& source, 
     {
         using Key = std::tuple<i32, std::string, u8, bool>;
         std::map<Key, std::pair<i32, std::size_t>> groups;
-        const auto keyOf = [](const Drawn& d) {
-            return Key{d.emitter.sheet.priority, d.emitter.texturePath, d.emitter.sheet.blend, d.emitter.sheet.lit};
+        const auto keyOf = [](const Sc2CornEmitter& e) {
+            return Key{e.sheet.priority, e.texturePath, e.sheet.blend, e.sheet.lit};
         };
+        std::vector<Sc2CornEmitter*> sheeted;
+        for (Drawn& d : drawn)
+            Sheeted(d.emitter, sheeted);
         const auto ribbonKey = [](const DrawnRibbon& d) {
             return Key{d.ribbon.sheet.look.priority, d.ribbon.texturePath, d.ribbon.sheet.look.blend, d.ribbon.sheet.look.lit};
         };
-        for (std::size_t i = 0; i < drawn.size(); ++i)
-            groups.try_emplace(keyOf(drawn[i]), drawn[i].emitter.sheet.priority, i);
+        for (std::size_t i = 0; i < sheeted.size(); ++i)
+            groups.try_emplace(keyOf(*sheeted[i]), sheeted[i]->sheet.priority, i);
         for (std::size_t i = 0; i < ribbons.size(); ++i)
-            groups.try_emplace(ribbonKey(ribbons[i]), ribbons[i].ribbon.sheet.look.priority, drawn.size() + i);
+            groups.try_emplace(ribbonKey(ribbons[i]), ribbons[i].ribbon.sheet.look.priority, sheeted.size() + i);
         const bool walls =
             std::any_of(ribbons.begin(), ribbons.end(), [](const DrawnRibbon& d) { return d.ribbon.far.has_value(); });
         const u32 span = walls ? 2u + kSc2RibbonFarOrders : 2u;
@@ -1004,8 +1098,8 @@ void CrossSc2EmittersToCorn(wem::Document& staged, const wem::Document& source, 
                 order += place < mine ? span : 0u;
             return order;
         };
-        for (Drawn& d : drawn)
-            d.emitter.drawOrder = orderOf(keyOf(d));
+        for (Sc2CornEmitter* e : sheeted)
+            e->drawOrder = orderOf(keyOf(*e));
         for (DrawnRibbon& d : ribbons)
             d.ribbon.drawOrder = orderOf(ribbonKey(d)) + (d.ribbon.far ? kSc2RibbonFarOrders : 0u);
     }
@@ -1050,9 +1144,8 @@ void CrossSc2EmittersToCorn(wem::Document& staged, const wem::Document& source, 
     // Each text is written before its lanes move on: an argument list has no
     // order of evaluation.
     for (Drawn& d : drawn) {
-        std::vector<std::string> sheetNotes = d.emitter.sheet.notes;
-        if (d.emitter.add)
-            sheetNotes.insert(sheetNotes.end(), d.emitter.add->notes.begin(), d.emitter.add->notes.end());
+        std::vector<std::string> sheetNotes;
+        SheetNotes(d.emitter, {}, sheetNotes);
         Sc2CornBundleText text = WriteSc2CornBundle(d.emitter);
         place(d.model, d.node, std::move(text), std::move(d.emitter.lanes), d.label, sheetNotes, d.bone, d.part);
     }

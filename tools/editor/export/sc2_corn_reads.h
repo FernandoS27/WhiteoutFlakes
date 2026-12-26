@@ -10,18 +10,36 @@
 #include "cfx_program.h"
 #include "cfx_text.h"
 #include "sc2_corn_lanes.h"
+#include "sc2_corn_sheet.h"
+
+#include "renderer/sc2/sc2_element.h"
 
 #include <algorithm>
+#include <cmath>
 #include <set>
 #include <string>
 #include <vector>
 
 namespace whiteout::flakes::cfx {
 
+/// The vertex colour that shows @p rgb as StarCraft II does over a sheet of
+/// @p level (`Sc2CornSheet::level`): the display's curve there, less what the
+/// sheet's own power makes of that shade.
+inline std::string Sc2Shown(const std::string& rgb, f32 level) {
+    if (level >= 1.0f)
+        return "sc2.shown(" + rgb + ")";
+    return "sc2.shown((" + rgb + ") * " + CfxFloat(level) + ".xxx) * " + CfxFloat(std::pow(level, -kSc2SheetPower)) +
+           ".xxx";
+}
+
 class Sc2Reads {
 public:
-    /// @p samplers gains the clocked curves, each once.
-    Sc2Reads(const Sc2CornLanePlan& lanes, CfxWriter& samplers) : lanes_(lanes), samplers_(samplers) {}
+    /// @p samplers gains the clocked curves, each once: a child's reads share
+    /// its parent's (@p shared).
+    Sc2Reads(const Sc2CornLanePlan& lanes, CfxWriter& samplers, Sc2Reads* shared = nullptr)
+        : lanes_(lanes), samplers_(samplers), written_(shared != nullptr ? shared->written_ : &curves_) {}
+    Sc2Reads(const Sc2Reads&) = delete;
+    Sc2Reads& operator=(const Sc2Reads&) = delete;
 
     /// @p lane's attribute in a local of @p p, once.
     std::string Attribute(Layer& L, Program& p, CornLane lane) const {
@@ -41,7 +59,7 @@ public:
         const Sc2CornCurve& c = lanes_.curves[index];
         const std::string k = std::to_string(index);
         const std::string handle = "w_hc" + k;
-        if (curves_.insert(handle).second) {
+        if (written_->insert(handle).second) {
             samplers_.Blank();
             for (const std::string& line : Lines(CfxCurve(handle, c.components, c.keys)))
                 samplers_.Line(line);
@@ -59,6 +77,37 @@ public:
             p.Let(local, kTypes[std::min<u32>(c.components, 4)], sampler + ".sample(" + clock + ")");
         }
         return local;
+    }
+
+    /// StarCraft II's noise table on @p L, for the functions of sc2/noise.cfx
+    /// that take @p dimensions.
+    void Noise(Layer& L, int dimensions) {
+        const auto& table = renderer::sc2::GlobalNoiseTable();
+        const auto add = [&](const std::string& handle, const std::string& name, u32 channels, auto value) {
+            if (written_->insert(handle).second) {
+                std::vector<CfxCurveKey> keys;
+                for (u32 i = 0; i < 256; ++i)
+                    keys.push_back({static_cast<f32>(i), value(i)});
+                samplers_.Blank();
+                for (const std::string& line : Lines(CfxCurve(handle, channels, keys)))
+                    samplers_.Line(line);
+            }
+            if (std::none_of(L.samplers.begin(), L.samplers.end(), [&](const auto& s) { return s.first == name; }))
+                L.samplers.emplace_back(name, handle);
+        };
+        add("w_hnp", "w_snp", 1, [&](u32 i) { return std::vector<f32>{static_cast<f32>(table.PermEntry(i))}; });
+        if (dimensions == 1)
+            add("w_hn1", "w_sn1", 1, [&](u32 i) { return std::vector<f32>{table.Grad1Entry(i)}; });
+        if (dimensions == 2)
+            add("w_hn2", "w_sn2", 2, [&](u32 i) {
+                const Vector2f g = table.Grad2Entry(i);
+                return std::vector<f32>{g.x, g.y};
+            });
+        if (dimensions == 3)
+            add("w_hng", "w_sng", 3, [&](u32 i) {
+                const Vector3f g = table.Grad3Entry(i);
+                return std::vector<f32>{g.x, g.y, g.z};
+            });
     }
 
     /// Component @p c of @p property, as CFX.
@@ -107,6 +156,7 @@ private:
     const Sc2CornLanePlan& lanes_;
     CfxWriter& samplers_;
     std::set<std::string> curves_;
+    std::set<std::string>* written_;
 };
 
 /// The emitter's velocity an element inherits (`PushParentVelocity`): its

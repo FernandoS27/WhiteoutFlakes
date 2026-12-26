@@ -145,6 +145,8 @@ Sc2CornSheet AddedLook(const Sc2CornSheet& base) {
 
 /// Under half a byte's step: black.
 constexpr f32 kTeamFloor = 0.5f / 255.0f;
+/// The least @ref Sc2CornSheet::level of a sheet.
+constexpr f32 kLeastLevel = 0.05f;
 
 struct SplitSheets {
     tx::Texture pixels;
@@ -194,6 +196,19 @@ void FinishAlpha(Shades& px, Sc2CornSheet& s, bool alphaMoves) {
     const f32 scale = std::exp2(-static_cast<f32>(s.alphaSteps));
     for (f32& a : px.alpha)
         a = std::min(a * scale, 1.0f);
+    // What is only added is its colour times its alpha, however either fades,
+    // and the display's curve takes the two as one.
+    s.alphaInColour = (s.blend == 2 || s.blend == 3) && s.transparentType.empty() && s.alphaSteps == 0 &&
+                      s.alphaTest == 0.0f;
+    if (!s.alphaInColour)
+        return;
+    for (std::size_t i = 0; i < px.alpha.size(); ++i) {
+        for (int k = 0; k < 3; ++k) {
+            px.colour[i * 3 + k] *= px.alpha[i];
+            px.team[i * 3 + k] *= px.alpha[i];
+        }
+        px.alpha[i] = 1.0f;
+    }
 }
 
 /// The sheet, and the team sheet where there is one: how the team colour takes
@@ -232,21 +247,29 @@ SplitSheets FinishSheets(Shades& px, u32 width, u32 height, Sc2CornSheet& s, boo
     }
     if (std::max(s.gain, s.teamGain) > 1.0f && s.clampOutput)
         s.notes.push_back("its clamped output is drawn unclamped past 1");
-    const auto encode = [&](const std::vector<f32>& rgb, f32 gain) {
+    const auto encode = [&](const std::vector<f32>& rgb, f32 gain, f32& level) {
+        f64 light = 0.0;
+        f64 weighed = 0.0;
+        for (std::size_t i = 0; i < alpha.size(); ++i) {
+            const f64 shade = std::max({rgb[i * 3], rgb[i * 3 + 1], rgb[i * 3 + 2]}) / gain;
+            light += shade * alpha[i];
+            weighed += shade * shade * alpha[i];
+        }
+        level = light > 0.0 ? std::clamp(static_cast<f32>(weighed / light), kLeastLevel, 1.0f) : 1.0f;
         tx::Texture sheet = tx::Texture::create2D(tx::PixelFormat::RGBA8, width, height, 1);
         const std::span<u8> px = sheet.data();
         const auto byte = [](f32 x) { return static_cast<u8>(std::lround(std::clamp(x, 0.0f, 1.0f) * 255.0f)); };
         for (std::size_t i = 0; i < alpha.size(); ++i) {
             for (int k = 0; k < 3; ++k)
-                px[i * 4 + k] = byte(rgb[i * 3 + k] / gain);
+                px[i * 4 + k] = byte(std::pow(rgb[i * 3 + k] / gain, kSc2SheetPower / 2.2f));
             px[i * 4 + 3] = byte(alpha[i]);
         }
         sheet.setSrgb(false);
         return sheet;
     };
-    SplitSheets out{encode(whole ? team : colour, s.gain), std::nullopt};
+    SplitSheets out{encode(whole ? team : colour, s.gain, s.level), std::nullopt};
     if (s.team == Sc2CornTeam::Added)
-        out.team = encode(team, s.teamGain);
+        out.team = encode(team, s.teamGain, s.teamLevel);
     return out;
 }
 

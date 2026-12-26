@@ -483,6 +483,8 @@ public:
             RunParticle();
         for (const Sc2CornMadeSource& made : inputs_.made)
             AddMade(made);
+        for (const u32 child : inputs_.children)
+            AddChild(child);
         Allocate();
         return std::move(plan_);
     }
@@ -506,6 +508,22 @@ private:
             if (!Read(p, owner))
                 continue;
             AddProperty(property, RestOf(p, wem::EmitterElementOf(property), owner));
+        }
+    }
+
+    /// What a child's particles read of their emitter. A request makes them, so
+    /// neither its rate nor the velocity it would hand on counts.
+    void AddChild(u32 node) {
+        const auto& child =
+            std::get<wem::Sc2ParticleEmitterPayload>(doc_.models[model_].nodes.nodes[node].payload);
+        std::map<Sc2CornProperty, Sc2CornProperty>& mine = plan_.children.emplace_back();
+        for (const Sc2CornProperty property : PropertiesOf(child)) {
+            const P p = PropertyOf(property);
+            if (p == P::EmissionRate || p == P::SquirtAmount || p == P::ParticleVelocity || !Read(p, child))
+                continue;
+            const Sc2CornProperty here = Sc2CornMadeProperty(kSc2CornChildMade + childProperties_++);
+            mine[property] = here;
+            AddProperty(property, RestOf(p, wem::EmitterElementOf(property), child), node, here, true);
         }
     }
 
@@ -544,17 +562,24 @@ private:
     /// A property keyed or not: a lane source when its values move. @p raw is
     /// its rest as the staged payload keeps it.
     void AddProperty(Sc2CornProperty property, const std::vector<f32>& raw) {
+        AddProperty(property, raw, owner_, property, false);
+    }
+
+    /// @p property of @p owner, planned as @p here; a child's gives way to the
+    /// emitter's own.
+    void AddProperty(Sc2CornProperty property, const std::vector<f32>& raw, u32 owner, Sc2CornProperty here,
+                     bool child) {
         const std::vector<f32> rest = ToEffect(property, raw);
         Sc2CornRead read;
         read.components = static_cast<u32>(rest.size());
         for (std::size_t c = 0; c < rest.size() && c < 4; ++c)
             read.value[c] = rest[c];
         const wem::AnimChannel* channel =
-            ChannelFor(doc_.models[model_], owner_, wem::Channel::EmitterProperty, property);
+            ChannelFor(doc_.models[model_], owner, wem::Channel::EmitterProperty, property);
         if (channel != nullptr) {
             const ChannelRef ref = RefOf(*channel);
             Source s;
-            s.property = property;
+            s.property = here;
             s.components = read.components;
             s.timeline = TimelineOf(doc_, model_, ref);
             s.at = [this, ref, property](const wem::Clip& clip, f32 t) {
@@ -563,9 +588,35 @@ private:
             s.times = [ref](const wem::Clip& clip, std::vector<f32>& times) { TimesIn(clip, ref, times); };
             for (const u32 c : ClipsOf(doc_, model_, s.timeline))
                 s.step = s.step || StepsIn(doc_.clips[c], ref);
+            if (child) {
+                s.optional = true;
+                s.held = Average(s);
+                s.dropped = "no lane is left for all that moves in the effects its particles leave; that holds at its "
+                            "average";
+            }
             Consider(s, read);
         }
-        plan_.reads[property] = read;
+        plan_.reads[here] = read;
+    }
+
+    /// The mean of @p s over its timeline.
+    std::vector<f32> Average(const Source& s) const {
+        constexpr int kSamples = 16;
+        std::vector<f32> sum(s.components, 0.0f);
+        f32 weight = 0.0f;
+        for (const u32 c : ClipsOf(doc_, model_, s.timeline)) {
+            const wem::Clip& clip = doc_.clips[c];
+            const f32 duration = std::max(clip.duration, 0.001f);
+            for (int k = 0; k < kSamples; ++k) {
+                const std::vector<f32> v = s.at(clip, duration * (static_cast<f32>(k) + 0.5f) / kSamples);
+                for (std::size_t i = 0; i < sum.size() && i < v.size(); ++i)
+                    sum[i] += v[i] * duration;
+                weight += duration;
+            }
+        }
+        for (f32& x : sum)
+            x /= std::max(weight, 0.001f);
+        return sum;
     }
 
     /// The visibilities of the emitter's bone chain keyed on one timeline.
@@ -1180,6 +1231,7 @@ private:
     /// A bone of the chain is hidden at rest and never keyed.
     bool hidden_ = false;
     u32 squirtTimeline_ = kNone;
+    u32 childProperties_ = 0;
     std::vector<Source> sources_;
     Sc2CornLanePlan plan_;
 };
@@ -1189,6 +1241,22 @@ private:
 Sc2CornLanePlan PlanSc2CornLanes(const wem::Document& staged, u32 model, u32 node,
                                  const Sc2CornLaneInputs& inputs) {
     return Planner(staged, model, node, inputs).Run();
+}
+
+Sc2CornLanePlan Sc2CornLanePlan::ofChild(std::size_t k) const {
+    Sc2CornLanePlan out = *this;
+    out.reads.clear();
+    out.gates.clear();
+    out.burstGates.clear();
+    out.children.clear();
+    out.channels.clear();
+    out.notes.clear();
+    if (k < children.size())
+        for (const auto& [own, here] : children[k])
+            if (const Sc2CornRead* read = find(here))
+                out.reads[own] = *read;
+    out.reads.insert(reads.lower_bound(Sc2CornMadeProperty(kSc2CornFieldMade)), reads.end());
+    return out;
 }
 
 void ApplySc2CornLanes(wem::Document& staged, u32 model, u32 node, const Sc2CornLanePlan& plan) {

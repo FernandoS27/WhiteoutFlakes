@@ -15,6 +15,7 @@
 
 #include "cfx_text.h"
 #include "sc2_corn_gains.h"
+#include "sc2_corn_fields.h"
 #include "sc2_corn_lanes.h"
 #include "sc2_corn_sheet.h"
 #include "sc2_corn_surface.h"
@@ -43,6 +44,17 @@ std::span<const CfxLibraryFile> Sc2CfxLibrary();
 /// `Game.TeamColor`'s default, where no game sends it: Warcraft III's player 1.
 inline constexpr const char* kSc2CornTeamDefault = "(1, 0.0118, 0.0118, 1)";
 
+struct Sc2CornEmitter;
+
+/// An emitter another's particles ask for particles: at their contacts, or
+/// along their way.
+struct Sc2CornChild {
+    bool trail = false;
+    /// None where it cannot be drawn: it still ends the particle that asks.
+    std::shared_ptr<Sc2CornEmitter> emitter;
+    std::string name;
+};
+
 /// One `PAR_` as the effect draws it.
 struct Sc2CornEmitter {
     /// `Family::Sc2`, from the payload through `DescFromSc2ParticleConfig`.
@@ -63,8 +75,15 @@ struct Sc2CornEmitter {
     std::string normalPath;
     /// What of the material moves.
     Sc2CornGains gains;
+    /// The force fields that push it, in the order they do.
+    std::vector<Sc2CornField> fields;
+    /// Its own particles never show; what they leave does.
+    bool unseen = false;
     /// A `Mesh` shape's: what of the surface this effect emits from.
     std::optional<Sc2CornSurface> surface;
+    /// At most one of each kind. Their lanes are this emitter's
+    /// (`Sc2CornLanePlan::ofChild`).
+    std::vector<Sc2CornChild> children;
     /// The folder the export's made maps sit in (the lit ORM, the cutoff map),
     /// as the `.pkb` names it; empty when the export writes no textures.
     std::string generatedFolder;

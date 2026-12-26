@@ -42,6 +42,12 @@ namespace sc2 {
         #f32x3(dot(w_rx, w_q), dot(w_ry, w_q), dot(w_rz, w_q))
     }
 
+    /// A point of the world in the emitter's current frame.
+    fn point_into(p_v: f32x3) -> f32x3 {
+        let w_p : f32x3 = xform_w2l_f_masked(p_v, 67);
+        w_p
+    }
+
     /// The emitter's origin now, in the world.
     fn origin_now() -> f32x3 {
         let w_o : f32x3 = xform_w2l_f_masked(#f32x3(0.0, 0.0, 0.0), 67);
@@ -74,6 +80,21 @@ namespace sc2 {
 
     fn face_right(p_forward: f32x3) -> f32x3 {
         norm3(cross(#f32x3(0.0, 0.0, 1.0), p_forward))
+    }
+
+    /// @p p_v laid on the ground whose normal is @p p_n (`TerrainOriented`): its
+    /// shadow at unit length, x where it has next to none.
+    fn on_ground(p_v: f32x3, p_n: f32x3) -> f32x3 {
+        let w_down : f32 = dot(p_v, p_n);
+        let w_s : f32x3 = p_v - p_n * w_down.xxx;
+        let w_l : f32 = dot(w_s, w_s);
+        norm3(select(w_l < 0.01, #f32x3(1.0, 0.0, 0.0), w_s))
+    }
+
+    /// The normal a downward ray came back with, up where it met nothing.
+    fn ground_normal(p_hit: f32x4) -> f32x3 {
+        let w_n : f32x3 = #f32x3(p_hit.x, p_hit.y, p_hit.z);
+        select(p_hit.w < 1000000.0, w_n, #f32x3(0.0, 0.0, 1.0))
     }
 
     /// @p p_up turned by the shader's `MakeRotation(angle, forward)` as a row

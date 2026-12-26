@@ -64,4 +64,53 @@ namespace sc2 {
         let w_short : f32 = min(w_dist / max(w_speed * p_size, 0.000000000001), p_tail);
         select(w_dist < w_budget, w_short, p_tail)
     }
+
+    // --- the ground (`CollideElement`, `GroundContact`: a sphere of 0.05 swept
+    // along the step). `scene.intersect` answers a ray, so the sphere's contact
+    // is worked out from where the ray meets the ground's plane.
+
+    /// How far past its step a particle looks: the sphere reaches the ground
+    /// before its centre does.
+    fn contact_reach(p_len: f32, p_scale: f32) -> f32 {
+        p_len + 0.2 * p_scale
+    }
+
+    /// When along a step of @p p_len down @p p_dir the sphere touches the plane
+    /// the ray met @p p_t away, whose normal is @p p_n: 0 to 1, or 2 for never.
+    fn contact_time(p_dir: f32x3, p_n: f32x3, p_t: f32, p_len: f32, p_scale: f32) -> f32 {
+        let w_c : f32 = 0.0 - dot(p_dir, p_n);
+        let w_r : f32 = 0.05 * p_scale;
+        let w_skin : f32 = 0.005 * p_scale;
+        let w_d0 : f32 = w_c * min(p_t, 1000000.0);
+        let w_target : f32 = select(w_d0 > w_r, w_r - w_skin, w_d0 - w_skin);
+        let w_closing : f32 = w_c * p_len;
+        let w_when : f32 = (w_d0 - w_target) / max(w_closing, 0.000000001);
+        let w_near : bool = (p_t < 1000000.0) & (w_d0 > 2.0 * w_skin);
+        select(w_near & (w_closing > 0.0000001) & (w_when >= 0.0) & (w_when < 1.0), w_when, 2.0)
+    }
+
+    /// Where it then lies: over the point it touched, a radius off the plane.
+    fn contact_point(p_from: f32x3, p_dir: f32x3, p_n: f32x3, p_t: f32, p_len: f32, p_when: f32, p_scale: f32) -> f32x3 {
+        let w_along : f32 = p_len * p_when;
+        let w_on : f32 = min(p_t, 1000000.0);
+        let w_q : f32x3 = p_from + p_dir * w_along.xxx;
+        let w_h : f32x3 = p_from + p_dir * w_on.xxx;
+        let w_off : f32 = 0.05 * p_scale - dot(w_q - w_h, p_n);
+        w_q + p_n * w_off.xxx
+    }
+
+    /// `BounceResponse`: the bounce along the normal, and above a crawl the
+    /// friction's share of the slide.
+    fn bounce(p_v: f32x3, p_n: f32x3, p_bounce: f32, p_friction: f32) -> f32x3 {
+        let w_d : f32 = dot(p_v, p_n);
+        let w_vn : f32x3 = p_n * w_d.xxx;
+        let w_back : f32 = 0.0 - p_bounce;
+        let w_slide : f32 = select(dot(p_v, p_v) > 0.01, p_friction, 0.0);
+        w_vn * w_back.xxx + (p_v - w_vn) * w_slide.xxx
+    }
+
+    /// The whole units a sum past 1 owes, one kept back (`QueueTrails`).
+    fn trail_count(p_sum: f32) -> f32 {
+        max(ceil(p_sum - 1.0), 0.0)
+    }
 }

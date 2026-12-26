@@ -1079,7 +1079,8 @@ target_include_directories(d3_corn_export_test PRIVATE
                            "${WhiteoutFlakes_SOURCE_DIR}/src/renderer/corn_effects/cornflakes/internal")
 # The StarCraft II crossing's writer the same way, its library held to the
 # viewer's SC2 kernels (SC2_CORN_EXPORT_DESIGN.md §13).
-wdx_add_test(sc2_corn_export_test sc2_corn_export_test.cpp sc2_corn_shape_test.cpp sc2_corn_sheet_test.cpp corn_sim.cpp)
+wdx_add_test(sc2_corn_export_test sc2_corn_export_test.cpp sc2_corn_shape_test.cpp sc2_corn_sheet_test.cpp
+             sc2_corn_ground_test.cpp sc2_corn_force_test.cpp corn_sim.cpp)
 target_link_libraries(sc2_corn_export_test PRIVATE WhiteoutFlakesConvert)
 target_include_directories(sc2_corn_export_test PRIVATE
                            "${WhiteoutFlakes_SOURCE_DIR}/src/renderer/corn_effects"

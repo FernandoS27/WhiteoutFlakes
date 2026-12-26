@@ -117,6 +117,21 @@ namespace sc2 {
         w_c - frac(w_c)
     }
 
+    /// The scene value Warcraft III shows as StarCraft II shows the colour
+    /// @p p_c: that game's exponential curve on the luminance, in gamma
+    /// (`Sc2Tonemap`), then this one's sRGB step and filmic curve undone
+    /// (`AcesFilmicInverse`). Its white would take a scene value of 4; 0.95 of
+    /// it takes 1.7.
+    fn shown(p_c: f32x3) -> f32x3 {
+        let w_l : f32 = max(dot(p_c, #f32x3(0.35, 0.5, 0.125)), 0.0001);
+        let w_k : f32 = (1.0 - exp2(0.0 - 2.3083 * w_l)) / w_l;
+        let w_d : f32x3 = clamp(p_c * w_k.xxx, 0.000001.xxx, 0.95.xxx);
+        let w_y : f32x3 = exp2(2.2.xxx * log2(w_d));
+        let w_a : f32x3 = 2.51.xxx - 2.43.xxx * w_y;
+        let w_b : f32x3 = 0.03.xxx - 0.59.xxx * w_y;
+        (sqrt(w_b * w_b + 0.56.xxx * w_a * w_y) - w_b) / (2.0.xxx * w_a)
+    }
+
     /// A cell of a grid of @p p_cells, wrapped onto it as a texture that tiles
     /// wraps it.
     fn wrap_cell(p_cell: f32, p_cells: f32) -> f32 {

@@ -9,7 +9,8 @@
 // III billboard samples one map. So the unlit half of `ShadeM3`
 // (`m3_standard.slang`) is evaluated per texel into a sheet of cells, one per
 // flip-book frame and random-offset variant, on raw 8-bit values (SC2 shades
-// in gamma, U1). The particle's own colour rides the vertex colour, which SC2
+// in gamma, U1), then kept as Warcraft III's display wants them
+// (@ref kSc2SheetPower). The particle's own colour rides the vertex colour, which SC2
 // multiplies in after everything else; an emissive gain past 1 is divided out
 // of the sheet and handed to the vertex colour (@ref Sc2CornSheet::gain). The
 // player's colour splits off (@ref Sc2CornTeam), and so do the emissives where
@@ -31,6 +32,13 @@
 #include <vector>
 
 namespace whiteout::flakes {
+
+/// How steeply what Warcraft III has to draw rises with a texel of StarCraft
+/// II's: the slope of `sc2.shown` over the shades a sheet holds, fitted to what
+/// both games display. A sheet keeps each shade to this over the sRGB step's
+/// 2.2; the colour it is multiplied by goes through the curve itself, at the
+/// sheet's @ref Sc2CornSheet::level.
+inline constexpr f32 kSc2SheetPower = 1.4f;
 
 /// The `PAR_`'s flip-book grid, which the layers on its UV mapping walk.
 struct Sc2CornFlipbook {
@@ -102,6 +110,11 @@ struct Sc2CornSheet {
     u32 variants = 1;
     /// What the sheet's colour was divided by: the vertex colour takes it back.
     f32 gain = 1.0f;
+    /// The shade most of the sheet's light is at, of its brightest: there it
+    /// shows exactly what StarCraft II shows. At the brightest itself a strong
+    /// colour is white in both games, and every darker texel would keep that
+    /// white's hue.
+    f32 level = 1.0f;
     /// The material takes the particle's colour / alpha (`b_useVertexColors`,
     /// `b_useVertexAlpha`).
     bool vertexColour = false;
@@ -121,16 +134,19 @@ struct Sc2CornSheet {
     /// sheet's alpha was divided by `2^alphaSteps`, and the renderer's alpha
     /// map gives it back after the vertex alpha, clamped as the ROP clamps it.
     u32 alphaSteps = 0;
+    /// The masks are in the sheet's colour, and the vertex alpha goes there too.
+    bool alphaInColour = false;
     /// SC2 lights it.
     bool lit = false;
     /// `ClampOutput`: SC2 saturates after the vertex colour.
     bool clampOutput = false;
     /// The material's render priority (`DrawOrder` groups by it).
     i32 priority = 0;
-    /// How the team colour takes part; for `Added`, the team sheet's gain and
-    /// its blend (empty for `Additive`).
+    /// How the team colour takes part; for `Added`, the team sheet's gain, its
+    /// level and its blend (empty for `Additive`).
     Sc2CornTeam team = Sc2CornTeam::None;
     f32 teamGain = 1.0f;
+    f32 teamLevel = 1.0f;
     std::string teamType;
     /// Why it cannot be drawn (the emitter is refused), or empty.
     std::string refusal;

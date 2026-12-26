@@ -6,6 +6,7 @@
 
 #include "sc2_birth_cfx.h"
 #include "sc2_emitter_cfx.h"
+#include "sc2_force_cfx.h"
 #include "sc2_look_cfx.h"
 #include "sc2_motion_cfx.h"
 #include "sc2_noise_cfx.h"
@@ -17,6 +18,7 @@
 #include "renderer/particle/sc2/sc2_emitter_desc.h"
 #include "renderer/particle/sc2/sc2_kernel_math.h"
 #include "renderer/sc2/sc2_constants.h"
+#include "renderer/sc2/sc2_force_field.h"
 
 #include <whiteout/models/m3/structures/base.h>
 #include <whiteout/models/wem/nodes/emitters.h>
@@ -24,7 +26,9 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <memory>
 #include <set>
+#include <tuple>
 
 namespace whiteout::flakes {
 
@@ -37,6 +41,7 @@ using cfx::Layer;
 using cfx::Lines;
 using cfx::Payload;
 using cfx::Program;
+using cfx::Sc2Shown;
 using cfx::WriteLayer;
 using P = wem::Sc2ParticleProperty;
 using PF = ::whiteout::m3::ParticleFlag;
@@ -93,6 +98,7 @@ public:
     Sc2CornBundleText Write() {
         WriteEmitter();
         WritePart();
+        Adopt();
         Sc2CornBundleText out;
         out.files.emplace_back("effect.cfx", EffectText());
         out.files.emplace_back("functions.cfx", FunctionsText());
@@ -101,11 +107,38 @@ public:
         out.files.emplace_back("code.cfx", CodeText());
         out.notes = notes_;
         out.generated = generated_;
-        out.team = Team(0) != Sc2CornTeam::None || Team(1) != Sc2CornTeam::None;
+        out.team = attributes_.count("Game.TeamColor") != 0;
         return out;
     }
 
 private:
+    /// Child @p k of @p parent: only a Part, in the parent's bundle.
+    Writer(Writer& parent, std::size_t k)
+        : e_(*parent.e_.children[k].emitter), d_(e_.desc->sc2), link_(&parent.e_.children[k]), parent_(&parent),
+          tag_(parent.tag_ + "c" + std::to_string(k) + "_"), samplers_(parent.samplers_),
+          reads_(e_.lanes, parent.samplers_, &parent.reads_), renderers_(parent.renderers_) {}
+
+    /// Takes in what its children's Parts need of the bundle.
+    void Adopt() {
+        attributes_ = part_.attributes;
+        attributes_.insert(emit_.attributes.begin(), emit_.attributes.end());
+        attributes_.insert(root_.attributes.begin(), root_.attributes.end());
+        for (const auto& child : children_) {
+            if (!child)
+                continue;
+            child->Adopt();
+            attributes_.insert(child->attributes_.begin(), child->attributes_.end());
+            for (const CornGeneratedTexture g : child->generated_)
+                Generated(g);
+            for (const std::string& note : child->notes_)
+                Note((child->link_->trail ? "its trail '" : "its impact effect '") + child->link_->name + "': " + note);
+        }
+    }
+
+    std::string PartLayer() const {
+        return "w_" + tag_ + "part";
+    }
+
     void Note(const std::string& note) {
         if (std::find(notes_.begin(), notes_.end(), note) == notes_.end())
             notes_.push_back(note);
@@ -167,14 +200,17 @@ private:
             p.Let(w, "f32", "sc2.wave_rand(" + amp + ")");
             return w;
         }
-        if (type == 6 || type > 6) {
-            Note("its noise waves are not written (the noise table is P3)");
+        if (type > 6)
             return {};
-        }
         const std::string phase = "w_wp" + std::to_string(g);
         p.Let(phase, "f32", Comp(L, p, kWaves[g].frequency) + " * " + vt + " + " + Comp(L, p, P::PhaseShift));
         static constexpr const char* kFn[] = {"", "sc2.wave_sin", "sc2.wave_cos", "sc2.wave_saw", "sc2.wave_square"};
         const std::string w = "w_wv" + std::to_string(g);
+        if (type == 6) {
+            reads_.Noise(L, 1);
+            p.Let(w, "f32", "sc2.noise_1d(" + phase + ") * " + amp);
+            return w;
+        }
         p.Let(w, "f32", std::string(kFn[type]) + "(" + phase + ", " + amp + ")");
         return w;
     }
@@ -374,7 +410,7 @@ private:
 
     /// @p rows of three floats as a curve of @p L, read a row at a time.
     void Table(Layer& L, Program& p, const std::string& sampler, const std::vector<Vector3f>& rows) {
-        const std::string handle = "w_h" + sampler.substr(2);
+        const std::string handle = "w_h" + tag_ + sampler.substr(2);
         std::vector<CfxCurveKey> keys;
         for (std::size_t k = 0; k < rows.size(); ++k)
             keys.push_back({rows.size() > 1 ? static_cast<f32>(k) / static_cast<f32>(rows.size() - 1) : 0.0f,
@@ -695,6 +731,16 @@ private:
         in.Let("w_scale", "f32", "Wc3.Attributes.Scale");
         const std::string local = WriteShape(L, in);
         WriteVelocity(L, in, local, "w_vt");
+        std::string flight = "w_vl";
+        if (link_ != nullptr) {
+            // A request scales the launch per axis: a trail's by a direction
+            // of its own, an impact's by its energy (`QueueTrails`,
+            // `CollideElement`).
+            const f32 energy = parent_->d_.children.collisionSpawnEnergy;
+            in.Let("w_rq", "f32x3", link_->trail ? std::string("sc2.random_dir()") : V3(energy, energy, energy));
+            in.Let("w_vlq", "f32x3", "w_vl * w_rq");
+            flight = "w_vlq";
+        }
 
         // The life: the two keys as ENDPOINTS under LifespanRandomize.
         const std::string life = Has(AF::LifespanRandomize)
@@ -704,10 +750,10 @@ private:
         if (type == InstanceType::TerrainDirOriented) {
             // Too slow at birth to point anywhere, it is never drawn; and the
             // way it points stands once it slows down (`StepAnalytic`).
-            in.Let("w_vq", "f32", "dot(w_vl, w_vl)");
+            in.Let("w_vq", "f32", "dot(" + flight + ", " + flight + ")");
             in.Store("w_qlife", "f32", "select(w_vq < " + F(renderer::sc2::kStillSpeedSq) + ", -1.0, w_life)");
             in.Store("w_qslow", "f32", "0.0");
-            in.Store("w_qway", "f32x3", "w_vl");
+            in.Store("w_qway", "f32x3", flight);
         } else {
             in.Store("w_qlife", "f32", "w_life");
         }
@@ -716,9 +762,20 @@ private:
         // Placed in the world at birth, through the emitter's frame and its
         // scale; or kept in the emitter's frame, drawn through it.
         const std::string launch = Upright() ? "w_vl" : "sc2.dir_birth(w_vl)";
-        if (world) {
-            in.Store("w_qp0", "f32x3",
-                     local.empty() ? std::string("w_o") : "w_o + sc2.dir_birth(" + local + ") * w_scale.xxx");
+        if (link_ != nullptr) {
+            // At the request's point, unturned: a request is placed in its
+            // parent's frame, not in the child's (`InitSpawned`).
+            const std::string offset = local.empty() ? std::string() : " + " + local;
+            if (world) {
+                in.Let("w_bp", "f32x3", local.empty() ? std::string("w_o") : "w_o + " + local + " * w_scale.xxx");
+                in.Store("w_qv0", "f32x3", flight + " * w_scale.xxx");
+            } else {
+                in.Let("w_bp", "f32x3", "sc2.point_into(w_o) / max(w_scale, 0.000001).xxx" + offset);
+                in.Store("w_qv0", "f32x3", flight);
+            }
+        } else if (world) {
+            in.Let("w_bp", "f32x3",
+                   local.empty() ? std::string("w_o") : "w_o + sc2.dir_birth(" + local + ") * w_scale.xxx");
             if (inherit_) {
                 // The normalised basis, plus the parent's velocity.
                 in.Let("w_ppv", "f32x3", "extractPayloadElementF3(3)");
@@ -727,20 +784,34 @@ private:
                 in.Store("w_qv0", "f32x3", launch + " * w_scale.xxx");
             }
         } else {
-            in.Store("w_qp0", "f32x3", local.empty() ? std::string("w_o - w_o") : local);
+            in.Let("w_bp", "f32x3", local.empty() ? std::string("w_o - w_o") : local);
             in.Store("w_qv0", "f32x3", Upright() ? "sc2.dir_into(w_vl)" : "w_vl");
             if (Moving())
                 in.Store("w_qup", "f32x3", "sc2.dir_into(#f32x3(0.0, 0.0, 1.0))");
             if (Has(PF::InheritParentVelocity))
                 Note("its inherited velocity does nothing in local space, as in StarCraft II");
         }
+        in.Store("w_qp0", "f32x3", "w_bp");
+        if (type == InstanceType::TerrainOriented || type == InstanceType::TerrainDirOriented) {
+            // The ground it lies on, asked once: SC2 reads it at every step.
+            in.Let("w_bw", "f32x3", world ? std::string("w_bp") : "sc2.point_now(w_bp * w_scale.xxx)");
+            in.Let("w_gh", "f32x4",
+                   "scene.intersect(w_bw + #f32x3(0.0, 0.0, 1.0), #f32x3(0.0, 0.0, -1.0), 8.0, true, 0)");
+            in.Store("w_qgn", "f32x3", "sc2.ground_normal(w_gh)");
+        }
+        if (Turned())
+            in.Store("w_qon", "f32x3", "extractPayloadElementF3(3)");
 
         // The drag constant: floored at 0.01 on the analytic path, raw on the
         // Euler one (§5.3).
+        if (Noisy())
+            in.Store("w_qnp", "f32", "rand(0.0, " + F(d_.motion.noiseCoherence) + ")");
         const f32 drag = d_.motion.drag;
         const std::string mass = Has(AF::MassRandomize) ? "sc2.span(" + F(d_.motion.mass) + ", " + F(d_.motion.massRandom) + ")"
                                                         : F(d_.motion.mass);
         in.Let("w_mass", "f32", mass);
+        if (!e_.fields.empty())
+            in.Store("w_qim", "f32", "rcp(w_mass)");
         in.Store("w_qk", "f32", analytic ? "sc2.drag_floored(" + F(drag) + ", rcp(w_mass))"
                                          : F(drag) + " * rcp(w_mass)");
         WriteMotionNotes();
@@ -795,13 +866,17 @@ private:
             ay = "(" + up + ".y * " + F(gz) + ")";
             az = "(" + up + ".z * " + F(gz) + ")";
         }
-        const std::string p0 = ev.Read("w_qp0", "f32x3");
-        const std::string v0 = ev.Read("w_qv0", "f32x3");
         const std::string k = ev.Read("w_qk", "f32");
-        const std::string args = v0 + ", " + ax + ", " + ay + ", " + az + ", " + k + ", w_age";
-        ev.Let("w_disp", "f32x3", "sc2.drift(" + args + ")");
-        ev.Let("w_vel", "f32x3", "sc2.drift_vel(" + args + ")");
-        ev.Let("w_p", "f32x3", p0 + " + w_disp");
+        if (Stepped()) {
+            WriteStep(L, ax, ay, az, k);
+        } else {
+            const std::string p0 = ev.Read("w_qp0", "f32x3");
+            const std::string v0 = ev.Read("w_qv0", "f32x3");
+            const std::string args = v0 + ", " + ax + ", " + ay + ", " + az + ", " + k + ", w_age";
+            ev.Let("w_disp", "f32x3", "sc2.drift(" + args + ")");
+            ev.Let("w_vel", "f32x3", "sc2.drift_vel(" + args + ")");
+            ev.Let("w_p", "f32x3", p0 + " + w_disp");
+        }
         ev.Let("w_pw", "f32x3", world ? std::string("w_p") : "sc2.point_now(w_p * w_scale.xxx)");
         if (!analytic && d_.motion.killRadius > 0.0f) {
             // The radius as authored, against the SQUARED distance (RE §17.7).
@@ -812,10 +887,361 @@ private:
             ev.Let("w_kr", "f32x3", "w_p - " + origin);
             ev.Line("self.kill(dot(w_kr, w_kr) > " + F(d_.motion.killRadius) + ");");
             ev.Let("w_inkr", "bool", "dot(w_kr, w_kr) <= " + F(d_.motion.killRadius));
+            alive_ += " & w_inkr";
+        }
+        WriteChildren(L);
+        if (Noisy()) {
+            // Over the flight, which never knows of it (`CpuVertexBody`), in
+            // the world's axes, growing up to its edge.
+            reads_.Noise(L, 2);
+            ev.Let("w_na", "f32", "w_age / max(" + lf + ", 0.0001)");
+            const f32 edge = d_.motion.noiseEdge;
+            const std::string ramp = edge > 0.0f ? " * min(w_na / " + F(edge) + ", 1.0)" : std::string();
+            ev.Let("w_nk", "f32", F(d_.motion.noiseAmplitude) + ramp);
+            ev.Let("w_nv", "f32x3", "sc2.noise_drift(w_age * " + F(d_.motion.noiseFrequency) + ", w_na * " +
+                                        F(d_.motion.noiseCoherence) + " + " + ev.Read("w_qnp", "f32") +
+                                        ") * w_nk.xxx");
+            ev.Let("w_nw", "f32x3", "#f32x3(0.0 - w_nv.y, w_nv.x, w_nv.z)");
+            ev.Let("w_pn", "f32x3", "w_pw + w_nw");
+            drawn_ = "w_pn";
         }
 
         WriteLook(L, ev);
         WriteRenderer(L);
+    }
+
+    /// Its flight is no closed form: each step starts from the last.
+    bool Stepped() const {
+        return Collides() || !e_.fields.empty();
+    }
+
+    /// It is drawn off its path (`kEmitNoise`).
+    bool Noisy() const {
+        return d_.motion.noiseAmplitude > renderer::sc2::kNoiseThreshold;
+    }
+
+    /// Its steps end on the ground.
+    bool Collides() const {
+        return Has(PF::CollideTerrain) && !d_.motion.analytic;
+    }
+
+    /// It faces along the contact it was asked for at (`SpawnRequest`).
+    bool Turned() const {
+        return link_ != nullptr && !link_->trail && Type() == InstanceType::PhysicsOriented;
+    }
+
+    const Sc2CornChild* Child(bool trail) const {
+        for (const Sc2CornChild& child : e_.children)
+            if (child.trail == trail)
+                return &child;
+        return nullptr;
+    }
+
+    /// The velocity and the acceleration a step starts with.
+    struct Push {
+        std::string velocity;
+        std::string acceleration;
+    };
+
+    /// What the fields make of @p push at @p p, each of what the one before it
+    /// left (`ApplyForceFields`).
+    Push WriteFields(Layer& L, const std::string& p, Push push) {
+        using renderer::sc2::ForceKind;
+        using renderer::sc2::ForceVolume;
+        Program& ev = L.evolve;
+        const bool world = d_.emit.worldSpace;
+        const std::string im = ev.Read("w_qim", "f32");
+        for (std::size_t k = 0; k < e_.fields.size(); ++k) {
+            const Sc2CornField& f = e_.fields[k];
+            const std::string n = "w_f" + std::to_string(k);
+            const auto kind = static_cast<ForceKind>(f.kind);
+            const auto volume = static_cast<ForceVolume>(f.volume);
+            const auto value = [&](u32 of) { return Comp(L, ev, Sc2CornFieldValue(f, of)); };
+            const std::string open = f.unbounded ? "true" : "false";
+            const std::string grad = f.heightGradient ? "true" : "false";
+            const std::string bounds = ", " + open + ", " + grad + ")";
+            const std::string width = value(kSc2FieldWidth);
+            const std::string height = value(kSc2FieldHeight);
+
+            // One of its axes. Held against a local emitter's offsets it is
+            // still the world's, but for the way a push goes
+            // (`MoveFieldsToEmitterSpace`).
+            const auto axis = [&](u32 row, bool way = false) {
+                const std::string own = reads_.Vec3(L, ev, Sc2CornFieldValue(f, row));
+                if (!world && way)
+                    return own;
+                const std::string at = n + "w" + std::to_string(row);
+                if (ev.read.insert({at, at}).second)
+                    ev.Let(at, "f32x3", "sc2.dir_now(" + own + ") * w_scale.xxx");
+                return world ? at : "#f32x3(" + at + ".y, 0.0 - " + at + ".x, " + at + ".z)";
+            };
+            const bool ball = volume == ForceVolume::Sphere || volume == ForceVolume::Box;
+            const std::string unit = n + "u";
+            ev.Let(unit, "f32x3", "sc2.norm3(" + axis(kSc2FieldAxisZ, kind == ForceKind::Directional) + ")");
+            std::string middle = reads_.Vec3(L, ev, Sc2CornFieldValue(f, kSc2FieldOrigin));
+            if (world)
+                middle = "sc2.point_now(" + middle + " * w_scale.xxx)";
+            if (volume == ForceVolume::Cylinder) {
+                // Its base, below it along its own axis.
+                std::string down = unit;
+                if (!world) {
+                    ev.Let(n + "b", "f32x3",
+                           "sc2.norm3(" + reads_.Vec3(L, ev, Sc2CornFieldValue(f, kSc2FieldAxisZ)) + ")");
+                    down = n + "b";
+                }
+                middle += " - " + down + " * (" + height + ").xxx";
+            }
+            ev.Let(n + "d", "f32x3", p + " - (" + middle + ")");
+            const std::string d = n + "d";
+            const std::string z = ball ? n + "z" : unit;
+            if (ball)
+                ev.Let(z, "f32x3", axis(kSc2FieldAxisZ));
+            std::string in;
+            switch (volume) {
+            case ForceVolume::Cylinder:
+                in = "sc2.force_cylinder(" + d + ", " + z + ", " + width + ", " + height + bounds;
+                break;
+            case ForceVolume::Box:
+                in = "sc2.force_box(" + d + ", " + axis(kSc2FieldAxisX) + ", " + axis(kSc2FieldAxisY) + ", " + z +
+                     ", " + width + ", " + height + ", " + value(kSc2FieldLength) + bounds;
+                break;
+            case ForceVolume::Hemisphere:
+                in = "sc2.force_dome(" + d + ", " + z + ", " + width + bounds;
+                break;
+            case ForceVolume::Cone:
+                in = "sc2.force_cone(" + d + ", " + z + ", " + width + ", " + height + bounds;
+                break;
+            default:
+                in = "sc2.force_ball(" + d + ", " + z + ", " + width + bounds;
+                break;
+            }
+            ev.Let(n + "i", "f32x2", in);
+            ev.Let(n + "s", "f32", value(kSc2FieldStrength));
+            ev.Let(n + "o", "bool",
+                   "(" + n + "i.x > 0.5) & (abs(" + n + "s) > 0.0000001192) & (w_dt > 0.00001)");
+            const bool turns = kind == ForceKind::Vortex && volume != ForceVolume::Box;
+            if (kind == ForceKind::Drag) {
+                ev.Let(n + "k", "f32", "select(" + n + "o, " + n + "i.y * (1.0 - " + im + " * w_dt * " + n +
+                                           "s), 1.0)");
+                ev.Let(n + "v", "f32x3", push.velocity + " * " + n + "k.xxx");
+                push.velocity = n + "v";
+                continue;
+            }
+            if (turns) {
+                const std::string way =
+                    volume == ForceVolume::Cone
+                        ? "sc2.force_screw(" + d + ", " + push.velocity + ", " + z + ", " + n + "s * " + im + " * " +
+                              n + "i.y, w_dt)"
+                    : volume == ForceVolume::Cylinder
+                        ? "sc2.force_spin(" + d + " - " + z + " * (dot(" + z + ", " + d + ")).xxx, " + z + ", " + n +
+                              "s, w_dt)"
+                        : "sc2.force_spin(" + d + ", " + z + ", " + n + "s, w_dt)";
+                ev.Let(n + "t", "f32x3", way);
+                ev.Let(n + "v", "f32x3", "select(" + n + "o, " + n + "t, " + push.velocity + ")");
+                push.velocity = n + "v";
+                if (volume == ForceVolume::Sphere) {
+                    ev.Let(n + "g", "f32", "select(" + n + "o, 0.0, 1.0)");
+                    ev.Let(n + "a", "f32x3", push.acceleration + " * " + n + "g.xxx");
+                    push.acceleration = n + "a";
+                }
+                continue;
+            }
+            ev.Let(n + "k", "f32", "select(" + n + "o, " + n + "s * " + im + " * " + n + "i.y, 0.0)");
+            std::string along = "sc2.force_out(" + d + ", " + width + ", " + (f.falloff ? "true" : "false") + ", " +
+                                (volume == ForceVolume::Box ? "true" : "false") + ")";
+            if (kind == ForceKind::Directional)
+                along = world ? unit : unit + " / max(w_scale, 0.000001).xxx";
+            ev.Let(n + "a", "f32x3", push.acceleration + " + " + along + " * " + n + "k.xxx");
+            push.acceleration = n + "a";
+        }
+        return push;
+    }
+
+    /// One step from where the last one left it (`StepEuler`), and what the
+    /// ground makes of it (`CollideElement`).
+    void WriteStep(Layer& L, const std::string& ax, const std::string& ay, const std::string& az,
+                   const std::string& k) {
+        Program& in = L.init;
+        Program& ev = L.evolve;
+        const bool world = d_.emit.worldSpace;
+        in.Store("w_qp", "f32x3", "w_bp");
+        in.Store("w_qv", "f32x3", world || !Upright() ? VelocityAtBirth() : std::string("sc2.dir_into(w_vl)"));
+        std::string p = ev.Read("w_qp", "f32x3");
+        std::string v = ev.Read("w_qv", "f32x3");
+        // The life it came to rest at, whose angle it keeps; -1 on the move.
+        std::string rest;
+        std::string pull = ax + ", " + ay + ", " + az;
+        if (Collides()) {
+            in.Store("w_qrest", "f32", "-1.0");
+            rest = ev.Read("w_qrest", "f32");
+            ev.Let("w_go", "f32", "select(" + rest + " < 0.0, 1.0, 0.0)");
+            pull = ax + " * w_go, " + ay + " * w_go, " + az + " * w_go";
+        }
+        std::string step = "w_dt";
+        if (e_.preRoll > 0.0f && Has(PF::SimulateInit)) {
+            in.Store("w_qlag", "f32", "w_a0");
+            step = "w_dt + " + ev.Read("w_qlag", "f32");
+            ev.Store("w_qlag", "f32", "0.0");
+        }
+        if (e_.fields.empty()) {
+            const std::string args = v + ", " + pull + ", " + k + ", " + step;
+            ev.Let("w_v1", "f32x3", "sc2.drift_vel(" + args + ")");
+            ev.Let("w_p1", "f32x3", p + " + sc2.drift(" + args + ")");
+        } else {
+            if (step != "w_dt") {
+                const std::string args = v + ", " + pull + ", " + k + ", " + ev.Read("w_qlag", "f32");
+                ev.Let("w_v0", "f32x3", "sc2.drift_vel(" + args + ")");
+                ev.Let("w_p0", "f32x3", p + " + sc2.drift(" + args + ")");
+                p = "w_p0";
+                v = "w_v0";
+                Note("its force fields do not reach the flight before the effect starts");
+            }
+            ev.Let("w_fa", "f32x3", "#f32x3(" + pull + ")");
+            const Push push = WriteFields(L, p, {v, "w_fa"});
+            ev.Let("w_v1", "f32x3",
+                   "sc2.euler_vel(" + push.velocity + ", " + push.acceleration + ", " + k + ", w_dt)");
+            ev.Let("w_p1", "f32x3", p + " + w_v1 * w_dt.xxx");
+        }
+        if (!Collides()) {
+            ev.Let("w_vel", "f32x3", "w_v1");
+            ev.Let("w_p", "f32x3", "w_p1");
+            ev.Store("w_qp", "f32x3", "w_p");
+            ev.Store("w_qv", "f32x3", "w_vel");
+            if (NeedsTravel())
+                ev.Let("w_disp", "f32x3", "w_p - " + ev.Read("w_qp0", "f32x3"));
+            return;
+        }
+
+        // The step as a ray, in the world.
+        ev.Let("w_ca", "f32x3", world ? p : "sc2.point_now(" + p + " * w_scale.xxx)");
+        ev.Let("w_cb", "f32x3", world ? std::string("w_p1") : "sc2.point_now(w_p1 * w_scale.xxx)");
+        ev.Let("w_cs", "f32x3", "w_cb - w_ca");
+        ev.Let("w_cl", "f32", "sqrt(dot(w_cs, w_cs))");
+        ev.Let("w_cd", "f32x3", "sc2.unit_or(w_cs, #f32x3(0.0, 0.0, 1.0))");
+        ev.Let("w_ch", "f32x4", "scene.intersect(w_ca, w_cd, sc2.contact_reach(w_cl, w_scale), w_live, 0)");
+        ev.Let("w_cn", "f32x3", "#f32x3(w_ch.x, w_ch.y, w_ch.z)");
+        ev.Let("w_ct", "f32", "sc2.contact_time(w_cd, w_cn, w_ch.w, w_cl, w_scale)");
+        ev.Let("w_hit", "bool", "w_ct < 1.5");
+        ev.Let("w_cw", "f32x3", "sc2.contact_point(w_ca, w_cd, w_cn, w_ch.w, w_cl, w_ct, w_scale)");
+        if (!world) {
+            ev.Let("w_cwl", "f32x3", "sc2.point_into(w_cw) / max(w_scale, 0.000001).xxx");
+            ev.Let("w_cnl", "f32x3", "sc2.dir_into(w_cn)");
+        }
+        ev.Let("w_vr", "f32x3", std::string("sc2.bounce(w_v1, ") + (world ? "w_cn" : "w_cnl") + ", " +
+                                    F(d_.motion.bounce) + ", " + F(d_.motion.friction) + ")");
+        // Too slow to leave again, it lies where it fell.
+        ev.Let("w_lay", "bool", "w_hit & (dot(w_vr, w_vr) < " + F(renderer::sc2::kRestPerDt) + " * w_dt)");
+        ev.Let("w_vel", "f32x3", "select(w_hit, select(w_lay, w_vr - w_vr, w_vr), w_v1)");
+        ev.Let("w_p", "f32x3", std::string("select(w_hit, ") + (world ? "w_cw" : "w_cwl") + ", w_p1)");
+        ev.Let("w_rs", "f32", "select(w_lay & (" + rest + " < 0.0), w_t, " + rest + ")");
+        ev.Store("w_qp", "f32x3", "w_p");
+        ev.Store("w_qv", "f32x3", "w_vel");
+        ev.Store("w_qrest", "f32", "w_rs");
+        if (NeedsTravel())
+            ev.Let("w_disp", "f32x3", "w_p - " + ev.Read("w_qp0", "f32x3"));
+
+        // What ends it: its last bounce, or what it leaves at the contact.
+        std::string die;
+        const auto also = [&](const std::string& condition) {
+            die += (die.empty() ? "" : " | ") + condition;
+        };
+        if (d_.motion.collisionDieBounce != 0) {
+            in.Store("w_qbn", "f32", "0.0");
+            ev.Let("w_bn", "f32", ev.Read("w_qbn", "f32") + " + select(w_hit, 1.0, 0.0)");
+            ev.Store("w_qbn", "f32", "w_bn");
+            also("(w_hit & (w_bn > " + F(static_cast<f32>(d_.motion.collisionDieBounce) - 0.5f) + "))");
+        }
+        if (Child(false) != nullptr) {
+            ev.Let("w_cu", "f32", "rand(0.0, 1.0)");
+            ev.Let("w_ask", "bool", "w_hit & (w_cu <= " + F(d_.children.collisionSpawnChance) + ")");
+            also("w_ask");
+        }
+        if (d_.children.splatProjectorIndex >= 0 && d_.children.splatChance > 0.0f) {
+            ev.Let("w_su", "f32", "rand(0.0, 1.0)");
+            also("(w_hit & (w_su <= " + F(d_.children.splatChance) + "))");
+            Note("its splats are not drawn");
+        }
+        if (!die.empty()) {
+            ev.Let("w_die", "bool", die);
+            ev.Let("w_stay", "bool", "select(w_die, 0.0, 1.0) > 0.5");
+            ev.Line("self.kill(w_die);");
+            alive_ += " & w_stay";
+        }
+    }
+
+    /// The launch as `w_qv0` keeps it, for a second field.
+    std::string VelocityAtBirth() const {
+        for (auto it = part_.init.lines.rbegin(); it != part_.init.lines.rend(); ++it)
+            if (it->rfind("w_qv0 = ", 0) == 0)
+                return it->substr(8, it->size() - 9);
+        return "w_vl";
+    }
+
+    /// The look reads how far it has come.
+    bool NeedsTravel() const {
+        const InstanceType type = Type();
+        return (type == InstanceType::Tail || type == InstanceType::Trail) && Has(PF::ClampTailLength);
+    }
+
+    /// The children's births: a request each for a contact, and along the way
+    /// at the trail's rate, one always held back (`QueueTrails`).
+    void WriteChildren(Layer& L) {
+        Program& in = L.init;
+        Program& ev = L.evolve;
+        for (std::size_t c = 0; c < e_.children.size(); ++c) {
+            const Sc2CornChild& child = e_.children[c];
+            children_.push_back(nullptr);
+            if (child.emitter == nullptr || (!child.trail && !Collides()))
+                continue;
+            const std::string n = std::to_string(c);
+            std::string count;
+            if (child.trail) {
+                in.Let("w_tfu", "f32", "rand(0.0, 1.0)");
+                in.Store("w_qtf", "f32", "select(w_tfu <= " + F(d_.children.trailChance) + ", 1.0, 0.0)");
+                in.Store("w_qta", "f32", "0.0");
+                ev.Let("w_tsum", "f32", ev.Read("w_qta", "f32") + " + " + Comp(L, ev, P::TrailEmissionRate) + " * w_dt");
+                ev.Let("w_tlay", "bool", alive_ + " & (" + ev.Read("w_qtf", "f32") + " > 0.5)");
+                ev.Let("w_tn", "f32", "select(w_tlay, sc2.trail_count(w_tsum), 0.0)");
+                ev.Store("w_qta", "f32", "w_tsum - w_tn");
+                count = "w_tn";
+            } else {
+                // `RangeInt`, whose end is never reached.
+                const u32 lo = d_.children.collisionSpawnMin;
+                const u32 hi = d_.children.collisionSpawnMax;
+                std::string many = F(static_cast<f32>(lo));
+                if (hi > lo) {
+                    ev.Let("w_nu", "f32", "rand(0.0, 1.0)");
+                    many = "min(" + F(static_cast<f32>(lo)) + " + floor(w_nu * " + F(static_cast<f32>(hi - lo)) + "), " +
+                           F(static_cast<f32>(hi - 1)) + ")";
+                }
+                ev.Let("w_an", "f32", "select(w_ask, " + many + ", 0.0)");
+                count = "w_an";
+            }
+            auto writer = std::unique_ptr<Writer>(new Writer(*this, c));
+            const std::string gen = "w_cg" + n;
+            const std::string event = "__e_C" + n;
+            in.Store("w_qcg" + n, "i32x2", "#i32x2(0, 0)");
+            in.Store("w_qvt", "f32", "w_vt - w_a0");
+            ev.Let(gen, "i32x3", "generate(" + ev.Read("w_qcg" + n, "i32x2") + ", " + count + ", 1.0, 0.0, 1.0)");
+            ev.Let("w_cvt" + n, "f32", ev.Read("w_qvt", "f32") + " + w_age");
+            std::vector<std::tuple<std::string, std::string, int>> elements;
+            writer->payload_.Add("w_po", "f32x3");
+            elements.emplace_back("w_pw", "w_pw", 0);
+            writer->payload_.Add("w_pa", "f32");
+            elements.emplace_back("0.0", "0.0", 0);
+            writer->payload_.Add("w_pvt", "f32");
+            elements.emplace_back("w_cvt" + n, "w_cvt" + n, 0);
+            if (writer->Turned()) {
+                writer->payload_.Add("w_pn", "f32x3");
+                elements.emplace_back("w_cn", "w_cn", 0);
+            }
+            ev.Line(event + ".kick(" + AppendPayload(ev, event, events_, gen, "c" + n, elements) + ");");
+            ++events_;
+            ev.Store("w_qcg" + n, "i32x2", gen + ".xy");
+            writer->WritePart();
+            childEvents_ += writer->payload_.Event(event);
+            children_.back() = std::move(writer);
+        }
     }
 
     void WriteMotionNotes() {
@@ -831,14 +1257,8 @@ private:
                               Type() != InstanceType::TerrainDirOriented;
         if (sortOnly)
             Note("its step-by-step motion is written in closed form (no step error)");
-        if (Has(PF::CollideTerrain) || Has(PF::CollideObjects))
-            Note("its collisions are not written (P2)");
-        if (d_.motion.forcesFallback != 0 || d_.motion.forces != 0)
-            Note("its force fields are not written (P3)");
-        if (d_.motion.noiseAmplitude >= renderer::sc2::kGpuMotionGate)
-            Note("its noise is not written (P3)");
-        if (Has(PF::SpawnTrailingParticles))
-            Note("its trail particles are not written (P2)");
+        if (Has(PF::CollideObjects))
+            Note("it collides with the ground alone, not with objects");
     }
 
     /// Size, angle, colour and cell from the age (`Sc2ResolveElement`), and the
@@ -847,19 +1267,26 @@ private:
         const InstanceType type = Type();
         const std::string sz = ev.Read("w_qsz", "f32x3");
         const auto keys = [&](i32 mode, i32 channel, const std::string& a, const std::string& b, const std::string& c,
-                              bool vector) {
+                              bool vector, const std::string& when = "w_t") {
             const f32 m = d_.look.midTime[channel];
             const f32 h = d_.look.midHold[channel];
             if (mode < 0 || mode > 4)
                 return a;
-            std::string call = Keys(mode, vector) + "(w_t, " + a + ", " + b + ", " + c + ", " + F(m);
+            std::string call = Keys(mode, vector) + "(" + when + ", " + a + ", " + b + ", " + c + ", " + F(m);
             if (mode >= 3)
                 call += ", " + F(h);
             return call + ")";
         };
         ev.Let("w_size", "f32", keys(d_.look.sizeSmoothing, mid::Size, sz + ".x", sz + ".y", sz + ".z", false));
         const std::string rot = ev.Read("w_qrot", "f32x3");
-        ev.Let("w_ang", "f32", keys(d_.look.rotationSmoothing, mid::Rotation, rot + ".x", rot + ".y", rot + ".z", false));
+        std::string turning = "w_t";
+        if (Collides() && type != InstanceType::TerrainDirOriented) {
+            // One that came to rest keeps the angle it landed on.
+            ev.Let("w_tr", "f32", "select(w_rs < 0.0, w_t, w_rs)");
+            turning = "w_tr";
+        }
+        ev.Let("w_ang", "f32",
+               keys(d_.look.rotationSmoothing, mid::Rotation, rot + ".x", rot + ".y", rot + ".z", false, turning));
         const std::string c0 = ev.Read("w_qc0", "f32x4");
         const std::string c1 = ev.Read("w_qc1", "f32x4");
         const std::string c2 = ev.Read("w_qc2", "f32x4");
@@ -886,11 +1313,9 @@ private:
             ev.Let("w_tc", "f32x3", "#f32x3(w_team.x, w_team.y, w_team.z)");
         }
         // Blend 7 fades its colour by the particle's alpha, never by the masks.
-        std::string vc = s.vertexColour ? std::string("saturate(w_rgb)") : V3(1, 1, 1);
-        if (s.premultiplied && s.vertexAlpha)
-            vc += " * saturate(w_alpha).xxx";
-        const auto store = [&](const std::string& field, const std::string& local, f32 gain,
-                               const std::vector<Sc2CornProperty>& gains, bool team) {
+        const std::string vc = s.vertexColour ? std::string("saturate(w_rgb)") : V3(1, 1, 1);
+        const auto store = [&](const Sc2CornSheet& of, const std::string& field, const std::string& local, f32 gain,
+                               f32 level, const std::vector<Sc2CornProperty>& gains, bool team) {
             std::string rgb = vc;
             if (gain != 1.0f)
                 rgb += " * " + V3(gain, gain, gain);
@@ -898,16 +1323,23 @@ private:
                 rgb += " * (" + reads_.Times(L, ev, "1.0", gains) + ").xxx";
             if (team)
                 rgb += " * w_tc";
+            if (of.alphaInColour)
+                rgb += " * w_ca.xxx";
+            rgb = Sc2Shown(rgb, level);
+            if (s.premultiplied && s.vertexAlpha)
+                rgb += " * saturate(w_alpha).xxx";
             ev.Let(local, "f32x3", rgb);
-            ev.Store(field, "f32x4", "#f32x4(" + local + ".x, " + local + ".y, " + local + ".z, w_ca)");
+            ev.Store(field, "f32x4", "#f32x4(" + local + ".x, " + local + ".y, " + local + ".z, " +
+                                         (of.alphaInColour ? "1.0" : "w_ca") + ")");
         };
-        store("Color", "w_crgb", s.gain, e_.gains.colour, Team(0) == Sc2CornTeam::Whole);
+        store(s, "Color", "w_crgb", s.gain, s.level, e_.gains.colour, Team(0) == Sc2CornTeam::Whole);
         if (Team(0) == Sc2CornTeam::Added)
-            store("w_color1", "w_trgb", s.teamGain, e_.gains.colour, true);
+            store(s, "w_color1", "w_trgb", s.teamGain, s.teamLevel, e_.gains.colour, true);
         if (e_.add) {
-            store("w_color2", "w_argb", e_.add->gain, e_.gains.add, Team(1) == Sc2CornTeam::Whole);
+            store(*e_.add, "w_color2", "w_argb", e_.add->gain, e_.add->level, e_.gains.add,
+                  Team(1) == Sc2CornTeam::Whole);
             if (Team(1) == Sc2CornTeam::Added)
-                store("w_color3", "w_atrgb", e_.add->teamGain, e_.gains.add, true);
+                store(*e_.add, "w_color3", "w_atrgb", e_.add->teamGain, e_.add->teamLevel, e_.gains.add, true);
         }
         if (Remaps(s) || (e_.add && Remaps(*e_.add)))
             ev.Store("w_cursor", "f32", F(Sc2AlphaLutCursor(std::max(s.alphaTest, e_.add ? e_.add->alphaTest : 0.0f))));
@@ -942,11 +1374,8 @@ private:
 
         // Hidden by its size once dead, outside its kill radius, or past the
         // eleven types the shader has; Enabled stays constant.
-        std::string show = "w_live";
-        if (!d_.motion.analytic && d_.motion.killRadius > 0.0f)
-            show = "(w_live & w_inkr)";
-        ev.Let("w_show", "bool", show);
-        std::string position = "w_pw";
+        ev.Let("w_show", "bool", alive_);
+        std::string position = drawn_;
         switch (type) {
         case InstanceType::Billboard:
         default:
@@ -970,9 +1399,15 @@ private:
                                            F(fixed ? 1.0f : 0.0f) + ")");
                 tl = "w_tl0";
             }
-            ev.Let("w_vm", "f32", "sqrt(dot(w_vel, w_vel))");
+            // The noise counts as velocity here (`ExpandQuad`).
+            std::string way = "w_vel";
+            if (Noisy()) {
+                ev.Let("w_vn", "f32x3", d_.emit.worldSpace ? "w_vel + w_nw" : "w_vel + w_nv");
+                way = "w_vn";
+            }
+            ev.Let("w_vm", "f32", "sqrt(dot(" + way + ", " + way + "))");
             ev.Let("w_tl", "f32", fixed ? tl : "max(" + tl + ", w_vm * " + tl + ")");
-            const std::string dir = d_.emit.worldSpace ? std::string("w_vel") : "sc2.dir_now(w_vel)";
+            const std::string dir = d_.emit.worldSpace ? way : "sc2.dir_now(" + way + ")";
             ev.Let("w_tdir", "f32x3", "sc2.unit_or(" + dir + ", #f32x3(0.0, 0.0, 1.0))");
             // One that stands still has no direction, and draws nothing.
             ev.Let("w_tsh", "bool", "w_show & (w_vm > 0.0000001)");
@@ -981,7 +1416,7 @@ private:
             ev.Store("w_ax0", "f32x3", "w_tdir * (w_tlen * 2.0).xxx");
             ev.Store("w_size2", "f32x2", "#f32x2(w_th, w_th)");
             if (type == InstanceType::Trail)
-                position = "w_pw - w_tdir * w_tlen.xxx";
+                position = drawn_ + " - w_tdir * w_tlen.xxx";
             mode_ = "AxisAligned";
             break;
         }
@@ -990,8 +1425,8 @@ private:
             // two ends' (SC2's trapezoid loses its taper, §6), no scale.
             const std::string p0 = ev.Read("w_qp0", "f32x3");
             const std::string origin = d_.emit.worldSpace ? p0 : "sc2.point_now(" + p0 + " * w_scale.xxx)";
-            ev.Let("w_pin", "f32x3", "w_pw - " + origin);
-            position = "(w_pw + " + origin + ") * #f32x3(0.5, 0.5, 0.5)";
+            ev.Let("w_pin", "f32x3", drawn_ + " - " + origin);
+            position = "(" + drawn_ + " + " + origin + ") * #f32x3(0.5, 0.5, 0.5)";
             ev.Store("w_ax0", "f32x3", "w_pin");
             const f32 w = std::clamp(std::trunc(d_.look.instanceDistance * 256.0f) / 256.0f, 0.0f, 1.0f);
             ev.Let("w_pwid", "f32", "select(w_show, w_size * " + F(0.5f * (1.0f + w)) + ", 0.0)");
@@ -1037,8 +1472,9 @@ private:
                 } else if (type == InstanceType::FaceWorldDir) {
                     v = V3(d_.look.instanceAngle.x, d_.look.instanceAngle.y, d_.look.instanceAngle.z);
                 } else {
-                    v = V3(0, 0, 0);
-                    Note("its physics-oriented quads face +Y until a collision turns them (P2)");
+                    // Along the contact that asked for it; +Y for any other,
+                    // which has no direction of its own.
+                    v = Turned() ? ev.Read("w_qon", "f32x3") : V3(0, 0, 0);
                 }
                 ev.Let("w_ff", "f32x3", "sc2.face_forward(" + v + ")");
                 forward = "w_ff";
@@ -1055,13 +1491,13 @@ private:
         }
         case InstanceType::TerrainOriented:
         case InstanceType::TerrainDirOriented: {
-            // On the ground's plane, which without a terrain is +Z (§6).
+            // On the plane of the ground it was born over (§6).
+            const std::string ground = ev.Read("w_qgn", "f32x3");
             if (type == InstanceType::TerrainOriented) {
                 const Vector3f a = d_.look.instanceAngle;
-                const f32 l2 = a.x * a.x + a.y * a.y;
-                const Vector3f p = l2 < 0.01f ? Vector3f{1, 0, 0}
-                                              : Vector3f{a.x / std::sqrt(l2), a.y / std::sqrt(l2), 0.0f};
-                ev.Store("w_ax0", "f32x3", "sc2.turn_up(" + V3(p.x, p.y, 0) + ", " + V3(p.y, -p.x, 0) + ", w_ang)");
+                ev.Let("w_gu", "f32x3", "sc2.on_ground(" + V3(a.x, a.y, a.z) + ", " + ground + ")");
+                ev.Let("w_gr", "f32x3", "cross(w_gu, " + ground + ")");
+                ev.Store("w_ax0", "f32x3", "sc2.turn_up(w_gu, w_gr, w_ang)");
                 ev.Let("w_th", "f32", "select(w_show, w_size * w_scale, 0.0)");
                 ev.Store("w_size2", "f32x2", "#f32x2(w_th, w_th)");
             } else {
@@ -1074,14 +1510,14 @@ private:
                 ev.Let("w_way", "f32x3",
                        "select(w_slow > 0.5, sc2.unit_or(" + way + ", #f32x3(1.0, 0.0, 0.0)), w_vel)");
                 ev.Store("w_qway", "f32x3", "w_way");
-                ev.Let("w_gv", "f32x3", "#f32x3(w_way.x, w_way.y, 0.0)");
+                ev.Let("w_gd", "f32", "dot(w_way, " + ground + ")");
+                ev.Let("w_gv", "f32x3", "w_way - " + ground + " * w_gd.xxx");
                 ev.Store("w_ax0", "f32x3", "sc2.unit_or(w_gv, #f32x3(1.0, 0.0, 0.0))");
                 ev.Let("w_vm", "f32", "sqrt(dot(w_way, w_way))");
                 ev.Let("w_th", "f32", "select(w_show, w_size * w_scale, 0.0)");
                 ev.Store("w_size2", "f32x2", "#f32x2(w_th, w_th * max(" + F(tl) + ", w_vm * " + F(tl) + "))");
             }
-            ev.Store("w_ax1", "f32x3", "#f32x3(0.0, 0.0, 1.0)");
-            Note("its terrain quad lies on flat ground (P2 reads the terrain)");
+            ev.Store("w_ax1", "f32x3", ground);
             mode_ = "PlaneAligned";
             break;
         }
@@ -1114,8 +1550,14 @@ private:
             Note("its alpha test is not written: the export writes no textures");
         if (Has(PF::Sort))
             Note("its particles are not sorted among themselves (the game's sort mode is unmeasured)");
-        std::string list = "Renderers = [&w_r0";
-        WriteRenderer(L, "w_r0", e_.texturePath, s, s.transparentType, "Color", e_.drawOrder);
+        L.events = payload_.Root() + childEvents_;
+        if (e_.unseen) {
+            L.properties.insert(L.properties.begin(), "Renderers = [];");
+            return;
+        }
+        const std::string r = "w_" + tag_ + "r";
+        std::string list = "Renderers = [&" + r + "0";
+        WriteRenderer(L, r + "0", e_.texturePath, s, s.transparentType, "Color", e_.drawOrder);
         // What is added over the sheet draws at the next DrawOrder.
         const auto over = [&](const std::string& name, const std::string& texture, const Sc2CornSheet& sheet,
                               const std::string& blend, const std::string& colour) {
@@ -1123,14 +1565,13 @@ private:
             list += ", &" + name;
         };
         if (Team(0) == Sc2CornTeam::Added)
-            over("w_r1", e_.teamTexturePath, s, s.teamType, "w_color1");
+            over(r + "1", e_.teamTexturePath, s, s.teamType, "w_color1");
         if (e_.add) {
-            over("w_r2", e_.addTexturePath, *e_.add, e_.add->transparentType, "w_color2");
+            over(r + "2", e_.addTexturePath, *e_.add, e_.add->transparentType, "w_color2");
             if (Team(1) == Sc2CornTeam::Added)
-                over("w_r3", e_.addTeamTexturePath, *e_.add, e_.add->teamType, "w_color3");
+                over(r + "3", e_.addTeamTexturePath, *e_.add, e_.add->teamType, "w_color3");
         }
         L.properties.insert(L.properties.begin(), list + "];");
-        L.events = payload_.Root();
     }
 
     void WriteRenderer(Layer& L, const std::string& name, const std::string& texture, const Sc2CornSheet& s,
@@ -1213,11 +1654,8 @@ private:
         w.Line("AttributeFlatList = &attrs;");
         w.Close();
         w.Open("attributes");
-        std::set<std::string> attributes = emit_.attributes;
-        attributes.insert(root_.attributes.begin(), root_.attributes.end());
-        attributes.insert(part_.attributes.begin(), part_.attributes.end());
         const auto rest = [&](CornLane lane) { return e_.lanes.rest[static_cast<std::size_t>(lane)]; };
-        for (const std::string& a : attributes) {
+        for (const std::string& a : attributes_) {
             std::string type = "f32";
             std::string value;
             if (a == "Game.ColorMultiplier") {
@@ -1246,10 +1684,30 @@ private:
         w.Line("spawn &w_root;");
         w.Line("&w_root emits \"Signal\" -> &w_emit;");
         w.Line("&w_emit emits \"__e_P\" -> &w_part;");
+        WriteEdges(w);
         w.Line("entry;");
         w.Line("entry \"Root\" fires &w_root.\"Signal\";");
         w.Close();
         return w.Text();
+    }
+
+    void WriteEdges(CfxWriter& w) const {
+        for (std::size_t c = 0; c < children_.size(); ++c) {
+            if (!children_[c])
+                continue;
+            w.Line("&" + PartLayer() + " emits \"__e_C" + std::to_string(c) + "\" -> &" + children_[c]->PartLayer() + ";");
+            children_[c]->WriteEdges(w);
+        }
+    }
+
+    void WriteChildLayers(CfxWriter& w) const {
+        for (const auto& child : children_) {
+            if (!child)
+                continue;
+            w.Blank();
+            WriteLayer(w, child->PartLayer(), child->part_);
+            child->WriteChildLayers(w);
+        }
     }
 
     static std::string FunctionsText() {
@@ -1259,6 +1717,8 @@ private:
                "import \"../cfxlib/sc2/emitter.cfx\";\n"
                "import \"../cfxlib/sc2/birth.cfx\";\n"
                "import \"../cfxlib/sc2/motion.cfx\";\n"
+               "import \"../cfxlib/sc2/force.cfx\";\n"
+               "import \"../cfxlib/sc2/noise.cfx\";\n"
                "import \"../cfxlib/sc2/look.cfx\";\n";
     }
 
@@ -1277,11 +1737,25 @@ private:
         WriteLayer(w, "w_emit", emit_);
         w.Blank();
         WriteLayer(w, "w_part", part_);
+        WriteChildLayers(w);
         return w.Text();
     }
 
     const Sc2CornEmitter& e_;
     const psc2::EmitterDesc& d_;
+    /// A child's: how it is asked for, and by which.
+    const Sc2CornChild* link_ = nullptr;
+    const Writer* parent_ = nullptr;
+    /// Sets its layer, renderers and tables apart in the bundle.
+    std::string tag_;
+    std::vector<std::unique_ptr<Writer>> children_;
+    std::string childEvents_;
+    u32 events_ = 0;
+    /// The condition a particle is drawn under, and lays its trail.
+    std::string alive_ = "w_live";
+    /// Where it is drawn: where it is, off its path by its noise.
+    std::string drawn_ = "w_pw";
+    std::set<std::string> attributes_;
     /// What a keyed root's `init` adds to `sc2.RootKeyed`.
     bool keyedRoot_ = false;
     Layer root_;
@@ -1290,15 +1764,17 @@ private:
     Payload payload_;
     bool inherit_ = false;
     std::string mode_ = "ScreenAligned";
-    CfxWriter samplers_ = [] {
+    CfxWriter ownSamplers_ = [] {
         CfxWriter w;
         w.Open("sampler w_sd0 : EventStream");
         w.Line("Times = [0];");
         w.Close();
         return w;
     }();
+    CfxWriter& samplers_ = ownSamplers_;
     cfx::Sc2Reads reads_{e_.lanes, samplers_};
-    CfxWriter renderers_;
+    CfxWriter ownRenderers_;
+    CfxWriter& renderers_ = ownRenderers_;
     std::vector<std::string> notes_;
     std::vector<CornGeneratedTexture> generated_;
 };
@@ -1306,12 +1782,13 @@ private:
 } // namespace
 
 std::span<const CfxLibraryFile> Sc2CfxLibrary() {
-    static const std::array<CfxLibraryFile, 8> kFiles = {{
+    static const std::array<CfxLibraryFile, 9> kFiles = {{
         {"sc2/root.cfx", Text(cfxlib::kSc2_root_Cfx)},
         {"sc2/space.cfx", Text(cfxlib::kSc2_space_Cfx)},
         {"sc2/emitter.cfx", Text(cfxlib::kSc2_emitter_Cfx)},
         {"sc2/birth.cfx", Text(cfxlib::kSc2_birth_Cfx)},
         {"sc2/motion.cfx", Text(cfxlib::kSc2_motion_Cfx)},
+        {"sc2/force.cfx", Text(cfxlib::kSc2_force_Cfx)},
         {"sc2/look.cfx", Text(cfxlib::kSc2_look_Cfx)},
         {"sc2/ribbon.cfx", Text(cfxlib::kSc2_ribbon_Cfx)},
         {"sc2/noise.cfx", Text(cfxlib::kSc2_noise_Cfx)},

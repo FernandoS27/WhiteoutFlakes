@@ -296,6 +296,10 @@ public:
     f32 Grad1Entry(u32 i) const {
         return grad1_[i & 0xFFu];
     }
+    Vector2f Grad2Entry(u32 i) const {
+        const u32 k = 2 * (i & 0xFFu);
+        return {grad2_[k], grad2_[k + 1]};
+    }
     Vector3f Grad3Entry(u32 i) const {
         const u32 k = 3 * (i & 0xFFu);
         return {grad3_[k], grad3_[k + 1], grad3_[k + 2]};

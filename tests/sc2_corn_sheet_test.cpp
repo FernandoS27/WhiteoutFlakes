@@ -3,6 +3,8 @@
 // of one colour, its answer worked out by hand and apart from what a bake that
 // broke the rule would give.
 
+#include "sc2_corn_made.h"
+
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
@@ -29,6 +31,7 @@
 namespace {
 
 using namespace whiteout::flakes;
+using sc2corn_test::Shade;
 using Catch::Matchers::WithinAbs;
 namespace wem = ::whiteout::models::wem;
 namespace nat = wem::native;
@@ -83,12 +86,21 @@ nat::M3Standard Material(u32 blend) {
     return m;
 }
 
-/// The middle texel as the effect draws it: the sheet's colour times its gain.
-Rgba Middle(const std::optional<tx::Texture>& t, f32 gain) {
+/// The middle texel's bytes, 0 to 1.
+Rgba Texel(const std::optional<tx::Texture>& t) {
     REQUIRE(t);
     const std::size_t at = (static_cast<std::size_t>(t->height() / 2) * t->width() + t->width() / 2) * 4;
     const std::span<const u8> px = t->data();
-    return {px[at] / 255.0f * gain, px[at + 1] / 255.0f * gain, px[at + 2] / 255.0f * gain, px[at + 3] / 255.0f};
+    return {px[at] / 255.0f, px[at + 1] / 255.0f, px[at + 2] / 255.0f, px[at + 3] / 255.0f};
+}
+
+/// The colour of StarCraft II's the middle texel stands for: the sheet's shade
+/// times its gain.
+Rgba Middle(const std::optional<tx::Texture>& t, f32 gain) {
+    Rgba c = Texel(t);
+    for (std::size_t k = 0; k < 3; ++k)
+        c[k] = Shade(static_cast<u8>(std::lround(c[k] * 255.0f))) * gain;
+    return c;
 }
 
 Rgba Baked(const nat::M3Standard& m, const Images& images) {
@@ -266,7 +278,7 @@ TEST_CASE("SC2 sheet: a layer is StarCraft II's, rule by rule", "[corn][sc2corn]
         const Sc2CornSheetBake bake = BakeSc2CornSheet(m, {}, {}, images.Fetch());
         const std::span<const u8> px = bake.pixels->data();
         for (std::size_t i = 0; i < px.size(); i += 4)
-            REQUIRE(std::abs(static_cast<int>(px[i]) - 64) <= 1);
+            REQUIRE_THAT(Shade(px[i]), WithinAbs(0.25, 0.005));
     }
 }
 
@@ -300,12 +312,12 @@ TEST_CASE("SC2 sheet: a lit sheet has its normal map beside it", "[corn][sc2corn
     CHECK(bake.sheet.lit);
     REQUIRE(bake.normalPixels);
     CHECK(bake.normalPixels->width() == bake.pixels->width());
-    const Rgba n = Middle(bake.normalPixels, 1.0f);
+    const Rgba n = Texel(bake.normalPixels);
     CHECK_THAT(n[0], WithinAbs(180.0 / 255.0, 1e-3));
     CHECK_THAT(n[1], WithinAbs(90.0 / 255.0, 1e-3));
     // A strip's axes are the quad's swapped and turned.
     const Sc2RibbonSheetBake strip = BakeSc2RibbonSheet(m, lit, {}, 0, images.Fetch());
-    const Rgba s = Middle(strip.normalPixels, 1.0f);
+    const Rgba s = Texel(strip.normalPixels);
     CHECK_THAT(s[0], WithinAbs(165.0 / 255.0, 1e-3));
     CHECK_THAT(s[1], WithinAbs(75.0 / 255.0, 1e-3));
     // Unshaded, or an emitter SC2 does not light: none.
@@ -377,21 +389,75 @@ TEST_CASE("SC2 sheet: an added material's alpha test cuts its colour", "[corn][s
     m.alphaLayer1 = LayerOf("mask");
     m.alphaTestThreshold = 128;
     const auto at = [&](const Sc2CornSheetBake& bake, u32 x) {
-        return static_cast<int>(bake.pixels->data()[(static_cast<std::size_t>(8) * bake.pixels->width() + x) * 4]);
+        return Shade(bake.pixels->data()[(static_cast<std::size_t>(8) * bake.pixels->width() + x) * 4]);
     };
     const Sc2CornSheetBake added = BakeSc2CornSheet(m, {}, {}, images.Fetch());
     CHECK(added.sheet.transparentType == "AdditiveNoAlpha");
     CHECK(added.sheet.alphaTest == 0.0f);
-    CHECK(at(added, 4) == 0);
-    CHECK(at(added, 28) == 200);
+    CHECK(at(added, 4) == 0.0f);
+    CHECK_THAT(at(added, 28), WithinAbs(200.0 / 255.0, kByte));
     // One that weighs the alpha keeps its test for the draw, after the fade.
     m.blendMode = nat::M3BlendMode::AlphaBlend;
     const Sc2CornSheetBake blended = BakeSc2CornSheet(m, {}, {}, images.Fetch());
     CHECK(blended.sheet.alphaTest > 0.5f);
-    CHECK(at(blended, 4) == 200);
+    CHECK_THAT(at(blended, 4), WithinAbs(200.0 / 255.0, kByte));
+}
+
+// Light that is only added fades by its colour: the masks go into the sheet's,
+// and the particle's alpha into the vertex colour, both ahead of the display's
+// curve. What lies over keeps its coverage.
+TEST_CASE("SC2 sheet: an added sheet's masks are in its colour", "[corn][sc2corn][sheet]") {
+    Images images;
+    images.Flat("paint", {200, 100, 50, 255});
+    images.Flat("mask", {0, 0, 0, 102});
+    nat::M3Standard m = Material(3);
+    m.diffuseLayer = LayerOf("paint");
+    m.alphaLayer1 = LayerOf("mask");
+    const Sc2CornSheetBake added = BakeSc2CornSheet(m, {}, {}, images.Fetch());
+    CHECK(added.sheet.alphaInColour);
+    const Rgba c = Middle(added.pixels, added.sheet.gain);
+    Is(c, 80.0f / 255.0f, 40.0f / 255.0f, 20.0f / 255.0f);
+    CHECK(c[3] == 1.0f);
+    m.blendMode = nat::M3BlendMode::AlphaBlend;
+    const Sc2CornSheetBake over = BakeSc2CornSheet(m, {}, {}, images.Fetch());
+    CHECK_FALSE(over.sheet.alphaInColour);
+    Is(Middle(over.pixels, over.sheet.gain), 200.0f / 255.0f, 100.0f / 255.0f, 50.0f / 255.0f);
+    CHECK_THAT(Middle(over.pixels, 1.0f)[3], WithinAbs(0.4, kByte));
 }
 
 // A value a clip keys is taken as it is: 0 is off, where an unauthored 0 is 1.
+// The curve of the display is matched where most of a sheet's light is: its
+// shades weighed by themselves and by their coverage.
+TEST_CASE("SC2 sheet: its level is where its light is", "[corn][sc2corn][sheet]") {
+    Images images;
+    images.Paint("spark", 256, 4, [](u32 x, u32) {
+        return x < 64 ? std::array<u8, 4>{255, 128, 0, 255} : std::array<u8, 4>{51, 26, 0, 255};
+    });
+    images.Paint("half", 256, 4, [](u32 x, u32) {
+        return x < 64 ? std::array<u8, 4>{255, 255, 255, 0} : std::array<u8, 4>{255, 255, 255, 255};
+    });
+    const auto level = [&](const nat::M3Standard& m) {
+        return BakeSc2CornSheet(m, {}, {}, images.Fetch()).sheet.level;
+    };
+    nat::M3Standard m = Material(2);
+    m.diffuseLayer = LayerOf("spark");
+    // A quarter of it at 1 and the rest at 0.2.
+    CHECK_THAT(level(m), WithinAbs((1.0 + 3.0 * 0.04) / (1.0 + 3.0 * 0.2), 0.01));
+    // As a share of the brightest, however strong.
+    m.diffuseLayer->rgbMultiply.initValue = 4.0f;
+    CHECK_THAT(level(m), WithinAbs((1.0 + 3.0 * 0.04) / (1.0 + 3.0 * 0.2), 0.01));
+    // What the masks hide does not count.
+    m.diffuseLayer->rgbMultiply.initValue = 1.0f;
+    m.blendMode = nat::M3BlendMode::AlphaBlend;
+    m.alphaLayer1 = LayerOf("half", 2);
+    CHECK_THAT(level(m), WithinAbs(0.2, 0.01));
+    // One shade alone is its own.
+    images.Flat("flat", {90, 90, 90, 255});
+    m.diffuseLayer = LayerOf("flat");
+    m.alphaLayer1.reset();
+    CHECK_THAT(level(m), WithinAbs(90.0 / 255.0, 0.01));
+}
+
 TEST_CASE("SC2 gains: a layer keyed at nothing is off", "[corn][sc2corn][sheet]") {
     Images images;
     images.Flat("glow", {200, 100, 50, 255});
