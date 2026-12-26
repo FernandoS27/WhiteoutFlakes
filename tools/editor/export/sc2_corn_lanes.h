@@ -10,9 +10,16 @@
 //
 // - the emission rate times the emitter's bone visibility, which SC2 gates
 //   emission by and Warcraft III never samples for a CORN node;
-// - the squirt staircase, `S(t) + 0.25 + 0.5·t/duration`: S the bursts the
-//   playhead has crossed in this lap, while visible. `sc2.squirt_burst` decodes
-//   it: a falling fraction is a new lap or another sequence.
+// - the squirt staircase, `S(t) + f`: S the bursts the playhead has crossed in
+//   this lap, while visible, and f the way through it, 0.25 to 0.3 over its
+//   first tenth of a second and 0.3 to 0.75 over the rest. `sc2.squirt_burst`
+//   and `sc2.squirt_start` decode it: a falling fraction is a new lap or
+//   another sequence, one below 0.3 a lap that has just begun.
+//
+// The part of the visibility keyed on another timeline than the rate (a global
+// loop's blink under a sequence's rate) cannot ride its lane. It has a lane of
+// its own while one is left (`Sc2CornLanePlan::gates`), and the effect
+// multiplies.
 //
 // When a timeline has more animated floats than lanes, one lane carries its
 // CLOCK (`2s + t/duration`, as WoW's, §8 there) and the effect reads that
@@ -20,7 +27,8 @@
 //
 // A ribbon (`RIB_`, SC2_RIBBON_CORN_EXPORT_DESIGN.md §4.2) makes one lane of
 // its own instead of the rate: the gate `visible · (1 + active)`, under
-// `Sc2RibbonProperty::Active`.
+// `Sc2RibbonProperty::Active`. A trail lays while it is 2; a spline, which
+// ignores `active`, draws while it is not 0.
 //
 // Values are in the effect's units: lengths in sim units (one StarCraft II
 // unit), colours 0-1 as the document keeps them.
@@ -100,11 +108,21 @@ struct Sc2CornMadeSource {
     /// The value at @p t of staged clip @p clip, and the times it keys there.
     std::function<std::vector<f32>(u32 clip, f32 t)> at;
     std::function<void(u32 clip, std::vector<f32>& times)> times;
+    /// What it holds where no lane is left for it, and the note that says so;
+    /// empty for one the effect cannot do without.
+    std::vector<f32> held;
+    std::string dropped;
 };
 
 /// The property id of made source @p n: past every table's.
 constexpr Sc2CornProperty Sc2CornMadeProperty(u32 n) {
     return 0xFFFFF000u + n;
+}
+
+/// The made property of the emitter's visibility on its @p n-th timeline of
+/// its own.
+constexpr Sc2CornProperty Sc2CornVisible(u32 n) {
+    return Sc2CornMadeProperty(0x100u + n);
 }
 
 /// What the plan reads beside the staged document.
@@ -135,6 +153,10 @@ struct Sc2CornLanePlan {
     /// The channels to write, sampled at planning so that a `PARC` copy reads
     /// its source's keys before the source's channels go.
     std::vector<Sc2CornLaneKeys> channels;
+    /// The visibilities (0 or 1) that multiply the rate, or a ribbon's gate,
+    /// in the effect, and those that multiply a squirt's burst.
+    std::vector<Sc2CornProperty> gates;
+    std::vector<Sc2CornProperty> burstGates;
     /// Something could not be laned (a diagnostic; the node stays a helper).
     bool overflow = false;
     std::vector<std::string> notes;
@@ -157,9 +179,5 @@ void ApplySc2CornLanes(::whiteout::models::wem::Document& staged, u32 model, u32
 
 /// Staged (Warcraft III) units per sim unit: the game runs PopcornFX at 100 to one.
 inline constexpr f32 kSc2CornSimUnit = 100.0f;
-
-/// Whether @p property of a particle system keys a length (the staging
-/// scaled it by 100).
-bool Sc2CornIsLength(Sc2CornProperty property);
 
 } // namespace whiteout::flakes

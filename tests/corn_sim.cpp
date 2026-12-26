@@ -6,6 +6,7 @@
 #include <cornflakes/interface/binding/layer_program.hpp>
 #include <cornflakes/interface/core/arena.hpp>
 #include <cornflakes/interface/sim/effect_runtime.hpp>
+#include <cornflakes/interface/sim/scene_query.hpp>
 
 #include <algorithm>
 #include <atomic>
@@ -53,6 +54,7 @@ struct Effect::Impl {
     std::optional<cf::EffectAssetModel> model;
     std::unique_ptr<cf::EffectRuntime> runtime;
     cf::EffectFrameInputs inputs;
+    std::optional<cf::PlaneSceneQuery> ground;
     f32 age = 0.0f;
 };
 
@@ -147,6 +149,11 @@ void Effect::SetEmitterPosition(f32 x, f32 y, f32 z) {
     impl_->inputs.emitterL2W.m[0][3] = x;
     impl_->inputs.emitterL2W.m[1][3] = y;
     impl_->inputs.emitterL2W.m[2][3] = z;
+}
+
+void Effect::SetGround(f32 z) {
+    impl_->ground.emplace(z);
+    impl_->runtime->setSceneQuery(&*impl_->ground);
 }
 
 void Effect::SetAttribute(std::string_view name, const Lanes& value) {

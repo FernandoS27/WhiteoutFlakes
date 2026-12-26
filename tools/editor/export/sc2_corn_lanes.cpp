@@ -24,6 +24,8 @@ using R = wem::Sc2RibbonProperty;
 constexpr u32 kNone = 0xFFFFFFFFu;
 /// A step held up to this before the next value, on a linear lane.
 constexpr f32 kStepPair = 0.001f;
+/// The part of a lap the squirt staircase marks as its start.
+constexpr f32 kSquirtStart = 0.1f;
 
 u32 Sub(P p, u32 element = 0) {
     return wem::EmitterPropertySub(static_cast<u32>(p), element);
@@ -146,6 +148,11 @@ struct Source {
     /// The global loop it runs on, or `kNone` for the sequences.
     u32 timeline = kNone;
     bool step = false;
+    /// Given up where it finds no lane: a visibility, held visible.
+    bool optional = false;
+    /// What it holds once given up, where that is a value, and what is said.
+    std::vector<f32> held;
+    std::string dropped;
     std::function<std::vector<f32>(const wem::Clip&, f32)> at;
     std::function<void(const wem::Clip&, std::vector<f32>&)> times;
 };
@@ -181,7 +188,10 @@ u32 TimelineOf(const wem::Document& doc, u32 model, const ChannelRef& ch) {
 bool Read(P p, const wem::Sc2ParticleEmitterPayload& e) {
     using AF = ::whiteout::m3::ParticleAdditionalFlag;
     using PF = ::whiteout::m3::ParticleFlag;
+    using Shape = wem::Sc2EmitterShape;
     const auto wave = [&](const wem::Sc2Variation& v) { return v.type != wem::Sc2WaveCurve::None; };
+    const bool round = e.emitterShape == Shape::Sphere || e.emitterShape == Shape::Cylinder ||
+                       e.emitterShape == Shape::Disc || e.emitterShape == Shape::Spline;
     switch (p) {
     case P::InitialSpeedRandom:
         return Has(e.additionalFlags, AF::EmitSpeedRandomize);
@@ -195,9 +205,14 @@ bool Read(P p, const wem::Sc2ParticleEmitterPayload& e) {
     case P::ColorMidRandom:
     case P::ColorEndRandom:
         return e.colorRandomEnable != 0;
+    case P::ShapeOuter:
+        return e.emitterShape == Shape::Plane || e.emitterShape == Shape::Box || e.emitterShape == Shape::Cylinder;
     case P::ShapeInner:
+        return e.emitterShape == Shape::Box && Has(e.flags, PF::EmitShapeCutout);
+    case P::OuterRadius:
+        return round;
     case P::InnerRadius:
-        return Has(e.flags, PF::EmitShapeCutout);
+        return round && Has(e.flags, PF::EmitShapeCutout);
     case P::PitchAmplitude:
     case P::PitchFrequency:
         return wave(e.pitch);
@@ -461,6 +476,7 @@ public:
           kind_(doc.models[model].nodes.nodes[node].kind) {}
 
     Sc2CornLanePlan Run() {
+        GatherVisibility();
         if (kind_ == wem::NodeKind::Sc2RibbonEmitter)
             RunRibbon();
         else
@@ -552,30 +568,117 @@ private:
         plan_.reads[property] = read;
     }
 
-    /// The emitter's bone chain's visibility at @p t of @p clip: 0 once any of
-    /// them is off, stepped (`m3_model_adapter.cpp`'s hierarchical walk).
-    f32 Visible(const wem::Clip& clip, f32 t) const {
-        for (const ChannelRef& ref : visibility_)
-            if (SampleAt(clip, ref, t)[0] == 0.0f)
-                return 0.0f;
+    /// The visibilities of the emitter's bone chain keyed on one timeline.
+    struct Chain {
+        u32 timeline = kNone;
+        std::vector<ChannelRef> refs;
+    };
+
+    /// The part of the chain's visibility on @p timeline at @p t of @p clip: 0
+    /// once any of them is off, stepped (`m3_model_adapter.cpp`'s hierarchical
+    /// walk).
+    f32 Visible(u32 timeline, const wem::Clip& clip, f32 t) const {
+        for (const Chain& chain : chains_)
+            for (const ChannelRef& ref : chain.refs)
+                if (chain.timeline == timeline && SampleAt(clip, ref, t)[0] == 0.0f)
+                    return 0.0f;
         return 1.0f;
     }
 
+    /// The instants the visibility on @p timeline changes at, and just before.
+    void VisibleTimes(u32 timeline, const wem::Clip& clip, std::vector<f32>& times) const {
+        for (const Chain& chain : chains_)
+            for (const ChannelRef& ref : chain.refs)
+                if (chain.timeline == timeline)
+                    StepTimes(clip, ref, times);
+    }
+
+    static void StepTimes(const wem::Clip& clip, const ChannelRef& ref, std::vector<f32>& times) {
+        const wem::SubTrack* sub = KeysIn(clip, ref);
+        for (std::size_t k = 0; sub != nullptr && k < sub->times.size(); ++k) {
+            times.push_back(sub->times[k]);
+            times.push_back(std::max(sub->times[k] - kStepPair, 0.0f));
+        }
+    }
+
+    /// The chain from the emitter's own node up, the sequences' part first. A
+    /// node nothing keys counts once, here: one hidden at rest hides for good.
     void GatherVisibility() {
         const wem::Model& m = doc_.models[model_];
-        for (u32 n = m.nodes.nodes[node_].parent; n < m.nodes.size(); n = m.nodes.nodes[n].parent) {
-            if (const wem::AnimChannel* vis = ChannelFor(m, n, wem::Channel::Visibility, 0))
-                visibility_.push_back(RefOf(*vis));
-            if (visibility_.size() > 64)
-                break;
+        u32 depth = 0;
+        for (u32 n = node_; n < m.nodes.size() && depth < 256; n = m.nodes.nodes[n].parent, ++depth) {
+            const wem::AnimChannel* vis = ChannelFor(m, n, wem::Channel::Visibility, 0);
+            if (vis == nullptr)
+                continue;
+            const ChannelRef ref = RefOf(*vis);
+            const u32 timeline = TimelineOf(doc_, model_, ref);
+            if (const std::optional<f32> still = Still(ref, timeline)) {
+                hidden_ = hidden_ || *still == 0.0f;
+                continue;
+            }
+            auto chain = std::find_if(chains_.begin(), chains_.end(),
+                                      [&](const Chain& c) { return c.timeline == timeline; });
+            if (chain == chains_.end())
+                chain = chains_.insert(timeline == kNone ? chains_.begin() : chains_.end(), {timeline, {}});
+            chain->refs.push_back(ref);
+        }
+    }
+
+    /// The one value a single-float @p ref has all along @p timeline, or none
+    /// where it moves.
+    std::optional<f32> Still(const ChannelRef& ref, u32 timeline) const {
+        std::optional<f32> first;
+        for (const u32 c : ClipsOf(doc_, model_, timeline)) {
+            std::vector<f32> times;
+            TimesIn(doc_.clips[c], ref, times);
+            for (const f32 t : times) {
+                const f32 v = SampleAt(doc_.clips[c], ref, t)[0];
+                if (first && v != *first)
+                    return std::nullopt;
+                first = v;
+            }
+        }
+        return first ? first : std::optional<f32>(ref.fill[0]);
+    }
+
+    /// The timeline a source rides that is keyed by @p ref where that moves,
+    /// and by the visibility alone where it does not.
+    u32 TimelineWith(const std::optional<ChannelRef>& ref) const {
+        if (ref && !Still(*ref, TimelineOf(doc_, model_, *ref)))
+            return TimelineOf(doc_, model_, *ref);
+        return chains_.empty() ? kNone : chains_.front().timeline;
+    }
+
+    /// Into @p gates, a visibility of its own for each timeline but @p timeline.
+    void GateOthers(u32 timeline, std::vector<Sc2CornProperty>& gates) {
+        for (std::size_t n = 0; n < chains_.size(); ++n) {
+            const u32 own = chains_[n].timeline;
+            if (own == timeline)
+                continue;
+            const Sc2CornProperty property = Sc2CornVisible(static_cast<u32>(n));
+            gates.push_back(property);
+            if (plan_.reads.contains(property))
+                continue;
+            Sc2CornRead read;
+            read.value[0] = 1.0f;
+            Source s;
+            s.property = property;
+            s.timeline = own;
+            s.optional = true;
+            s.dropped = "its bone also hides on a timeline of its own that no lane is left for; it goes on while that "
+                        "hides it";
+            s.at = [this, own](const wem::Clip& clip, f32 t) { return std::vector<f32>{Visible(own, clip, t)}; };
+            s.times = [this, own](const wem::Clip& clip, std::vector<f32>& times) { VisibleTimes(own, clip, times); };
+            Consider(s, read);
+            plan_.reads[property] = read;
         }
     }
 
     /// A ribbon's gate, `visible · (1 + active)` on one lane (ribbon design
-    /// §4.2): 0 hides the strip, 1 draws it and lays nothing, 2 lays it. A
-    /// spline ignores `active`, so its gate is 0 or 2.
+    /// §4.2): a trail lays while it is 2 and is drawn whatever it is (its bone
+    /// hidden, what it laid lives out). A spline ignores `active`, so its gate
+    /// is 0 or 2, and 0 hides it.
     void AddGate(const wem::Sc2RibbonEmitterPayload& rib) {
-        GatherVisibility();
         const Sc2CornProperty property = Sub(R::Active);
         const bool spline = !rib.splinePoints.empty();
         const wem::AnimChannel* channel =
@@ -585,30 +688,33 @@ private:
             active = RefOf(*channel);
         const f32 rest = spline || rib.active.initValue != 0 ? 1.0f : 0.0f;
         Sc2CornRead read;
-        read.value[0] = 1.0f + rest;
+        read.value[0] = hidden_ ? 0.0f : 1.0f + rest;
         Source s;
         s.property = property;
-        s.timeline = active ? TimelineOf(doc_, model_, *active) : kNone;
+        s.timeline = TimelineWith(active);
+        if (active && TimelineOf(doc_, model_, *active) != s.timeline) {
+            // `active` stands still, so the visibility names the timeline.
+            const f32 on = *Still(*active, TimelineOf(doc_, model_, *active));
+            read.value[0] = hidden_ ? 0.0f : on != 0.0f ? 2.0f : 1.0f;
+            active.reset();
+        }
+        const f32 still = read.value[0];
+        const u32 timeline = s.timeline;
         // `SampleRefOverride(active) != 0`, as the viewer reads it.
-        s.at = [this, active, rest](const wem::Clip& clip, f32 t) {
-            const f32 on = active ? (SampleAt(clip, *active, t)[0] != 0.0f ? 1.0f : 0.0f) : rest;
-            return std::vector<f32>{Visible(clip, t) * (1.0f + on)};
+        s.at = [this, active, still, timeline](const wem::Clip& clip, f32 t) {
+            const f32 on = active ? (hidden_ ? 0.0f : SampleAt(clip, *active, t)[0] != 0.0f ? 2.0f : 1.0f) : still;
+            return std::vector<f32>{Visible(timeline, clip, t) * on};
         };
-        s.times = [this, active](const wem::Clip& clip, std::vector<f32>& times) {
-            std::vector<ChannelRef> steps = visibility_;
+        s.times = [this, active, timeline](const wem::Clip& clip, std::vector<f32>& times) {
+            VisibleTimes(timeline, clip, times);
             if (active)
-                steps.push_back(*active);
-            for (const ChannelRef& ref : steps) {
-                const wem::SubTrack* sub = KeysIn(clip, ref);
-                for (std::size_t k = 0; sub != nullptr && k < sub->times.size(); ++k) {
-                    times.push_back(sub->times[k]);
-                    times.push_back(std::max(sub->times[k] - kStepPair, 0.0f));
-                }
-            }
+                StepTimes(clip, *active, times);
         };
         s.step = false;
         Consider(s, read);
         plan_.reads[property] = read;
+        if (read.animated || read.value[0] > 0.0f)
+            GateOthers(timeline, plan_.gates);
     }
 
     /// A value the crossing made, as a property of its own.
@@ -623,6 +729,9 @@ private:
         s.timeline = made.timeline;
         s.at = [this, &made](const wem::Clip& clip, f32 t) { return made.at(IndexOf(clip), t); };
         s.times = [this, &made](const wem::Clip& clip, std::vector<f32>& times) { made.times(IndexOf(clip), times); };
+        s.optional = !made.held.empty();
+        s.held = made.held;
+        s.dropped = made.dropped;
         Consider(s, read);
         plan_.reads[made.property] = read;
     }
@@ -633,10 +742,7 @@ private:
 
     /// The rate times the bone chain's visibility, on one lane (§4.3).
     void AddRate(const wem::Sc2ParticleEmitterPayload& self) {
-        GatherVisibility();
         const Sc2CornProperty property = Sub(P::EmissionRate);
-        Sc2CornRead read;
-        read.value[0] = self.emissionRate.initValue;
         const wem::AnimChannel* channel =
             ChannelFor(doc_.models[model_], node_, wem::Channel::EmitterProperty, property);
         std::optional<ChannelRef> rate;
@@ -644,29 +750,33 @@ private:
             rate = RefOf(*channel);
         Source s;
         s.property = property;
-        s.timeline = rate ? TimelineOf(doc_, model_, *rate) : kNone;
-        const f32 constant = self.emissionRate.initValue;
-        s.at = [this, rate, constant](const wem::Clip& clip, f32 t) {
+        s.timeline = TimelineWith(rate);
+        f32 constant = self.emissionRate.initValue;
+        if (rate && TimelineOf(doc_, model_, *rate) != s.timeline) {
+            // The rate stands still, so the visibility names the timeline.
+            constant = *Still(*rate, TimelineOf(doc_, model_, *rate));
+            rate.reset();
+        }
+        Sc2CornRead read;
+        read.value[0] = hidden_ ? 0.0f : constant;
+        const u32 timeline = s.timeline;
+        s.at = [this, rate, constant, timeline](const wem::Clip& clip, f32 t) {
             const f32 r = rate ? SampleAt(clip, *rate, t)[0] : constant;
-            return std::vector<f32>{r * Visible(clip, t)};
+            return std::vector<f32>{hidden_ ? 0.0f : r * Visible(timeline, clip, t)};
         };
-        s.times = [this, rate](const wem::Clip& clip, std::vector<f32>& times) {
+        s.times = [this, rate, timeline](const wem::Clip& clip, std::vector<f32>& times) {
             if (rate)
                 TimesIn(clip, *rate, times);
-            for (const ChannelRef& vis : visibility_) {
-                const wem::SubTrack* sub = KeysIn(clip, vis);
-                for (std::size_t k = 0; sub != nullptr && k < sub->times.size(); ++k) {
-                    times.push_back(sub->times[k]);
-                    times.push_back(std::max(sub->times[k] - kStepPair, 0.0f));
-                }
-            }
+            VisibleTimes(timeline, clip, times);
         };
         s.step = false;
         Consider(s, read);
         plan_.reads[property] = read;
+        if (read.animated || read.value[0] > 0.0f)
+            GateOthers(timeline, plan_.gates);
     }
 
-    /// The squirt staircase (§4.3): `S(t) + 0.25 + 0.5·t/duration`.
+    /// The squirt staircase (§4.3): `S(t)` and the way through the lap.
     void AddSquirt() {
         const Sc2CornProperty property = Sub(P::SquirtAmount);
         Sc2CornRead read;
@@ -683,24 +793,32 @@ private:
                 break;
             }
         }
-        if (!any) {
+        if (!any || hidden_) {
             plan_.reads[property] = read;
             return;
         }
         Source s;
         s.property = property;
         s.timeline = global;
+        squirtTimeline_ = global;
         s.at = [this](const wem::Clip& clip, f32 t) { return std::vector<f32>{Staircase(clip, t)}; };
         s.times = [this](const wem::Clip& clip, std::vector<f32>& times) {
             for (const auto& [at, amount] : KeysOf(clip)) {
                 times.push_back(at);
                 times.push_back(std::max(at - kStepPair, 0.0f));
             }
+            times.push_back(StartOf(clip));
         };
         read.animated = true;
         read.value[0] = 0.25f;
         sources_.push_back(s);
         plan_.reads[property] = read;
+        GateOthers(global, plan_.burstGates);
+    }
+
+    /// The end of what counts as the start of a lap of @p clip.
+    static f32 StartOf(const wem::Clip& clip) {
+        return std::min(kSquirtStart, 0.5f * std::max(clip.duration, 0.0f));
     }
 
     /// The bursts of @p clip that count in a lap: positive, inside it, while
@@ -719,7 +837,7 @@ private:
                 continue;
             if (loops && duration > 0.0f && at >= duration - 0.0005f)
                 continue;
-            if (Visible(clip, at) == 0.0f)
+            if (Visible(squirtTimeline_, clip, at) == 0.0f)
                 continue;
             out.emplace_back(at, amount);
         }
@@ -731,8 +849,11 @@ private:
         for (const auto& [at, amount] : KeysOf(clip))
             if (at <= t)
                 sum += amount;
-        const f32 duration = clip.duration > 0.0f ? clip.duration : 1.0f;
-        return sum + 0.25f + 0.5f * std::clamp(t / duration, 0.0f, 1.0f);
+        const f32 duration = std::max(clip.duration, 0.0f);
+        const f32 start = StartOf(clip);
+        if (t < start)
+            return sum + 0.25f + 0.05f * std::max(t, 0.0f) / start;
+        return sum + 0.3f + (duration > start ? 0.45f * std::min((t - start) / (duration - start), 1.0f) : 0.0f);
     }
 
     /// A keyed property becomes a lane source when what it reads moves.
@@ -833,7 +954,36 @@ private:
         return singles <= singlesFree + kppc;
     }
 
+    /// Places every source, and where they do not fit, gives up the ones the
+    /// effect can do without, the last first.
     void Allocate() {
+        Sc2CornLanePlan unplaced = plan_;
+        for (;;) {
+            Place();
+            const auto spare =
+                std::find_if(sources_.rbegin(), sources_.rend(), [](const Source& s) { return s.optional; });
+            if (!plan_.overflow || spare == sources_.rend())
+                return;
+            const Sc2CornProperty property = spare->property;
+            if (spare->held.empty()) {
+                unplaced.reads.erase(property);
+                std::erase(unplaced.gates, property);
+                std::erase(unplaced.burstGates, property);
+            } else {
+                // It holds: a constant in the effect.
+                Sc2CornRead& read = unplaced.reads[property];
+                read.animated = false;
+                for (std::size_t c = 0; c < spare->held.size() && c < 4; ++c)
+                    read.value[c] = spare->held[c];
+            }
+            if (std::find(unplaced.notes.begin(), unplaced.notes.end(), spare->dropped) == unplaced.notes.end())
+                unplaced.notes.push_back(spare->dropped);
+            sources_.erase(std::next(spare).base());
+            plan_ = unplaced;
+        }
+    }
+
+    void Place() {
         std::vector<const Source*> live;
         for (const Source& s : sources_)
             live.push_back(&s);
@@ -1026,31 +1176,15 @@ private:
     const Sc2CornLaneInputs& inputs_;
     u32 owner_;
     wem::NodeKind kind_;
-    std::vector<ChannelRef> visibility_;
+    std::vector<Chain> chains_;
+    /// A bone of the chain is hidden at rest and never keyed.
+    bool hidden_ = false;
+    u32 squirtTimeline_ = kNone;
     std::vector<Source> sources_;
     Sc2CornLanePlan plan_;
 };
 
 } // namespace
-
-bool Sc2CornIsLength(Sc2CornProperty property) {
-    switch (PropertyOf(property)) {
-    case P::InitialSpeed:
-    case P::InitialSpeedRandom:
-    case P::SizeAnimation:
-    case P::ShapeOuter:
-    case P::ShapeInner:
-    case P::OuterRadius:
-    case P::InnerRadius:
-    case P::SizeRandomAnimation:
-    case P::SpeedAmplitude:
-    case P::SizeAmplitude:
-    case P::SplinePoint:
-        return true;
-    default:
-        return false;
-    }
-}
 
 Sc2CornLanePlan PlanSc2CornLanes(const wem::Document& staged, u32 model, u32 node,
                                  const Sc2CornLaneInputs& inputs) {

@@ -83,9 +83,9 @@ fs::path TempTree() {
     return dir;
 }
 
-/// A generated texture's pixels: one level, uncompressed, so nothing
-/// filters or quantises what the shader reads.
-::whiteout::textures::Texture GeneratedTexture(CornGeneratedTexture which) {
+} // namespace
+
+::whiteout::textures::Texture CornGeneratedPixels(CornGeneratedTexture which) {
     namespace tx = ::whiteout::textures;
     if (which == CornGeneratedTexture::CutoffLut) {
         // AlphaRemap reads (alpha, cursor) and takes R (`popcorn_ps_body`).
@@ -107,6 +107,31 @@ fs::path TempTree() {
                 p[3] = 255;
             }
         }
+        t.setSrgb(false);
+        return t;
+    }
+    if (const f32 gain = Sc2AlphaLutGain(which); gain > 0.0f) {
+        // A texel holds what its centre maps to, which the bilinear lookup then
+        // reads straight; the ends read whole, so a clear texel is exactly 0.
+        // The first one's reach is lost to that, and dense smoke is dozens of
+        // layers of a few steps each: 1024 wide it is a quarter of a step. The
+        // test on texel row y is y/255, where `Sc2AlphaLutCursor` lands.
+        const bool tested = which >= CornGeneratedTexture::Sc2AlphaTestLut;
+        const u32 width = tested ? 256 : 1024;
+        const u32 height = tested ? 256 : 4;
+        tx::Texture t = tx::Texture::create2D(tx::PixelFormat::RGBA8, width, height, 1);
+        const std::span<u8> px = t.data();
+        for (u32 y = 0; y < height; ++y)
+            for (u32 x = 0; x < width; ++x) {
+                const f32 u = x == 0          ? 0.0f
+                              : x + 1 == width ? 1.0f
+                                               : (static_cast<f32>(x) + 0.5f) / static_cast<f32>(width);
+                const f32 a = gain * u;
+                const bool passes = !tested || a * 255.0f + 1e-3f >= static_cast<f32>(y);
+                u8* p = px.data() + (static_cast<std::size_t>(y) * width + x) * 4;
+                p[0] = p[1] = p[2] = passes ? static_cast<u8>(std::lround(std::min(a, 1.0f) * 255.0f)) : 0;
+                p[3] = 255;
+            }
         t.setSrgb(false);
         return t;
     }
@@ -137,8 +162,6 @@ fs::path TempTree() {
     t.setSrgb(false);
     return t;
 }
-
-} // namespace
 
 std::vector<std::optional<std::string>> BuildM2CornBundles(const M2CornPlan& plan,
                                                            const CornBuildContext& context,
@@ -235,7 +258,7 @@ std::vector<std::optional<std::string>> BuildCornBundles(std::span<const CfxBund
     if (context.writeTexture) {
         for (const CornGeneratedTexture g : generated) {
             const fs::path file = context.outputDir / fxFolder / CornGeneratedName(g);
-            const EncodedTexture made = EncodeTextureAs(GeneratedTexture(g), ".dds");
+            const EncodedTexture made = EncodeTextureAs(CornGeneratedPixels(g), ".dds");
             std::error_code wec;
             fs::create_directories(file.parent_path(), wec);
             std::ofstream out(file, std::ios::binary);

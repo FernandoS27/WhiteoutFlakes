@@ -102,6 +102,8 @@ public:
         const RibbonType x = d_.ribbonType;
         side_ = x == RibbonType::Planar || (x == RibbonType::Billboard && velTangent_);
         noise_ = d_.HasNoise();
+        waves_ = !spline_ && std::any_of(std::begin(d_.waveTypes), std::end(d_.waveTypes),
+                                         [](u32 type) { return type != 0; });
         if (x == RibbonType::Cylinder || x == RibbonType::Star)
             Note("its tube is drawn as a strip facing the camera, as wide as the tube and textured as its faces seen "
                  "square on; its shading is not (§14 Q3)");
@@ -231,9 +233,11 @@ private:
 
     // --- the trail's Emitter ----------------------------------------------
 
-    /// `WriteHead` at this frame's clock, into `w_hp` (where), `w_hv` (its
+    /// `WriteHead` at the clock `w_vt`, into `w_hp` (where), `w_hv` (its
     /// launch), `w_hu` (its up), `w_hs` (its half-width keys), `w_hr` (its
-    /// twist keys), `w_hc0..2` (its colour stops) and `w_hl` (its life).
+    /// twist keys), `w_hc0..2` (its colour stops) and `w_hl` (its life). The
+    /// emitter runs it for its newest segment; under a launch that waves each
+    /// node runs it again, at the clock it was laid at.
     void WriteLaunch(Layer& L, Program& ev) {
         const std::string yaw = Plus(Comp(L, ev, R::InitialYaw), Wave(L, ev, rib::WaveChannel::Yaw, "w_vt"));
         const std::string pitch = Plus(Comp(L, ev, R::InitialPitch), Wave(L, ev, rib::WaveChannel::Pitch, "w_vt"));
@@ -318,12 +322,10 @@ private:
         in.Store("w_etl", "f32", "0.0");
         if (length_)
             in.Store("w_earc", "f32", "0.0");
-        if (preRoll)
+        if (preRoll || inherit_)
             in.Store("w_efirst", "f32", "1.0");
-        if (inherit_) {
-            in.Store("w_evt8", "f32", "0.0");
-            in.Store("w_evd8", "f32x3", "w_o0 - w_o0");
-        }
+        if (inherit_)
+            RingInit(in);
 
         ev.Let("w_running", "bool", "effect.isRunning()");
         ev.Line("self.kill(lnot(w_running));");
@@ -339,22 +341,28 @@ private:
         const std::string tailP = ev.Read("w_etp", "f32x3");
         const std::string tailV = ev.Read("w_etv", "f32x3");
         const std::string tailL = ev.Read("w_etl", "f32");
-        ev.Let("w_vt", "f32", ev.Read("w_evt", "f32") + " + w_dt");
+        if (preRoll || inherit_) {
+            ev.Let("w_first", "bool", ev.Read("w_efirst", "f32") + " > 0.5");
+            ev.Store("w_efirst", "f32", "0.0");
+        }
+        // `SimulateInit`: 33 ms blocks over the lifetime's peak, which the
+        // emitter's clock runs through before its first frame, and which take
+        // that frame's place.
+        const u32 blocks = preRoll ? static_cast<u32>(std::ceil(std::floor(r_.preRoll * 1000.0f) / 33.0f)) : 0u;
+        const std::string budget = F(static_cast<f32>(blocks) * 0.033f);
+        std::string span = "w_dt";
+        if (preRoll) {
+            ev.Let("w_span", "f32", "select(w_first, " + budget + ", w_dt)");
+            span = "w_span";
+        }
+        ev.Let("w_vt", "f32", ev.Read("w_evt", "f32") + " + " + span);
         ev.Store("w_evt", "f32", "w_vt");
-        ev.Let("w_g", "f32", Comp(L, ev, R::Active));
+        ev.Let("w_g", "f32", reads_.Gated(L, ev, Comp(L, ev, R::Active), r_.lanes.gates));
         ev.Let("w_ok", "bool", "w_g > 1.5");
 
         if (inherit_) {
-            // The emitter's travel over its last frames, the particle writer's
-            // smoothing (`PushParentVelocity`).
-            const std::string vt8 = ev.Read("w_evt8", "f32");
-            const std::string vd8 = ev.Read("w_evd8", "f32x3");
-            ev.Let("w_t8", "f32", vt8 + " * 0.875 + w_dt");
-            ev.Let("w_d8", "f32x3", vd8 + " * #f32x3(0.875, 0.875, 0.875) + (w_now - " + last + ")");
-            ev.Store("w_evt8", "f32", "w_t8");
-            ev.Store("w_evd8", "f32x3", "w_d8");
-            ev.Let("w_pvel", "f32x3", "select(w_t8 > 0.000001, w_d8 / w_t8.xxx, w_d8 - w_d8)");
-            Note("its inherited velocity is the emitter's travel smoothed per frame, not per sub-step");
+            Ring(ev, last);
+            Note(cfx::kSc2RingNote);
         }
         WriteLaunch(L, ev);
 
@@ -380,36 +388,23 @@ private:
                 Note("it lays nothing while it stands still, where StarCraft II piles segments up at its head");
         }
 
-        // The sub-steps' cap: one segment a step, at 60, 30 or 15 Hz.
-        ev.Let("w_acc0", "f32", "select(" + pass + ", " + acc + " + w_dt, " + acc + ")");
+        // The sub-steps' cap: one segment a step, at 60, 30 or 15 Hz, or one a
+        // block of the pre-roll.
+        ev.Let("w_acc0", "f32", "select(" + pass + ", " + acc + " + " + span + ", " + acc + ")");
+        const std::string cap = "max(floor(w_dt * select(w_dt < 0.016666668, 60.0, select(w_dt < 0.033333335, 30.0, "
+                                "15.0)) + 0.5), 1.0)";
         ev.Let("w_cap", "f32",
-               "max(floor(w_dt * select(w_dt < 0.016666668, 60.0, select(w_dt < 0.033333335, 30.0, 15.0)) + 0.5), "
-               "1.0)");
+               preRoll ? "select(w_first, " + F(static_cast<f32>(blocks)) + ", " + cap + ")" : cap);
         ev.Let("w_laps", "f32", "select(" + pass + ", min(floor(w_acc0 / w_per), w_cap), 0.0)");
-        ev.Store("w_eacc", "f32", "w_acc0 - w_laps * w_per");
+        ev.Store("w_eacc", "f32",
+                 preRoll ? std::string("select(w_first, w_acc0 - floor(w_acc0 / w_per) * w_per, w_acc0 - w_laps * w_per)")
+                         : std::string("w_acc0 - w_laps * w_per"));
         // A lapse samples the gate: lay while it is open, stop when not.
         ev.Let("w_on0", "bool", on + " > 0.5");
         ev.Let("w_lapsed", "bool", "w_laps > 0.5");
         ev.Let("w_lay", "f32", "select(w_ok, w_laps, 0.0)");
-        std::string segments = "w_lay";
-        std::string span = "w_dt";
-        std::string lapsed = "w_lapsed";
-        if (preRoll) {
-            // `SimulateInit`: the 33 ms blocks over the lifetime's peak, laid out
-            // across the budget as pre-aged segments.
-            const u32 blocks = static_cast<u32>(std::ceil(std::floor(r_.preRoll * 1000.0f) / 33.0f));
-            const f32 budget = static_cast<f32>(blocks) * 0.033f;
-            ev.Let("w_first", "bool", ev.Read("w_efirst", "f32") + " > 0.5");
-            ev.Let("w_pre", "f32", "select(w_first & w_ok, min(floor(" + F(budget) + " / w_per), " +
-                                       F(static_cast<f32>(blocks)) + "), 0.0)");
-            ev.Store("w_efirst", "f32", "0.0");
-            ev.Let("w_seg", "f32", "w_lay + w_pre");
-            segments = "w_seg";
-            ev.Let("w_span", "f32", "select(w_first, " + F(budget) + " + w_dt, w_dt)");
-            span = "w_span";
-            ev.Let("w_lapsed1", "bool", "w_lapsed | (w_pre > 0.5)");
-            lapsed = "w_lapsed1";
-        }
+        const std::string segments = "w_lay";
+        const std::string lapsed = "w_lapsed";
         ev.Let("w_on1", "bool", "select(" + lapsed + ", w_ok, w_on0)");
 
         // The old trail still lives behind the gap: a resume joins it
@@ -449,14 +444,19 @@ private:
         const std::string counts = "#f32x4(w_join, " + segments + ", w_head, w_n)";
         add("w_pn", "f32x4", counts, counts, 0);
         add("w_pp", "f32x3", "w_hp", "w_hp", 0);
-        add("w_pv", "f32x3", "w_hv", "w_hv", 0);
-        add("w_pu", "f32x3", "w_hu", "w_hu", 0);
-        add("w_ps", "f32x3", "w_hs", "w_hs", 0);
-        if (d_.ribbonType != RibbonType::Billboard)
-            add("w_pr", "f32x3", "w_hr", "w_hr", 0);
-        for (int n = 0; n < 3; ++n) {
-            const std::string c = "w_hc" + std::to_string(n);
-            add("w_pc" + std::to_string(n), "f32x4", c, c, 0);
+        if (waves_) {
+            if (inherit_)
+                add("w_pi", "f32x3", "w_pvel", "w_pvel", 0);
+        } else {
+            add("w_pv", "f32x3", "w_hv", "w_hv", 0);
+            add("w_pu", "f32x3", "w_hu", "w_hu", 0);
+            add("w_ps", "f32x3", "w_hs", "w_hs", 0);
+            if (d_.ribbonType != RibbonType::Billboard)
+                add("w_pr", "f32x3", "w_hr", "w_hr", 0);
+            for (int n = 0; n < 3; ++n) {
+                const std::string c = "w_hc" + std::to_string(n);
+                add("w_pc" + std::to_string(n), "f32x4", c, c, 0);
+            }
         }
         const std::string clock = "#f32x4(w_vt, w_hl, " + span + ", " + (length_ ? "w_per" : "0.0") + ")";
         add("w_pa", "f32x4", clock, clock, 0);
@@ -508,14 +508,19 @@ private:
         take("w_ik", "f32", "extractPayloadElementF1");
         take("w_in", "f32x4", "extractPayloadElementF4");
         take("w_ip", "f32x3", "extractPayloadElementF3");
-        take("w_iv", "f32x3", "extractPayloadElementF3");
-        take("w_iu", "f32x3", "extractPayloadElementF3");
-        take("w_is", "f32x3", "extractPayloadElementF3");
-        if (planar)
-            take("w_ir", "f32x3", "extractPayloadElementF3");
-        take("w_ic0", "f32x4", "extractPayloadElementF4");
-        take("w_ic1", "f32x4", "extractPayloadElementF4");
-        take("w_ic2", "f32x4", "extractPayloadElementF4");
+        if (waves_) {
+            if (inherit_)
+                take("w_pvel", "f32x3", "extractPayloadElementF3");
+        } else {
+            take("w_hv", "f32x3", "extractPayloadElementF3");
+            take("w_hu", "f32x3", "extractPayloadElementF3");
+            take("w_hs", "f32x3", "extractPayloadElementF3");
+            if (planar)
+                take("w_hr", "f32x3", "extractPayloadElementF3");
+            take("w_hc0", "f32x4", "extractPayloadElementF4");
+            take("w_hc1", "f32x4", "extractPayloadElementF4");
+            take("w_hc2", "f32x4", "extractPayloadElementF4");
+        }
         take("w_ia", "f32x4", "extractPayloadElementF4");
         take("w_itp", "f32x3", "extractPayloadElementF3");
         take("w_itv", "f32x3", "extractPayloadElementF3");
@@ -532,16 +537,21 @@ private:
         in.Let("w_si", "f32", "w_k - w_j");
         in.Let("w_sa", "f32", "w_ia.z * (1.0 - (w_si + 1.0) / max(w_ns, 1.0))");
         in.Let("w_a0", "f32", "select(w_tail, w_ia.x - w_itt.x, select(w_head | w_copy, 0.0, w_sa))");
+        if (waves_) {
+            in.Let("w_vt", "f32", "w_ia.x - select(w_tail, 0.0, w_a0)");
+            in.Let("w_now", "f32x3", "w_ip");
+            WriteLaunch(L, in);
+        }
         in.Let("w_p0", "f32x3", "select(w_tail, w_itp, w_ip)");
-        in.Let("w_v0", "f32x3", "select(w_tail, w_itv, w_iv)");
+        in.Let("w_v0", "f32x3", "select(w_tail, w_itv, w_hv)");
         in.Store("w_qp0", "f32x3", "w_p0");
         in.Store("w_qv0", "f32x3", "w_v0");
-        in.Store("w_qup", "f32x3", "w_iu");
-        in.Store("w_qsz", "f32x3", "select(w_hide, w_is - w_is, w_is)");
+        in.Store("w_qup", "f32x3", "w_hu");
+        in.Store("w_qsz", "f32x3", "select(w_hide, w_hs - w_hs, w_hs)");
         if (planar)
-            in.Store("w_qrot", "f32x3", "w_ir");
+            in.Store("w_qrot", "f32x3", "w_hr");
         for (int n = 0; n < 3; ++n) {
-            const std::string c = "w_ic" + std::to_string(n);
+            const std::string c = "w_hc" + std::to_string(n);
             in.Store("w_qc" + std::to_string(n), "f32x4",
                      "select(w_hide, #f32x4(" + c + ".x, " + c + ".y, " + c + ".z, 0.0), " + c + ")");
         }
@@ -712,7 +722,8 @@ private:
             }
         }
         ev.Store("Position", "f32x3", position);
-        Gate(L, ev);
+        // Its bone hidden, a trail stops laying and what it laid lives out.
+        ev.Store("Enabled", "bool", "true");
     }
 
     // --- the spline -------------------------------------------------------
@@ -908,12 +919,18 @@ private:
             ev.Let("w_team", "f32x4", "Wc3.Attributes.TeamColor");
             ev.Let("w_tc", "f32x3", "#f32x3(w_team.x, w_team.y, w_team.z)");
         }
-        const auto colour = [&](const Sc2CornSheet& s, f32 gain, const FoldKeys4& keys, bool team,
-                                const std::string& name, const std::string& tag) {
+        const auto colour = [&](const Sc2CornSheet& s, f32 gain, const FoldKeys4& keys,
+                                const std::vector<Sc2CornProperty>& gains, bool team, const std::string& name,
+                                const std::string& tag) {
             std::string rgb = s.vertexColour ? std::string("saturate(w_rgb)") : V3(1, 1, 1);
-            std::string a = s.vertexAlpha ? std::string("saturate(w_alpha)") : std::string("1.0");
+            std::string a = reads_.Times(L, ev, s.vertexAlpha ? "saturate(w_alpha)" : "1.0", r_.gains.alpha);
+            // Blend 7 fades its colour by the strip's alpha, never by the masks.
+            if (s.premultiplied && s.vertexAlpha)
+                rgb = "(" + rgb + " * saturate(w_alpha).xxx)";
             if (gain != 1.0f)
                 rgb = "(" + rgb + " * " + V3(gain, gain, gain) + ")";
+            if (!gains.empty())
+                rgb = "(" + rgb + " * (" + reads_.Times(L, ev, "1.0", gains) + ").xxx)";
             if (const std::string fold = foldOf(keys); !fold.empty()) {
                 rgb = "(" + rgb + " * #f32x3(" + fold + ".x, " + fold + ".y, " + fold + ".z))";
                 a = "(" + a + " * " + fold + ".w)";
@@ -925,29 +942,30 @@ private:
             ev.Store(name, "f32x4", "#f32x4(" + tag + "rgb.x, " + tag + "rgb.y, " + tag + "rgb.z, " + tag + "a)");
         };
         // Each sheet, and its team sheet where one is added over it.
-        const auto strip = [&](const Sc2RibbonSheet& sheet, Sc2CornTeam team, const std::string& name,
-                               const std::string& teamName, const std::string& tag) {
-            colour(sheet.look, sheet.look.gain, sheet.fold, team == Sc2CornTeam::Whole, name, tag);
+        const auto strip = [&](const Sc2RibbonSheet& sheet, const std::vector<Sc2CornProperty>& gains,
+                               Sc2CornTeam team, const std::string& name, const std::string& teamName,
+                               const std::string& tag) {
+            colour(sheet.look, sheet.look.gain, sheet.fold, gains, team == Sc2CornTeam::Whole, name, tag);
             if (team == Sc2CornTeam::Added)
-                colour(sheet.look, sheet.look.teamGain, sheet.teamFold.empty() ? sheet.fold : sheet.teamFold, true,
-                       teamName, tag + "t");
+                colour(sheet.look, sheet.look.teamGain, sheet.teamFold.empty() ? sheet.fold : sheet.teamFold, gains,
+                       true, teamName, tag + "t");
         };
-        strip(r_.sheet, Team(0), "Color", "w_tcolor0", "w_m0");
+        strip(r_.sheet, r_.gains.colour, Team(0), "Color", "w_tcolor0", "w_m0");
         if (r_.add)
-            strip(*r_.add, Team(1), "w_color1", "w_tcolor1", "w_m1");
+            strip(*r_.add, r_.gains.add, Team(1), "w_color1", "w_tcolor1", "w_m1");
         if (r_.far) {
-            strip(r_.far->sheet, FarTeam(0), "w_fcolor0", "w_ftcolor0", "w_f0");
+            strip(r_.far->sheet, r_.gains.colour, FarTeam(0), "w_fcolor0", "w_ftcolor0", "w_f0");
             if (r_.far->add)
-                strip(*r_.far->add, FarTeam(1), "w_fcolor1", "w_ftcolor1", "w_f1");
+                strip(*r_.far->add, r_.gains.add, FarTeam(1), "w_fcolor1", "w_ftcolor1", "w_f1");
         }
 
-        // U along the strip: V over the period, less the scroll.
+        // U along the strip: V less the scroll, over the period.
         const Sc2CornRead* scroll = r_.lanes.find(Sc2CornMadeProperty(kSc2RibbonScrollMade));
         const std::string shift = scroll != nullptr ? Made(L, ev, kSc2RibbonScrollMade) : std::string();
         const auto u = [&](const Sc2RibbonSheet& sheet, const std::string& name) {
-            std::string value = sheet.period == 1.0f ? along : along + " / " + F(sheet.period);
-            if (sheet.scrolls && !shift.empty())
-                value = value + " - " + shift;
+            std::string value = sheet.scrolls && !shift.empty() ? "(" + along + " - " + shift + ")" : along;
+            if (sheet.period != 1.0f)
+                value += " / " + F(sheet.period);
             ev.Store(name, "f32", value);
         };
         u(r_.sheet, "w_u");
@@ -958,15 +976,23 @@ private:
             if (r_.far->add)
                 u(*r_.far->add, "w_fu1");
         }
-        if (r_.sheet.look.alphaTest > 0.0f && !r_.generatedFolder.empty())
-            ev.Store("w_cursor", "f32", F(r_.sheet.look.alphaTest));
+        f32 test = 0.0f;
+        bool remaps = false;
+        for (const Sc2RibbonSheet* sheet : {&r_.sheet, r_.add ? &*r_.add : nullptr, r_.far ? &r_.far->sheet : nullptr,
+                                            r_.far && r_.far->add ? &*r_.far->add : nullptr})
+            if (sheet != nullptr && Remaps(sheet->look)) {
+                remaps = true;
+                test = std::max(test, sheet->look.alphaTest);
+            }
+        if (remaps)
+            ev.Store("w_cursor", "f32", F(Sc2AlphaLutCursor(test)));
     }
 
-    /// The gate: the strip draws while the emitter's bone shows.
+    /// A spline's gate: the strip draws while the emitter's bone shows.
     void Gate(Layer& L, Program& ev) {
         const Sc2CornRead* gate = r_.lanes.find(Sub(R::Active));
-        if (gate != nullptr && gate->animated) {
-            ev.Let("w_gv", "f32", Comp(L, ev, R::Active));
+        if (gate != nullptr && (gate->animated || !r_.lanes.gates.empty())) {
+            ev.Let("w_gv", "f32", reads_.Gated(L, ev, Comp(L, ev, R::Active), r_.lanes.gates));
             ev.Store("Enabled", "bool", "w_gv > 0.5");
         } else {
             ev.Store("Enabled", "bool", gate != nullptr && gate->value[0] <= 0.5f ? "false" : "true");
@@ -998,25 +1024,32 @@ private:
                           : TeamOf(w.add ? &*w.add : nullptr, w.addTexturePath, w.addTeamTexturePath);
     }
 
+    /// The renderer of @p s reads its alpha through a map: for what its masks
+    /// have past 1, or for its alpha test.
+    bool Remaps(const Sc2CornSheet& s) const {
+        return (s.alphaTest > 0.0f || s.alphaSteps != 0) && s.transparentType != "AdditiveNoAlpha" &&
+               !r_.generatedFolder.empty();
+    }
+
     void WriteRenderers() {
         Layer& L = node_;
         // What is added over the base draws after it, at the next DrawOrder.
         const u32 over = r_.drawOrder + 1;
         std::string list = "&w_r0";
-        WriteRenderer(r_.sheet, r_.texturePath, r_.sheet.look.transparentType, "w_r0", "Color", "w_u", true,
-                      r_.sheet.lit, r_.drawOrder);
+        WriteRenderer(r_.sheet, r_.texturePath, r_.normalPath, r_.sheet.look.transparentType, "w_r0", "Color", "w_u",
+                      r_.drawOrder);
         if (Team(0) == Sc2CornTeam::Added) {
-            WriteRenderer(r_.sheet, r_.teamTexturePath, r_.sheet.look.teamType, "w_r2", "w_tcolor0", "w_u", true,
-                          r_.sheet.lit, over);
+            WriteRenderer(r_.sheet, r_.teamTexturePath, r_.normalPath, r_.sheet.look.teamType, "w_r2", "w_tcolor0",
+                          "w_u", over);
             list += ", &w_r2";
         }
         if (r_.add) {
-            WriteRenderer(*r_.add, r_.addTexturePath, r_.add->look.transparentType, "w_r1", "w_color1", "w_u1", false,
-                          false, over);
+            WriteRenderer(*r_.add, r_.addTexturePath, {}, r_.add->look.transparentType, "w_r1", "w_color1", "w_u1",
+                          over);
             list += ", &w_r1";
             if (Team(1) == Sc2CornTeam::Added) {
-                WriteRenderer(*r_.add, r_.addTeamTexturePath, r_.add->look.teamType, "w_r3", "w_tcolor1", "w_u1", false,
-                              false, over);
+                WriteRenderer(*r_.add, r_.addTeamTexturePath, {}, r_.add->look.teamType, "w_r3", "w_tcolor1", "w_u1",
+                              over);
                 list += ", &w_r3";
             }
         }
@@ -1026,20 +1059,20 @@ private:
             const Sc2RibbonWall& w = *r_.far;
             const u32 back = r_.drawOrder >= kSc2RibbonFarOrders ? r_.drawOrder - kSc2RibbonFarOrders : 0;
             std::string far = "&w_r4";
-            WriteRenderer(w.sheet, w.texturePath, w.sheet.look.transparentType, "w_r4", "w_fcolor0", "w_fu0", true,
-                          w.sheet.lit, back);
+            WriteRenderer(w.sheet, w.texturePath, w.normalPath, w.sheet.look.transparentType, "w_r4", "w_fcolor0",
+                          "w_fu0", back);
             if (FarTeam(0) == Sc2CornTeam::Added) {
-                WriteRenderer(w.sheet, w.teamTexturePath, w.sheet.look.teamType, "w_r6", "w_ftcolor0", "w_fu0", true,
-                              w.sheet.lit, back + 1);
+                WriteRenderer(w.sheet, w.teamTexturePath, w.normalPath, w.sheet.look.teamType, "w_r6", "w_ftcolor0",
+                              "w_fu0", back + 1);
                 far += ", &w_r6";
             }
             if (w.add) {
-                WriteRenderer(*w.add, w.addTexturePath, w.add->look.transparentType, "w_r5", "w_fcolor1", "w_fu1",
-                              false, false, back + 1);
+                WriteRenderer(*w.add, w.addTexturePath, {}, w.add->look.transparentType, "w_r5", "w_fcolor1", "w_fu1",
+                              back + 1);
                 far += ", &w_r5";
                 if (FarTeam(1) == Sc2CornTeam::Added) {
-                    WriteRenderer(*w.add, w.addTeamTexturePath, w.add->look.teamType, "w_r7", "w_ftcolor1", "w_fu1",
-                                  false, false, back + 1);
+                    WriteRenderer(*w.add, w.addTeamTexturePath, {}, w.add->look.teamType, "w_r7", "w_ftcolor1",
+                                  "w_fu1", back + 1);
                     far += ", &w_r7";
                 }
             }
@@ -1049,17 +1082,17 @@ private:
         L.events = payload_.Root();
     }
 
-    void WriteRenderer(const Sc2RibbonSheet& sheet, const std::string& texture, const std::string& blend,
-                       const std::string& name, const std::string& colour, const std::string& u, bool first,
-                       bool lighted, u32 drawOrder) {
+    void WriteRenderer(const Sc2RibbonSheet& sheet, const std::string& texture, const std::string& normal,
+                       const std::string& blend, const std::string& name, const std::string& colour,
+                       const std::string& u, u32 drawOrder) {
         const Sc2CornSheet& s = sheet.look;
-        const bool cutoff = first && s.alphaTest > 0.0f && !r_.generatedFolder.empty();
-        if (first && s.alphaTest > 0.0f && !cutoff)
+        const bool remap = Remaps(s) && blend != "AdditiveNoAlpha";
+        if (s.alphaTest > 0.0f && r_.generatedFolder.empty())
             Note("its alpha test is not written: the export writes no textures");
         // The game lights a renderer whose `Lit` names a normal map; the
         // specular map is the diffuse-only ORM the particles take.
-        const bool lit = lighted && !r_.generatedFolder.empty();
-        if (lighted && !lit)
+        const bool lit = s.lit && !r_.generatedFolder.empty();
+        if (s.lit && !lit)
             Note("it is lit in StarCraft II; unlit here, the export writes no textures");
         renderers_.Open("renderer " + name + " : Ribbon");
         renderers_.Line("Transparent = true;");
@@ -1072,7 +1105,7 @@ private:
             renderers_.Line("Lit = true;");
         if (s.softness > 0.0f)
             renderers_.Line("SoftParticles = true;");
-        if (cutoff)
+        if (remap)
             renderers_.Line("AlphaRemap = true;");
         renderers_.Line(std::string("BillboardingMode = ") + (side_ ? "SideAxisAligned" : "ViewPos") + ";");
         if (!blend.empty())
@@ -1080,15 +1113,15 @@ private:
         if (!texture.empty())
             renderers_.Line("Diffuse.DiffuseMap = \"" + texture + "\";");
         if (lit) {
-            renderers_.Line(std::string("Lit.NormalMap = \"") + kWc3LitNormalMap + "\";");
+            renderers_.Line("Lit.NormalMap = \"" + (normal.empty() ? kWc3LitNormalMap : normal) + "\";");
             renderers_.Line(std::string("Lit.SpecularMap = \"") + kWc3LitOrmMap + "\";");
         }
         if (s.softness > 0.0f)
             renderers_.Line("SoftParticles.SoftnessDistance = " + F(s.softness) + ";");
-        if (cutoff) {
-            Generated(CornGeneratedTexture::CutoffLut);
-            renderers_.Line("AlphaRemap.AlphaMap = \"" + r_.generatedFolder + "/" +
-                            CornGeneratedName(CornGeneratedTexture::CutoffLut) + "\";");
+        if (remap) {
+            const CornGeneratedTexture map = Sc2AlphaLutFor(s.alphaSteps, s.alphaTest > 0.0f);
+            Generated(map);
+            renderers_.Line("AlphaRemap.AlphaMap = \"" + r_.generatedFolder + "/" + CornGeneratedName(map) + "\";");
         }
         if (drawOrder != 0)
             renderers_.Line("DrawOrder = " + std::to_string(drawOrder) + ";");
@@ -1105,7 +1138,7 @@ private:
         bind += "    \"" + u + "\" -> TextureU;\n";
         if (side_)
             bind += "    \"w_axis\" -> Axis;\n";
-        if (cutoff)
+        if (remap)
             bind += "    \"w_cursor\" -> Cursor;\n";
         node_.bind += bind + "}\n";
     }
@@ -1201,6 +1234,8 @@ private:
     bool side_ = false;
     bool noise_ = false;
     bool inherit_ = false;
+    /// The launch waves with the clock, so a node works out its own.
+    bool waves_ = false;
     Layer emit_;
     Layer node_;
     Payload payload_;

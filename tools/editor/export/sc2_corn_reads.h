@@ -14,6 +14,7 @@
 #include <algorithm>
 #include <set>
 #include <string>
+#include <vector>
 
 namespace whiteout::flakes::cfx {
 
@@ -86,10 +87,62 @@ public:
                Comp(L, p, property, 2) + ")";
     }
 
+    /// @p value times each of @p factors.
+    std::string Times(Layer& L, Program& p, const std::string& value, const std::vector<Sc2CornProperty>& factors) {
+        std::string out = value;
+        for (const Sc2CornProperty factor : factors)
+            out += " * " + Comp(L, p, factor);
+        return out;
+    }
+
+    /// @p value while every visibility of @p gates shows the emitter, else 0.
+    std::string Gated(Layer& L, Program& p, const std::string& value, const std::vector<Sc2CornProperty>& gates) {
+        std::string out = value;
+        for (const Sc2CornProperty gate : gates)
+            out += " * select(" + Comp(L, p, gate) + " > 0.5, 1.0, 0.0)";
+        return gates.empty() ? out : "(" + out + ")";
+    }
+
 private:
     const Sc2CornLanePlan& lanes_;
     CfxWriter& samplers_;
     std::set<std::string> curves_;
 };
+
+/// The emitter's velocity an element inherits (`PushParentVelocity`): its
+/// travel over StarCraft II's last eight steps, over their time. A step is a
+/// frame here, or the frames that make a sixtieth of a second. `RingInit` arms
+/// the emitter layer's @p in; `Ring` pushes the frame and leaves `w_pvel`. The
+/// layer has `w_now`, `w_dt` and `w_first`, its first frame, which steps nothing.
+inline constexpr int kSc2RingSteps = 8;
+
+inline void RingInit(Program& in) {
+    in.Let("w_z4", "f32x4", "#f32x4(w_o0.x - w_o0.x, w_o0.x - w_o0.x, w_o0.x - w_o0.x, w_o0.x - w_o0.x)");
+    in.Store("w_era", "f32x4", "w_z4");
+    for (int k = 0; k < kSc2RingSteps; ++k)
+        in.Store("w_er" + std::to_string(k), "f32x4", "w_z4");
+}
+
+inline void Ring(Program& ev, const std::string& last) {
+    const std::string open = ev.Read("w_era", "f32x4");
+    std::string steps[kSc2RingSteps];
+    for (int k = 0; k < kSc2RingSteps; ++k)
+        steps[k] = ev.Read("w_er" + std::to_string(k), "f32x4");
+    ev.Let("w_rm", "f32x3", "w_now - " + last);
+    ev.Let("w_ro", "f32x4", "select(w_first, " + open + ", " + open + " + #f32x4(w_rm.x, w_rm.y, w_rm.z, w_dt))");
+    ev.Let("w_rtap", "bool", "w_ro.w > 0.016");
+    ev.Store("w_era", "f32x4", "select(w_rtap, w_ro - w_ro, w_ro)");
+    std::string kept = steps[0];
+    for (int k = 1; k + 1 < kSc2RingSteps; ++k)
+        kept += " + " + steps[k];
+    ev.Let("w_rs", "f32x4", kept + " + select(w_rtap, w_ro, " + steps[kSc2RingSteps - 1] + ")");
+    for (int k = kSc2RingSteps - 1; k > 0; --k)
+        ev.Store("w_er" + std::to_string(k), "f32x4", "select(w_rtap, " + steps[k - 1] + ", " + steps[k] + ")");
+    ev.Store("w_er0", "f32x4", "select(w_rtap, w_ro, " + steps[0] + ")");
+    ev.Let("w_pvel", "f32x3", "#f32x3(w_rs.x, w_rs.y, w_rs.z) / max(w_rs.w, 0.000001).xxx");
+}
+
+inline constexpr const char* kSc2RingNote = "it inherits the whole of its emitter's speed, where StarCraft II loses "
+                                            "about half of it near 60 frames a second";
 
 } // namespace whiteout::flakes::cfx

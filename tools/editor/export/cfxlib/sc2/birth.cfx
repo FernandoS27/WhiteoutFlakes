@@ -107,6 +107,64 @@ namespace sc2 {
         #f32x3(p_r * radians.cos(w_th), p_r * radians.sin(w_th), 0.0)
     }
 
+    /// A row of a table of @p p_n, drawn, as the key its curves hold it at.
+    fn table_row(p_n: f32) -> f32 {
+        let w_u : f32 = rand(0.0, 1.0);
+        min(floor(w_u * p_n), p_n - 1.0) / max(p_n - 1.0, 1.0)
+    }
+
+    /// A point of the triangle at @p p_c with the edges @p p_e1 and @p p_e2,
+    /// the far half of the square folded back (`SampleMeshSurface`).
+    fn on_triangle(p_c: f32x3, p_e1: f32x3, p_e2: f32x3) -> f32x3 {
+        let w_u : f32 = rand(0.0, 1.0);
+        let w_v : f32 = rand(0.0, 1.0);
+        let w_far : bool = w_u + w_v > 1.0;
+        let w_a : f32 = select(w_far, 1.0 - w_u, w_u);
+        let w_b : f32 = select(w_far, 1.0 - w_v, w_v);
+        p_c + p_e1 * w_a.xxx + p_e2 * w_b.xxx
+    }
+
+    /// The winding's normal, +Z for a triangle with no area.
+    fn face_normal(p_e1: f32x3, p_e2: f32x3) -> f32x3 {
+        let w_n : f32x3 = cross(p_e1, p_e2);
+        let w_l : f32 = sqrt(dot(w_n, w_n));
+        let w_lg : f32 = max(w_l, 0.000000000001);
+        select(w_l > 0.0, w_n / w_lg.xxx, #f32x3(0.0, 0.0, 1.0))
+    }
+
+    /// A point at @p p_r about a spline segment's point at @p p_t: the ring laid
+    /// on the tangent's frame about world z, or on the axes where the tangent
+    /// runs vertical (`SplineShapeAt`).
+    fn on_spline(p_c0: f32x3, p_c1: f32x3, p_c2: f32x3, p_c3: f32x3, p_t: f32, p_r: f32) -> f32x3 {
+        let w_u : f32 = 1.0 - p_t;
+        let w_0 : f32 = w_u * w_u * w_u;
+        let w_1 : f32 = 3.0 * p_t * w_u * w_u;
+        let w_2 : f32 = 3.0 * p_t * p_t * w_u;
+        let w_3 : f32 = p_t * p_t * p_t;
+        let w_at : f32x3 = p_c0 * w_0.xxx + p_c1 * w_1.xxx + p_c2 * w_2.xxx + p_c3 * w_3.xxx;
+        let w_da : f32 = w_u * w_u;
+        let w_db : f32 = 2.0 * w_u * p_t;
+        let w_dc : f32 = p_t * p_t;
+        let w_d : f32x3 = (p_c1 - p_c0) * w_da.xxx + (p_c2 - p_c1) * w_db.xxx + (p_c3 - p_c2) * w_dc.xxx;
+        let w_l : f32 = max(sqrt(dot(w_d, w_d)), 0.000000000001);
+        let w_x : f32 = w_d.x / w_l;
+        let w_y : f32 = w_d.y / w_l;
+        let w_z : f32 = w_d.z / w_l;
+        let w_flat : f32 = w_x * w_x + w_y * w_y;
+        let w_f : f32 = max(sqrt(w_flat), 0.000000000001);
+        // Vertical, or no tangent at all: 0.999 either way, the shipped cut.
+        let w_own : bool = (abs(w_z) <= 0.999) & (w_flat > 0.0);
+        let w_v : f32 = rand(0.0, 1.0);
+        let w_az : f32 = w_v * 6.2831855;
+        let w_ca : f32 = p_r * radians.cos(w_az);
+        let w_sa : f32 = p_r * radians.sin(w_az);
+        let w_down : f32 = select(w_z < -0.999, -1.0, 1.0);
+        let w_ringx : f32 = select(w_own, (w_ca * w_y - w_sa * w_z * w_x) / w_f, w_ca);
+        let w_ringy : f32 = select(w_own, (0.0 - w_ca * w_x - w_sa * w_z * w_y) / w_f, w_sa * w_down);
+        let w_ringz : f32 = select(w_own, w_sa * w_f, 0.0);
+        w_at + #f32x3(w_ringx, w_ringy, w_ringz)
+    }
+
     // --- The velocity's direction (`SampleSpawnVelocity`).
 
     /// The cone: yaw and pitch in degrees, the two spreads in radians, each

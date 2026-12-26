@@ -58,6 +58,8 @@ public:
     void SetEye(f32 x, f32 y, f32 z);
     /// The camera at @p eye looking at @p target, +Z up; not straight up or down.
     void LookAt(const std::array<f32, 3>& eye, const std::array<f32, 3>& target);
+    /// The ground `scene.intersect` hits, level at @p z sim units; none until set.
+    void SetGround(f32 z);
     /// A `Game.*` attribute, by its effect name (`Game.Scale`).
     void SetAttribute(std::string_view name, const Lanes& value);
     /// `effect.isRunning()`: false once the game retires the instance.

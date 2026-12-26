@@ -15,12 +15,27 @@
 
 #include <whiteout/models/wem/diagnostics.h>
 #include <whiteout/models/wem/document.h>
+#include <whiteout/models/wem/nodes/emitters.h>
 
 namespace whiteout::flakes {
+
+namespace renderer::effects {
+struct Sc2ParticleEmitterConfig;
+struct Sc2RibbonEmitterConfig;
+}
 
 namespace io {
 class IContentProvider;
 }
+
+/// The static fields of a `PAR_` or `RIB_` staged for Warcraft III (every length
+/// ×100) as the M3 adapter reads them off the file (`GetSc2ParticleConfigs`,
+/// `GetSc2RibbonConfigs`): in StarCraft II's units. The scene's own are left at
+/// their defaults: the material, the bones, the squirts, the pre-roll.
+renderer::effects::Sc2ParticleEmitterConfig
+Sc2CornConfig(const ::whiteout::models::wem::Sc2ParticleEmitterPayload& staged);
+renderer::effects::Sc2RibbonEmitterConfig
+Sc2CornConfig(const ::whiteout::models::wem::Sc2RibbonEmitterPayload& staged);
 
 /// The `crossParticles` hook's StarCraft II half. @p source is the document
 /// before staging: its squirt keys are read there, before the export restated

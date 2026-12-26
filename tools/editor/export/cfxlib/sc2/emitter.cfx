@@ -3,21 +3,28 @@
 //
 // `ComputeEmitCount`: `max(0, rate·dt + burst)`, the LOD multiplier 1 (the
 // viewer's quality 4). The burst is the squirt keys the playhead crossed, which
-// ride one lane as a staircase: `S(t) + 0.25 + 0.5·t/duration`, S the bursts
-// crossed in this lap.
+// ride one lane as a staircase: `S(t) + f`, S the bursts crossed in this lap and
+// f how far through it: 0.25 to 0.3 over its first tenth of a second, 0.3 to
+// 0.75 over the rest.
 
 namespace sc2 {
 
+    /// The bursts an effect that starts on @p p_lane owes: what has gone off
+    /// where its lap has just begun, nothing further into it.
+    fn squirt_start(p_lane: f32) -> f32 {
+        let w_n : f32 = floor(p_lane);
+        select(p_lane - w_n < 0.3, max(w_n, 0.0), 0.0)
+    }
+
     /// The bursts the staircase owes since @p p_prev: the whole count where the
-    /// lap restarted (the fraction fell: a wrap, or another sequence) or on the
-    /// first frame (@p p_prev below 0), the step otherwise.
+    /// lap restarted (the fraction fell: a wrap, or another sequence), the step
+    /// otherwise.
     fn squirt_burst(p_lane: f32, p_prev: f32) -> f32 {
         let w_n : f32 = floor(p_lane);
         let w_f : f32 = p_lane - w_n;
         let w_pn : f32 = floor(p_prev);
         let w_pf : f32 = p_prev - w_pn;
-        let w_restart : bool = (p_prev < 0.0) | (w_f < w_pf - 0.0001);
-        select(w_restart, max(w_n, 0.0), max(w_n - w_pn, 0.0))
+        select(w_f < w_pf - 0.0001, max(w_n, 0.0), max(w_n - w_pn, 0.0))
     }
 
     /// What `generate` takes this frame.

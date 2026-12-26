@@ -14,6 +14,7 @@
 
 #include <whiteout/models/wem/diagnostics.h>
 #include <whiteout/models/wem/document.h>
+#include <whiteout/textures/texture.h>
 
 #include <filesystem>
 #include <functional>
@@ -26,6 +27,10 @@ namespace whiteout::flakes {
 
 /// `cornsyrup <version>`: which CornSyrup a build's report says it ran.
 std::string CornSyrupName();
+
+/// A generated texture's pixels: one level, uncompressed, so nothing filters or
+/// quantises what the shader reads.
+::whiteout::textures::Texture CornGeneratedPixels(CornGeneratedTexture which);
 
 /// Builds the bundle folder @p bundle into @p pkb; empty when it built,
 /// otherwise why not. Its imports resolve as cornsyrup.exe's do, from the

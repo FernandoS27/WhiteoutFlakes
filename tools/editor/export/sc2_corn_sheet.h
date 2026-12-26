@@ -12,7 +12,8 @@
 // in gamma, U1). The particle's own colour rides the vertex colour, which SC2
 // multiplies in after everything else; an emissive gain past 1 is divided out
 // of the sheet and handed to the vertex colour (@ref Sc2CornSheet::gain). The
-// player's colour splits off (@ref Sc2CornTeam).
+// player's colour splits off (@ref Sc2CornTeam), and so do the emissives where
+// they move or are lit apart from the colour (@ref Sc2SheetPlan).
 //
 // Pure: textures in, a sheet out.
 // ============================================================================
@@ -56,6 +57,36 @@ enum class Sc2CornTeam : u8 {
     Added,
 };
 
+/// The layers the unlit half reads, in the order a bake takes them.
+enum class Sc2SheetLayer : u8 { Diffuse, Decal, Emissive1, Emissive2, Alpha1, Alpha2, Count };
+inline constexpr std::size_t kSc2SheetLayers = static_cast<std::size_t>(Sc2SheetLayer::Count);
+
+/// A layer's keyed values where the bake takes it, at face value: a keyed 0 is
+/// 0. Empty where nothing keys it, which reads the rest by the viewer's rules.
+struct Sc2LayerPose {
+    std::optional<f32> multiply;
+    std::optional<f32> add;
+    std::optional<f32> mapAlpha;
+    std::optional<std::array<f32, 4>> colour;
+};
+
+/// How a material goes into sheets (`PlanSc2Material`).
+struct Sc2SheetPlan {
+    std::array<Sc2LayerPose, kSc2SheetLayers> pose;
+    /// The colour layers of the sheet, and those of a second one, drawn unlit
+    /// and additively over it in the same coverage; none, one sheet holds all.
+    std::array<bool, 4> base{true, true, true, true};
+    std::array<bool, 4> add{};
+    /// SC2 lights the first sheet.
+    bool lit = false;
+    /// Something moves the alpha under the masks beside the vertex alpha.
+    bool alphaMoves = false;
+
+    bool split() const {
+        return add[0] || add[1] || add[2] || add[3];
+    }
+};
+
 /// How a particle reads its sheet, and what the sheet leaves to the effect.
 struct Sc2CornSheet {
     /// The atlas, `columns × rows ≥ frames × variants`; cell `f·variants + v`.
@@ -83,8 +114,15 @@ struct Sc2CornSheet {
     bool premultiplied = false;
     /// `b_useDepthBlend`'s falloff, sim units; 0 for none.
     f32 softness = 0.0f;
-    /// The alpha test's reference, 0-1; 0 for none.
+    /// The alpha test's reference, 0-1; 0 for none, or cut into a sheet whose
+    /// blend does not weigh the alpha.
     f32 alphaTest = 0.0f;
+    /// The masks go past 1, which a fading vertex alpha brings back: the
+    /// sheet's alpha was divided by `2^alphaSteps`, and the renderer's alpha
+    /// map gives it back after the vertex alpha, clamped as the ROP clamps it.
+    u32 alphaSteps = 0;
+    /// SC2 lights it.
+    bool lit = false;
     /// `ClampOutput`: SC2 saturates after the vertex colour.
     bool clampOutput = false;
     /// The material's render priority (`DrawOrder` groups by it).
@@ -108,11 +146,19 @@ struct Sc2CornSheetBake {
     Sc2CornSheet sheet;
     /// The team sheet, laid out as the sheet, for `Sc2CornTeam::Added`.
     std::optional<::whiteout::textures::Texture> teamPixels;
+    /// The added sheet of a split plan, laid out as the first, and its team's.
+    std::optional<::whiteout::textures::Texture> addPixels;
+    std::optional<Sc2CornSheet> add;
+    std::optional<::whiteout::textures::Texture> addTeamPixels;
+    /// The normal map of a lit sheet, laid out as it: x red, y green. None
+    /// where the material has none.
+    std::optional<::whiteout::textures::Texture> normalPixels;
 };
 
 /// Bakes @p material for a particle with @p flipbook.
 Sc2CornSheetBake BakeSc2CornSheet(const ::whiteout::models::wem::native::M3Standard& material,
-                                  const Sc2CornFlipbook& flipbook, const Sc2CornTextureFetch& fetch);
+                                  const Sc2CornFlipbook& flipbook, const Sc2SheetPlan& plan,
+                                  const Sc2CornTextureFetch& fetch);
 
 // ============================================================================
 // A ribbon's material, laid along its strip (SC2_RIBBON_CORN_EXPORT_DESIGN.md
@@ -122,10 +168,6 @@ Sc2CornSheetBake BakeSc2CornSheet(const ::whiteout::models::wem::native::M3Stand
 // along, and `TextureU = along / period − shift` reads it, the shift being a
 // scroll's offset along the strip.
 // ============================================================================
-
-/// The layers the unlit half reads, in the order a ribbon's bake takes them.
-enum class Sc2RibbonLayer : u8 { Diffuse, Decal, Emissive1, Emissive2, Alpha1, Alpha2, Count };
-inline constexpr std::size_t kSc2RibbonLayers = static_cast<std::size_t>(Sc2RibbonLayer::Count);
 
 /// What a layer's `uvOffset` does to the strip.
 struct Sc2RibbonLayerScroll {
@@ -139,14 +181,14 @@ struct Sc2RibbonLayerScroll {
     Vector2f rest{0.0f, 0.0f};
 };
 
-/// Each layer's scroll, by @ref Sc2RibbonLayer.
-std::array<Sc2RibbonLayerScroll, kSc2RibbonLayers>
+/// Each layer's scroll, by @ref Sc2SheetLayer.
+std::array<Sc2RibbonLayerScroll, kSc2SheetLayers>
 Sc2RibbonLayerScrolls(const ::whiteout::models::wem::native::M3Standard& material);
 
 /// One sheet of a ribbon, and how the strip reads it.
 struct Sc2RibbonSheet {
-    /// The blend, the gain past 1, the vertex colour, the softness and the
-    /// alpha test, as a particle's (its atlas stays 1×1).
+    /// The blend, the gain past 1, the vertex colour, the lighting, the
+    /// softness and the alpha test, as a particle's (its atlas stays 1×1).
     Sc2CornSheet look;
     /// The strip coordinate the sheet spans along.
     f32 period = 1.0f;
@@ -154,8 +196,6 @@ struct Sc2RibbonSheet {
     bool repeat = false;
     /// It slides by the scroll lane.
     bool scrolls = false;
-    /// SC2 lights it (its material is not Unshaded): the strip goes out `Lit`.
-    bool lit = false;
     /// What the strip multiplies its colour and alpha by at `along = k / (n − 1)`:
     /// the along half of a still layer the sheet keeps only across (§8.3).
     /// Empty when none.
@@ -168,13 +208,15 @@ struct Sc2RibbonSheet {
 struct Sc2RibbonSheetBake {
     std::optional<::whiteout::textures::Texture> pixels;
     Sc2RibbonSheet sheet;
-    /// The scrolling half of a still colour beside a scrolling emissive, drawn
-    /// additively over the still one (§8.3); none otherwise.
+    /// The added sheet: a split plan's, or the emissives of a strip where they
+    /// scroll and the colour holds, or the other way round (§8.3).
     std::optional<::whiteout::textures::Texture> addPixels;
     std::optional<Sc2RibbonSheet> add;
     /// Each one's team sheet, for `Sc2CornTeam::Added`.
     std::optional<::whiteout::textures::Texture> teamPixels;
     std::optional<::whiteout::textures::Texture> addTeamPixels;
+    /// The normal map of a lit strip that holds still, laid out as its sheet.
+    std::optional<::whiteout::textures::Texture> normalPixels;
     /// A see-through tube's far wall, which shows behind the near one: the same
     /// sheets baked from the faces behind. Null for a flat strip or an opaque tube.
     std::unique_ptr<Sc2RibbonSheetBake> far;
@@ -186,7 +228,7 @@ struct Sc2RibbonSheetBake {
 /// square on to one of them sees, and a see-through tube's far wall beside
 /// them; 0 for a flat strip.
 Sc2RibbonSheetBake BakeSc2RibbonSheet(const ::whiteout::models::wem::native::M3Standard& material,
-                                      const std::array<bool, kSc2RibbonLayers>& scrolling, u32 ring,
-                                      const Sc2CornTextureFetch& fetch);
+                                      const Sc2SheetPlan& plan, const std::array<bool, kSc2SheetLayers>& scrolling,
+                                      u32 ring, const Sc2CornTextureFetch& fetch);
 
 } // namespace whiteout::flakes

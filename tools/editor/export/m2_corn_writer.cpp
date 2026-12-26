@@ -194,6 +194,17 @@ const char* CornGeneratedName(CornGeneratedTexture texture) {
                                              static_cast<usize>(CornGeneratedTexture::D3AlphaLut) + 1);
     if (texture >= CornGeneratedTexture::D3AlphaLut && texture <= CornGeneratedTexture::D3AlphaLutLast)
         return kD3Alpha[static_cast<usize>(texture) - static_cast<usize>(CornGeneratedTexture::D3AlphaLut)];
+    static constexpr const char* kSc2Alpha[] = {
+        "sc2_alpha.dds",          "sc2_alpha_x2.dds",        "sc2_alpha_x4.dds",
+        "sc2_alpha_x8.dds",       "sc2_alpha_x16.dds",       "sc2_alpha_x32.dds",
+        "sc2_alpha_x64.dds",      "sc2_alpha_x128.dds",      "sc2_alpha_x256.dds",
+        "sc2_alpha_test.dds",     "sc2_alpha_test_x2.dds",   "sc2_alpha_test_x4.dds",
+        "sc2_alpha_test_x8.dds",  "sc2_alpha_test_x16.dds",  "sc2_alpha_test_x32.dds",
+        "sc2_alpha_test_x64.dds", "sc2_alpha_test_x128.dds", "sc2_alpha_test_x256.dds"};
+    static_assert(std::size(kSc2Alpha) == static_cast<usize>(CornGeneratedTexture::Sc2AlphaLutLast) -
+                                              static_cast<usize>(CornGeneratedTexture::Sc2AlphaLut) + 1);
+    if (texture >= CornGeneratedTexture::Sc2AlphaLut && texture <= CornGeneratedTexture::Sc2AlphaLutLast)
+        return kSc2Alpha[static_cast<usize>(texture) - static_cast<usize>(CornGeneratedTexture::Sc2AlphaLut)];
     switch (texture) {
     case CornGeneratedTexture::CutoffLut:
         return "wow_alpha_cutoff.dds";
@@ -214,6 +225,27 @@ f32 D3AlphaLutGain(CornGeneratedTexture texture) {
     if (texture < CornGeneratedTexture::D3AlphaLut || texture > CornGeneratedTexture::D3AlphaLutLast)
         return 0.0f;
     return std::exp2(static_cast<f32>(static_cast<i32>(texture) - static_cast<i32>(CornGeneratedTexture::D3AlphaLut)));
+}
+
+CornGeneratedTexture Sc2AlphaLutFor(u32 steps, bool tested) {
+    const u32 last = static_cast<u32>(CornGeneratedTexture::Sc2AlphaLutLast) -
+                     static_cast<u32>(CornGeneratedTexture::Sc2AlphaTestLut);
+    const CornGeneratedTexture first =
+        tested ? CornGeneratedTexture::Sc2AlphaTestLut : CornGeneratedTexture::Sc2AlphaLut;
+    return static_cast<CornGeneratedTexture>(static_cast<u32>(first) + std::min(steps, last));
+}
+
+f32 Sc2AlphaLutGain(CornGeneratedTexture texture) {
+    if (texture < CornGeneratedTexture::Sc2AlphaLut || texture > CornGeneratedTexture::Sc2AlphaLutLast)
+        return 0.0f;
+    const CornGeneratedTexture first = texture >= CornGeneratedTexture::Sc2AlphaTestLut
+                                           ? CornGeneratedTexture::Sc2AlphaTestLut
+                                           : CornGeneratedTexture::Sc2AlphaLut;
+    return std::exp2(static_cast<f32>(static_cast<i32>(texture) - static_cast<i32>(first)));
+}
+
+f32 Sc2AlphaLutCursor(f32 test) {
+    return (std::round(std::clamp(test, 0.0f, 1.0f) * 255.0f) + 0.5f) / 256.0f;
 }
 
 std::string M2CornRefusal(const wem::M2ParticleEmitterPayload& e) {

@@ -4,6 +4,9 @@
 // (SC2_CORN_EXPORT_DESIGN.md §5), copied so no library imports another: it
 // fires `Signal` once, which spawns the effect's Emitter.
 //
+// `RootKeyed` is `wow.RootKeyed`'s: the root that hands the Emitter what the
+// effect's first update owes.
+//
 // Written by WhiteoutFlakes. The library imports nothing: every generated
 // bundle builds with cornsyrup.exe alone.
 
@@ -44,6 +47,62 @@ namespace sc2 {
             EventAccum = v4.xy;
             let v5 : i32 = Signal.initPayload(0, v4);
             Signal.kick(v5);
+            let v6 : f32 = self.lifeRatio;
+            let v7 : bool = effect.isRunning();
+            let v8 : f32 = EventStream.duration();
+            self.lifeRatio = select(v7 & v2 <= v8, v6, 1.0);
+        }
+    }
+
+    /// The same root for an emitter whose rate or squirts are keyed. The first
+    /// update runs this layer alone, the `Emitter` is born on the second: the
+    /// layer's own `init` puts that update's rate in `w_first` and the squirt
+    /// staircase as it stood in `w_squirt`, and the signal hands both on.
+    template layer RootKeyed {
+        takes {
+            "_sd_eventStream" : samplerEventStreamC;
+        }
+        properties {
+            Events = [];
+            NeedsEvolveOnDeath;
+            sampler "EventStream" : EventStream = &_sd_eventStream;
+        }
+        event Signal {
+            w_first : f32 = 0;
+            w_squirt : f32 = 0;
+        }
+        root;
+        init {
+            needs {
+                "PrevAge" : f32;
+                "EventAccum" : i32x2;
+            }
+            self.invLife = 0.0;
+            PrevAge = 0.0;
+            EventAccum = #i32x2(0, 0);
+        }
+        evolve {
+            needs {
+                "PrevAge" : f32;
+                "EventAccum" : i32x2;
+                "EventStream" : samplerEventStreamC;
+                "w_first" : f32;
+                "w_squirt" : f32;
+            }
+            let v1 : f32 = PrevAge;
+            let v2 : f32 = effect.age();
+            let v3 : i32x2 = EventAccum;
+            let v4 : i32x3 = EventStream.generate(v3, v1, v2, 0.0, scene.dt);
+            PrevAge = v2;
+            EventAccum = v4.xy;
+            let v5 : i32 = Signal.initPayload(0, v4);
+            let v9 : f32 = w_first;
+            let v10 : i32 = buildPayloadElement(v4, v9, v9, 0);
+            let v11 : i32 = Signal.appendPayload(v5, 0, v10);
+            let v12 : f32 = w_squirt;
+            let v13 : i32 = buildPayloadElement(v4, v12, v12, 0);
+            let v14 : i32 = Signal.appendPayload(v11, 1, v13);
+            Signal.kick(v14);
             let v6 : f32 = self.lifeRatio;
             let v7 : bool = effect.isRunning();
             let v8 : f32 = EventStream.duration();

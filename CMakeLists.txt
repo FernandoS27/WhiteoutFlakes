@@ -2629,7 +2629,10 @@ add_library(WhiteoutFlakesConvert STATIC
     # SC2_RIBBON_CORN_EXPORT_DESIGN.md): the lanes, the material bake, the
     # writers and the host's half.
     tools/editor/export/sc2_corn_lanes.cpp
+    tools/editor/export/sc2_corn_gains.cpp
     tools/editor/export/sc2_corn_sheet.cpp
+    tools/editor/export/sc2_sheet_layer.cpp
+    tools/editor/export/sc2_corn_surface.cpp
     tools/editor/export/sc2_corn_writer.cpp
     tools/editor/export/sc2_ribbon_writer.cpp
     tools/editor/export/sc2_corn_build.cpp

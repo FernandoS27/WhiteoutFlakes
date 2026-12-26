@@ -110,15 +110,20 @@ inline std::vector<std::string> Lines(const std::string& text) {
     return out;
 }
 
+/// The curves and the attributes @p L's programs read, in its `properties`.
+inline void WriteBindings(CfxWriter& w, const Layer& L) {
+    for (const auto& [sname, handle] : L.samplers)
+        w.Line("sampler \"" + sname + "\" : Curve = &" + handle + ";");
+    for (const std::string& a : L.attributes)
+        w.Line("attrib \"__a_" + a + "\";");
+}
+
 inline void WriteLayer(CfxWriter& w, const std::string& name, const Layer& L) {
     w.Open("layer " + name);
     w.Open("properties");
     for (const std::string& p : Properties(L))
         w.Line(p);
-    for (const auto& [sname, handle] : L.samplers)
-        w.Line("sampler \"" + sname + "\" : Curve = &" + handle + ";");
-    for (const std::string& a : L.attributes)
-        w.Line("attrib \"__a_" + a + "\";");
+    WriteBindings(w, L);
     w.Close();
     for (const std::string& line : Lines(L.events))
         if (!line.empty())

@@ -43,6 +43,14 @@ enum class CornGeneratedTexture : unsigned char {
     /// One map per `g = 2^k`, `D3AlphaLut + k`.
     D3AlphaLut,
     D3AlphaLutLast = D3AlphaLut + 8,
+    /// AlphaRemap's maps for a StarCraft II sheet whose masks go past 1 or
+    /// whose alpha is tested: `min(1, g·u)` where `g·u >= v`, else 0, over
+    /// (alpha, test), the test on the texel row `255·v`. One map per
+    /// `g = 2^k`: `Sc2AlphaLut + k` with no test, wider and all rows alike,
+    /// and `Sc2AlphaTestLut + k` with it.
+    Sc2AlphaLut,
+    Sc2AlphaTestLut = Sc2AlphaLut + 9,
+    Sc2AlphaLutLast = Sc2AlphaTestLut + 8,
 };
 
 /// A lit renderer's `Lit.NormalMap` and `Lit.SpecularMap`: Warcraft III's own
@@ -61,6 +69,13 @@ CornGeneratedTexture D3AlphaLutFor(f32 gain);
 
 /// The gain @p texture applies, for a Diablo III alpha map; 0 for any other.
 f32 D3AlphaLutGain(CornGeneratedTexture texture);
+
+/// The StarCraft II alpha map for a gain of `2^steps`, with an alpha test or
+/// without, and the gain @p texture applies as one; 0 for any other.
+CornGeneratedTexture Sc2AlphaLutFor(u32 steps, bool tested);
+f32 Sc2AlphaLutGain(CornGeneratedTexture texture);
+/// The cursor that reads @p test (0-1, a whole number of 255ths) from one.
+f32 Sc2AlphaLutCursor(f32 test);
 
 /// What the host made of the other models an emitter names, before planning
 /// (the writer reads no file).

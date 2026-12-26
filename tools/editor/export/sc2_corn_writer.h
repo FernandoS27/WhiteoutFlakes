@@ -14,12 +14,15 @@
 // ============================================================================
 
 #include "cfx_text.h"
+#include "sc2_corn_gains.h"
 #include "sc2_corn_lanes.h"
 #include "sc2_corn_sheet.h"
+#include "sc2_corn_surface.h"
 
 #include "whiteout/flakes/types.h"
 
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <utility>
@@ -51,13 +54,24 @@ struct Sc2CornEmitter {
     std::string texturePath;
     /// The team sheet's, for `Sc2CornTeam::Added`.
     std::string teamTexturePath;
+    /// What a second renderer adds over the sheet, unlit, in its cells and its
+    /// coverage (`Sc2SheetPlan::add`), and its files.
+    std::optional<Sc2CornSheet> add;
+    std::string addTexturePath;
+    std::string addTeamTexturePath;
+    /// A lit sheet's normal map, in its cells; empty for a flat one.
+    std::string normalPath;
+    /// What of the material moves.
+    Sc2CornGains gains;
+    /// A `Mesh` shape's: what of the surface this effect emits from.
+    std::optional<Sc2CornSurface> surface;
     /// The folder the export's made maps sit in (the lit ORM, the cutoff map),
     /// as the `.pkb` names it; empty when the export writes no textures.
     std::string generatedFolder;
     /// `SimulateInit`'s budget, seconds: the largest lifetime peak over the
     /// model's sequences (§5.1). 0 for none.
     f32 preRoll = 0.0f;
-    /// Its renderer's `DrawOrder` (§8); a team renderer draws at the next.
+    /// Its renderer's `DrawOrder` (§8); what is added over it draws at the next.
     u32 drawOrder = 0;
 };
 

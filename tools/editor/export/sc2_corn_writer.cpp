@@ -15,6 +15,7 @@
 
 #include "renderer/particle/base/emitter_desc.h"
 #include "renderer/particle/sc2/sc2_emitter_desc.h"
+#include "renderer/particle/sc2/sc2_kernel_math.h"
 #include "renderer/sc2/sc2_constants.h"
 
 #include <whiteout/models/m3/structures/base.h>
@@ -100,7 +101,7 @@ public:
         out.files.emplace_back("code.cfx", CodeText());
         out.notes = notes_;
         out.generated = generated_;
-        out.team = Team() != Sc2CornTeam::None;
+        out.team = Team(0) != Sc2CornTeam::None || Team(1) != Sc2CornTeam::None;
         return out;
     }
 
@@ -194,75 +195,104 @@ private:
                             e_.lanes.find(Sub(P::SquirtAmount))->animated;
         const bool preRoll = e_.preRoll > 0.0f && Has(PF::SimulateInit);
         inherit_ = world && Has(PF::InheritParentVelocity);
+        const Sc2CornRead* rate = e_.lanes.find(Sub(P::EmissionRate));
+        keyedRoot_ = squirt || !e_.lanes.gates.empty() || (rate != nullptr && rate->animated);
+        const auto rateOf = [&](Layer& layer, Program& p) {
+            return reads_.Gated(layer, p, Comp(layer, p, P::EmissionRate), e_.lanes.gates);
+        };
+        if (keyedRoot_) {
+            // What update 1 owes, which only the root sees (`sc2.RootKeyed`):
+            // the rate itself, for the root is born with no time left in its
+            // frame. Under a pre-roll the frame's own share is the blocks'.
+            Program& first = root_.init;
+            first.Store("w_first", "f32", preRoll ? std::string("0.0") : rateOf(root_, first));
+            first.Store("w_squirt", "f32", squirt ? Comp(root_, first, P::SquirtAmount) : std::string("0.0"));
+        }
 
         in.Line("self.invLife = 0.0;");
         in.Store("w_eacc", "i32x2", "#i32x2(0, 0)");
         in.Let("w_o0", "f32x3", "sc2.origin_now()");
         in.Store("w_eprev", "f32x3", "w_o0");
         in.Store("w_evt", "f32", "0.0");
-        if (squirt)
-            in.Store("w_esq", "f32", "-1.0");
-        if (preRoll)
-            in.Store("w_efirst", "f32", "1.0");
-        if (inherit_) {
-            in.Store("w_ev", "f32x3", "w_o0 - w_o0");
-            in.Store("w_evt8", "f32", "0.0");
-            in.Store("w_evd8", "f32x3", "w_o0 - w_o0");
+        if (keyedRoot_) {
+            in.Let("w_sg0", "f32", "extractPayloadElementF1(0)");
+            in.Store("w_eow", "f32", "w_sg0");
         }
+        if (squirt) {
+            in.Let("w_sg1", "f32", "extractPayloadElementF1(1)");
+            in.Store("w_esq", "f32", "w_sg1");
+            in.Store("w_eowb", "f32", "sc2.squirt_start(w_sg1)");
+        }
+        if (preRoll || inherit_)
+            in.Store("w_efirst", "f32", "1.0");
+        if (inherit_)
+            RingInit(in);
 
         ev.Let("w_running", "bool", "effect.isRunning()");
         ev.Line("self.kill(lnot(w_running));");
         ev.Let("w_dt", "f32", "scene.dt");
         ev.Let("w_now", "f32x3", "sc2.origin_now()");
         const std::string last = ev.Read("w_eprev", "f32x3");
-        ev.Let("w_vt", "f32", ev.Read("w_evt", "f32") + " + w_dt");
+        if (preRoll || inherit_) {
+            ev.Let("w_first", "bool", ev.Read("w_efirst", "f32") + " > 0.5");
+            ev.Store("w_efirst", "f32", "0.0");
+        }
+        // `SimulateInit` (§5.1): 33 ms blocks over the largest lifetime peak,
+        // which the emitter's clock runs through before its first frame.
+        const u32 blocks = preRoll ? static_cast<u32>(std::ceil(std::floor(e_.preRoll * 1000.0f) / 33.0f)) : 0u;
+        const f32 budget = static_cast<f32>(blocks) * 0.033f;
+        ev.Let("w_vt", "f32",
+               ev.Read("w_evt", "f32") + (preRoll ? " + select(w_first, " + F(budget) + ", w_dt)" : " + w_dt"));
         ev.Store("w_evt", "f32", "w_vt");
 
         // The count (`ComputeEmitCount`): the rate over the frame and what the
         // crossed squirt keys owe, never below zero.
-        ev.Let("w_rate", "f32", Comp(L, ev, P::EmissionRate));
+        ev.Let("w_rate", "f32", rateOf(L, ev));
         std::string burst = "0.0";
         if (squirt) {
             ev.Let("w_sq", "f32", Comp(L, ev, P::SquirtAmount));
-            ev.Let("w_burst", "f32", "sc2.squirt_burst(w_sq, " + ev.Read("w_esq", "f32") + ")");
+            const std::string owed = ev.Read("w_eowb", "f32");
+            const std::string crossed = "(sc2.squirt_burst(w_sq, " + ev.Read("w_esq", "f32") + ") + " + owed + ")";
+            ev.Let("w_burst", "f32", reads_.Gated(L, ev, crossed, e_.lanes.burstGates));
             ev.Store("w_esq", "f32", "w_sq");
+            ev.Store("w_eowb", "f32", "0.0");
             burst = "w_burst";
         }
-        std::string amount = "sc2.emit_amount(w_rate, " + burst + ")";
+        std::string stream = "w_rate";
+        if (keyedRoot_) {
+            stream += " + " + ev.Read("w_eow", "f32");
+            ev.Store("w_eow", "f32", "0.0");
+        }
+        std::string amount = "sc2.emit_amount(" + stream + ", " + burst + ")";
         std::string age = "0.0";
         if (preRoll) {
-            // `SimulateInit` (§5.1): 33 ms blocks over the largest lifetime
-            // peak, each the rate's share and the squirt that started the play,
-            // laid out across the budget as pre-aged newborns.
-            const u32 blocks = static_cast<u32>(std::ceil(std::floor(e_.preRoll * 1000.0f) / 33.0f));
-            const f32 budget = static_cast<f32>(blocks) * 0.033f;
-            ev.Let("w_first", "bool", ev.Read("w_efirst", "f32") + " > 0.5");
-            ev.Let("w_pre", "f32", "select(w_first, max(w_rate * 0.033 + " + burst + ", 0.0) * " +
-                                       F(static_cast<f32>(blocks)) + ", 0.0)");
-            amount = "(" + amount + " + w_pre)";
+            // Each block emits the rate's share and the squirt that started the
+            // play, laid out across the budget as pre-aged newborns; the frame
+            // itself then emits nothing.
+            ev.Let("w_pre", "f32", "max(w_rate * 0.033 + " + burst + ", 0.0) * " + F(static_cast<f32>(blocks)));
+            amount = "select(w_first, w_pre, " + amount + ")";
             ev.Let("w_pra", "f32", "select(w_first, " + F(budget) + ", 0.0)");
-            ev.Store("w_efirst", "f32", "0.0");
             age = "w_pra";
+        }
+        if (e_.surface && e_.surface->share < 1.0f) {
+            // One of several that share the emission: its part of it, out of
+            // step with the others by a fraction of a particle.
+            in.Let("w_phu", "f32", "rand(0.0, 1.0)");
+            in.Store("w_ephase", "f32", "w_phu");
+            amount = "(" + amount + ") * " + F(e_.surface->share) + " + " + ev.Read("w_ephase", "f32");
+            ev.Store("w_ephase", "f32", "0.0");
         }
         ev.Let("w_amount", "f32", amount);
         const std::string acc = ev.Read("w_eacc", "i32x2");
         ev.Let("w_gen", "i32x3", "generate(" + acc + ", w_amount, 1.0, 0.0, 1.0)");
 
         if (inherit_) {
-            // The emitter's travel over its last frames (`PushParentVelocity`'s
-            // ring of eight, here a running window of about as long).
-            const std::string vt8 = ev.Read("w_evt8", "f32");
-            const std::string vd8 = ev.Read("w_evd8", "f32x3");
-            ev.Let("w_t8", "f32", vt8 + " * 0.875 + w_dt");
-            ev.Let("w_d8", "f32x3", vd8 + " * #f32x3(0.875, 0.875, 0.875) + (w_now - " + last + ")");
-            ev.Store("w_evt8", "f32", "w_t8");
-            ev.Store("w_evd8", "f32x3", "w_d8");
-            ev.Let("w_pvel", "f32x3", "select(w_t8 > 0.000001, w_d8 / w_t8.xxx, w_d8 - w_d8)");
-            Note("its inherited velocity is the emitter's travel smoothed per frame, not per sub-step");
+            Ring(ev, last);
+            Note(cfx::kSc2RingNote);
         }
 
         // What each newborn is handed: where on the frame's sweep it is born
-        // (`SpawnSweep`), its pre-age, the wave clock.
+        // (`SpawnSweep`), its pre-age, the wave clock as it was then.
         Payload birth;
         std::vector<std::tuple<std::string, std::string, int>> elements;
         birth.Add("w_po", "f32x3");
@@ -273,7 +303,10 @@ private:
         birth.Add("w_pa", "f32");
         elements.emplace_back(age, "0.0", age == "0.0" ? 0 : 1);
         birth.Add("w_pvt", "f32");
-        elements.emplace_back("w_vt", "w_vt", 0);
+        if (preRoll)
+            elements.emplace_back("w_vt - w_pra", "w_vt", 1);
+        else
+            elements.emplace_back("w_vt", "w_vt", 0);
         if (inherit_) {
             birth.Add("w_ppv", "f32x3");
             elements.emplace_back("w_pvel", "w_pvel", 0);
@@ -282,7 +315,12 @@ private:
         ev.Line("__e_P.kick(" + key + ");");
         ev.Store("w_eacc", "i32x2", "w_gen.xy");
         ev.Store("w_eprev", "f32x3", "w_now");
-        L.events = "root;\n" + birth.Event("__e_P");
+        Payload signal;
+        if (keyedRoot_) {
+            signal.Add("w_first", "f32");
+            signal.Add("w_squirt", "f32");
+        }
+        L.events = signal.Root() + birth.Event("__e_P");
         payload_ = birth;
     }
 
@@ -326,13 +364,141 @@ private:
             in.Let("w_sl", "f32x3", "sc2.disc(" + radius() + ")");
             return "w_sl";
         case psc2::SpawnShape::Spline:
-            Note("its spline shape is not written: it emits from its bone (P2)");
-            return {};
+            return WriteSpline(L, in, radius);
         case psc2::SpawnShape::Mesh:
-            Note("its mesh shape is not written: it emits from its bone (P2)");
-            return {};
+            return WriteSurface(L, in);
         default:
             return {};
+        }
+    }
+
+    /// @p rows of three floats as a curve of @p L, read a row at a time.
+    void Table(Layer& L, Program& p, const std::string& sampler, const std::vector<Vector3f>& rows) {
+        const std::string handle = "w_h" + sampler.substr(2);
+        std::vector<CfxCurveKey> keys;
+        for (std::size_t k = 0; k < rows.size(); ++k)
+            keys.push_back({rows.size() > 1 ? static_cast<f32>(k) / static_cast<f32>(rows.size() - 1) : 0.0f,
+                            {rows[k].x, rows[k].y, rows[k].z}});
+        if (keys.size() == 1) {
+            keys.push_back(keys.front());
+            keys.back().time = 1.0f;
+        }
+        samplers_.Blank();
+        for (const std::string& line : Lines(CfxCurve(handle, 3, keys)))
+            samplers_.Line(line);
+        L.samplers.emplace_back(sampler, handle);
+        p.Need(sampler, "samplerCurve3C");
+    }
+
+    /// The Mesh shape (`SampleMeshSurface`): a triangle of the table, a point
+    /// of it, and the way it faces for a launch along the normal.
+    std::string WriteSurface(Layer& L, Program& in) {
+        if (!e_.surface || e_.surface->triangles.empty()) {
+            const Vector3f o = e_.surface ? e_.surface->modelOrigin : Vector3f{0, 0, 0};
+            if (o.length() == 0.0f)
+                return {};
+            in.Let("w_sl", "f32x3", V3(o.x, o.y, o.z));
+            return "w_sl";
+        }
+        std::vector<Vector3f> corners;
+        std::vector<Vector3f> first;
+        std::vector<Vector3f> second;
+        for (const Sc2SurfaceTriangle& t : e_.surface->triangles) {
+            corners.push_back(t.corner);
+            first.push_back(t.edge1);
+            second.push_back(t.edge2);
+        }
+        Table(L, in, "w_stc", corners);
+        Table(L, in, "w_ste", first);
+        Table(L, in, "w_stf", second);
+        in.Let("w_str", "f32", "sc2.table_row(" + F(static_cast<f32>(corners.size())) + ")");
+        in.Let("w_sc", "f32x3", "w_stc.sample(w_str)");
+        in.Let("w_se1", "f32x3", "w_ste.sample(w_str)");
+        in.Let("w_se2", "f32x3", "w_stf.sample(w_str)");
+        in.Let("w_sl", "f32x3", "sc2.on_triangle(w_sc, w_se1, w_se2)");
+        if (static_cast<psc2::VelocityType>(d_.emit.velocityType) == psc2::VelocityType::MeshNormal)
+            in.Let("w_sn", "f32x3", "sc2.face_normal(w_se1, w_se2)");
+        if (Moving())
+            Note("it emits from a moving bone's part of the mesh: its particles fly in that bone's frame, not the "
+                 "model's");
+        return "w_sl";
+    }
+
+    /// The Spline shape: four points a segment, the segment `floor(n · t)`.
+    template <class Radius>
+    std::string WriteSpline(Layer& L, Program& in, const Radius& radius) {
+        std::vector<Vector3f> still;
+        bool moves = false;
+        for (u32 k = 0;; ++k) {
+            const Sc2CornRead* read = e_.lanes.find(Sub(P::SplinePoint, k));
+            if (read == nullptr)
+                break;
+            moves = moves || read->animated;
+            still.push_back({read->value[0], read->value[1], read->value[2]});
+        }
+        const std::size_t segments = still.size() / 4;
+        if (segments == 0)
+            return {};
+        in.Let("w_spt", "f32", "sc2.span(" + Comp(L, in, P::LowerBound) + ", " + Comp(L, in, P::UpperBound) + ")");
+        std::string t = "w_spt";
+        std::string points[4];
+        if (segments == 1) {
+            for (u32 i = 0; i < 4; ++i)
+                points[i] = reads_.Vec3(L, in, Sub(P::SplinePoint, i));
+        } else {
+            const std::string n = F(static_cast<f32>(segments));
+            const std::string last = F(static_cast<f32>(segments - 1));
+            in.Let("w_spk", "f32", "clamp(floor(w_spt * " + n + "), 0.0, " + last + ")");
+            in.Let("w_spu", "f32", "w_spt * " + n + " - w_spk");
+            t = "w_spu";
+            for (u32 i = 0; i < 4; ++i) {
+                const std::string name = "w_sp" + std::to_string(i);
+                std::string value;
+                if (moves) {
+                    // The last segment, and each one before it over that.
+                    value = reads_.Vec3(L, in, Sub(P::SplinePoint, static_cast<u32>(4 * (segments - 1)) + i));
+                    for (std::size_t k = segments - 1; k-- > 0;)
+                        value = "select(w_spk < " + F(static_cast<f32>(k) + 0.5f) + ", " +
+                                reads_.Vec3(L, in, Sub(P::SplinePoint, static_cast<u32>(4 * k) + i)) + ", " + value +
+                                ")";
+                } else {
+                    std::vector<Vector3f> rows;
+                    for (std::size_t k = 0; k < segments; ++k)
+                        rows.push_back(still[4 * k + i]);
+                    Table(L, in, "w_stp" + std::to_string(i), rows);
+                    value = "w_stp" + std::to_string(i) + ".sample(w_spk / " + last + ")";
+                }
+                in.Let(name, "f32x3", value);
+                points[i] = name;
+            }
+        }
+        in.Let("w_sl", "f32x3", "sc2.on_spline(" + points[0] + ", " + points[1] + ", " + points[2] + ", " +
+                                    points[3] + ", " + t + ", " + radius() + ")");
+        return "w_sl";
+    }
+
+    /// It emits from a surface whose bone moves in the model.
+    bool Moving() const {
+        return e_.surface && !e_.surface->still;
+    }
+
+    /// A launch that StarCraft II lays in the model's frame and the bone it is
+    /// born on would turn: up, or any way, whatever the model faces.
+    bool Upright() const {
+        if (!Moving())
+            return false;
+        const auto level = [&](P property) {
+            const Sc2CornRead* read = e_.lanes.find(Sub(property));
+            return read == nullptr || (!read->animated && std::abs(read->value[0]) < 1.0f);
+        };
+        switch (static_cast<psc2::VelocityType>(d_.emit.velocityType)) {
+        case psc2::VelocityType::Cone:
+            return level(P::InitialYaw) && level(P::InitialPitch);
+        case psc2::VelocityType::Axis:
+        case psc2::VelocityType::Random:
+            return true;
+        default:
+            return false;
         }
     }
 
@@ -343,7 +509,11 @@ private:
         const std::string speed = endpoint ? "sc2.span(" + Comp(L, in, P::InitialSpeed) + ", " +
                                                  Comp(L, in, P::InitialSpeedRandom) + ")"
                                            : Plus(Comp(L, in, P::InitialSpeed), speedWave);
-        const std::string pos = local.empty() ? std::string("(w_o - w_o)") : local;
+        std::string pos = local.empty() ? std::string("(w_o - w_o)") : local;
+        if (e_.surface && e_.surface->modelOrigin.length() != 0.0f && !local.empty()) {
+            const Vector3f o = e_.surface->modelOrigin;
+            pos = "(" + pos + " - " + V3(o.x, o.y, o.z) + ")";
+        }
         switch (static_cast<psc2::VelocityType>(d_.emit.velocityType)) {
         case psc2::VelocityType::Cone: {
             const std::string yaw = Plus(Comp(L, in, P::InitialYaw), Wave(L, in, group::Yaw, vt));
@@ -362,9 +532,12 @@ private:
         case psc2::VelocityType::Random:
             in.Let("w_vd", "f32x3", "sc2.random_dir()");
             break;
+        case psc2::VelocityType::MeshNormal:
+            // Zeroed for any shape but the Mesh one.
+            in.Let("w_vd", "f32x3",
+                   e_.surface && !e_.surface->triangles.empty() ? std::string("w_sn") : std::string("w_o - w_o"));
+            break;
         default:
-            // MeshNormal reads the Mesh shape's normal, zeroed for any other.
-            Note("its velocity along the mesh's normal is not written (P2)");
             in.Let("w_vd", "f32x3", "w_o - w_o");
             break;
         }
@@ -528,25 +701,36 @@ private:
                                      ? "sc2.span(" + Comp(L, in, P::Lifetime) + ", " + Comp(L, in, P::LifetimeRandom) + ")"
                                      : Comp(L, in, P::Lifetime);
         in.Let("w_life", "f32", life);
-        in.Store("w_qlife", "f32", "w_life");
+        if (type == InstanceType::TerrainDirOriented) {
+            // Too slow at birth to point anywhere, it is never drawn; and the
+            // way it points stands once it slows down (`StepAnalytic`).
+            in.Let("w_vq", "f32", "dot(w_vl, w_vl)");
+            in.Store("w_qlife", "f32", "select(w_vq < " + F(renderer::sc2::kStillSpeedSq) + ", -1.0, w_life)");
+            in.Store("w_qslow", "f32", "0.0");
+            in.Store("w_qway", "f32x3", "w_vl");
+        } else {
+            in.Store("w_qlife", "f32", "w_life");
+        }
         WriteKeys(L, in, "w_vt");
 
         // Placed in the world at birth, through the emitter's frame and its
         // scale; or kept in the emitter's frame, drawn through it.
+        const std::string launch = Upright() ? "w_vl" : "sc2.dir_birth(w_vl)";
         if (world) {
             in.Store("w_qp0", "f32x3",
                      local.empty() ? std::string("w_o") : "w_o + sc2.dir_birth(" + local + ") * w_scale.xxx");
             if (inherit_) {
                 // The normalised basis, plus the parent's velocity.
                 in.Let("w_ppv", "f32x3", "extractPayloadElementF3(3)");
-                in.Store("w_qv0", "f32x3",
-                         "sc2.dir_birth(w_vl) + w_ppv * (" + Comp(L, in, P::ParticleVelocity) + ").xxx");
+                in.Store("w_qv0", "f32x3", launch + " + w_ppv * (" + Comp(L, in, P::ParticleVelocity) + ").xxx");
             } else {
-                in.Store("w_qv0", "f32x3", "sc2.dir_birth(w_vl) * w_scale.xxx");
+                in.Store("w_qv0", "f32x3", launch + " * w_scale.xxx");
             }
         } else {
             in.Store("w_qp0", "f32x3", local.empty() ? std::string("w_o - w_o") : local);
-            in.Store("w_qv0", "f32x3", "w_vl");
+            in.Store("w_qv0", "f32x3", Upright() ? "sc2.dir_into(w_vl)" : "w_vl");
+            if (Moving())
+                in.Store("w_qup", "f32x3", "sc2.dir_into(#f32x3(0.0, 0.0, 1.0))");
             if (Has(PF::InheritParentVelocity))
                 Note("its inherited velocity does nothing in local space, as in StarCraft II");
         }
@@ -580,27 +764,37 @@ private:
             in.Store("w_qey", "f32x3", "sc2.unit_or(sc2.dir_birth(#f32x3(0.0, 1.0, 0.0)), #f32x3(0.0, 1.0, 0.0))");
         }
         in.Store("w_qage", "f32", "w_a0");
-        in.Line("self.invLife = rcp(max(w_life, 0.0001));");
+        in.Line("self.invLife = 0.0;");
         in.Store("Enabled", "bool", "true");
 
         // --- evolve: where it is now, then how it looks ----------------------
         ev.Let("w_dt", "f32", "scene.dt");
-        ev.Let("w_age", "f32", ev.Read("w_qage", "f32") + " + w_dt");
+        const std::string was = ev.Read("w_qage", "f32");
+        ev.Let("w_age", "f32", was + " + w_dt");
         ev.Store("w_qage", "f32", "w_age");
         const std::string lf = ev.Read("w_qlife", "f32");
-        ev.Line("self.lifeRatio = select(" + lf + " > 0.0, saturate(w_age / max(" + lf + ", 0.0001)), 1.0);");
         ev.Let("w_t", "f32", "saturate(w_age / max(" + lf + ", 0.0001))");
+        // StarCraft II retires a particle at the start of the step after its
+        // death: it is drawn once more, at the end of its keys.
         // The complement as its own comparison: `lnot` is a bitwise not.
-        ev.Let("w_live", "bool", "w_age < " + lf);
-        ev.Line("self.kill(w_age >= " + lf + ");");
+        ev.Let("w_live", "bool", was + " < " + lf);
+        ev.Line("self.lifeRatio = select(w_live, w_t * 0.999, 1.0);");
+        ev.Line("self.kill(" + was + " >= " + lf + ");");
         ev.Let("w_scale", "f32", "Wc3.Attributes.Scale");
 
         // The flight, in the particle's own space: gravity along its z.
         const Vector3f g = d_.motion.gravity3;
         const f32 gz = g.z;
-        const std::string ax = analytic ? "0.0" : F(g.x);
-        const std::string ay = analytic ? "0.0" : F(g.y);
-        const std::string az = F(gz);
+        std::string ax = analytic ? "0.0" : F(g.x);
+        std::string ay = analytic ? "0.0" : F(g.y);
+        std::string az = F(gz);
+        if (!world && Moving() && ax == "0.0" && ay == "0.0" && gz != 0.0f) {
+            // Down for the model, as its bone stood at the birth.
+            const std::string up = ev.Read("w_qup", "f32x3");
+            ax = "(" + up + ".x * " + F(gz) + ")";
+            ay = "(" + up + ".y * " + F(gz) + ")";
+            az = "(" + up + ".z * " + F(gz) + ")";
+        }
         const std::string p0 = ev.Read("w_qp0", "f32x3");
         const std::string v0 = ev.Read("w_qv0", "f32x3");
         const std::string k = ev.Read("w_qk", "f32");
@@ -611,7 +805,10 @@ private:
         ev.Let("w_pw", "f32x3", world ? std::string("w_p") : "sc2.point_now(w_p * w_scale.xxx)");
         if (!analytic && d_.motion.killRadius > 0.0f) {
             // The radius as authored, against the SQUARED distance (RE §17.7).
-            const std::string origin = world ? "sc2.origin_now()" : V3(0, 0, 0);
+            const Vector3f o = e_.surface ? e_.surface->modelOrigin : Vector3f{0, 0, 0};
+            const std::string origin = !world                ? V3(o.x, o.y, o.z)
+                                       : o.length() == 0.0f ? std::string("sc2.origin_now()")
+                                                            : "sc2.point_now(" + V3(o.x, o.y, o.z) + " * w_scale.xxx)";
             ev.Let("w_kr", "f32x3", "w_p - " + origin);
             ev.Line("self.kill(dot(w_kr, w_kr) > " + F(d_.motion.killRadius) + ");");
             ev.Let("w_inkr", "bool", "dot(w_kr, w_kr) <= " + F(d_.motion.killRadius));
@@ -678,26 +875,42 @@ private:
 
         // The colour: the material takes the particle's colour and alpha only
         // where it says so; SC2 saturates the colour before it multiplies, and
-        // the sheet's gain rides it (§7.3), and the player's colour where it
-        // takes part (§7.6).
+        // the sheet's gain rides it (§7.3), what of the material moves (§7.7),
+        // and the player's colour where it takes part (§7.6).
         const Sc2CornSheet& s = e_.sheet;
-        const Sc2CornTeam team = Team();
-        const std::string vc = s.vertexColour ? std::string("saturate(w_rgb)") : V3(1, 1, 1);
-        const auto gained = [&](f32 gain) { return gain != 1.0f ? "(" + vc + " * " + V3(gain, gain, gain) + ")" : vc; };
-        if (team != Sc2CornTeam::None) {
+        const std::string fade = s.vertexAlpha ? std::string("saturate(w_alpha)") : std::string("1.0");
+        ev.Let("w_ca", "f32", reads_.Times(L, ev, fade, e_.gains.alpha));
+        if (Team(0) != Sc2CornTeam::None || Team(1) != Sc2CornTeam::None) {
             L.attributes.insert("Game.TeamColor");
             ev.Let("w_team", "f32x4", "Wc3.Attributes.TeamColor");
             ev.Let("w_tc", "f32x3", "#f32x3(w_team.x, w_team.y, w_team.z)");
         }
-        ev.Let("w_crgb", "f32x3", gained(s.gain) + (team == Sc2CornTeam::Whole ? " * w_tc" : ""));
-        ev.Let("w_ca", "f32", s.vertexAlpha ? std::string("saturate(w_alpha)") : std::string("1.0"));
-        ev.Store("Color", "f32x4", "#f32x4(w_crgb.x, w_crgb.y, w_crgb.z, w_ca)");
-        if (team == Sc2CornTeam::Added) {
-            ev.Let("w_trgb", "f32x3", gained(s.teamGain) + " * w_tc");
-            ev.Store("w_color1", "f32x4", "#f32x4(w_trgb.x, w_trgb.y, w_trgb.z, w_ca)");
+        // Blend 7 fades its colour by the particle's alpha, never by the masks.
+        std::string vc = s.vertexColour ? std::string("saturate(w_rgb)") : V3(1, 1, 1);
+        if (s.premultiplied && s.vertexAlpha)
+            vc += " * saturate(w_alpha).xxx";
+        const auto store = [&](const std::string& field, const std::string& local, f32 gain,
+                               const std::vector<Sc2CornProperty>& gains, bool team) {
+            std::string rgb = vc;
+            if (gain != 1.0f)
+                rgb += " * " + V3(gain, gain, gain);
+            if (!gains.empty())
+                rgb += " * (" + reads_.Times(L, ev, "1.0", gains) + ").xxx";
+            if (team)
+                rgb += " * w_tc";
+            ev.Let(local, "f32x3", rgb);
+            ev.Store(field, "f32x4", "#f32x4(" + local + ".x, " + local + ".y, " + local + ".z, w_ca)");
+        };
+        store("Color", "w_crgb", s.gain, e_.gains.colour, Team(0) == Sc2CornTeam::Whole);
+        if (Team(0) == Sc2CornTeam::Added)
+            store("w_color1", "w_trgb", s.teamGain, e_.gains.colour, true);
+        if (e_.add) {
+            store("w_color2", "w_argb", e_.add->gain, e_.gains.add, Team(1) == Sc2CornTeam::Whole);
+            if (Team(1) == Sc2CornTeam::Added)
+                store("w_color3", "w_atrgb", e_.add->teamGain, e_.gains.add, true);
         }
-        if (s.alphaTest > 0.0f)
-            ev.Store("w_cursor", "f32", F(s.alphaTest));
+        if (Remaps(s) || (e_.add && Remaps(*e_.add)))
+            ev.Store("w_cursor", "f32", F(Sc2AlphaLutCursor(std::max(s.alphaTest, e_.add ? e_.add->alphaTest : 0.0f))));
 
         // The cell: the flip-book's walk and random start, wrapped onto the
         // grid, then the variant.
@@ -761,7 +974,9 @@ private:
             ev.Let("w_tl", "f32", fixed ? tl : "max(" + tl + ", w_vm * " + tl + ")");
             const std::string dir = d_.emit.worldSpace ? std::string("w_vel") : "sc2.dir_now(w_vel)";
             ev.Let("w_tdir", "f32x3", "sc2.unit_or(" + dir + ", #f32x3(0.0, 0.0, 1.0))");
-            ev.Let("w_th", "f32", "select(w_show, w_size * w_scale, 0.0)");
+            // One that stands still has no direction, and draws nothing.
+            ev.Let("w_tsh", "bool", "w_show & (w_vm > 0.0000001)");
+            ev.Let("w_th", "f32", "select(w_tsh, w_size * w_scale, 0.0)");
             ev.Let("w_tlen", "f32", "w_th * w_tl");
             ev.Store("w_ax0", "f32x3", "w_tdir * (w_tlen * 2.0).xxx");
             ev.Store("w_size2", "f32x2", "#f32x2(w_th, w_th)");
@@ -852,9 +1067,16 @@ private:
             } else {
                 // Stretched along the velocity's shadow by the tail length.
                 const f32 tl = std::trunc(d_.look.tailLength * 32.0f) / 32.0f;
-                ev.Let("w_gv", "f32x3", "#f32x3(w_vel.x, w_vel.y, 0.0)");
+                const std::string way = ev.Read("w_qway", "f32x3");
+                ev.Let("w_slow", "f32", "max(" + ev.Read("w_qslow", "f32") + ", select(dot(w_vel, w_vel) < " +
+                                            F(renderer::particle::detail::kFreezeSpeedSq) + ", 1.0, 0.0))");
+                ev.Store("w_qslow", "f32", "w_slow");
+                ev.Let("w_way", "f32x3",
+                       "select(w_slow > 0.5, sc2.unit_or(" + way + ", #f32x3(1.0, 0.0, 0.0)), w_vel)");
+                ev.Store("w_qway", "f32x3", "w_way");
+                ev.Let("w_gv", "f32x3", "#f32x3(w_way.x, w_way.y, 0.0)");
                 ev.Store("w_ax0", "f32x3", "sc2.unit_or(w_gv, #f32x3(1.0, 0.0, 0.0))");
-                ev.Let("w_vm", "f32", "sqrt(dot(w_vel, w_vel))");
+                ev.Let("w_vm", "f32", "sqrt(dot(w_way, w_way))");
                 ev.Let("w_th", "f32", "select(w_show, w_size * w_scale, 0.0)");
                 ev.Store("w_size2", "f32x2", "#f32x2(w_th, w_th * max(" + F(tl) + ", w_vm * " + F(tl) + "))");
             }
@@ -867,37 +1089,55 @@ private:
         ev.Store("Position", "f32x3", position);
     }
 
-    /// How the team colour takes part: in none where the sheet was not written.
-    Sc2CornTeam Team() const {
-        const Sc2CornTeam team = e_.texturePath.empty() ? Sc2CornTeam::None : e_.sheet.team;
-        return team == Sc2CornTeam::Added && e_.teamTexturePath.empty() ? Sc2CornTeam::None : team;
+    /// How the team colour takes part in the sheet (0) or the added one (1): in
+    /// none where it was not written.
+    Sc2CornTeam Team(int which) const {
+        const Sc2CornSheet* sheet = which == 0 ? &e_.sheet : e_.add ? &*e_.add : nullptr;
+        if (sheet == nullptr || (which == 0 ? e_.texturePath : e_.addTexturePath).empty())
+            return Sc2CornTeam::None;
+        const std::string& team = which == 0 ? e_.teamTexturePath : e_.addTeamTexturePath;
+        return sheet->team == Sc2CornTeam::Added && team.empty() ? Sc2CornTeam::None : sheet->team;
+    }
+
+    /// The renderer of @p s reads its alpha through a map: for what its masks
+    /// have past 1, or for its alpha test.
+    bool Remaps(const Sc2CornSheet& s) const {
+        return (s.alphaTest > 0.0f || s.alphaSteps != 0) && s.transparentType != "AdditiveNoAlpha" &&
+               !e_.generatedFolder.empty();
     }
 
     void WriteRenderer(Layer& L) {
         const Sc2CornSheet& s = e_.sheet;
-        if (d_.look.lit && e_.generatedFolder.empty())
+        if (s.lit && e_.generatedFolder.empty())
             Note("it is lit in StarCraft II; unlit here, the export writes no textures");
         if (s.alphaTest > 0.0f && e_.generatedFolder.empty())
             Note("its alpha test is not written: the export writes no textures");
         if (Has(PF::Sort))
             Note("its particles are not sorted among themselves (the game's sort mode is unmeasured)");
         std::string list = "Renderers = [&w_r0";
-        WriteRenderer(L, "w_r0", e_.texturePath, s.transparentType, "Color", e_.drawOrder);
-        // The team sheet over the base, so its DrawOrder is the next.
-        if (Team() == Sc2CornTeam::Added) {
-            WriteRenderer(L, "w_r1", e_.teamTexturePath, s.teamType, "w_color1", e_.drawOrder + 1);
-            list += ", &w_r1";
+        WriteRenderer(L, "w_r0", e_.texturePath, s, s.transparentType, "Color", e_.drawOrder);
+        // What is added over the sheet draws at the next DrawOrder.
+        const auto over = [&](const std::string& name, const std::string& texture, const Sc2CornSheet& sheet,
+                              const std::string& blend, const std::string& colour) {
+            WriteRenderer(L, name, texture, sheet, blend, colour, e_.drawOrder + 1);
+            list += ", &" + name;
+        };
+        if (Team(0) == Sc2CornTeam::Added)
+            over("w_r1", e_.teamTexturePath, s, s.teamType, "w_color1");
+        if (e_.add) {
+            over("w_r2", e_.addTexturePath, *e_.add, e_.add->transparentType, "w_color2");
+            if (Team(1) == Sc2CornTeam::Added)
+                over("w_r3", e_.addTeamTexturePath, *e_.add, e_.add->teamType, "w_color3");
         }
         L.properties.insert(L.properties.begin(), list + "];");
         L.events = payload_.Root();
     }
 
-    void WriteRenderer(Layer& L, const std::string& name, const std::string& texture, const std::string& blend,
-                       const std::string& colour, u32 drawOrder) {
-        const Sc2CornSheet& s = e_.sheet;
+    void WriteRenderer(Layer& L, const std::string& name, const std::string& texture, const Sc2CornSheet& s,
+                       const std::string& blend, const std::string& colour, u32 drawOrder) {
         const bool atlas = s.columns * s.rows > 1;
-        const bool lit = d_.look.lit && !e_.generatedFolder.empty();
-        const bool cutoff = s.alphaTest > 0.0f && !e_.generatedFolder.empty();
+        const bool lit = s.lit && !e_.generatedFolder.empty();
+        const bool remap = Remaps(s) && blend != "AdditiveNoAlpha";
         renderers_.Open("renderer " + name + " : Billboard");
         renderers_.Line("Transparent = true;");
         renderers_.Line("Diffuse = true;");
@@ -909,7 +1149,7 @@ private:
             renderers_.Line("Lit = true;");
         if (s.softness > 0.0f)
             renderers_.Line("SoftParticles = true;");
-        if (cutoff)
+        if (remap)
             renderers_.Line("AlphaRemap = true;");
         renderers_.Line("BillboardingMode = " + mode_ + ";");
         if (!blend.empty())
@@ -921,15 +1161,15 @@ private:
             renderers_.Line("Atlas.SubDiv = (" + std::to_string(s.columns) + ", " + std::to_string(s.rows) + ");");
         }
         if (lit) {
-            renderers_.Line(std::string("Lit.NormalMap = \"") + kWc3LitNormalMap + "\";");
+            renderers_.Line("Lit.NormalMap = \"" + (e_.normalPath.empty() ? kWc3LitNormalMap : e_.normalPath) + "\";");
             renderers_.Line(std::string("Lit.SpecularMap = \"") + kWc3LitOrmMap + "\";");
         }
         if (s.softness > 0.0f)
             renderers_.Line("SoftParticles.SoftnessDistance = " + F(s.softness) + ";");
-        if (cutoff) {
-            Generated(CornGeneratedTexture::CutoffLut);
-            renderers_.Line("AlphaRemap.AlphaMap = \"" + e_.generatedFolder + "/" +
-                            CornGeneratedName(CornGeneratedTexture::CutoffLut) + "\";");
+        if (remap) {
+            const CornGeneratedTexture map = Sc2AlphaLutFor(s.alphaSteps, s.alphaTest > 0.0f);
+            Generated(map);
+            renderers_.Line("AlphaRemap.AlphaMap = \"" + e_.generatedFolder + "/" + CornGeneratedName(map) + "\";");
         }
         if (drawOrder != 0)
             renderers_.Line("DrawOrder = " + std::to_string(drawOrder) + ";");
@@ -948,7 +1188,7 @@ private:
         }
         if (atlas)
             bind += "    \"w_cell\" -> TextureID;\n";
-        if (cutoff)
+        if (remap)
             bind += "    \"w_cursor\" -> Cursor;\n";
         bind += "    \"Enabled\" -> Enabled;\n";
         L.bind += bind + "}\n";
@@ -974,6 +1214,7 @@ private:
         w.Close();
         w.Open("attributes");
         std::set<std::string> attributes = emit_.attributes;
+        attributes.insert(root_.attributes.begin(), root_.attributes.end());
         attributes.insert(part_.attributes.begin(), part_.attributes.end());
         const auto rest = [&](CornLane lane) { return e_.lanes.rest[static_cast<std::size_t>(lane)]; };
         for (const std::string& a : attributes) {
@@ -1023,8 +1264,14 @@ private:
 
     std::string CodeText() const {
         CfxWriter w;
-        w.Open("layer w_root extends sc2.Root");
+        w.Open(keyedRoot_ ? "layer w_root extends sc2.RootKeyed" : "layer w_root extends sc2.Root");
         w.Line("using { \"_sd_eventStream\" = w_sd0; }");
+        if (keyedRoot_) {
+            w.Open("properties");
+            cfx::WriteBindings(w, root_);
+            w.Close();
+            root_.init.Write(w, "init");
+        }
         w.Close();
         w.Blank();
         WriteLayer(w, "w_emit", emit_);
@@ -1035,6 +1282,9 @@ private:
 
     const Sc2CornEmitter& e_;
     const psc2::EmitterDesc& d_;
+    /// What a keyed root's `init` adds to `sc2.RootKeyed`.
+    bool keyedRoot_ = false;
+    Layer root_;
     Layer emit_;
     Layer part_;
     Payload payload_;

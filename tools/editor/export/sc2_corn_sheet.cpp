@@ -1,5 +1,6 @@
 #include "sc2_corn_sheet.h"
 
+#include "sc2_sheet_layer.h"
 #include "texture_bakes.h"
 
 #include <algorithm>
@@ -11,250 +12,31 @@ namespace whiteout::flakes {
 
 namespace {
 
-namespace nat = ::whiteout::models::wem::native;
-namespace tx = ::whiteout::textures;
-using Rgba = std::array<f32, 4>;
+using namespace sc2sheet;
 
 /// The sheet's longer side at most, and the cells it may hold.
 constexpr u32 kMaxSheet = 2048;
 constexpr u32 kMaxCells = 256;
 constexpr u32 kMinCell = 4;
+/// What a tiled layer may grow a cell to past its own size.
+constexpr f32 kMaxTiled = 1024.0f;
 /// Random UV-offset variants baked for a layer that takes one (§7.2).
 constexpr u32 kVariants = 8;
+/// The alpha maps there are (`CornGeneratedTexture::Sc2AlphaLut`).
+constexpr u32 kMaxAlphaSteps = 8;
 
-// LAYR flag bits (m3::TextureLayerFlag) and the one WhiteoutLib leaves unnamed.
-constexpr u32 kLayerWrapU = 0x4;
-constexpr u32 kLayerWrapV = 0x8;
-constexpr u32 kLayerInvert = 0x10;
-constexpr u32 kLayerClamp = 0x20;
-constexpr u32 kLayerSolid = 0x400;
-constexpr u32 kLayerFresnelSaturate = 0x20000;
-constexpr u32 kLayerRandomOffset = 0x2000;
-// MAT_ bits: additionalFlags, then flags.
-constexpr u32 kMatVertexColour = 0x4;
-constexpr u32 kMatVertexAlpha = 0x8;
-constexpr u32 kMatUnshaded = 0x10;
-constexpr u32 kMatDisableSoft = 0x40000;
-constexpr u32 kMatClampOutput = 0x40000000;
-constexpr u32 kClassDoodad = 2;
-// UVMappingMode values a particle's layer reads.
-constexpr u32 kUvFlipbook = 6;
-
-u32 Bits(auto e) {
-    return static_cast<u32>(e);
-}
-
-std::string CleanPath(const std::string& raw) {
-    std::string out = raw;
-    while (!out.empty() && out.back() == '\0')
-        out.pop_back();
-    const std::size_t nul = out.find('\0');
-    return nul == std::string::npos ? out : out.substr(0, nul);
-}
-
-/// One resolved layer (`ResolveSurfaceMaterial`'s, for the slots the unlit
-/// half reads).
-struct Layer {
-    const nat::M3TextureLayer* src = nullptr;
-    const tx::Texture* image = nullptr;
-    bool active = false;
-    bool solid = false;
-    u32 channels = 0;
-    bool team = false;
-    Rgba tint{1, 1, 1, 1};
-    f32 add = 0.0f;
-    f32 mapAlpha = 1.0f;
-    bool invert = false;
-    bool clamp = false;
-    bool wrapU = true;
-    bool wrapV = true;
-    u32 mapping = 0;
-    bool randomOffset = false;
-    /// The rest UV transform, `u' = r0·(u, v, 1)`; identity when none.
-    std::array<f32, 3> r0{1, 0, 0};
-    std::array<f32, 3> r1{0, 1, 0};
-    /// The fresnel term at a facing view, which scales the whole value.
-    f32 fresnel = 1.0f;
-};
-
-/// `M3ComposeUvTransform` (m3_model_adapter.cpp): about the centre, the
-/// offset in source space ahead of the rotation; only angle.z reaches 2D.
-void ComposeUv(const Vector2f& offset, const Vector3f& angle, const Vector2f& tiling, Layer& L) {
-    const f32 c = std::cos(angle.z);
-    const f32 s = std::sin(angle.z);
-    const f32 cx = 0.5f + offset.x;
-    const f32 cy = 0.5f + offset.y;
-    L.r0 = {tiling.x * c, -tiling.x * s, tiling.x * (s * cy - c * cx) + 0.5f};
-    L.r1 = {tiling.y * s, tiling.y * c, tiling.y * (-s * cx - c * cy) + 0.5f};
-}
-
-/// What @p src resolves to in slot @p kind (`m3_surface_table.cpp`).
-enum class Slot { Diffuse, Decal, Emissive, Mask };
-
-Layer Resolve(const std::optional<nat::M3TextureLayer>& src, Slot slot, const nat::M3Standard& m,
-              const Sc2CornTextureFetch& fetch, std::vector<std::string>& notes) {
-    Layer L;
-    if (!src)
-        return L;
-    const u32 flags = Bits(src->flags);
-    const std::string path = CleanPath(src->texturePath);
-    L.solid = (flags & kLayerSolid) != 0;
-    L.active = L.solid || !path.empty();
-    if (!L.active)
-        return L;
-    L.src = &*src;
-    if (!L.solid) {
-        L.image = fetch ? fetch(path) : nullptr;
-        if (L.image == nullptr)
-            notes.push_back("its texture '" + path + "' did not decode; it bakes as white");
-    }
-    L.channels = Bits(src->colorType);
-    if (slot == Slot::Mask && L.channels == 0)
-        L.channels = 2; // a mask samples its alpha unless the author picked a channel
-    L.team = slot == Slot::Diffuse && L.channels == 1 && Bits(m.materialClass) != kClassDoodad;
-    // Bind-pose tint, both unauthored sentinels read as white.
-    const nat::M3ColorBGRA c = src->color.initValue;
-    Rgba colour{c.r / 255.0f, c.g / 255.0f, c.b / 255.0f, c.a / 255.0f};
-    if (c.r == 0 && c.g == 0 && c.b == 0 && c.a == 0)
-        colour = {1, 1, 1, 1};
-    f32 multiply = src->rgbMultiply.initValue;
-    if (multiply <= 0.0f)
-        multiply = 1.0f;
-    L.tint = L.solid ? Rgba{colour[0] * multiply, colour[1] * multiply, colour[2] * multiply, colour[3] * multiply}
-                     : Rgba{multiply, multiply, multiply, multiply};
-    L.add = src->rgbAdd.initValue;
-    if (L.solid && slot == Slot::Mask)
-        L.mapAlpha = std::clamp(src->mapAlpha.initValue, 0.0f, 1.0f);
-    L.invert = (flags & kLayerInvert) != 0;
-    L.clamp = (flags & kLayerClamp) != 0;
-    L.wrapU = (flags & kLayerWrapU) != 0;
-    L.wrapV = (flags & kLayerWrapV) != 0;
-    L.mapping = Bits(src->uvMapping);
-    L.randomOffset = (flags & kLayerRandomOffset) != 0;
-    if (L.mapping != kUvFlipbook) {
-        const Vector2f o = src->uvOffset.initValue;
-        const Vector3f a = src->uvAngle.initValue;
-        Vector2f t = src->uvTiling.initValue;
-        t = {t.x != 0.0f ? t.x : 1.0f, t.y != 0.0f ? t.y : 1.0f};
-        if (o.x != 0.0f || o.y != 0.0f || a.z != 0.0f || t.x != 1.0f || t.y != 1.0f)
-            ComposeUv(o, a, t, L);
-    }
-    // The fresnel term with the quad facing the camera, where both spellings
-    // of the facing ratio give 0 (`M3FresnelTerm`).
-    const u32 fresnel = Bits(src->fresnelMode);
-    if (fresnel != 0) {
-        f32 f = std::pow(0.0001f, src->fresnelExponent);
-        if (fresnel == 2)
-            f = 1.0f - f;
-        // The pair is the term's bias and scale.
-        L.fresnel = std::clamp(f * src->fresnelMax + src->fresnelMin, 0.0f, 1.0f);
-        notes.push_back("its fresnel layer is baked at a facing view");
-        (void)kLayerFresnelSaturate;
-    }
-    switch (L.mapping) {
-    case 0:
-    case 1:
-    case 9:
-    case 10:
-    case kUvFlipbook:
-        break;
-    case 4:
-    case 5:
-    case 11:
-    case 12:
-    case 13:
-    case 14:
-    case 15:
-        notes.push_back("its planar or screen-mapped layer samples the quad's own UV");
-        break;
-    default:
-        break;
-    }
-    return L;
-}
-
-/// `M3LayerValue` on @p texel: the channel select, the solid colour, the map
-/// alpha, the team colour, then invert, tint and add, clamp, fresnel.
-Rgba Value(const Layer& L, const Rgba& texel, const Vector3f& team) {
-    Rgba v;
-    switch (L.channels) {
-    case 1:
-        v = texel;
-        break;
-    case 2:
-        v = {texel[3], texel[3], texel[3], texel[3]};
-        break;
-    case 3:
-        v = {texel[0], texel[0], texel[0], texel[0]};
-        break;
-    case 4:
-        v = {texel[1], texel[1], texel[1], texel[1]};
-        break;
-    case 5:
-        v = {texel[2], texel[2], texel[2], texel[2]};
-        break;
-    default:
-        v = {texel[0], texel[1], texel[2], 1.0f};
-        break;
-    }
-    if (L.solid)
-        v = {1, 1, 1, 1};
-    v[3] *= L.mapAlpha;
-    if (L.team) {
-        const f32 mask = std::clamp(texel[3], 0.0f, 1.0f);
-        v = {team.x + (v[0] - team.x) * mask, team.y + (v[1] - team.y) * mask, team.z + (v[2] - team.z) * mask, 1.0f};
-    }
-    for (int k = 0; k < 4; ++k) {
-        if (L.invert)
-            v[k] = 1.0f - v[k];
-        v[k] = v[k] * L.tint[k] + L.add;
-        if (L.clamp)
-            v[k] = std::clamp(v[k], 0.0f, 1.0f);
-        v[k] *= L.fresnel;
-    }
-    return v;
-}
-
-/// `M3ApplyBlendOp` on the rgb. Warcraft III sends one team colour, so the
-/// emissive one is the diffuse (as SC2's are for 9 of its 16 players).
-void ApplyOp(std::array<f32, 3>& base, const Rgba& layer, u32 op, const Vector3f& teamColour) {
-    const f32 team[3] = {teamColour.x, teamColour.y, teamColour.z};
-    for (int k = 0; k < 3; ++k) {
-        switch (op) {
-        case 1:
-            base[k] = base[k] * layer[k] * 2.0f;
-            break;
-        case 2:
-            base[k] = base[k] + layer[k] * layer[3];
-            break;
-        case 3:
-            base[k] = base[k] + (layer[k] - base[k]) * layer[3];
-            break;
-        case 4:
-            base[k] = base[k] + std::clamp(layer[3], 0.0f, 1.0f) * team[k];
-            break;
-        case 5:
-            base[k] = base[k] + layer[3] * team[k];
-            break;
-        case 6:
-            base[k] = base[k] + layer[k];
-            break;
-        default:
-            base[k] = base[k] * layer[k];
-            break;
-        }
-    }
-}
-
-bool ModFamily(u32 op) {
-    return op == 0 || op == 1 || op == 3;
+/// The mappings that read a quad's own UV.
+bool ReadsQuad(const Layer& L) {
+    return L.mapping == 0 || L.mapping == 1 || L.mapping == 9 || L.mapping == 10;
 }
 
 /// One layer sampled at a quad UV, in cell @p frame of the grid and variant
 /// offset @p offset.
 Rgba Sample(const Layer& L, f32 u, f32 v, u32 frame, const Sc2CornFlipbook& grid, f32 du, f32 dv) {
-    if (!L.active)
+    if (!L.active || L.image == nullptr || L.image->width() == 0)
         return {1, 1, 1, 1};
+    if (L.flat)
+        return L.mean;
     f32 su = u;
     f32 sv = v;
     if (L.mapping == kUvFlipbook) {
@@ -264,22 +46,35 @@ Rgba Sample(const Layer& L, f32 u, f32 v, u32 frame, const Sc2CornFlipbook& grid
             su = u * grid.columnFraction + static_cast<f32>(cx) * grid.columnFraction;
             sv = v * grid.rowFraction + static_cast<f32>(cy) * grid.rowFraction;
         }
-    } else if (L.mapping == 0 || L.mapping == 1 || L.mapping == 9 || L.mapping == 10) {
+    } else if (ReadsQuad(L)) {
         // An explicit UV, and the particle's random tile where the layer takes one.
         if (L.randomOffset) {
             su += du;
             sv += dv;
         }
-    } else if (!((L.mapping >= 4 && L.mapping <= 5) || (L.mapping >= 11 && L.mapping <= 15))) {
+    } else {
         // The environment and tri-planar mappings read nothing on a particle.
         su = 0.0f;
         sv = 0.0f;
     }
     const f32 tu = L.r0[0] * su + L.r0[1] * sv + L.r0[2];
     const f32 tv = L.r1[0] * su + L.r1[1] * sv + L.r1[2];
-    if (L.image == nullptr || L.image->width() == 0)
-        return {1, 1, 1, 1};
     return SampleBilinear(*L.image, {tu, tv}, L.wrapU, L.wrapV);
+}
+
+/// The texels of @p L a quad shows along each side: its texture's, times its
+/// tiling (§7.2).
+std::array<f32, 2> TexelsOf(const Layer& L, const Sc2CornFlipbook& grid) {
+    if (!L.active || L.image == nullptr || L.flat)
+        return {0.0f, 0.0f};
+    const f32 w = static_cast<f32>(L.image->width());
+    const f32 h = static_cast<f32>(L.image->height());
+    if (L.mapping == kUvFlipbook && grid.columns != 0 && grid.rows != 0)
+        return {w * grid.columnFraction, h * grid.rowFraction};
+    if (L.mapping != kUvFlipbook && !ReadsQuad(L))
+        return {0.0f, 0.0f};
+    return {std::min(std::fabs(L.r0[0]) * w + std::fabs(L.r1[0]) * h, std::max(w, kMaxTiled)),
+            std::min(std::fabs(L.r0[1]) * w + std::fabs(L.r1[1]) * h, std::max(h, kMaxTiled))};
 }
 
 /// The draw's state, which a particle and a ribbon read alike: the blend
@@ -325,7 +120,8 @@ bool ReadLook(const nat::M3Standard& m, Sc2CornSheet& s) {
     }
     if (blend == 0)
         s.notes.push_back("its opaque material is drawn alpha blended at full alpha");
-    s.softness = ((extra & 3u) == 1u && (flags & kMatDisableSoft) == 0 && Bits(m.blendMode) != 0 &&
+    // Add takes no alpha, and SC2 fades by the depth through the alpha.
+    s.softness = ((extra & 3u) == 1u && (flags & kMatDisableSoft) == 0 && Bits(m.blendMode) != 0 && blend != 2 &&
                   m.depthBlendFalloff > 0.0f)
                      ? m.depthBlendFalloff
                      : 0.0f;
@@ -334,60 +130,16 @@ bool ReadLook(const nat::M3Standard& m, Sc2CornSheet& s) {
     return true;
 }
 
-/// One texel's colour at a black team colour, and what a white one adds:
-/// `base + team · TeamColor`, channel by channel.
-struct TeamSplit {
-    std::array<f32, 3> base{0.0f, 0.0f, 0.0f};
-    std::array<f32, 3> team{0.0f, 0.0f, 0.0f};
-};
-
-/// The colour from the colour layers' texels (diffuse, decal, emissive 1,
-/// emissive 2) that @p on takes: the albedo, the decal over it by its alpha,
-/// then the emissives, Mod-family into the colour and the Add family
-/// accumulated and scaled (psmaterial.fx:240-276).
-TeamSplit Compose(const nat::M3Standard& m, const Layer* const (&layers)[4], const Rgba (&texels)[4],
-                  const std::array<bool, 4>& on) {
-    const u32 op1 = Bits(m.emissiveBlendMode1);
-    const u32 op2 = Bits(m.emissiveBlendMode2);
-    const f32 multiplier = m.hdrEmissiveMultiplier > 0.0f ? m.hdrEmissiveMultiplier : 1.0f;
-    const auto has = [&](int k) { return on[k] && layers[k]->active; };
-    const auto shade = [&](const Vector3f& team) {
-        const auto value = [&](int k) { return Value(*layers[k], texels[k], team); };
-        std::array<f32, 3> c{0.0f, 0.0f, 0.0f};
-        if (has(0)) {
-            const Rgba d = value(0);
-            c = {d[0], d[1], d[2]};
-        }
-        if (has(1))
-            ApplyOp(c, value(1), 3, team);
-        std::array<f32, 3> e{0.0f, 0.0f, 0.0f};
-        bool added = false;
-        if (has(2)) {
-            if (ModFamily(op1)) {
-                ApplyOp(c, value(2), op1, team);
-            } else {
-                ApplyOp(e, value(2), op1, team);
-                added = true;
-            }
-        }
-        if (has(3)) {
-            if (ModFamily(op2) && !added) {
-                ApplyOp(c, value(3), op2, team);
-            } else {
-                ApplyOp(e, value(3), op2, team);
-                added = true;
-            }
-        }
-        if (added)
-            for (int k = 0; k < 3; ++k)
-                c[k] += e[k] * multiplier;
-        return c;
-    };
-    TeamSplit out;
-    out.base = shade({0.0f, 0.0f, 0.0f});
-    const std::array<f32, 3> white = shade({1.0f, 1.0f, 1.0f});
-    for (int k = 0; k < 3; ++k)
-        out.team[k] = white[k] - out.base[k];
+/// The look of what is added over the sheet of @p base, in its coverage:
+/// `(A + E)·α + dst·(1 − α)` is the base blended plus `E·α`. A premultiplied
+/// colour is not faded by its alpha, so neither is what is added to it.
+Sc2CornSheet AddedLook(const Sc2CornSheet& base) {
+    Sc2CornSheet out = base;
+    out.transparentType =
+        base.transparentType == "AdditiveNoAlpha" || base.transparentType == "PremultipliedAlpha" ? "AdditiveNoAlpha"
+                                                                                                 : "";
+    out.lit = false;
+    out.notes.clear();
     return out;
 }
 
@@ -399,12 +151,59 @@ struct SplitSheets {
     std::optional<tx::Texture> team;
 };
 
-/// The sheet, and the team sheet where there is one, from the colour at a
-/// black team colour (floored at 0), what a white one adds and the alpha,
-/// texel by texel: how the team colour takes part, then each sheet divided by
-/// its peak past 1, which its renderer's colour takes back.
-SplitSheets FinishSheets(const std::vector<f32>& colour, std::vector<f32>& team, const std::vector<f32>& alpha,
-                         u32 width, u32 height, Sc2CornSheet& s) {
+/// One sheet's shaded texels: the colour at a black team colour (floored at
+/// 0), what a white one adds, and the masks' product as it is.
+struct Shades {
+    std::vector<f32> colour;
+    std::vector<f32> team;
+    std::vector<f32> alpha;
+
+    explicit Shades(std::size_t texels) : colour(texels * 3, 0.0f), team(texels * 3, 0.0f), alpha(texels, 0.0f) {}
+
+    void Set(std::size_t i, const TeamSplit& c, f32 a) {
+        for (int k = 0; k < 3; ++k) {
+            colour[i * 3 + k] = std::max(c.base[k], 0.0f);
+            team[i * 3 + k] = c.team[k];
+        }
+        alpha[i] = std::max(a, 0.0f);
+    }
+};
+
+/// The alpha as the sheet keeps it: the test cut in where the draw does not
+/// weigh the alpha or takes it whole, and what goes past 1 divided out where
+/// something fades it afterwards.
+void FinishAlpha(Shades& px, Sc2CornSheet& s, bool alphaMoves) {
+    const bool weighs = s.transparentType != "AdditiveNoAlpha";
+    if (s.blend == 0) {
+        // An opaque draw keeps full alpha past its test.
+        for (f32& a : px.alpha)
+            a = s.alphaTest > 0.0f && a < s.alphaTest ? 0.0f : 1.0f;
+    } else if (s.alphaTest > 0.0f && (!weighs || s.premultiplied)) {
+        for (std::size_t i = 0; i < px.alpha.size(); ++i) {
+            if (px.alpha[i] >= s.alphaTest)
+                continue;
+            px.alpha[i] = 0.0f;
+            for (int k = 0; k < 3; ++k)
+                px.colour[i * 3 + k] = px.team[i * 3 + k] = 0.0f;
+        }
+        s.alphaTest = 0.0f;
+    }
+    const f32 peak = px.alpha.empty() ? 0.0f : *std::max_element(px.alpha.begin(), px.alpha.end());
+    if (weighs && (s.vertexAlpha || alphaMoves) && peak > 1.0f + 0.5f / 255.0f)
+        s.alphaSteps = std::min(kMaxAlphaSteps, static_cast<u32>(std::ceil(std::log2(peak))));
+    const f32 scale = std::exp2(-static_cast<f32>(s.alphaSteps));
+    for (f32& a : px.alpha)
+        a = std::min(a * scale, 1.0f);
+}
+
+/// The sheet, and the team sheet where there is one: how the team colour takes
+/// part, then each sheet divided by its peak past 1, which its renderer's
+/// colour takes back.
+SplitSheets FinishSheets(Shades& px, u32 width, u32 height, Sc2CornSheet& s, bool alphaMoves) {
+    FinishAlpha(px, s, alphaMoves);
+    const std::vector<f32>& colour = px.colour;
+    std::vector<f32>& team = px.team;
+    const std::vector<f32>& alpha = px.alpha;
     f32 peak = 0.0f;
     f32 teamPeak = 0.0f;
     f32 lost = 0.0f;
@@ -453,33 +252,35 @@ SplitSheets FinishSheets(const std::vector<f32>& colour, std::vector<f32>& team,
 
 } // namespace
 
-Sc2CornSheetBake BakeSc2CornSheet(const nat::M3Standard& m, const Sc2CornFlipbook& grid,
+Sc2CornSheetBake BakeSc2CornSheet(const nat::M3Standard& m, const Sc2CornFlipbook& grid, const Sc2SheetPlan& plan,
                                   const Sc2CornTextureFetch& fetch) {
     Sc2CornSheetBake out;
     Sc2CornSheet& s = out.sheet;
     if (!ReadLook(m, s))
         return out;
-    const u8 blend = s.blend;
+    s.lit = plan.lit;
 
     std::vector<std::string> notes;
-    const Layer diffuse = Resolve(m.diffuseLayer, Slot::Diffuse, m, fetch, notes);
-    const Layer decal = Resolve(m.decalLayer, Slot::Decal, m, fetch, notes);
-    const Layer emis1 = Resolve(m.emissiveLayer1, Slot::Emissive, m, fetch, notes);
-    const Layer emis2 = Resolve(m.emissiveLayer2, Slot::Emissive, m, fetch, notes);
-    const Layer mask1 = Resolve(m.alphaLayer1, Slot::Mask, m, fetch, notes);
-    const Layer mask2 = Resolve(m.alphaLayer2, Slot::Mask, m, fetch, notes);
+    std::array<Layer, kSc2SheetLayers> resolved;
+    for (std::size_t k = 0; k < kSc2SheetLayers; ++k)
+        resolved[k] = Resolve(m, static_cast<Sc2SheetLayer>(k), plan.pose[k], fetch, notes);
+    const Layer normal = plan.lit ? ResolveNormal(m, fetch) : Layer{};
     for (const std::string& n : notes)
         if (std::find(s.notes.begin(), s.notes.end(), n) == s.notes.end())
             s.notes.push_back(n);
-    const Layer* layers[] = {&diffuse, &decal, &emis1, &emis2, &mask1, &mask2};
-    const Layer* const colourLayers[4] = {&diffuse, &decal, &emis1, &emis2};
+    const Layer* const colourLayers[4] = {&resolved[0], &resolved[1], &resolved[2], &resolved[3]};
+    const Layer& mask1 = resolved[4];
+    const Layer& mask2 = resolved[5];
+    std::vector<const Layer*> layers{&normal};
+    for (const Layer& L : resolved)
+        layers.push_back(&L);
 
     // The two dimensions: the grid's cells where a layer walks the flip-book,
     // and the random offsets where a layer takes one.
-    const bool flips = std::any_of(std::begin(layers), std::end(layers),
+    const bool flips = std::any_of(layers.begin(), layers.end(),
                                    [](const Layer* L) { return L->active && L->mapping == kUvFlipbook; });
-    const bool offsets = grid.randomUv && std::any_of(std::begin(layers), std::end(layers), [](const Layer* L) {
-                             return L->active && L->randomOffset && L->mapping != kUvFlipbook;
+    const bool offsets = grid.randomUv && std::any_of(layers.begin(), layers.end(), [](const Layer* L) {
+                             return L->active && L->randomOffset && !L->flat && L->mapping != kUvFlipbook;
                          });
     if (flips && grid.columns != 0 && grid.rows != 0) {
         s.gridCells = grid.columns * grid.rows;
@@ -498,21 +299,13 @@ Sc2CornSheetBake BakeSc2CornSheet(const nat::M3Standard& m, const Sc2CornFlipboo
         s.notes.push_back("its random texture offset is drawn from " + std::to_string(s.variants) + " baked offsets");
     }
 
-    // A cell keeps its source's resolution (§7.2): the flip-book layer's cell,
-    // else the largest plain layer.
+    // A cell keeps the resolution its layers show on the quad (§7.2).
     u32 cw = 32;
     u32 ch = 32;
     for (const Layer* L : layers) {
-        if (!L->active || L->image == nullptr)
-            continue;
-        f32 w = static_cast<f32>(L->image->width());
-        f32 h = static_cast<f32>(L->image->height());
-        if (L->mapping == kUvFlipbook && grid.columns != 0 && grid.rows != 0) {
-            w *= grid.columnFraction;
-            h *= grid.rowFraction;
-        }
-        cw = std::max<u32>(cw, static_cast<u32>(std::lround(w)));
-        ch = std::max<u32>(ch, static_cast<u32>(std::lround(h)));
+        const std::array<f32, 2> texels = TexelsOf(*L, grid);
+        cw = std::max<u32>(cw, static_cast<u32>(std::lround(texels[0])));
+        ch = std::max<u32>(ch, static_cast<u32>(std::lround(texels[1])));
     }
     const u32 cells = s.frames * s.variants;
     s.columns = static_cast<u32>(std::ceil(std::sqrt(static_cast<f32>(cells))));
@@ -526,9 +319,14 @@ Sc2CornSheetBake BakeSc2CornSheet(const nat::M3Standard& m, const Sc2CornFlipboo
 
     const u32 width = cw * s.columns;
     const u32 height = ch * s.rows;
-    std::vector<f32> colour(static_cast<std::size_t>(width) * height * 3, 0.0f);
-    std::vector<f32> team(colour.size(), 0.0f);
-    std::vector<f32> alpha(static_cast<std::size_t>(width) * height, 0.0f);
+    Shades base(static_cast<std::size_t>(width) * height);
+    std::optional<Shades> add;
+    if (plan.split())
+        add.emplace(static_cast<std::size_t>(width) * height);
+    if (normal.active) {
+        out.normalPixels = tx::Texture::create2D(tx::PixelFormat::RGBA8, width, height, 1);
+        out.normalPixels->setSrgb(false);
+    }
     const Vector3f noTeam{0.0f, 0.0f, 0.0f};
     for (u32 cell = 0; cell < cells; ++cell) {
         const u32 frame = (cell / s.variants) * s.frameStep;
@@ -545,28 +343,36 @@ Sc2CornSheetBake BakeSc2CornSheet(const nat::M3Standard& m, const Sc2CornFlipboo
                 Rgba texels[4];
                 for (int k = 0; k < 4; ++k)
                     texels[k] = Sample(*colourLayers[k], u, v, frame, grid, du, dv);
-                const TeamSplit c = Compose(m, colourLayers, texels, {true, true, true, true});
                 f32 a = 1.0f;
-                if (mask1.active)
-                    a *= Value(mask1, Sample(mask1, u, v, frame, grid, du, dv), noTeam)[3];
-                if (mask2.active)
-                    a *= Value(mask2, Sample(mask2, u, v, frame, grid, du, dv), noTeam)[3];
-                // An opaque draw keeps full alpha past its test.
-                if (blend == 0)
-                    a = s.alphaTest > 0.0f && a < s.alphaTest ? 0.0f : 1.0f;
+                for (const Layer* mask : {&mask1, &mask2})
+                    if (mask->active)
+                        a *= Value(*mask, Sample(*mask, u, v, frame, grid, du, dv), noTeam)[3];
                 // Blend 6/7 fade the colour by the masks too (`b_iModAlpha`
                 // without `b_useBlendAdd`); 7 fades by the vertex alpha alone.
                 const std::size_t i = static_cast<std::size_t>(oy + y) * width + ox + x;
-                for (int k = 0; k < 3; ++k) {
-                    colour[i * 3 + k] = std::max(c.base[k], 0.0f);
-                    team[i * 3 + k] = c.team[k];
+                base.Set(i, Compose(m, colourLayers, texels, plan.base), a);
+                if (add)
+                    add->Set(i, Compose(m, colourLayers, texels, plan.add), a);
+                if (out.normalPixels) {
+                    // StarCraft II keeps x in the alpha and y in the green,
+                    // Warcraft III in the red and the green.
+                    const Rgba n = Sample(normal, u, v, frame, grid, du, dv);
+                    u8* p = out.normalPixels->data().data() + i * 4;
+                    p[0] = static_cast<u8>(std::lround(std::clamp(n[3], 0.0f, 1.0f) * 255.0f));
+                    p[1] = static_cast<u8>(std::lround(std::clamp(n[1], 0.0f, 1.0f) * 255.0f));
+                    p[2] = p[3] = 255;
                 }
-                alpha[i] = std::clamp(a, 0.0f, 1.0f);
             }
         }
     }
 
-    SplitSheets sheets = FinishSheets(colour, team, alpha, width, height, s);
+    if (add) {
+        out.add = AddedLook(s);
+        SplitSheets sheets = FinishSheets(*add, width, height, *out.add, plan.alphaMoves);
+        out.addPixels = std::move(sheets.pixels);
+        out.addTeamPixels = std::move(sheets.team);
+    }
+    SplitSheets sheets = FinishSheets(base, width, height, s, plan.alphaMoves);
     out.pixels = std::move(sheets.pixels);
     out.teamPixels = std::move(sheets.team);
     return out;
@@ -593,8 +399,7 @@ bool AlongIsU(const Layer& L) {
 /// The mappings that read the strip's own UV; the environment and tri-planar
 /// ones read nothing on it.
 bool ReadsStrip(const Layer& L) {
-    return L.mapping <= 1 || L.mapping == 4 || L.mapping == 5 || L.mapping == kUvFlipbook || L.mapping == 9 ||
-           L.mapping == 10 || (L.mapping >= 11 && L.mapping <= 15);
+    return L.mapping <= 1 || L.mapping == kUvFlipbook || AlongIsU(L);
 }
 
 // A strip standing for a tube shows the faces of its ring a camera square on
@@ -669,6 +474,8 @@ struct Ring {
 Rgba RibbonSample(const Layer& L, f32 along, f32 across) {
     if (!L.active || L.image == nullptr || L.image->width() == 0)
         return {1, 1, 1, 1};
+    if (L.flat)
+        return L.mean;
     f32 su = 0.0f;
     f32 sv = 0.0f;
     if (ReadsStrip(L)) {
@@ -796,52 +603,56 @@ Fold FoldOf(const std::function<f32(f32 along, f32 across)>& F) {
 }
 
 /// The colour at a point of the strip from the colour layers @p include takes.
-TeamSplit ShadeColour(const nat::M3Standard& m, const Layer (&L)[kSc2RibbonLayers],
-                      const std::array<bool, kSc2RibbonLayers>& include, f32 along, f32 across) {
+TeamSplit ShadeColour(const nat::M3Standard& m, const Layer (&L)[kSc2SheetLayers], const std::array<bool, 4>& include,
+                      f32 along, f32 across) {
     const Layer* const layers[4] = {&L[0], &L[1], &L[2], &L[3]};
     Rgba texels[4];
     for (int k = 0; k < 4; ++k)
         texels[k] = include[k] ? RibbonSample(L[k], along, across) : Rgba{1, 1, 1, 1};
-    return Compose(m, layers, texels, {include[0], include[1], include[2], include[3]});
+    return Compose(m, layers, texels, include);
 }
 
 /// What one sheet holds: which layers, and whether the colour and each mask
 /// come from their textures or from a fold's across half.
-struct SheetPlan {
-    std::array<bool, kSc2RibbonLayers> colour{}; ///< the colour layers it shades
-    bool masks = true;
+struct StripPlan {
+    std::array<bool, 4> colour{}; ///< the colour layers it shades
     const Fold* colourFold[3] = {nullptr, nullptr, nullptr};
     /// The team half's, beside a folded colour.
     const Fold* teamFold[3] = {nullptr, nullptr, nullptr};
     const Fold* maskFold[2] = {nullptr, nullptr};
+    /// The normal map of a lit sheet, where it repeats as the sheet does.
+    const Layer* normal = nullptr;
+    /// Something moves the alpha under the sheet's.
+    bool alphaMoves = false;
 };
 
 /// One sheet over one period, as the particle bake shades a cell; across a
 /// tube, the wall @p ring names.
-Sc2RibbonSheetBake BakeRibbonSheet(const nat::M3Standard& m, const Layer (&L)[kSc2RibbonLayers],
-                                   const SheetPlan& plan, Sc2CornSheet look, f32 period, bool repeat, Ring ring) {
+Sc2RibbonSheetBake BakeStrip(const nat::M3Standard& m, const Layer (&L)[kSc2SheetLayers], const StripPlan& plan,
+                             Sc2CornSheet look, f32 period, bool repeat, Ring ring) {
     Sc2RibbonSheetBake out;
     Sc2RibbonSheet& sheet = out.sheet;
     sheet.look = std::move(look);
     sheet.period = period;
     sheet.repeat = repeat;
-    const Sc2CornSheet& s = sheet.look;
-    const auto layer = [&](Sc2RibbonLayer k) -> const Layer& { return L[static_cast<std::size_t>(k)]; };
 
     // The resolution the textures it samples have along one period and across.
     f32 alongTexels = 0.0f;
     f32 acrossTexels = 0.0f;
-    for (std::size_t k = 0; k < kSc2RibbonLayers; ++k) {
-        const bool used = k < 4 ? plan.colour[k] && plan.colourFold[0] == nullptr
-                                : plan.masks && plan.maskFold[k - 4] == nullptr;
-        if (!used || !L[k].active || L[k].image == nullptr)
-            continue;
-        const Rates r = RatesOf(L[k]);
-        const f32 w = static_cast<f32>(L[k].image->width());
-        const f32 h = static_cast<f32>(L[k].image->height());
+    const auto shows = [&](const Layer& layer) {
+        if (!layer.active || layer.image == nullptr)
+            return;
+        const Rates r = RatesOf(layer);
+        const f32 w = static_cast<f32>(layer.image->width());
+        const f32 h = static_cast<f32>(layer.image->height());
         alongTexels = std::max(alongTexels, (std::fabs(r.alongU) * w + std::fabs(r.alongV) * h) * period);
         acrossTexels = std::max(acrossTexels, std::fabs(r.acrossU) * w + std::fabs(r.acrossV) * h);
-    }
+    };
+    for (std::size_t k = 0; k < kSc2SheetLayers; ++k)
+        if (k < 4 ? plan.colour[k] && plan.colourFold[0] == nullptr : plan.maskFold[k - 4] == nullptr)
+            shows(L[k]);
+    if (plan.normal != nullptr)
+        shows(*plan.normal);
     if (ring.edges != 0)
         acrossTexels *= RingSpan(ring.edges);
     for (const Fold* f : plan.maskFold)
@@ -857,15 +668,18 @@ Sc2RibbonSheetBake BakeRibbonSheet(const nat::M3Standard& m, const Layer (&L)[kS
     const u32 width = side(alongTexels);
     const u32 height = side(acrossTexels);
 
-    std::vector<f32> colour(static_cast<std::size_t>(width) * height * 3, 0.0f);
-    std::vector<f32> team(colour.size(), 0.0f);
-    std::vector<f32> alpha(static_cast<std::size_t>(width) * height, 0.0f);
+    Shades px(static_cast<std::size_t>(width) * height);
+    if (plan.normal != nullptr) {
+        out.normalPixels = tx::Texture::create2D(tx::PixelFormat::RGBA8, width, height, 1);
+        out.normalPixels->setSrgb(false);
+    }
     const Vector3f noTeam{0.0f, 0.0f, 0.0f};
     for (u32 y = 0; y < height; ++y) {
         const f32 across = (static_cast<f32>(y) + 0.5f) / static_cast<f32>(height);
         const f32 onRing = ring.At(across);
         for (u32 x = 0; x < width; ++x) {
             const f32 along = (static_cast<f32>(x) + 0.5f) / static_cast<f32>(width) * period;
+            const std::size_t i = static_cast<std::size_t>(y) * width + x;
             TeamSplit c;
             if (plan.colourFold[0] != nullptr) {
                 for (int k = 0; k < 3; ++k) {
@@ -876,27 +690,24 @@ Sc2RibbonSheetBake BakeRibbonSheet(const nat::M3Standard& m, const Layer (&L)[kS
                 c = ShadeColour(m, L, plan.colour, along, onRing);
             }
             f32 a = 1.0f;
-            if (plan.masks)
-                for (u32 k = 0; k < 2; ++k) {
-                    const Sc2RibbonLayer slot = k == 0 ? Sc2RibbonLayer::Alpha1 : Sc2RibbonLayer::Alpha2;
-                    const Layer& mask = layer(slot);
-                    if (!mask.active)
-                        continue;
+            for (u32 k = 0; k < 2; ++k)
+                if (const Layer& mask = L[4 + k]; mask.active)
                     a *= plan.maskFold[k] != nullptr ? plan.maskFold[k]->AcrossAt(across)
                                                      : Value(mask, RibbonSample(mask, along, onRing), noTeam)[3];
-                }
-            if (s.blend == 0)
-                a = s.alphaTest > 0.0f && a < s.alphaTest ? 0.0f : 1.0f;
-            const std::size_t i = static_cast<std::size_t>(y) * width + x;
-            for (int k = 0; k < 3; ++k) {
-                colour[i * 3 + k] = std::max(c.base[k], 0.0f);
-                team[i * 3 + k] = c.team[k];
+            px.Set(i, c, a);
+            if (out.normalPixels) {
+                // The game's U runs along the strip and its V across, SC2's the
+                // other way round: x' = −y and y' = −x, green pointing up.
+                const Rgba n = RibbonSample(*plan.normal, along, onRing);
+                u8* p = out.normalPixels->data().data() + i * 4;
+                p[0] = static_cast<u8>(std::lround((1.0f - std::clamp(n[1], 0.0f, 1.0f)) * 255.0f));
+                p[1] = static_cast<u8>(std::lround((1.0f - std::clamp(n[3], 0.0f, 1.0f)) * 255.0f));
+                p[2] = p[3] = 255;
             }
-            alpha[i] = std::clamp(a, 0.0f, 1.0f);
         }
     }
 
-    SplitSheets sheets = FinishSheets(colour, team, alpha, width, height, sheet.look);
+    SplitSheets sheets = FinishSheets(px, width, height, sheet.look, plan.alphaMoves);
     out.pixels = std::move(sheets.pixels);
     out.teamPixels = std::move(sheets.team);
     return out;
@@ -904,19 +715,17 @@ Sc2RibbonSheetBake BakeRibbonSheet(const nat::M3Standard& m, const Layer (&L)[kS
 
 } // namespace
 
-std::array<Sc2RibbonLayerScroll, kSc2RibbonLayers> Sc2RibbonLayerScrolls(const nat::M3Standard& m) {
-    const std::optional<nat::M3TextureLayer>* sources[kSc2RibbonLayers] = {
-        &m.diffuseLayer, &m.decalLayer, &m.emissiveLayer1, &m.emissiveLayer2, &m.alphaLayer1, &m.alphaLayer2};
-    std::array<Sc2RibbonLayerScroll, kSc2RibbonLayers> out{};
-    for (std::size_t k = 0; k < kSc2RibbonLayers; ++k) {
-        const std::optional<nat::M3TextureLayer>& src = *sources[k];
-        if (!src)
+std::array<Sc2RibbonLayerScroll, kSc2SheetLayers> Sc2RibbonLayerScrolls(const nat::M3Standard& m) {
+    std::array<Sc2RibbonLayerScroll, kSc2SheetLayers> out{};
+    std::vector<std::string> notes;
+    for (std::size_t k = 0; k < kSc2SheetLayers; ++k) {
+        const Layer L = Resolve(m, static_cast<Sc2SheetLayer>(k), {}, {}, notes);
+        if (!L.active || L.flat)
             continue;
-        out[k].active = (Bits(src->flags) & kLayerSolid) != 0 || !CleanPath(src->texturePath).empty();
-        const u32 mapping = Bits(src->uvMapping);
-        out[k].along = mapping == 9 || mapping == 10 ? 0u : 1u;
-        out[k].animId = src->uvOffset.animId;
-        out[k].rest = src->uvOffset.initValue;
+        out[k].active = true;
+        out[k].along = AlongIsU(L) ? 0u : 1u;
+        out[k].animId = L.src->uvOffset.animId;
+        out[k].rest = L.src->uvOffset.initValue;
     }
     return out;
 }
@@ -924,7 +733,8 @@ std::array<Sc2RibbonLayerScroll, kSc2RibbonLayers> Sc2RibbonLayerScrolls(const n
 namespace {
 
 /// The sheets of one wall: the near one, or a tube's far one.
-Sc2RibbonSheetBake BakeWall(const nat::M3Standard& m, const std::array<bool, kSc2RibbonLayers>& scrolling, Ring ring,
+Sc2RibbonSheetBake BakeWall(const nat::M3Standard& m, const Sc2SheetPlan& plan,
+                            const std::array<bool, kSc2SheetLayers>& scrolling, Ring ring,
                             const Sc2CornTextureFetch& fetch) {
     Sc2RibbonSheetBake out;
     Sc2CornSheet look;
@@ -932,175 +742,176 @@ Sc2RibbonSheetBake BakeWall(const nat::M3Standard& m, const std::array<bool, kSc
         out.sheet.look = std::move(look);
         return out;
     }
+    look.lit = plan.lit;
     std::vector<std::string> notes;
-    const Layer L[kSc2RibbonLayers] = {
-        Resolve(m.diffuseLayer, Slot::Diffuse, m, fetch, notes),     Resolve(m.decalLayer, Slot::Decal, m, fetch, notes),
-        Resolve(m.emissiveLayer1, Slot::Emissive, m, fetch, notes), Resolve(m.emissiveLayer2, Slot::Emissive, m, fetch, notes),
-        Resolve(m.alphaLayer1, Slot::Mask, m, fetch, notes),        Resolve(m.alphaLayer2, Slot::Mask, m, fetch, notes)};
-    for (const std::string& n : notes)
-        if (std::find(look.notes.begin(), look.notes.end(), n) == look.notes.end())
-            look.notes.push_back(n);
+    Layer L[kSc2SheetLayers];
+    for (std::size_t k = 0; k < kSc2SheetLayers; ++k)
+        L[k] = Resolve(m, static_cast<Sc2SheetLayer>(k), plan.pose[k], fetch, notes);
+    const Layer normal = plan.lit ? ResolveNormal(m, fetch) : Layer{};
     for (const Layer& l : L)
-        if (l.active && l.mapping >= 2 && !ReadsStrip(l))
-            look.notes.push_back("its environment-mapped layer reads nothing on a strip");
+        if (l.active && !l.flat && !ReadsStrip(l))
+            notes.push_back("its environment-mapped layer reads nothing on a strip");
+    const auto note = [](Sc2CornSheet& s, const std::string& n) {
+        if (std::find(s.notes.begin(), s.notes.end(), n) == s.notes.end())
+            s.notes.push_back(n);
+    };
+    for (const std::string& n : notes)
+        note(look, n);
 
     const auto active = [&](std::size_t k) { return L[k].active; };
     const auto slides = [&](std::size_t k) { return active(k) && scrolling[k]; };
-    bool colourSlides = false;
-    bool colourStill = false;
-    for (std::size_t k = 0; k < 4; ++k) {
-        colourSlides = colourSlides || slides(k);
-        colourStill = colourStill || (active(k) && !scrolling[k]);
-    }
-    const bool maskSlides = slides(4) || slides(5);
-    const bool scroll = colourSlides || maskSlides;
-
-    SheetPlan plan;
-    plan.colour = {true, true, true, true, false, false};
-    if (!scroll) {
-        std::vector<const Layer*> all;
-        for (const Layer& l : L)
-            if (l.active)
-                all.push_back(&l);
-        const f32 P = CommonPeriod(all);
-        const bool tiles = P > 0.0f && P < 1.0f - 1e-4f;
-        return BakeRibbonSheet(m, L, plan, std::move(look), tiles ? P : 1.0f, tiles, ring);
-    }
-
-    // A scroll moves the whole sheet: what holds still keeps only its across
-    // half there and gives its along half to the strip's colour (§8.3).
     const auto onRing = [&](f32 across) { return ring.At(across); };
-    const auto shade = [&](f32 along, f32 across, std::size_t k) {
-        return Value(L[k], RibbonSample(L[k], along, onRing(across)), Vector3f{0.0f, 0.0f, 0.0f});
-    };
-    Fold maskFolds[2];
-    Fold colourFolds[3];
-    Fold teamFolds[3];
-    std::array<f32, 4> foldAt{1.0f, 1.0f, 1.0f, 1.0f};
-    std::vector<std::array<f32, 4>> fold;
-    std::vector<std::array<f32, 4>> teamFold;
-    const auto fold4 = [&](std::vector<std::array<f32, 4>>& into, u32 lane, const Fold& f) {
-        if (into.empty())
-            into.assign(kFoldAlong, foldAt);
-        for (u32 j = 0; j < kFoldAlong; ++j)
-            into[j][lane] *= f.along[j];
-    };
-    for (u32 k = 0; k < 2; ++k) {
-        const std::size_t slot = 4 + k;
-        if (!active(slot) || scrolling[slot])
-            continue;
-        maskFolds[k] = FoldOf([&](f32 along, f32 across) { return shade(along, across, slot)[3]; });
-        if (maskFolds[k].separable) {
-            plan.maskFold[k] = &maskFolds[k];
-            fold4(fold, 3, maskFolds[k]);
-            fold4(teamFold, 3, maskFolds[k]);
-        } else {
-            look.notes.push_back("a still alpha mask slides with its scrolling layers");
+
+    // One sheet of the wall, shading the colour layers of @p on.
+    const auto bake = [&](const std::array<bool, 4>& on, Sc2CornSheet s) {
+        StripPlan strip;
+        strip.colour = on;
+        strip.alphaMoves = plan.alphaMoves;
+        bool colourSlides = false;
+        bool colourStill = false;
+        for (std::size_t k = 0; k < 4; ++k) {
+            colourSlides = colourSlides || (on[k] && slides(k));
+            colourStill = colourStill || (on[k] && active(k) && !scrolling[k]);
         }
-    }
-    // The still diffuse beside a scrolling emissive: two sheets, the scroll's
-    // drawn additively over the still one (§8.3).
-    const bool addFamily = !ModFamily(Bits(m.emissiveBlendMode1)) && !ModFamily(Bits(m.emissiveBlendMode2));
-    const bool split = colourSlides && colourStill && addFamily && look.blend != 7 &&
-                       !slides(static_cast<std::size_t>(Sc2RibbonLayer::Diffuse)) &&
-                       !slides(static_cast<std::size_t>(Sc2RibbonLayer::Decal)) &&
-                       !(active(2) && !scrolling[2]) && !(active(3) && !scrolling[3]);
-    if (!colourSlides) {
-        // Every colour layer holds: fold the colour, channel by channel, and
-        // its team half apart.
-        bool separable = true;
-        for (u32 c = 0; c < 3; ++c) {
-            colourFolds[c] = FoldOf([&](f32 along, f32 across) {
-                return ShadeColour(m, L, plan.colour, along, onRing(across)).base[c];
-            });
-            teamFolds[c] = FoldOf([&](f32 along, f32 across) {
-                return ShadeColour(m, L, plan.colour, along, onRing(across)).team[c];
-            });
-            separable = separable && colourFolds[c].separable && teamFolds[c].separable;
-        }
-        if (separable) {
-            for (u32 c = 0; c < 3; ++c) {
-                plan.colourFold[c] = &colourFolds[c];
-                plan.teamFold[c] = &teamFolds[c];
-                fold4(fold, c, colourFolds[c]);
-                fold4(teamFold, c, teamFolds[c]);
+        if (!colourSlides && !slides(4) && !slides(5)) {
+            std::vector<const Layer*> all;
+            for (std::size_t k = 0; k < kSc2SheetLayers; ++k)
+                if (active(k) && (k >= 4 || on[k]))
+                    all.push_back(&L[k]);
+            const f32 P = CommonPeriod(all);
+            const bool tiles = P > 0.0f && P < 1.0f - 1e-4f;
+            const f32 period = tiles ? P : 1.0f;
+            if (s.lit && normal.active) {
+                const f32 own = AlongPeriod(normal);
+                if (!tiles || own == 0.0f || (own > 0.0f && Whole(period / own)))
+                    strip.normal = &normal;
+                else
+                    note(s, "its normal map tiles apart from its colours; the strip is lit as if flat");
             }
-        } else {
-            look.notes.push_back("its still colour slides with its scrolling masks");
+            return BakeStrip(m, L, strip, std::move(s), period, tiles, ring);
         }
-    } else if (colourStill && !split) {
-        look.notes.push_back("its still colour layers slide with its scrolling ones");
-    }
+        if (s.lit && normal.active)
+            note(s, "its normal map does not slide with its scroll; the strip is lit as if flat");
 
-    // The period of what slides.
-    std::vector<const Layer*> moving;
-    for (std::size_t k = 0; k < kSc2RibbonLayers; ++k) {
-        if (!active(k))
-            continue;
-        const bool held = k < 4 ? plan.colourFold[0] != nullptr || (split && k < 2) : plan.maskFold[k - 4] != nullptr;
-        if (!held)
-            moving.push_back(&L[k]);
-    }
-    f32 P = CommonPeriod(moving);
-    if (P < 0.0f) {
-        look.notes.push_back("its scrolling texture does not repeat along the strip; it wraps at the strip's length");
-        P = 1.0f;
-    } else if (P == 0.0f) {
-        P = 1.0f;
-    }
+        // A scroll moves the whole sheet: what holds still keeps only its across
+        // half there and gives its along half to the strip's colour (§8.3).
+        Fold maskFolds[2];
+        Fold colourFolds[3];
+        Fold teamFolds[3];
+        std::vector<std::array<f32, 4>> fold;
+        std::vector<std::array<f32, 4>> teamFold;
+        const auto fold4 = [&](std::vector<std::array<f32, 4>>& into, u32 lane, const Fold& f) {
+            if (into.empty())
+                into.assign(kFoldAlong, {1.0f, 1.0f, 1.0f, 1.0f});
+            for (u32 j = 0; j < kFoldAlong; ++j)
+                into[j][lane] *= f.along[j];
+        };
+        for (u32 k = 0; k < 2; ++k) {
+            const Layer& mask = L[4 + k];
+            if (!mask.active || scrolling[4 + k])
+                continue;
+            maskFolds[k] = FoldOf([&](f32 along, f32 across) {
+                return Value(mask, RibbonSample(mask, along, onRing(across)), Vector3f{0.0f, 0.0f, 0.0f})[3];
+            });
+            if (maskFolds[k].separable) {
+                strip.maskFold[k] = &maskFolds[k];
+                strip.alphaMoves = true;
+                fold4(fold, 3, maskFolds[k]);
+                fold4(teamFold, 3, maskFolds[k]);
+            } else {
+                note(s, "a still alpha mask slides with its scrolling layers");
+            }
+        }
+        if (!colourSlides) {
+            // Every colour layer holds: fold the colour, channel by channel, and
+            // its team half apart.
+            bool separable = true;
+            for (u32 c = 0; c < 3; ++c) {
+                colourFolds[c] = FoldOf([&](f32 along, f32 across) {
+                    return ShadeColour(m, L, on, along, onRing(across)).base[c];
+                });
+                teamFolds[c] = FoldOf([&](f32 along, f32 across) {
+                    return ShadeColour(m, L, on, along, onRing(across)).team[c];
+                });
+                separable = separable && colourFolds[c].separable && teamFolds[c].separable;
+            }
+            if (separable) {
+                for (u32 c = 0; c < 3; ++c) {
+                    strip.colourFold[c] = &colourFolds[c];
+                    strip.teamFold[c] = &teamFolds[c];
+                    fold4(fold, c, colourFolds[c]);
+                    fold4(teamFold, c, teamFolds[c]);
+                }
+            } else {
+                note(s, "its still colour slides with its scrolling masks");
+            }
+        } else if (colourStill) {
+            note(s, "its still colour layers slide with its scrolling ones");
+        }
 
-    // A sheet that draws the team half alone folds as it does.
-    const auto folds = [&](Sc2RibbonSheet& sheet) {
-        const bool apart = plan.teamFold[0] != nullptr;
-        sheet.fold = apart && sheet.look.team == Sc2CornTeam::Whole ? teamFold : fold;
-        if (apart && sheet.look.team == Sc2CornTeam::Added)
-            sheet.teamFold = teamFold;
+        // The period of what slides.
+        std::vector<const Layer*> moving;
+        for (std::size_t k = 0; k < kSc2SheetLayers; ++k)
+            if (active(k) && (k < 4 ? on[k] && strip.colourFold[0] == nullptr : strip.maskFold[k - 4] == nullptr))
+                moving.push_back(&L[k]);
+        f32 P = CommonPeriod(moving);
+        if (P < 0.0f)
+            note(s, "its scrolling texture does not repeat along the strip; it wraps at the strip's length");
+        if (P <= 0.0f)
+            P = 1.0f;
+        Sc2RibbonSheetBake made = BakeStrip(m, L, strip, std::move(s), P, true, ring);
+        made.sheet.scrolls = true;
+        // A sheet that draws the team half alone folds as it does.
+        const bool apart = strip.teamFold[0] != nullptr;
+        made.sheet.fold = apart && made.sheet.look.team == Sc2CornTeam::Whole ? teamFold : fold;
+        if (apart && made.sheet.look.team == Sc2CornTeam::Added)
+            made.sheet.teamFold = teamFold;
+        return made;
     };
-    if (split) {
-        SheetPlan still = plan;
-        still.colour = {true, true, false, false, false, false};
-        std::vector<const Layer*> stillLayers;
-        for (std::size_t k = 0; k < 2; ++k)
-            if (active(k))
-                stillLayers.push_back(&L[k]);
-        const f32 Ps = CommonPeriod(stillLayers);
-        const bool tiles = Ps > 0.0f && Ps < 1.0f - 1e-4f;
-        Sc2CornSheet addLook = look;
-        addLook.transparentType = look.blend == 2 ? "AdditiveNoAlpha" : "";
-        addLook.notes.clear();
-        out = BakeRibbonSheet(m, L, still, std::move(look), tiles ? Ps : 1.0f, tiles, ring);
-        SheetPlan add = plan;
-        add.colour = {false, false, true, true, false, false};
-        Sc2RibbonSheetBake moved = BakeRibbonSheet(m, L, add, std::move(addLook), P, true, ring);
-        moved.sheet.scrolls = true;
-        folds(moved.sheet);
-        folds(out.sheet);
-        out.addPixels = std::move(moved.pixels);
-        out.addTeamPixels = std::move(moved.teamPixels);
-        out.add = std::move(moved.sheet);
-        out.sheet.look.notes.push_back("its scrolling emissive is drawn as a second, additive strip");
+
+    // The colour in one sheet, or in two: as the plan parts it, or where the
+    // emissives added to it scroll and it holds, or the other way round (§8.3).
+    std::array<bool, 4> first = plan.base;
+    std::array<bool, 4> second = plan.add;
+    if (!plan.split()) {
+        const ColourTerms terms = TermsOf(m, {active(0), active(1), active(2), active(3)});
+        const auto motion = [&](const std::array<bool, 4>& on) {
+            // 0 for nothing there, 1 still, 2 sliding, 3 both.
+            int all = 0;
+            for (std::size_t k = 0; k < 4; ++k)
+                all |= !on[k] ? 0 : scrolling[k] ? 2 : 1;
+            return all;
+        };
+        const int a = motion(terms.base);
+        const int b = motion(terms.add);
+        if ((a == 1 && b == 2) || (a == 2 && b == 1)) {
+            first = terms.base;
+            second = terms.add;
+            note(look, std::string("its ") + (b == 2 ? "scrolling" : "still") +
+                           " emissive is drawn as a second, additive strip");
+        }
+    }
+    if (second != std::array<bool, 4>{}) {
+        Sc2RibbonSheetBake added = bake(second, AddedLook(look));
+        out = bake(first, std::move(look));
+        out.addPixels = std::move(added.pixels);
+        out.addTeamPixels = std::move(added.teamPixels);
+        out.add = std::move(added.sheet);
         return out;
     }
-    out = BakeRibbonSheet(m, L, plan, std::move(look), P, true, ring);
-    out.sheet.scrolls = true;
-    folds(out.sheet);
-    return out;
+    return bake(first, std::move(look));
 }
 
 } // namespace
 
-Sc2RibbonSheetBake BakeSc2RibbonSheet(const nat::M3Standard& m, const std::array<bool, kSc2RibbonLayers>& scrolling,
-                                      u32 ring, const Sc2CornTextureFetch& fetch) {
-    Sc2RibbonSheetBake out = BakeWall(m, scrolling, Ring{ring, false}, fetch);
-    // The viewer lights a ribbon as its material says (`DrawRibbon`).
-    out.sheet.lit = (Bits(m.flags) & kMatUnshaded) == 0;
-    if (out.sheet.lit && m.normalLayer && !CleanPath(m.normalLayer->texturePath).empty())
-        out.sheet.look.notes.push_back("its normal map is not written; the strip is lit as if flat");
+Sc2RibbonSheetBake BakeSc2RibbonSheet(const nat::M3Standard& m, const Sc2SheetPlan& plan,
+                                      const std::array<bool, kSc2SheetLayers>& scrolling, u32 ring,
+                                      const Sc2CornTextureFetch& fetch) {
+    Sc2RibbonSheetBake out = BakeWall(m, plan, scrolling, Ring{ring, false}, fetch);
     // A tube is drawn from every side (`DrawRibbon` culls nothing), so what is
     // not opaque shows the far wall through the near one; additive, their sum.
     if (ring != 0 && out.pixels && out.sheet.look.refusal.empty() && out.sheet.look.blend != 0) {
-        out.far = std::make_unique<Sc2RibbonSheetBake>(BakeWall(m, scrolling, Ring{ring, true}, fetch));
-        out.far->sheet.lit = out.sheet.lit;
+        out.far = std::make_unique<Sc2RibbonSheetBake>(BakeWall(m, plan, scrolling, Ring{ring, true}, fetch));
         out.far->sheet.look.notes.clear();
         if (out.far->add)
             out.far->add->look.notes.clear();

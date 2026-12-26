@@ -7,21 +7,30 @@
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include "corn_sim.h"
+#include "sc2_corn_made.h"
 
+#include "export/corn_lanes.h"
 #include "export/mdx_export.h"
+#include "export/sc2_corn_build.h"
+#include "export/sc2_corn_gains.h"
 #include "export/sc2_corn_lanes.h"
 #include "export/sc2_corn_sheet.h"
+#include "export/sc2_corn_surface.h"
 #include "export/sc2_corn_writer.h"
 #include "export/sc2_ribbon_writer.h"
 
 #include "io/file_content_provider.h"
 #include "io/m3/m3_model_adapter.h"
 #include "io/mdx_model_adapter.h"
+#include "io/wem/wem_export.h"
 #include "whiteout/flakes/pose_request.h"
+#include "renderer/particle/base/emit_mesh.h"
 #include "renderer/particle/base/emitter_desc.h"
 #include "renderer/particle/particle_adapters.h"
 #include "renderer/particle/sc2/sc2_kernels_build.h"
+#include "renderer/particle/sc2/sc2_kernels_emit.h"
 #include "renderer/particle/sc2/sc2_kernels_move.h"
+#include "renderer/particle/sc2/sc2_kernels_spawn.h"
 #include "renderer/ribbon/ribbon_desc.h"
 #include "renderer/ribbon/ribbon_stages_sc2.h"
 #include "renderer/sc2/sc2_element_math.h"
@@ -31,15 +40,19 @@
 #include <whiteout/models/m3/structures/base.h>
 #include <whiteout/models/mdx/parser.h>
 #include <whiteout/models/wem/nodes/emitters.h>
+#include <whiteout/models/wem/retarget.h>
 
 #include <algorithm>
 #include <chrono>
 #include <cctype>
 #include <cmath>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <memory>
+#include <random>
 #include <string>
 #include <vector>
 
@@ -47,85 +60,10 @@ namespace {
 
 using namespace whiteout::flakes;
 using namespace whiteout::flakes::corn_sim;
+using namespace whiteout::flakes::sc2corn_test;
 namespace wem = ::whiteout::models::wem;
 namespace psc2 = ::whiteout::flakes::renderer::particle::sc2;
-using P = wem::Sc2ParticleProperty;
 using PF = ::whiteout::m3::ParticleFlag;
-using AF = ::whiteout::m3::ParticleAdditionalFlag;
-
-u32 Sub(P p) {
-    return wem::EmitterPropertySub(static_cast<u32>(p));
-}
-
-/// A plain world-space point emitter: 20 a second, a second of life, a cone
-/// straight up at 2 units a second, no drag, gravity -1.
-struct Made {
-    renderer::effects::Sc2ParticleEmitterConfig config;
-    Sc2CornLanePlan lanes;
-
-    Made() {
-        config.additionalFlags = static_cast<u32>(AF::WorldSpace);
-        config.drag = 0.0f;
-        config.mass = 1.0f;
-        config.gravity3 = {0.0f, 0.0f, -1.0f};
-        config.maxParticles = 1000;
-        Set(P::EmissionRate, {20.0f});
-        Set(P::Lifetime, {1.0f});
-        Set(P::InitialSpeed, {2.0f});
-        Set(P::SizeAnimation, {0.5f, 0.5f, 0.5f});
-        Set(P::ColorStart, {1.0f, 0.5f, 0.25f, 1.0f});
-        Set(P::ColorMid, {1.0f, 0.5f, 0.25f, 1.0f});
-        Set(P::ColorEnd, {1.0f, 0.5f, 0.25f, 0.0f});
-    }
-
-    void Set(P p, std::vector<f32> value) {
-        Sc2CornRead read;
-        read.components = static_cast<u32>(value.size());
-        for (std::size_t c = 0; c < value.size(); ++c)
-            read.value[c] = value[c];
-        lanes.reads[Sub(p)] = read;
-    }
-
-    Sc2CornEmitter Emitter() const {
-        Sc2CornEmitter e;
-        e.desc = renderer::particle::DescFromSc2ParticleConfig(config, {});
-        e.lanes = lanes;
-        e.sheet.vertexColour = true;
-        e.sheet.vertexAlpha = true;
-        e.sheet.transparentType = "AlphaBlend";
-        return e;
-    }
-};
-
-std::unique_ptr<Effect> Build(const Sc2CornEmitter& emitter, const std::string& name) {
-    const Sc2CornBundleText text = WriteSc2CornBundle(emitter);
-    std::vector<BundleFile> files;
-    for (const CfxLibraryFile& lib : Sc2CfxLibrary())
-        files.emplace_back("cfxlib/" + std::string(lib.path), std::string(lib.text));
-    for (const auto& [file, body] : text.files)
-        files.emplace_back(name + ".cfxb/" + file, body);
-    const Built built = BuildBundle(files, name + ".cfxb");
-    INFO(built.log);
-    REQUIRE(built.ok);
-    std::string error;
-    auto loaded = Effect::Load(built.pkb, error);
-    INFO(error);
-    REQUIRE(loaded);
-    return loaded;
-}
-
-// Graph order: Root, Emitter, Part.
-constexpr std::size_t kEmitter = 1;
-constexpr std::size_t kPart = 2;
-
-void RequireClean(const Effect& effect) {
-    std::string issues;
-    for (const std::string& issue : effect.Issues())
-        issues += issue + "\n";
-    INFO(issues);
-    REQUIRE(effect.Issues().empty());
-    REQUIRE(effect.LayerCount() == 3);
-}
 
 } // namespace
 
@@ -167,6 +105,395 @@ TEST_CASE("SC2 CORN: the closed form matches the shader's", "[corn][sc2corn]") {
     }
 }
 
+// --- start and stop (SC2_CORN_EXPORT_FIX_PLAN.md phase 2) --------------------
+
+namespace {
+
+constexpr f32 kFrame = 1.0f / 60.0f;
+
+/// A property that rides @p lane.
+void Laned(Made& made, P p, CornLane lane, f32 rest) {
+    made.Set(p, {rest});
+    Sc2CornRead& read = made.lanes.reads[Sub(p)];
+    read.animated = true;
+    read.lanes[0] = lane;
+}
+
+void SetLane(Effect& effect, CornLane lane, f32 value) {
+    effect.SetAttribute(lane == CornLane::Speed ? "Game.SpeedMultiplier" : "Game.EmissionRateMultiplier",
+                        {value, 0.0f, 0.0f, 0.0f});
+}
+
+/// The squirt staircase as the plan lays it: @p bursts so far, @p way through.
+f32 Stair(f32 bursts, f32 way) {
+    return bursts + 0.3f + 0.45f * way;
+}
+
+} // namespace
+
+// SC2 emits its pre-roll blocks and then skips the frame's own emission.
+TEST_CASE("SC2 CORN: a pre-roll is its blocks and nothing more", "[corn][sc2corn]") {
+    for (const bool squirt : {false, true}) {
+        INFO((squirt ? "a squirt" : "a rate"));
+        Made made;
+        made.config.flags = static_cast<u32>(PF::SimulateInit);
+        made.Set(P::Lifetime, {10.0f});
+        made.Set(P::EmissionRate, {squirt ? 0.0f : 100.0f});
+        if (squirt)
+            Laned(made, P::SquirtAmount, CornLane::Speed, 0.25f);
+        Sc2CornEmitter e = made.Emitter();
+        e.preRoll = 1.0f;
+        const psc2::PreRollPlan plan = psc2::PlanPreRoll(1.0f, 0xFFFFFFFFu);
+        const f32 want = static_cast<f32>(plan.blocks) * (squirt ? 3.0f : 100.0f * 0.033f);
+        auto effect = Build(e, "preroll");
+        // The burst of three a play begins with.
+        SetLane(*effect, CornLane::Speed, 3.26f);
+        u32 frames = 0;
+        while (effect->Spawned(kPart) == 0 && frames < 5) {
+            effect->Tick(kFrame);
+            ++frames;
+        }
+        RequireClean(*effect);
+        CHECK(std::abs(static_cast<f32>(effect->Spawned(kPart)) - want) <= 1.0f);
+        // Laid out over the budget, the oldest first.
+        const auto age = effect->Field(kPart, "w_qage");
+        f32 oldest = 0.0f;
+        for (const Lanes& a : age)
+            oldest = std::max(oldest, a[0]);
+        CHECK(oldest > 0.9f);
+        const u64 laid = effect->Spawned(kPart);
+        effect->Run(30, kFrame);
+        CHECK(std::abs(static_cast<f32>(effect->Spawned(kPart) - laid) - (squirt ? 0.0f : 50.0f)) <= 2.0f);
+    }
+}
+
+// Each pre-rolled particle was born at its own time on the emitter's wave
+// clock, which the blocks ran through.
+TEST_CASE("SC2 CORN: a pre-rolled particle's wave is its own", "[corn][sc2corn]") {
+    Made made;
+    made.config.flags = static_cast<u32>(PF::SimulateInit);
+    made.config.gravity3 = {0.0f, 0.0f, 0.0f};
+    made.config.overlayType[2] = 1; // the speed, by a sine
+    made.Set(P::Lifetime, {10.0f});
+    made.Set(P::SpeedAmplitude, {1.0f});
+    made.Set(P::SpeedFrequency, {5.0f});
+    Sc2CornEmitter e = made.Emitter();
+    e.preRoll = 1.0f;
+    const auto worst = [&](const Broken& broken) {
+        auto effect = Build(e, "prewave", broken);
+        effect->Run(3, kFrame);
+        RequireClean(*effect);
+        const auto clock = effect->Field(kEmitter, "w_evt");
+        const auto age = effect->Field(kPart, "w_qage");
+        const auto v0 = effect->Field(kPart, "w_qv0");
+        REQUIRE(age.size() >= 15);
+        f32 off = 0.0f;
+        for (std::size_t i = 0; i < age.size(); ++i) {
+            const f32 born = clock.at(0)[0] - age[i][0];
+            const f32 speed = 2.0f + renderer::sc2::SampleWave(1, 5.0f * born, 1.0f);
+            const f32 got = std::sqrt(v0[i][0] * v0[i][0] + v0[i][1] * v0[i][1] + v0[i][2] * v0[i][2]);
+            off = std::max(off, std::abs(got - speed));
+        }
+        return off;
+    };
+    // The newborns of a frame share its clock, a frame's wave at most.
+    CHECK(worst({}) < 0.17f);
+    CHECK(worst({"w_vt - w_pra, w_vt, 1)", "w_vt, w_vt, 1)"}) > 0.5f);
+}
+
+// An effect the game starts in the middle of a sequence does not owe what the
+// sequence fired before it was there.
+TEST_CASE("SC2 CORN: a squirt fires once, and only what the effect was there for", "[corn][sc2corn]") {
+    Made made;
+    made.Set(P::Lifetime, {10.0f});
+    made.Set(P::EmissionRate, {0.0f});
+    Laned(made, P::SquirtAmount, CornLane::Speed, 0.25f);
+    const Sc2CornEmitter e = made.Emitter();
+    const auto run = [](Effect& effect, f32 lane, u32 frames) {
+        const u64 before = effect.Spawned(kPart);
+        SetLane(effect, CornLane::Speed, lane);
+        effect.Run(frames, kFrame);
+        RequireClean(effect);
+        return effect.Spawned(kPart) - before;
+    };
+    {
+        INFO("from the start of the lap");
+        auto effect = Build(e, "squirt");
+        CHECK(run(*effect, 5.25f, 3) == 5);
+        CHECK(run(*effect, Stair(5.0f, 0.4f), 3) == 0);
+        CHECK(run(*effect, Stair(7.0f, 0.5f), 3) == 2);
+        // Another lap, its first burst again.
+        CHECK(run(*effect, 5.25f, 3) == 5);
+    }
+    {
+        INFO("from the middle of it");
+        auto effect = Build(e, "squirtmid");
+        CHECK(run(*effect, Stair(5.0f, 0.4f), 3) == 0);
+        CHECK(run(*effect, Stair(7.0f, 0.5f), 3) == 2);
+    }
+}
+
+// The first update runs the root alone: a rate up on it alone still emits.
+TEST_CASE("SC2 CORN: a rate's first update is not lost", "[corn][sc2corn]") {
+    Made made;
+    made.Set(P::Lifetime, {10.0f});
+    Laned(made, P::EmissionRate, CornLane::EmissionRate, 0.0f);
+    auto effect = Build(made.Emitter(), "flash");
+    SetLane(*effect, CornLane::EmissionRate, 600.0f);
+    effect->Tick(kFrame);
+    SetLane(*effect, CornLane::EmissionRate, 0.0f);
+    effect->Run(5, kFrame);
+    RequireClean(*effect);
+    CHECK(effect->Spawned(kPart) == 10);
+}
+
+// `PushParentVelocity`'s ring of eight: a particle born after the emitter
+// stopped inherits what is left in it, and nothing eight steps on.
+TEST_CASE("SC2 CORN: inherited velocity is the last eight steps'", "[corn][sc2corn]") {
+    Made made;
+    made.config.flags = static_cast<u32>(PF::InheritParentVelocity);
+    made.config.gravity3 = {0.0f, 0.0f, 0.0f};
+    made.Set(P::Lifetime, {10.0f});
+    made.Set(P::InitialSpeed, {0.0f});
+    made.Set(P::EmissionRate, {30.0f});
+    made.Set(P::ParticleVelocity, {1.0f});
+    const f32 dt = 1.0f / 30.0f;
+    const auto worst = [&](const Broken& broken) {
+        auto effect = Build(made.Emitter(), "ring", broken);
+        psc2::VelocityRing ring;
+        f32 x = 0.0f;
+        f32 off = 0.0f;
+        f32 fastest = 0.0f;
+        u64 seen = 0;
+        for (u32 frame = 0; frame < 40; ++frame) {
+            // Speeding up, then stopped dead.
+            const f32 step = frame > 2 && frame < 20 ? 0.02f * static_cast<f32>(frame) : 0.0f;
+            x += step;
+            effect->SetEmitterPosition(x, 0.0f, 0.0f);
+            effect->Tick(dt);
+            if (frame > 1)
+                psc2::PushParentVelocity(ring, {step, 0.0f, 0.0f}, dt);
+            const auto ids = effect->Ids(kPart);
+            const auto v0 = effect->Field(kPart, "w_qv0");
+            REQUIRE(ids.size() == v0.size());
+            u64 newest = seen;
+            for (std::size_t i = 0; i < ids.size(); ++i) {
+                if (ids[i].first <= seen)
+                    continue; // not this frame's
+                newest = std::max(newest, ids[i].first);
+                off = std::max(off, std::abs(v0[i][0] - ring.velocity.x));
+                fastest = std::max(fastest, v0[i][0]);
+            }
+            seen = newest;
+        }
+        RequireClean(*effect);
+        CHECK(fastest > 5.0f);
+        return off;
+    };
+    CHECK(worst({}) < 0.02f);
+    CHECK(worst({"select(w_rtap, lw_er1, lw_er2)", "select(w_rtap, lw_er2, lw_er2)"}) > 0.1f);
+}
+
+// StarCraft II retires a particle at the step after its death, so even one
+// that lives less than a frame is drawn once, at the end of its keys.
+TEST_CASE("SC2 CORN: a particle is drawn once past its death", "[corn][sc2corn]") {
+    Made made;
+    made.Set(P::EmissionRate, {90.0f});
+    made.Set(P::Lifetime, {0.001f});
+    made.Set(P::ColorEnd, {1.0f, 0.5f, 0.25f, 0.75f});
+    auto effect = Build(made.Emitter(), "brief");
+    std::size_t shown = 0;
+    for (u32 frame = 0; frame < 30; ++frame) {
+        effect->Tick(kFrame);
+        const auto size = effect->Field(kPart, "w_size2");
+        const auto age = effect->Field(kPart, "w_qage");
+        const auto colour = effect->Field(kPart, "Color");
+        for (std::size_t i = 0; i < size.size(); ++i) {
+            // One born at the frame's very end is drawn young first.
+            if (size[i][0] <= 0.0f || age[i][0] < 0.001f)
+                continue;
+            ++shown;
+            CHECK(std::abs(colour[i][3] - 0.75f) < 0.01f);
+        }
+    }
+    RequireClean(*effect);
+    CHECK(shown + 2 >= effect->Spawned(kPart));
+    CHECK(shown <= effect->Spawned(kPart));
+    CHECK(effect->Alive(kPart) <= 2);
+}
+
+namespace {
+
+/// A document with one emitter under a bone, a two-second sequence and a
+/// one-second global loop, whose channels a case keys.
+struct MadeDocument {
+    wem::Document doc;
+    static constexpr u32 kBone = 0;
+    static constexpr u32 kNode = 1;
+    static constexpr u32 kSequence = 0;
+    static constexpr u32 kLoop = 1;
+
+    explicit MadeDocument(wem::NodePayload payload) {
+        wem::Model model;
+        wem::Node bone;
+        bone.kind = wem::NodeKind::Bone;
+        bone.name = "bone";
+        model.nodes.add(bone);
+        wem::Node node;
+        node.kind = std::holds_alternative<wem::Sc2RibbonEmitterPayload>(payload) ? wem::NodeKind::Sc2RibbonEmitter
+                                                                                 : wem::NodeKind::Sc2ParticleEmitter;
+        node.name = "fx";
+        node.parent = kBone;
+        node.payload = std::move(payload);
+        model.nodes.add(node);
+        doc.models.push_back(std::move(model));
+        for (const bool loop : {false, true}) {
+            wem::Clip clip;
+            clip.name = loop ? "loop" : "Stand";
+            clip.model = 0;
+            clip.duration = loop ? 1.0f : 2.0f;
+            clip.looping = true;
+            if (loop)
+                clip.flags = wem::ClipFlags::AutoPlay | wem::ClipFlags::WorldClocked;
+            clip.containers.emplace_back();
+            doc.clips.push_back(std::move(clip));
+        }
+    }
+
+    /// Keys @p channel of @p node in @p clip, stepped.
+    void Key(u32 node, wem::Channel channel, u32 sub, u32 clip, const std::vector<f32>& times,
+             const std::vector<f32>& values) {
+        wem::AnimChannel c;
+        c.id = doc.models[0].animChannels.nextFreeId();
+        c.target.kind = wem::TrackTarget::Kind::Node;
+        c.target.node = node;
+        c.target.channel = channel;
+        c.target.sub = sub;
+        c.valueType = wem::geom::AttrType::F32;
+        const f32 one = 1.0f;
+        c.initValue.resize(sizeof one);
+        std::memcpy(c.initValue.data(), &one, sizeof one);
+        std::vector<std::vector<f32>> keys;
+        for (const f32 v : values)
+            keys.push_back({v});
+        doc.clips[clip].containers[0].subTracks.push_back(
+            CornSubTrack(c.id, wem::Interpolation::Step, times, keys));
+        doc.models[0].animChannels.add(c);
+    }
+    void Hide(u32 node, u32 clip, f32 from, f32 to) {
+        Key(node, wem::Channel::Visibility, 0, clip, {0.0f, from, to}, {1.0f, 0.0f, 1.0f});
+    }
+};
+
+/// What @p property reads at @p t of @p clip off the lanes of @p plan.
+f32 LaneValue(const Sc2CornLanePlan& plan, u32 property, u32 clip, f32 t) {
+    const Sc2CornRead* read = plan.find(property);
+    REQUIRE(read != nullptr);
+    if (!read->animated)
+        return read->value[0];
+    REQUIRE(!read->clocked);
+    for (const Sc2CornLaneKeys& lane : plan.channels) {
+        for (std::size_t c = 0; c < lane.lanes.size(); ++c) {
+            if (lane.lanes[c] != read->lanes[0])
+                continue;
+            for (const Sc2CornLaneClip& keys : lane.clips) {
+                if (keys.clip != clip)
+                    continue;
+                f32 value = keys.values.front()[c];
+                for (std::size_t k = 0; k < keys.times.size() && keys.times[k] <= t; ++k)
+                    value = keys.values[k][c];
+                return value;
+            }
+        }
+    }
+    FAIL("its lane has no keys in that clip");
+    return 0.0f;
+}
+
+} // namespace
+
+// SC2 hides an emitter by its bones, whichever timeline each is keyed on. The
+// rate's lane carries the ones on its own; another timeline's needs a lane.
+TEST_CASE("SC2 CORN: a bone hidden on another timeline still gates its emitter", "[corn][sc2corn]") {
+    wem::Sc2ParticleEmitterPayload e;
+    e.emissionRate.initValue = 10.0f;
+    e.lifetime.initValue = 1.0f;
+    const u32 rate = Sub(P::EmissionRate);
+    {
+        INFO("a constant rate rides the visibility's loop");
+        MadeDocument made{wem::NodePayload(e)};
+        made.Hide(MadeDocument::kBone, MadeDocument::kLoop, 0.25f, 0.5f);
+        const Sc2CornLanePlan plan = PlanSc2CornLanes(made.doc, 0, MadeDocument::kNode, {});
+        CHECK(plan.gates.empty());
+        CHECK(LaneValue(plan, rate, MadeDocument::kLoop, 0.1f) == 10.0f);
+        CHECK(LaneValue(plan, rate, MadeDocument::kLoop, 0.3f) == 0.0f);
+        CHECK(LaneValue(plan, rate, MadeDocument::kLoop, 0.7f) == 10.0f);
+    }
+    MadeDocument made{wem::NodePayload(e)};
+    made.Key(MadeDocument::kNode, wem::Channel::EmitterProperty, rate, MadeDocument::kSequence, {0.0f, 1.0f},
+             {10.0f, 20.0f});
+    made.Hide(MadeDocument::kBone, MadeDocument::kLoop, 0.25f, 0.5f);
+    // Its own visibility, on the rate's timeline.
+    made.Hide(MadeDocument::kNode, MadeDocument::kSequence, 1.5f, 1.75f);
+    {
+        INFO("a keyed rate, and the bone's loop on a lane of its own");
+        const Sc2CornLanePlan plan = PlanSc2CornLanes(made.doc, 0, MadeDocument::kNode, {});
+        REQUIRE(plan.gates.size() == 1);
+        CHECK(LaneValue(plan, rate, MadeDocument::kSequence, 1.2f) == 20.0f);
+        CHECK(LaneValue(plan, rate, MadeDocument::kSequence, 1.6f) == 0.0f);
+        CHECK(LaneValue(plan, plan.gates[0], MadeDocument::kLoop, 0.3f) == 0.0f);
+        CHECK(LaneValue(plan, plan.gates[0], MadeDocument::kLoop, 0.7f) == 1.0f);
+    }
+    {
+        INFO("and in the effect");
+        Made fx;
+        fx.lanes = PlanSc2CornLanes(made.doc, 0, MadeDocument::kNode, {});
+        Made plain;
+        for (const auto& [property, read] : plain.lanes.reads)
+            if (property != rate)
+                fx.lanes.reads[property] = read;
+        auto effect = Build(fx.Emitter(), "gated");
+        const auto lanes = [&](f32 r, f32 shown) {
+            const auto set = [&](u32 property, f32 v) {
+                const CornLane lane = fx.lanes.find(property)->lanes[0];
+                const char* name = lane == CornLane::Lifespan        ? "Game.LifespanMultiplier"
+                                   : lane == CornLane::Speed         ? "Game.SpeedMultiplier"
+                                   : lane == CornLane::EmissionRate  ? "Game.EmissionRateMultiplier"
+                                                                     : nullptr;
+                REQUIRE(name != nullptr);
+                effect->SetAttribute(name, {v, 0.0f, 0.0f, 0.0f});
+            };
+            set(rate, r);
+            set(fx.lanes.gates[0], shown);
+        };
+        lanes(60.0f, 1.0f);
+        effect->Run(30, kFrame);
+        const u64 emitted = effect->Spawned(kPart);
+        CHECK(emitted >= 28);
+        lanes(60.0f, 0.0f);
+        effect->Run(30, kFrame);
+        CHECK(effect->Spawned(kPart) == emitted);
+        RequireClean(*effect);
+    }
+    {
+        INFO("no lane left: held visible, never refused");
+        const auto key = [&](P p, std::vector<f32> values) {
+            made.Key(MadeDocument::kNode, wem::Channel::EmitterProperty, Sub(p), MadeDocument::kSequence,
+                     {0.0f, 1.0f}, values);
+        };
+        key(P::Lifetime, {1.0f, 2.0f});
+        key(P::InitialSpeed, {100.0f, 200.0f});
+        key(P::InitialYaw, {0.0f, 10.0f});
+        key(P::InitialPitch, {0.0f, 20.0f});
+        key(P::InitialHorizontal, {0.0f, 1.0f});
+        key(P::InitialVertical, {0.0f, 1.0f});
+        const Sc2CornLanePlan plan = PlanSc2CornLanes(made.doc, 0, MadeDocument::kNode, {});
+        CHECK(!plan.overflow);
+        // Seven lanes or a clock: either way the rate is there.
+        CHECK(plan.find(rate)->animated);
+    }
+}
+
 // A team diffuse (RGBA, its alpha the team mask) is SC2's `lerp(team, rgb, a)`:
 // the sheet keeps `rgb·a` and the team sheet `1 − a`; with no rgb left the
 // sheet is the team's alone, and with no mask there is no team (§7.6).
@@ -191,8 +518,8 @@ TEST_CASE("SC2 CORN: a team diffuse splits into a sheet and a team sheet", "[cor
         }
         const Sc2CornTextureFetch fetch = [&](const std::string&) { return &image; };
         const f32 a = static_cast<f32>(mask) / 255.0f;
-        Sc2CornSheetBake particle = BakeSc2CornSheet(m, {}, fetch);
-        Sc2RibbonSheetBake ribbon = BakeSc2RibbonSheet(m, {}, 0, fetch);
+        Sc2CornSheetBake particle = BakeSc2CornSheet(m, {}, {}, fetch);
+        Sc2RibbonSheetBake ribbon = BakeSc2RibbonSheet(m, {}, {}, 0, fetch);
         const auto check = [&](const Sc2CornSheet& s, std::optional<tx::Texture>& pixels,
                                std::optional<tx::Texture>& team) {
             INFO("mask " << static_cast<int>(mask));
@@ -290,8 +617,9 @@ struct StorageExport {
     }
 };
 
-/// Empty when it ran; otherwise why the case skips.
-std::string ExportFromStorage(const std::string& leaf, StorageExport& e) {
+/// @p leaf out of the storage, read and not exported. Empty when it ran;
+/// otherwise why the case skips.
+std::string LoadFromStorage(const std::string& leaf, StorageExport& e) {
     e.provider.SetGame(ProductId::Sc2);
     const std::string root = e.provider.GamePath(ProductId::Sc2);
     if (root.empty())
@@ -320,7 +648,13 @@ std::string ExportFromStorage(const std::string& leaf, StorageExport& e) {
     e.bytes = std::move(*bytes);
     e.model = io::M3ModelAdapter::Load(ContentRef::FromPath(e.path), e.bytes);
     REQUIRE(e.model);
+    return {};
+}
 
+/// Empty when it ran; otherwise why the case skips.
+std::string ExportFromStorage(const std::string& leaf, StorageExport& e) {
+    if (std::string skip = LoadFromStorage(leaf, e); !skip.empty())
+        return skip;
     e.dir = std::filesystem::temp_directory_path() /
             ("sc2_corn_export_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     std::filesystem::create_directories(e.dir);
@@ -341,6 +675,532 @@ std::string ExportFromStorage(const std::string& leaf, StorageExport& e) {
 }
 
 } // namespace
+
+// --- the staging's lengths (SC2_CORN_EXPORT_FIX_PLAN.md phase 0.1) -----------
+
+namespace {
+
+using renderer::effects::Sc2ParticleEmitterConfig;
+using renderer::effects::Sc2RibbonEmitterConfig;
+
+void SameField(const std::string& at, f32 got, f32 want) {
+    INFO(at << ": " << got << " against " << want);
+    // The equal infinities a shipped file's empty flipbook holds are the same.
+    CHECK((got == want || std::abs(got - want) <= std::max(std::abs(want) * 1e-4f, 1e-6f)));
+}
+
+void SameField(const std::string& at, const Vector3f& got, const Vector3f& want) {
+    SameField(at + ".x", got.x, want.x);
+    SameField(at + ".y", got.y, want.y);
+    SameField(at + ".z", got.z, want.z);
+}
+
+/// Every static field but those the crossing resolves itself: the material, the
+/// bones, the squirt tables, the peaks, and a child's index, a flag there.
+void SameConfig(const std::string& at, const Sc2ParticleEmitterConfig& got, const Sc2ParticleEmitterConfig& want) {
+#define SAME(f) SameField(at + " " #f, static_cast<f32>(got.f), static_cast<f32>(want.f))
+#define SAME3(f) SameField(at + " " #f, got.f, want.f)
+    CHECK(got.flags == want.flags);
+    CHECK(got.additionalFlags == want.additionalFlags);
+    CHECK(got.rotationFlags == want.rotationFlags);
+    CHECK(got.forces == want.forces);
+    CHECK(got.forcesFallback == want.forcesFallback);
+    SAME(emitShape);
+    SAME(velocityType);
+    SAME(maxParticles);
+    SAME(lodReduce);
+    SAME(lodCut);
+    SAME(sizeRandom);
+    SAME(rotationRandom);
+    SAME(colorRandom);
+    for (int k = 0; k < 9; ++k)
+        SameField(at + " overlayType", static_cast<f32>(got.overlayType[k]), static_cast<f32>(want.overlayType[k]));
+    SAME(drag);
+    SAME(mass);
+    SAME(massRandom);
+    SAME3(gravity3);
+    SAME(bounce);
+    SAME(friction);
+    SAME(collisionDieBounce);
+    SAME(killRadius);
+    SAME(windMultiplier);
+    SAME(noiseAmplitude);
+    SAME(noiseFrequency);
+    SAME(noiseCoherence);
+    SAME(noiseEdge);
+    SAME(instanceType);
+    for (int k = 0; k < 4; ++k) {
+        SameField(at + " midTime", got.midTime[k], want.midTime[k]);
+        SameField(at + " midHold", got.midHold[k], want.midHold[k]);
+    }
+    SAME(sizeSmoothing);
+    SAME(colorSmoothing);
+    SAME(rotationSmoothing);
+    SAME(flipbookMidTime);
+    SAME(flipbookColumns);
+    SAME(flipbookRows);
+    SAME(flipbookColumnFraction);
+    SAME(flipbookRowFraction);
+    SAME(flipbookStartInit);
+    SAME(flipbookStartStop);
+    SAME(flipbookEndInit);
+    SAME(tailLength);
+    SAME3(instanceAngle);
+    SAME(instanceDistance);
+    CHECK((got.collisionSpawnIndex >= 0) == (want.collisionSpawnIndex >= 0));
+    SAME(collisionSpawnMin);
+    SAME(collisionSpawnMax);
+    SAME(collisionSpawnChance);
+    SAME(collisionSpawnEnergy);
+    CHECK((got.trailLinkIndex >= 0) == (want.trailLinkIndex >= 0));
+    SAME(trailChance);
+    SAME(splatChance);
+    SAME(modelOrientPreset);
+    SAME(modelOrientVariant);
+    CHECK(got.modelPaths.size() == want.modelPaths.size());
+}
+
+void SameConfig(const std::string& at, const Sc2RibbonEmitterConfig& got, const Sc2RibbonEmitterConfig& want) {
+    CHECK(got.flags == want.flags);
+    CHECK(got.additionalFlags == want.additionalFlags);
+    CHECK(got.forces == want.forces);
+    CHECK(got.forcesFallback == want.forcesFallback);
+    SAME(ribbonType);
+    SAME(cullMethod);
+    SAME(divisions);
+    SAME(edges);
+    SAME(innerRadius);
+    for (int k = 0; k < 4; ++k) {
+        SameField(at + " midTime", got.midTime[k], want.midTime[k]);
+        SameField(at + " midHold", got.midHold[k], want.midHold[k]);
+    }
+    SAME(sizeSmoothing);
+    SAME(colorSmoothing);
+    SAME(drag);
+    SAME(mass);
+    SAME3(gravity3);
+    SAME(friction);
+    SAME(bounce);
+    SAME(noiseAmplitude);
+    SAME(noiseFrequency);
+    SAME(noiseCoherence);
+    SAME(noiseEdge);
+    SAME(lodReduce);
+    SAME(lodCut);
+    for (int k = 0; k < 5; ++k)
+        SameField(at + " waveTypes", static_cast<f32>(got.waveTypes[k]), static_cast<f32>(want.waveTypes[k]));
+    SAME(lifetimeInit);
+    SAME(maxLengthInit);
+    SAME(initialSpeedInit);
+    REQUIRE(got.splines.size() == want.splines.size());
+    for (std::size_t s = 0; s < got.splines.size(); ++s) {
+        SAME3(splines[s].emissionOffset);
+        SAME3(splines[s].emissionVector);
+        SAME3(splines[s].endTangent);
+        SAME3(splines[s].endOffset);
+        SAME(splines[s].emissionVectorNormFactor);
+        SAME(splines[s].velocityNormFactor);
+        for (int k = 0; k < 3; ++k)
+            SAME(splines[s].waveTypes[k]);
+    }
+#undef SAME3
+#undef SAME
+}
+
+/// @p payload as the Warcraft III staging leaves it.
+template <class Payload>
+Payload Staged(const Payload& payload) {
+    wem::NodePayload out = payload;
+    wem::RescaleNodePayload(out, 100.0f);
+    return std::get<Payload>(out);
+}
+
+} // namespace
+
+TEST_CASE("SC2 CORN: a staged system reads back in StarCraft II's units", "[corn][sc2corn]") {
+    wem::Sc2ParticleEmitterPayload e;
+    e.killRadius = 41.0f;
+    e.gravity = -3.5f;
+    e.drag = 0.7f;
+    e.mass = 0.3f;
+    e.noiseAmplitude = 0.21f;
+    e.noiseFrequency = 1.9f;
+    e.noiseCoherence = 0.6f;
+    e.noiseEdge = 0.4f;
+    e.tailLength = 2.5f;
+    e.instanceDistance = 1.7f;
+    e.collisionSpawnEnergy = 0.8f;
+    const Sc2ParticleEmitterConfig c = Sc2CornConfig(Staged(e));
+    SameField("killRadius", c.killRadius, 41.0f);
+    SameField("gravity", c.gravity3, {0.0f, 0.0f, -3.5f});
+    SameField("drag", c.drag, 0.7f);
+    SameField("mass", c.mass, 0.3f);
+    SameField("noiseAmplitude", c.noiseAmplitude, 0.21f);
+    SameField("noiseFrequency", c.noiseFrequency, 1.9f);
+    SameField("noiseCoherence", c.noiseCoherence, 0.6f);
+    SameField("noiseEdge", c.noiseEdge, 0.4f);
+    SameField("tailLength", c.tailLength, 2.5f);
+    SameField("instanceDistance", c.instanceDistance, 1.7f);
+    SameField("collisionSpawnEnergy", c.collisionSpawnEnergy, 0.8f);
+
+    wem::Sc2RibbonEmitterPayload r;
+    r.gravityX = 0.5f;
+    r.gravityY = -0.25f;
+    r.gravity = -2.0f;
+    r.innerRadius = 0.35f;
+    r.maxLength.initValue = 6.0f;
+    r.initialSpeed.initValue = 1.5f;
+    r.lifetime.initValue = 0.9f;
+    r.divisions = 14.0f;
+    r.noiseAmplitude = 0.13f;
+    r.noiseFrequency = 2.2f;
+    r.noiseCoherence = 0.45f;
+    r.noiseEdge = 0.15f;
+    wem::Sc2RibbonSplinePoint point;
+    point.emissionOffset = {0.1f, 0.2f, 0.3f};
+    point.emissionVector = {1.1f, -1.2f, 1.3f};
+    point.endTangent = {-2.1f, 2.2f, 2.3f};
+    point.endOffset = {3.1f, 3.2f, -3.3f};
+    point.emissionVectorNormFactor = 0.004f;
+    point.velocityNormFactor = 0.0027f;
+    r.splinePoints.push_back(point);
+    const Sc2RibbonEmitterConfig b = Sc2CornConfig(Staged(r));
+    SameField("gravity", b.gravity3, {0.5f, -0.25f, -2.0f});
+    SameField("innerRadius", b.innerRadius, 0.35f);
+    SameField("maxLength", b.maxLengthInit, 6.0f);
+    SameField("initialSpeed", b.initialSpeedInit, 1.5f);
+    SameField("lifetime", b.lifetimeInit, 0.9f);
+    SameField("divisions", b.divisions, 14.0f);
+    SameField("noiseAmplitude", b.noiseAmplitude, 0.13f);
+    SameField("noiseFrequency", b.noiseFrequency, 2.2f);
+    SameField("noiseCoherence", b.noiseCoherence, 0.45f);
+    SameField("noiseEdge", b.noiseEdge, 0.15f);
+    REQUIRE(b.splines.size() == 1);
+    SameField("emissionOffset", b.splines[0].emissionOffset, point.emissionOffset);
+    SameField("emissionVector", b.splines[0].emissionVector, point.emissionVector);
+    SameField("endTangent", b.splines[0].endTangent, point.endTangent);
+    SameField("endOffset", b.splines[0].endOffset, point.endOffset);
+    SameField("emissionVectorNormFactor", b.splines[0].emissionVectorNormFactor, 0.004f);
+    SameField("velocityNormFactor", b.splines[0].velocityNormFactor, 0.0027f);
+}
+
+// The viewer's reader is the reference: what the crossing builds from has to be
+// what the same file is simulated from. WDX_TEST_SC2_CORN_MODEL names another.
+TEST_CASE("SC2 CORN: the crossing builds from what the viewer simulates", "[corn][sc2corn][ribbon][casc]") {
+    std::vector<std::string> leaves = {"AiurOvermindTentacle.m3", "Aiur_Cliff_Waterfall_Corrupted_00.m3",
+                                       "Battlecruiser_Junker_Collection_DeathA.m3", "ZeratulMenu.m3",
+                                       "hybrid_nemesis.m3", "SCV.m3"};
+    if (const char* chosen = std::getenv("WDX_TEST_SC2_CORN_MODEL"))
+        leaves = {chosen};
+    std::size_t particles = 0, ribbons = 0;
+    for (const std::string& leaf : leaves) {
+        StorageExport e;
+        if (const std::string skip = LoadFromStorage(leaf, e); !skip.empty())
+            SKIP(skip);
+        io::WemExportResult exported = io::ExportModelToWem(*e.model, &e.provider);
+        REQUIRE(exported.ok());
+        io::WemStagingOptions staging;
+        staging.rescale =
+            wem::RescaleFactorBetween(exported.document->defaultProfile, wem::ProfileId::Wc3Reforged);
+        wem::Document scratch;
+        const io::WemStagingResult prepared =
+            io::PrepareWemExport(*exported.document, wem::ProfileId::Wc3Reforged, scratch, staging);
+        REQUIRE(prepared.ok());
+
+        std::vector<Sc2ParticleEmitterConfig> mine;
+        std::vector<Sc2RibbonEmitterConfig> strips;
+        for (const wem::Node& node : prepared.document->models.at(0).nodes.nodes) {
+            // A `PARC` is a slot of its source's config, not one of its own.
+            if (const auto* p = std::get_if<wem::Sc2ParticleEmitterPayload>(&node.payload); p != nullptr && !p->isCopy())
+                mine.push_back(Sc2CornConfig(*p));
+            else if (const auto* r = std::get_if<wem::Sc2RibbonEmitterPayload>(&node.payload))
+                strips.push_back(Sc2CornConfig(*r));
+        }
+        const std::vector<Sc2ParticleEmitterConfig> theirs = e.model->GetSc2ParticleConfigs();
+        const std::vector<Sc2RibbonEmitterConfig> theirStrips = e.model->GetSc2RibbonConfigs();
+        INFO(leaf);
+        REQUIRE(mine.size() == theirs.size());
+        REQUIRE(strips.size() == theirStrips.size());
+        for (std::size_t k = 0; k < mine.size(); ++k)
+            SameConfig(leaf + " PAR_ " + std::to_string(k), mine[k], theirs[k]);
+        for (std::size_t k = 0; k < strips.size(); ++k)
+            SameConfig(leaf + " RIB_ " + std::to_string(k), strips[k], theirStrips[k]);
+        particles += mine.size();
+        ribbons += strips.size();
+    }
+    if (std::getenv("WDX_TEST_SC2_CORN_MODEL") == nullptr) {
+        CHECK(particles > 20);
+        CHECK(ribbons > 5);
+    }
+}
+
+// A Mesh emitter's surface, cut up for its effects, against the viewer's own
+// sampler over the same file: where the particles are born, and how evenly.
+// WDX_TEST_SC2_CORN_MODEL names another model.
+TEST_CASE("SC2 surface: the parts cover what the viewer emits from", "[corn][sc2corn][shape][casc]") {
+    const char* chosen = std::getenv("WDX_TEST_SC2_CORN_MODEL");
+    StorageExport e;
+    if (const std::string skip = LoadFromStorage(chosen != nullptr ? chosen : "Artillery_Mengsk_COOP.m3", e);
+        !skip.empty())
+        SKIP(skip);
+    io::WemExportResult exported = io::ExportModelToWem(*e.model, &e.provider);
+    REQUIRE(exported.ok());
+    io::WemStagingOptions staging;
+    staging.rescale = wem::RescaleFactorBetween(exported.document->defaultProfile, wem::ProfileId::Wc3Reforged);
+    wem::Document scratch;
+    const io::WemStagingResult prepared =
+        io::PrepareWemExport(*exported.document, wem::ProfileId::Wc3Reforged, scratch, staging);
+    REQUIRE(prepared.ok());
+    const wem::Model& model = prepared.document->models.at(0);
+    const std::vector<Sc2ParticleEmitterConfig> theirs = e.model->GetSc2ParticleConfigs();
+
+    constexpr std::size_t kDraws = 40000;
+    std::size_t emitter = 0, compared = 0;
+    for (u32 n = 0; n < model.nodes.size(); ++n) {
+        const auto* p = std::get_if<wem::Sc2ParticleEmitterPayload>(&model.nodes.nodes[n].payload);
+        if (p == nullptr || p->isCopy())
+            continue;
+        const Sc2ParticleEmitterConfig& config = theirs.at(emitter++);
+        if (config.emitShape != static_cast<u8>(psc2::SpawnShape::Mesh) || config.shapeRegions.empty())
+            continue;
+        INFO("node " << n << " " << model.nodes.nodes[n].name);
+
+        std::vector<u8> wanted(e.model->SourceModel().divisions.at(e.model->DivisionIndex()).regions.size(), u8{0});
+        for (const i32 r : config.shapeRegions)
+            wanted.at(static_cast<std::size_t>(r)) = 1;
+        const auto mesh = io::BuildM3EmitMesh(e.model->SourceModel(), e.model->DivisionIndex(), wanted);
+        REQUIRE(mesh);
+        std::vector<psc2::MeshTriangle> table;
+        for (const i32 r : config.shapeRegions) {
+            const auto& sub = mesh->subs.at(static_cast<std::size_t>(r));
+            for (u32 k = 0; k < sub.triCount; ++k)
+                table.push_back({3 * (sub.firstTri + k), 0});
+        }
+        const psc2::MeshRegionBase base{};
+        psc2::MeshSurfaceInputs in;
+        in.triangles = table;
+        in.faces = mesh->tris;
+        in.regions = {&base, 1};
+        in.colorR = mesh->colorR;
+        in.ctx = const_cast<std::vector<Vector3f>*>(&mesh->rest);
+        in.position = [](void* ctx, u32 v) { return (*static_cast<std::vector<Vector3f>*>(ctx))[v]; };
+        renderer::sc2::Rng rng(0xC0FFEEu, 0);
+        std::vector<Vector3f> game;
+        for (std::size_t k = 0; k < kDraws; ++k)
+            game.push_back(psc2::SampleMeshSurface(rng, in).position);
+
+        const std::vector<Sc2SurfacePart> parts = Sc2SurfaceParts(*prepared.document, 0, p->shapeSections, n);
+        std::minstd_rand random(1);
+        std::uniform_real_distribution<f32> unit(0.0f, 1.0f);
+        std::vector<Vector3f> mine;
+        f32 total = 0.0f;
+        for (const Sc2SurfacePart& part : parts) {
+            total += part.surface.share;
+            REQUIRE(!part.surface.triangles.empty());
+            REQUIRE(part.surface.triangles.size() <= kSc2SurfaceTriangles);
+            const std::size_t count = static_cast<std::size_t>(part.surface.share * kDraws);
+            for (std::size_t k = 0; k < count; ++k) {
+                const auto& t = part.surface.triangles[static_cast<std::size_t>(
+                    unit(random) * static_cast<f32>(part.surface.triangles.size()) * 0.99999f)];
+                f32 u = unit(random), v = unit(random);
+                if (u + v > 1.0f) {
+                    u = 1.0f - u;
+                    v = 1.0f - v;
+                }
+                // From the model's origin, which every part knows.
+                mine.push_back(t.corner + t.edge1 * u + t.edge2 * v - part.surface.modelOrigin);
+            }
+        }
+        CHECK_THAT(total, Catch::Matchers::WithinAbs(1.0f, 1e-3f));
+
+        // The cloud's middle, its spread, and what of it lies in each of 4x4x4
+        // cells of the game's box.
+        const auto box = [](const std::vector<Vector3f>& points) {
+            Vector3f lo = points.front(), hi = lo;
+            for (const Vector3f& at : points)
+                for (std::size_t a = 0; a < 3; ++a) {
+                    lo.data[a] = std::min(lo.data[a], at.data[a]);
+                    hi.data[a] = std::max(hi.data[a], at.data[a]);
+                }
+            return std::pair{lo, hi};
+        };
+        const auto [lo, hi] = box(game);
+        const Vector3f size = hi - lo;
+        const auto cells = [&](const std::vector<Vector3f>& points) {
+            std::array<f32, 64> out{};
+            for (const Vector3f& at : points) {
+                std::size_t cell = 0;
+                for (std::size_t a = 0; a < 3; ++a) {
+                    const f32 t = size.data[a] > 1e-4f ? (at.data[a] - lo.data[a]) / size.data[a] : 0.0f;
+                    cell = cell * 4 + static_cast<std::size_t>(std::clamp(t * 4.0f, 0.0f, 3.0f));
+                }
+                out[cell] += 1.0f / static_cast<f32>(points.size());
+            }
+            return out;
+        };
+        const std::array<f32, 64> want = cells(game), got = cells(mine);
+        f32 apart = 0.0f;
+        for (std::size_t c = 0; c < want.size(); ++c)
+            apart += 0.5f * std::abs(want[c] - got[c]);
+        const auto [mineLo, mineHi] = box(mine);
+        INFO("parts " << parts.size() << " box " << lo.x << " " << lo.y << " " << lo.z << " .. " << hi.x << " " << hi.y
+                      << " " << hi.z << "; mine " << mineLo.x << " " << mineLo.y << " " << mineLo.z << " .. "
+                      << mineHi.x << " " << mineHi.y << " " << mineHi.z);
+        CHECK(apart < 0.1f);
+        ++compared;
+    }
+    if (chosen == nullptr)
+        CHECK(compared > 0);
+}
+
+// The census gate (SC2_CORN_EXPORT_FIX_PLAN.md phase 0.3), run by hand:
+//   WDX_SC2_CORN_CENSUS=<file.tsv> [WDX_SC2_CORN_CENSUS_GAME=heroes]
+//   [WDX_SC2_CORN_CENSUS_STEP=29] [WDX_SC2_CORN_CENSUS_FROM=0]
+//   sc2_corn_export_test "[.sc2corn-census]"
+// Every STEPth `.m3` of the storage from the FROMth on through the crossing,
+// its effects built and its sheets not written. Per game: what was refused and
+// noted, and how often. Against an earlier file of that name no kind of refusal
+// may have grown; this run's numbers go beside it as `<file.tsv>.new`.
+TEST_CASE("SC2 CORN: census of what the crossing writes and refuses", "[.sc2corn-census]") {
+    const char* path = std::getenv("WDX_SC2_CORN_CENSUS");
+    if (path == nullptr)
+        SKIP("WDX_SC2_CORN_CENSUS names no file");
+    const char* game = std::getenv("WDX_SC2_CORN_CENSUS_GAME");
+    const char* stepText = std::getenv("WDX_SC2_CORN_CENSUS_STEP");
+    const std::size_t step = stepText != nullptr ? static_cast<std::size_t>(std::max(1, std::atoi(stepText))) : 29;
+    const char* fromText = std::getenv("WDX_SC2_CORN_CENSUS_FROM");
+    const std::size_t from = fromText != nullptr ? static_cast<std::size_t>(std::max(0, std::atoi(fromText))) : 0;
+    const bool heroes = game != nullptr && std::string(game) == "heroes";
+
+    io::FileContentProvider provider;
+    provider.SetGame(ProductId::Sc2);
+    const std::string root = provider.GamePath(ProductId::Sc2);
+    if (root.empty())
+        SKIP("no StarCraft II install");
+    provider.SetInstallPath(root);
+    REQUIRE(provider.HasCasc());
+    // One provider lists both storages.
+    std::vector<std::string> files;
+    for (const std::string& file : provider.ListFiles("", true))
+        if (file.size() > 3 && file.compare(file.size() - 3, 3, ".m3") == 0 &&
+            (file.find("stormmod") != std::string::npos) == heroes)
+            files.push_back(file);
+    std::sort(files.begin(), files.end());
+
+    const std::filesystem::path dir =
+        std::filesystem::temp_directory_path() /
+        ("sc2_corn_census_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    std::map<std::string, std::size_t> counts;
+    // One kind of line a finding, whatever its names and numbers.
+    const auto kindOf = [](const std::string& message) {
+        std::string out;
+        bool quoted = false;
+        for (std::size_t i = 0; i < message.size(); ++i) {
+            const char c = message[i];
+            // A quote opens after a space; the one inside a word is not one.
+            if (c == '\'' && (quoted || i == 0 || message[i - 1] == ' '))
+                quoted = !quoted;
+            else if (!quoted && !std::isdigit(static_cast<unsigned char>(c)))
+                out += c == '\t' ? ' ' : c;
+        }
+        return out;
+    };
+    std::size_t different = 0;
+    for (std::size_t f = from; f < files.size(); f += step) {
+        const std::optional<std::vector<u8>> bytes = provider.ReadFile(files[f]);
+        if (!bytes)
+            continue;
+        const std::shared_ptr<io::M3ModelAdapter> model =
+            io::M3ModelAdapter::Load(ContentRef::FromPath(files[f]), *bytes);
+        if (!model)
+            continue;
+        const std::vector<Sc2ParticleEmitterConfig> theirs = model->GetSc2ParticleConfigs();
+        const std::vector<Sc2RibbonEmitterConfig> theirStrips = model->GetSc2RibbonConfigs();
+        if (theirs.empty() && theirStrips.empty())
+            continue;
+        io::WemExportResult exported = io::ExportModelToWem(*model, &provider);
+        if (!exported.ok())
+            continue;
+        io::WemStagingOptions staging;
+        staging.rescale =
+            wem::RescaleFactorBetween(exported.document->defaultProfile, wem::ProfileId::Wc3Reforged);
+        wem::Document staged;
+        const io::WemStagingResult prepared =
+            io::PrepareWemExport(*exported.document, wem::ProfileId::Wc3Reforged, staged, staging);
+        if (!prepared.ok())
+            continue;
+        if (prepared.document != &staged)
+            staged = *prepared.document;
+        ++counts["models"];
+        counts["particle systems"] += theirs.size();
+        counts["ribbons"] += theirStrips.size();
+
+        // The lengths the staging scales, on every file version there is.
+        std::size_t p = 0, r = 0;
+        for (const wem::Node& node : staged.models.at(0).nodes.nodes) {
+            const auto near = [](f32 a, f32 b) {
+                return a == b || std::abs(a - b) <= std::max(std::abs(b) * 1e-4f, 1e-6f);
+            };
+            bool same = true;
+            if (const auto* e = std::get_if<wem::Sc2ParticleEmitterPayload>(&node.payload);
+                e != nullptr && !e->isCopy() && p < theirs.size()) {
+                const Sc2ParticleEmitterConfig mine = Sc2CornConfig(*e);
+                const Sc2ParticleEmitterConfig& want = theirs[p++];
+                same = mine.flags == want.flags && mine.additionalFlags == want.additionalFlags &&
+                       mine.rotationFlags == want.rotationFlags && mine.instanceType == want.instanceType &&
+                       mine.emitShape == want.emitShape && near(mine.killRadius, want.killRadius) &&
+                       near(mine.noiseAmplitude, want.noiseAmplitude) && near(mine.gravity3.z, want.gravity3.z) &&
+                       near(mine.drag, want.drag) && near(mine.tailLength, want.tailLength);
+            } else if (const auto* b = std::get_if<wem::Sc2RibbonEmitterPayload>(&node.payload);
+                       b != nullptr && r < theirStrips.size()) {
+                const Sc2RibbonEmitterConfig mine = Sc2CornConfig(*b);
+                const Sc2RibbonEmitterConfig& want = theirStrips[r++];
+                same = mine.flags == want.flags && near(mine.noiseAmplitude, want.noiseAmplitude) &&
+                       near(mine.gravity3.z, want.gravity3.z) && near(mine.innerRadius, want.innerRadius) &&
+                       near(mine.maxLengthInit, want.maxLengthInit) && mine.splines.size() == want.splines.size();
+                for (std::size_t k = 0; same && k < mine.splines.size(); ++k)
+                    same = near(mine.splines[k].emissionVector.x, want.splines[k].emissionVector.x) &&
+                           near(mine.splines[k].endOffset.z, want.splines[k].endOffset.z) &&
+                           near(mine.splines[k].emissionVectorNormFactor, want.splines[k].emissionVectorNormFactor);
+            }
+            if (!same) {
+                ++different;
+                WARN("reads differently: " << files[f] << " '" << node.name << "'");
+            }
+        }
+
+        CornBuildContext context;
+        context.outputDir = dir;
+        context.modelStem = "m";
+        wem::Diagnostics diagnostics;
+        CrossSc2EmittersToCorn(staged, *exported.document, context, &provider, diagnostics);
+        for (const wem::Diagnostic& d : diagnostics.all())
+            ++counts[(d.message.find("' is not written: ") != std::string::npos ? "refused: " : "note: ") +
+                     kindOf(d.message)];
+        for (const wem::Node& node : staged.models.at(0).nodes.nodes)
+            counts["written"] += node.kind == wem::NodeKind::Wc3CornEmitter ? 1 : 0;
+        std::error_code ec;
+        std::filesystem::remove_all(dir, ec);
+    }
+    CHECK(different == 0);
+
+    std::map<std::string, std::size_t> before;
+    if (std::ifstream in(path); in) {
+        for (std::string line; std::getline(in, line);)
+            if (const std::size_t tab = line.find('\t'); tab != std::string::npos)
+                before[line.substr(tab + 1)] = static_cast<std::size_t>(std::atoll(line.c_str()));
+    }
+    std::ofstream out(before.empty() ? std::string(path) : std::string(path) + ".new");
+    for (const auto& [kind, count] : counts) {
+        out << count << '\t' << kind << '\n';
+        if (!before.empty() && kind.rfind("refused", 0) == 0) {
+            INFO(kind);
+            CHECK(count <= before[kind]);
+        }
+    }
+    if (!before.empty())
+        CHECK(counts["written"] >= before["written"]);
+}
 
 // G3 (SC2_CORN_EXPORT_DESIGN.md §13): a real model through a Reforged MDX
 // export with PopcornFX particles on, end to end: its particle systems become
@@ -682,7 +1542,8 @@ struct MadeRibbon {
     }
 };
 
-std::unique_ptr<Effect> BuildRibbon(const Sc2RibbonCorn& ribbon, const std::string& name) {
+std::unique_ptr<Effect> BuildRibbon(const Sc2RibbonCorn& ribbon, const std::string& name,
+                                    const Broken& broken = {}) {
     const Sc2CornBundleText text = WriteSc2RibbonBundle(ribbon);
     std::vector<BundleFile> files;
     for (const CfxLibraryFile& lib : Sc2CfxLibrary())
@@ -690,8 +1551,15 @@ std::unique_ptr<Effect> BuildRibbon(const Sc2RibbonCorn& ribbon, const std::stri
     std::string code;
     for (const auto& [file, body] : text.files) {
         files.emplace_back(name + ".cfxb/" + file, body);
-        if (file == "code.cfx")
-            code = body;
+        if (file != "code.cfx")
+            continue;
+        code = body;
+        if (broken.first.empty())
+            continue;
+        const std::size_t at = body.find(broken.first);
+        INFO(body);
+        REQUIRE(at != std::string::npos);
+        files.back().second.replace(at, broken.first.size(), broken.second);
     }
     const Built built = BuildBundle(files, name + ".cfxb");
     INFO(built.log);
@@ -736,6 +1604,127 @@ Vector3f Bezier(const Vector3f (&c)[4], f32 t) {
 }
 
 } // namespace
+
+// What of a material moves multiplies what is drawn: the colour and the alpha
+// after the particle's own, and the added sheet's by its own curve (§7.7).
+TEST_CASE("SC2 CORN: a material's gains multiply the particle", "[corn][sc2corn]") {
+    using Catch::Matchers::WithinAbs;
+    const auto reading = [](Sc2CornEmitter& e, u32 n, f32 value) {
+        const u32 property = Sc2CornMadeProperty(kSc2GainMade + n);
+        Sc2CornRead read;
+        read.value[0] = value;
+        e.lanes.reads[property] = read;
+        return property;
+    };
+    const Made made;
+    auto plain = Build(made.Emitter(), "gain_none");
+    plain->Run(30, 1.0f / 60.0f);
+    const auto own = plain->Field(kPart, "Color");
+
+    Sc2CornEmitter e = made.Emitter();
+    e.sheet.lit = true;
+    e.generatedFolder = "fx";
+    e.texturePath = "base.dds";
+    e.normalPath = "base_n.dds";
+    e.addTexturePath = "glow.dds";
+    e.add = e.sheet;
+    e.add->lit = false;
+    e.add->gain = 3.0f;
+    e.add->transparentType = {};
+    e.gains.colour = {reading(e, 0, 0.5f)};
+    e.gains.add = {reading(e, 1, 0.2f)};
+    e.gains.alpha = {reading(e, 2, 0.25f), reading(e, 3, 0.5f)};
+    auto effect = Build(e, "gain");
+    effect->Run(30, 1.0f / 60.0f);
+    RequireClean(*effect);
+    const auto colour = effect->Field(kPart, "Color");
+    const auto added = effect->Field(kPart, "w_color2");
+    REQUIRE(!colour.empty());
+    REQUIRE(colour.size() == own.size());
+    REQUIRE(added.size() == own.size());
+    for (std::size_t i = 0; i < own.size(); ++i) {
+        for (int k = 0; k < 3; ++k) {
+            CHECK_THAT(colour[i][k], WithinAbs(own[i][k] * 0.5f, 1e-5));
+            CHECK_THAT(added[i][k], WithinAbs(own[i][k] * 0.6f, 1e-5));
+        }
+        CHECK_THAT(colour[i][3], WithinAbs(own[i][3] * 0.125f, 1e-5));
+        CHECK_THAT(added[i][3], WithinAbs(own[i][3] * 0.125f, 1e-5));
+    }
+    const auto renderers = effect->Renderers(kPart);
+    REQUIRE(renderers.size() == 2);
+    CHECK(renderers[0].lit);
+    CHECK_FALSE(renderers[1].lit);
+    CHECK(renderers[1].drawOrder == renderers[0].drawOrder + 1);
+    for (const auto& [file, body] : WriteSc2CornBundle(e).files)
+        if (file == "renderers.cfx")
+            CHECK(body.find("Lit.NormalMap = \"base_n.dds\";") != std::string::npos);
+
+    // A strip's the same.
+    const MadeRibbon strip;
+    auto bare = BuildRibbon(strip.Ribbon(), "strip_none");
+    bare->Run(30, 1.0f / 60.0f);
+    Sc2RibbonCorn ribbon = strip.Ribbon();
+    ribbon.gains.colour = {Sc2CornMadeProperty(kSc2GainMade)};
+    ribbon.gains.alpha = {Sc2CornMadeProperty(kSc2GainMade + 1)};
+    ribbon.lanes.reads[ribbon.gains.colour[0]].value[0] = 0.5f;
+    ribbon.lanes.reads[ribbon.gains.alpha[0]].value[0] = 0.25f;
+    auto moved = BuildRibbon(ribbon, "strip");
+    moved->Run(30, 1.0f / 60.0f);
+    RequireRibbonClean(*moved);
+    const auto was = bare->Field(kNode, "Color");
+    const auto is = moved->Field(kNode, "Color");
+    REQUIRE(!was.empty());
+    REQUIRE(is.size() == was.size());
+    for (std::size_t i = 0; i < was.size(); ++i) {
+        for (int k = 0; k < 3; ++k)
+            CHECK_THAT(is[i][k], WithinAbs(was[i][k] * 0.5f, 1e-5));
+        CHECK_THAT(is[i][3], WithinAbs(was[i][3] * 0.25f, 1e-5));
+    }
+}
+
+// Blend 7 fades its colour by the particle's alpha, never by the masks', and a
+// sheet of masks past 1 is read back through the alpha map of its gain.
+TEST_CASE("SC2 CORN: a premultiplied fade and an alpha map", "[corn][sc2corn]") {
+    using Catch::Matchers::WithinAbs;
+    const Made made;
+    Sc2CornEmitter e = made.Emitter();
+    e.sheet.blend = 7;
+    e.sheet.premultiplied = true;
+    e.sheet.transparentType = "PremultipliedAlpha";
+    e.gains.alpha = {Sc2CornMadeProperty(kSc2GainMade)};
+    e.lanes.reads[e.gains.alpha[0]].value[0] = 0.5f;
+    auto effect = Build(e, "premultiplied");
+    effect->Run(50, 1.0f / 60.0f);
+    RequireClean(*effect);
+    const auto colour = effect->Field(kPart, "Color");
+    REQUIRE(!colour.empty());
+    f32 least = 1.0f;
+    for (const auto& c : colour) {
+        // (1, 0.5, 0.25), to a byte, times the alpha, which the mask then halves.
+        CHECK_THAT(c[0], WithinAbs(2.0f * c[3], 1e-5));
+        CHECK_THAT(c[2], WithinAbs(0.5f * c[3], 2e-3));
+        least = std::min(least, c[0]);
+    }
+    CHECK(least < 0.9f);
+
+    e = made.Emitter();
+    e.generatedFolder = "fx";
+    e.texturePath = "base.dds";
+    e.sheet.alphaSteps = 2;
+    e.sheet.alphaTest = 128.0f / 255.0f;
+    const Sc2CornBundleText text = WriteSc2CornBundle(e);
+    CHECK(std::find(text.generated.begin(), text.generated.end(), Sc2AlphaLutFor(2, true)) != text.generated.end());
+    for (const auto& [file, body] : text.files)
+        if (file == "renderers.cfx")
+            CHECK(body.find("AlphaRemap.AlphaMap = \"fx/sc2_alpha_test_x4.dds\";") != std::string::npos);
+    auto mapped = Build(e, "mapped");
+    mapped->Run(10, 1.0f / 60.0f);
+    RequireClean(*mapped);
+    const auto cursor = mapped->Field(kPart, "w_cursor");
+    REQUIRE(!cursor.empty());
+    // Row 128 of the map's 256.
+    CHECK_THAT(cursor[0][0], WithinAbs(128.5 / 256.0, 1e-5));
+}
 
 TEST_CASE("SC2 ribbon: a trail is one strip, its head at the emitter", "[corn][sc2corn][ribbon]") {
     const MadeRibbon made;
@@ -913,22 +1902,27 @@ TEST_CASE("SC2 ribbon: a see-through tube bakes its far wall", "[corn][sc2corn][
         return static_cast<int>(t->data()[at]);
     };
 
-    const Sc2RibbonSheetBake tube = BakeSc2RibbonSheet(m, {}, 4, fetch);
+    const auto plan = [&] { return PlanSc2Material(m, true, fetch).sheets; };
+    const Sc2RibbonSheetBake tube = BakeSc2RibbonSheet(m, plan(), {}, 4, fetch);
     REQUIRE(tube.pixels);
     REQUIRE(tube.far);
     REQUIRE(tube.far->pixels);
-    CHECK(!tube.sheet.lit);
+    CHECK(!tube.sheet.look.lit);
     // The near wall is face 2, across from the seam, on U 0.5-0.75; face 0
     // behind it spans 0-0.25.
     CHECK(middle(tube.pixels) > 247);
     CHECK(middle(tube.far->pixels) < 8);
 
-    CHECK(!BakeSc2RibbonSheet(m, {}, 0, fetch).far);
+    CHECK(!BakeSc2RibbonSheet(m, plan(), {}, 0, fetch).far);
     m.blendMode = nat::M3BlendMode::Opaque;
     m.flags = nat::M3MaterialFlag::None;
-    const Sc2RibbonSheetBake opaque = BakeSc2RibbonSheet(m, {}, 4, fetch);
+    m.diffuseLayer = glow;
+    const Sc2RibbonSheetBake opaque = BakeSc2RibbonSheet(m, plan(), {}, 4, fetch);
     CHECK(!opaque.far);
-    CHECK(opaque.sheet.lit);
+    CHECK(opaque.sheet.look.lit);
+    // Its glow is added over the light.
+    REQUIRE(opaque.add);
+    CHECK(!opaque.add->look.lit);
 }
 
 // The far wall's strips draw first, each in its own sheet's gain; a lit
@@ -937,7 +1931,7 @@ TEST_CASE("SC2 ribbon: a far wall draws first, and a lit strip is lit", "[corn][
     using Catch::Matchers::WithinAbs;
     const MadeRibbon made;
     Sc2RibbonCorn ribbon = made.Ribbon();
-    ribbon.sheet.lit = true;
+    ribbon.sheet.look.lit = true;
     ribbon.generatedFolder = "fx";
     ribbon.texturePath = "near.dds";
     ribbon.drawOrder = kSc2RibbonFarOrders;
@@ -1009,7 +2003,63 @@ TEST_CASE("SC2 ribbon: its noise is StarCraft II's", "[corn][sc2corn][ribbon]") 
     CHECK(largest > 0.01f);
 }
 
-TEST_CASE("SC2 ribbon: its gate hides the strip, and a resume joins it unseen", "[corn][sc2corn][ribbon]") {
+// A pre-rolled trail is laid out: each segment launched as the head writer
+// would have at the instant it was laid.
+TEST_CASE("SC2 ribbon: each pre-rolled segment has its own launch", "[corn][sc2corn][ribbon]") {
+    MadeRibbon made;
+    made.config.flags = static_cast<u32>(::whiteout::m3::RibbonFlag::SimulateInit);
+    made.config.waveTypes[rib::WaveChannel::Yaw] = 1;
+    made.config.waveTypes[rib::WaveChannel::Size] = 2;
+    made.Set(RR::InitialYaw, {30.0f});
+    made.Set(RR::InitialPitch, {10.0f});
+    made.Set(RR::InitialSpeed, {2.0f});
+    made.Set(RR::YawAmplitude, {40.0f});
+    made.Set(RR::YawFrequency, {6.0f});
+    made.Set(RR::SizeAmplitude, {0.5f});
+    made.Set(RR::SizeFrequency, {9.0f});
+    made.Set(RR::Overlay, {0.7f});
+    Sc2RibbonCorn ribbon = made.Ribbon();
+    ribbon.preRoll = 1.0f;
+    const auto worst = [&](const Broken& broken) {
+        auto effect = BuildRibbon(ribbon, "preroll", broken);
+        effect->Run(3, 1.0f / 60.0f);
+        RequireRibbonClean(*effect);
+        const f32 clock = effect->Field(kEmitter, "w_evt").at(0)[0];
+        const auto age = effect->Field(kNode, "w_qage");
+        const auto v0 = effect->Field(kNode, "w_qv0");
+        const auto size = effect->Field(kNode, "w_qsz");
+        CHECK(age.size() >= 18);
+        f32 off = 0.0f;
+        for (std::size_t i = 0; i < age.size(); ++i) {
+            const auto& d = ribbon.desc->sc2;
+            rib::sc2::HeadInputs in;
+            in.simTechnique = d.simTechnique;
+            in.ribbonType = d.ribbonType;
+            in.cullMethod = d.cullMethod;
+            in.yawDeg = 30.0f;
+            in.pitchDeg = 10.0f;
+            in.speed = 2.0f;
+            in.size3 = {1.0f, 1.0f, 1.0f};
+            for (int k = 0; k < rib::WaveChannel::kCount; ++k)
+                in.waveTypes[k] = d.waveTypes[k];
+            in.waveAmp[rib::WaveChannel::Yaw] = 40.0f;
+            in.waveFreq[rib::WaveChannel::Yaw] = 6.0f;
+            in.waveAmp[rib::WaveChannel::Size] = 0.5f;
+            in.waveFreq[rib::WaveChannel::Size] = 9.0f;
+            in.overlayPhase = 0.7f;
+            in.overlayTime = clock - age[i][0];
+            const rib::sc2::HeadElement h = rib::sc2::WriteHead(in);
+            // A frame's age is not its clock's: both within a sixtieth.
+            off = std::max({off, std::abs(v0[i][0] - h.velocity.x), std::abs(v0[i][1] - h.velocity.y),
+                            std::abs(v0[i][2] - h.velocity.z), std::abs(size[i][0] - h.size3.x)});
+        }
+        return off;
+    };
+    CHECK(worst({}) < 0.15f);
+    CHECK(worst({"w_ia.x - select(w_tail, 0.0, w_a0)", "w_ia.x"}) > 0.5f);
+}
+
+TEST_CASE("SC2 ribbon: a hidden trail lives out, and a resume joins it unseen", "[corn][sc2corn][ribbon]") {
     MadeRibbon made;
     Sc2CornRead& gate = made.lanes.reads[RSub(RR::Active)];
     gate.animated = true;
@@ -1038,9 +2088,10 @@ TEST_CASE("SC2 ribbon: its gate hides the strip, and a resume joins it unseen", 
     const u64 held = effect->Spawned(kNode);
     CHECK(held <= laid + 4);
     CHECK(shown() == effect->Alive(kNode));
-    // Hidden: every node, none laid.
+    // Its bone hidden: what was laid is still drawn, none laid.
     run(0.0f, 2);
-    CHECK(shown() == 0);
+    CHECK(shown() == effect->Alive(kNode));
+    CHECK(shown() >= 5);
     CHECK(effect->Spawned(kNode) == held);
     // Laid again over the live trail: the joint's two nodes have no width.
     run(2.0f, 6);

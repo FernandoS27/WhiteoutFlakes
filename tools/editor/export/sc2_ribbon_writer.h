@@ -60,6 +60,7 @@ struct Sc2RibbonWall {
     std::string addTexturePath;
     std::string teamTexturePath;
     std::string addTeamTexturePath;
+    std::string normalPath;
 };
 
 /// One `RIB_` as the effect draws it.
@@ -68,7 +69,7 @@ struct Sc2RibbonCorn {
     std::shared_ptr<const renderer::ribbon::RibbonDesc> desc;
     Sc2CornLanePlan lanes;
     Sc2RibbonSheet sheet;
-    /// The scrolling half of a still colour, drawn additively over it.
+    /// What a second strip adds over it, unlit (`Sc2RibbonSheetBake::add`).
     std::optional<Sc2RibbonSheet> add;
     /// The sheets' files as the `.pkb` names them; empty draws white, and in
     /// no team colour.
@@ -77,7 +78,11 @@ struct Sc2RibbonCorn {
     /// Their team sheets', for `Sc2CornTeam::Added`.
     std::string teamTexturePath;
     std::string addTeamTexturePath;
+    /// A lit sheet's normal map, laid as it; empty for a flat one.
+    std::string normalPath;
     std::optional<Sc2RibbonWall> far;
+    /// What of the material moves.
+    Sc2CornGains gains;
     /// The folder the export's made maps sit in, empty when it writes none.
     std::string generatedFolder;
     /// `SimulateInit`'s budget, seconds: its 33 ms blocks. 0 for none.

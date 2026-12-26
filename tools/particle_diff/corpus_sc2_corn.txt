@@ -1,0 +1,32 @@
+# Carriers of StarCraft II and Heroes particles and ribbons exported as PopcornFX
+# effects (SC2_CORN_EXPORT_FIX_PLAN.md phase 0.2), storage paths. Each line says
+# which finding of SC2_CORN_EXPORT_AUDIT.md it shows.
+#
+# A line may end in `|anim=`, `|to=`, `|dist=`, `|z=`, `|pitch=`, `|bg=`,
+# `|frames=`: scripts/sc2-corn-diff.ps1 says what they are.
+
+# U1: a spline whose start tangent came out 100 times too long.
+mods/liberty.sc2mod/base.sc2assets/assets/doodads/aiurovermindtentacle/aiurovermindtentacle.m3|anim=Death|dist=1100|z=150|bg=90,90,90|frames=330
+# U2: ribbon noise 100 times too strong; M1: its brightness is keyed off.
+mods/heroes.stormmod/base.stormassets/assets/effects/storm_fx_merc_hvh2_defender_shrineenergy_mortar/storm_fx_merc_hvh2_defender_shrineenergy_mortar.m3|dist=400|z=40|bg=0,0,0
+mods/liberty.sc2mod/base.sc2assets/assets/doodads/aiur_cliff_waterfall_corrupted/aiur_cliff_waterfall_corrupted_00.m3|dist=1400|z=100
+mods/heroes.stormmod/base.stormassets/assets/effects/storm_fx_jaina_lunar_blizzard/storm_fx_jaina_lunar_blizzard.m3|dist=600|z=80|bg=0,0,0|frames=90
+# A spline the crossing always had right: it may not move.
+mods/liberty.sc2mod/base.sc2assets/assets/units/terran/battlecruiser_junker_collection_deatha/battlecruiser_junker_collection_deatha.m3|dist=1400|z=150|frames=120
+
+# T4: sparks that inherit a moving bone's speed.
+mods/heroes.stormmod/base.stormassets/assets/effects/storm_fx_d3crusaderf_wcav_fallingsword_ta/storm_fx_d3crusaderf_wcav_fallingsword_ta.m3|dist=3500|z=0|pitch=0.35|frames=20
+# T1 and T2: a pre-rolled fog and a pre-rolled fire.
+campaigns/void.sc2campaign/base.sc2assets/assets/storymodesets/protoss/smx2_aiur02_groundfog/smx2_aiur02_groundfog.m3|dist=1500|z=50|pitch=0.6|bg=0,0,0|frames=90
+mods/liberty.sc2mod/base.sc2assets/assets/doodads/slayn_brazier_fire/slayn_brazier_fire_00.m3|dist=600|z=100|bg=0,0,0|frames=90
+
+# C1: grey alpha smoke, and a steam vent.
+mods/liberty.sc2mod/base.sc2assets/assets/doodads/smoke_battle/smoke_battle.m3|dist=900|z=200|bg=128,128,128|frames=90
+mods/liberty.sc2mod/base.sc2assets/assets/doodads/spaceplatformsteamvent/spaceplatformsteamvent_00.m3|dist=600|z=100|bg=0,0,0|frames=180
+# C3: premultiplied dots that never fade.
+mods/heroes.stormmod/base.stormassets/assets/effects/storm_fx_whitemane_spooky18_inquisition_impact/storm_fx_whitemane_spooky18_inquisition_impact.m3|dist=700|z=60|bg=0,0,0
+# C6: a planar layer; its debris falls through the ground.
+mods/liberty.sc2mod/base.sc2assets/assets/units/terran/raven_umojan_deathragdoll/raven_umojan_deathragdoll.m3|dist=600|z=60|bg=0,0,0|frames=120
+# Two that matched when audited.
+mods/liberty.sc2mod/base.sc2assets/assets/effects/protoss/mothership_taldarim_teleportin/mothership_taldarim_teleportin.m3|anim=Birth|dist=1400|z=150|pitch=0.35|frames=80
+mods/heroes.stormmod/base.stormassets/assets/effects/storm_fx_artanis_base_purifierbeam_impact_blue/storm_fx_artanis_base_purifierbeam_impact_blue.m3|dist=500|z=40|bg=0,0,0
