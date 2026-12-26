@@ -451,17 +451,23 @@
 <p>英雄攜帶的物品會隨英雄的片段一起播放。只有某些片段才用到的物品，例如表情動作的道具，只在那些片段中顯示。大衣、披風與其他布料會隨動作擺動。</p>
 
 <h2 id="export">匯出</h2>
-<p><span class="ui">檔案</span> ▸ <span class="ui">匯出</span>會把 Overwatch 模型寫成 glTF、FBX、OBJ 或 WEM（<code>.wem</code>）：顯示的部件、骨架，以及每個片段，每秒取樣 30 次。遊戲沒有附帶骨骼名稱，所以每根骨骼以它的編號命名，以十六進位表示。</p>
+<p><span class="ui">檔案</span> ▸ <span class="ui">匯出</span>會把 Overwatch 模型寫成 glTF、FBX、OBJ 或 WEM（<code>.wem</code>），或寫成 Warcraft III 或 StarCraft II 模型：顯示的部件、骨架，以及每個片段，每秒取樣 30 次。遊戲沒有附帶骨骼名稱，所以每根骨骼以它的編號命名，以十六進位表示。</p>
 <ul>
   <li>在匯出的片段中，布料會跟著身體。要讓它在那裡也擺動，請開啟把物理烘焙進片段的選項。<code>.wem</code> 一定會包含它。</li>
   <li>材質以 PBR 寫出：顏色貼圖、法線貼圖，以及一張打包了環境光遮蔽、粗糙度與金屬度的貼圖。<code>.wem</code> 則改為指向遊戲自己的貼圖。玻璃會變成單純的色調，眼睛表面的濕潤層不會寫出。</li>
   <li>模型以程式繪製它的大小寫出，遊戲中的 1 公尺寫成 60 公分。把它放大到 1.667 倍，就得到真實大小。</li>
 </ul>
+<p>寫成 Warcraft III 或 StarCraft II 模型時有所不同：</p>
+<ul>
+  <li>貼圖會依那個遊戲的讀取方式重新製作，大小不超過<span class="ui">最大貼圖</span>，一開始是 2048。Warcraft III Classic 沒有 PBR：環境光遮蔽會壓暗顏色貼圖，發光的部分由第二個圖層疊加上去。</li>
+  <li>在 StarCraft II 中，材質會反射一張小圖，內容是模型在自己遊戲裡的周圍環境。關閉<span class="ui">寫出其原遊戲的反射</span>就不會寫出它。</li>
+  <li>布料與鬆動部件會經過模擬，它們的動作一定會寫進動畫。</li>
+  <li><span class="ui">動畫</span>分頁用來選擇片段，也可以為片段改名。一開始會全部選取。它們以編號命名，所以請為要讓遊戲播放的片段取 <code>Stand</code>、<code>Walk</code> 或 <code>Attack</code> 這樣的名稱。</li>
+</ul>
 
 <h2 id="limits">目前還不能做的事</h2>
 <p>模型以程式自己的光照模型繪製，它讀取遊戲的貼圖：顏色、法線、粗糙度、金屬度、遮蔽與發光。光線取自遊戲中一張白天的地圖，從你安裝的遊戲讀取：它的太陽（始終在攝影機旁邊）和周圍的環境。遊戲本身的著色器與特效不會繪製。</p>
 <p>對這個遊戲的模型，<span class="ui">編輯模型</span>會呈灰色，工具提示會說明原因。</p>
-<p>這個遊戲的模型目前還無法轉換為 Warcraft III 或 StarCraft II 的格式。</p>
 
 <p class="next"><a href="games.html">支援的遊戲：所有遊戲一覽</a></p>
 

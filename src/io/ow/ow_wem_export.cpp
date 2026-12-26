@@ -4,6 +4,7 @@
 #include "io/ow/ow_model_adapter.h"
 #include "io/ow/ow_wem_maps.h"
 #include "io/wem/adapter_wem_export.h"
+#include "io/wem/wem_export.h"
 #include "renderer/profiles/overwatch/overwatch_profile.h"
 
 #include <whiteout/models/wem/diagnostics.h>
@@ -15,7 +16,9 @@
 #include <cstring>
 #include <map>
 #include <set>
+#include <span>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -56,6 +59,47 @@ std::string Label(const char* format, u32 value) {
     return out;
 }
 
+/// The hardpoints that are the same place on every hero, each on the bone the
+/// heroes have it on: one that has no use for it leaves it on another. The later
+/// heroes have few of them, and the bones as the others.
+struct NamedPoint {
+    const char* name;
+    u32 id;
+    u32 bone;
+};
+constexpr NamedPoint kNamedPoints[] = {
+    {"Overhead", 0x0e, 0x02},      {"Head", 0x12, 0x11},           {"Chest", 0x01, 0x05},
+    {"Chest", 0x01, 0x04},         {"Chest", 0x01, 0x03},          {"Pelvis", 0x14, 0x53},
+    {"Pelvis", 0x14, 0x02},        {"Hand Left", 0x02, 0x1c},      {"Hand Right", 0x03, 0x3a},
+    {"Shoulder Left", 0x1e, 0x50}, {"Shoulder Right", 0x1d, 0x35}, {"Elbow Left", 0x1f, 0x0e},
+    {"Elbow Right", 0x20, 0x37},   {"Knee Left", 0x18, 0x59},      {"Knee Right", 0x17, 0x63},
+    {"Foot Left", 0x1c, 0x5a},     {"Foot Right", 0x1b, 0x64},
+};
+
+/// The points of @p body whose place is known. @p nodeOf is by its bones.
+void AddPoints(const ow::Model& body, std::span<const i32> nodeOf, wem::Model& model) {
+    std::set<std::string_view> have;
+    const auto add = [&](const NamedPoint& named, i32 node, const ow::BoneTransform& place) {
+        if (node < 0 || !have.insert(named.name).second)
+            return;
+        const u32 at = shared::AddPoint(model, named.name, static_cast<u32>(node), OwLocalMatrix(place));
+        model.nodes.nodes[at].native.set(kOwHardpointKey, static_cast<i64>(named.id));
+    };
+    for (const NamedPoint& named : kNamedPoints)
+        for (const ow::Hardpoint& point : body.hardpoints)
+            if (static_cast<u32>(point.id) == named.id && point.bone && *point.bone < nodeOf.size() &&
+                body.skeleton.bones[*point.bone].id == named.bone) {
+                ow::BoneTransform place;
+                place.rotation = point.rotation;
+                place.translation = point.position;
+                add(named, nodeOf[*point.bone], place);
+            }
+    for (const NamedPoint& named : kNamedPoints)
+        for (usize b = 0; named.id != 0x0e && b < nodeOf.size(); ++b) // Overhead is on no bone's joint.
+            if (body.skeleton.bones[b].id == named.bone)
+                add(named, nodeOf[b], {});
+}
+
 /// The root and the body's bones, then what each piece in @p with hangs on and
 /// its bones.
 std::vector<shared::Node> NodesOf(const OwModelAdapter& adapter, const std::vector<i32>& parents,
@@ -89,7 +133,8 @@ struct MaterialTable {
     std::map<std::string, u32> textureOf;      ///< Storage path -> document texture.
     std::set<std::string> names;
     u32 glass = 0;
-    u32 occlusionElsewhere = 0;
+    u32 skin = 0;
+    u32 hair = 0;
 };
 
 u32 TextureFor(const std::string& path, wem::ColorSpace space, MaterialTable& table, wem::Document& document) {
@@ -162,8 +207,8 @@ u32 SlotFor(const OwModelAdapter& adapter, usize g, const std::vector<TextureDat
             ++table.glass;
         }
     }
-    if ((maps.occlusion >= 0 || (desc.baseAlphaIsOcclusion && maps.baseColor >= 0)) && desc.occlusionUvSet != 0)
-        ++table.occlusionElsewhere;
+    table.skin += desc.kind == Desc::Kind::Skin ? 1u : 0u;
+    table.hair += desc.kind == Desc::Kind::Hair ? 1u : 0u;
 
     const u32 slot = model.addSlot(material.name);
     table.set.materials.push_back(std::move(material));
@@ -195,6 +240,11 @@ void Mark(const OwModelAdapter& adapter, usize g, const std::vector<TextureData>
         if (maps.extra[2] >= 0)
             marks.setText(ow_marks::kDyeMask, textures[static_cast<usize>(maps.extra[2])].sharedKey);
     }
+    if (desc.kind == Desc::Kind::Standard && maps.extra[0] >= 0)
+        if (const std::string rim = OwRimText(desc.rim); !rim.empty()) {
+            marks.setText(ow_marks::kRim, rim);
+            marks.setText(ow_marks::kRimMask, textures[static_cast<usize>(maps.extra[0])].sharedKey);
+        }
 }
 
 std::vector<shared::Vertex> VerticesOf(const MeshData& data) {
@@ -209,7 +259,13 @@ std::vector<shared::Vertex> VerticesOf(const MeshData& data) {
 
 } // namespace
 
-bool ExportOwToWem(OwModelAdapter& adapter, bool physics, wem::Document& out, wem::Diagnostics& diagnostics) {
+void NameOwRest(const OwModelAdapter& adapter, std::vector<wem::Clip>& clips) {
+    if (adapter.RestSequence() >= 0 && !clips.empty())
+        clips.front().name = "Stand";
+}
+
+bool ExportOwToWem(OwModelAdapter& adapter, const shared::Sampling& sampling, wem::Document& out,
+                   wem::Diagnostics& diagnostics) {
     std::vector<u8> drawn(adapter.Geosets().size(), 0);
     std::vector<u8> with(adapter.Pieces().size(), 0); // The pieces something is drawn of.
     with[0] = 1;
@@ -237,6 +293,8 @@ bool ExportOwToWem(OwModelAdapter& adapter, bool physics, wem::Document& out, we
     std::vector<i32> nodeOf(adapter.NodeCount(), -1);
     for (usize n = 0; n < nodes.size(); ++n)
         nodeOf[nodes[n].source] = static_cast<i32>(n);
+    const ow::Model& body = adapter.Pieces()[0].model;
+    AddPoints(body, std::span(nodeOf).subspan(adapter.FirstNode(0), body.skeleton.bones.size()), model);
 
     const std::vector<MeshData> meshes = adapter.GetMeshes();
     const std::vector<SkinWeightData> skins = adapter.GetSkinWeights();
@@ -278,8 +336,9 @@ bool ExportOwToWem(OwModelAdapter& adapter, bool physics, wem::Document& out, we
     said(leftOut, wem::DiagCode::FeatureDropped,
          " mesh(es) left out: the wet layer over an eye, or an effect only the game's own program draws");
     said(materials.glass, wem::DiagCode::LossyKindConversion, " material(s) are glass, and export as a clear tint");
-    said(materials.occlusionElsewhere, wem::DiagCode::FeatureDropped,
-         " material(s) have their occlusion on a second UV set, which no slot beside a packed map holds");
+    said(materials.skin, wem::DiagCode::FeatureDropped, " material(s) are skin, without the light that goes through it");
+    said(materials.hair, wem::DiagCode::FeatureDropped,
+         " material(s) are hair, without the highlights that run across its strands");
     model.profileSets.push_back(std::move(materials.set));
 
     shared::SetBounds(model, document);
@@ -287,7 +346,8 @@ bool ExportOwToWem(OwModelAdapter& adapter, bool physics, wem::Document& out, we
     // Without the simulation a cloth's bones follow a blend of others, whose
     // shear a key cannot hold: the sampling says how much of it there was.
     if (adapter.Animation())
-        shared::BuildClips(adapter, nodes, kOwExportFps, physics, document, diagnostics);
+        shared::BuildClips(adapter, nodes, kOwExportFps, sampling, document, diagnostics);
+    NameOwRest(adapter, document.clips);
 
     wem::RescaleResult rescaled = wem::RescaleDocument(
         document, renderer::profiles::overwatch::OverwatchProfile::kMetresToRendererUnits);

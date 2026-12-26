@@ -700,7 +700,7 @@ bool EditService::OpenBuffer(Document& doc, EntryMade made) {
     // it, its baked maps and effects written beside the model.
     state.edit->State<edit::ProfileHooks>().crossing = [documents = &documents_, session = state.edit.get()](
                                                           wem::Document& document, wem::ProfileId profile,
-                                                          const edit::CrossingChoices& choices,
+                                                          wem::ProfileId from, const edit::CrossingChoices& choices,
                                                           wem::Diagnostics& report) {
         Document* doc = nullptr;
         for (i32 i = 0; i < documents->Count() && !doc; ++i)
@@ -708,7 +708,7 @@ bool EditService::OpenBuffer(Document& doc, EntryMade made) {
                 doc = at;
         if (!doc)
             return false;
-        return CrossMaterialSet(document, profile, choices, doc->provider.get(),
+        return CrossMaterialSet(document, profile, from, choices, doc->provider.get(),
                                 BesideFile(*session, doc->state), report);
     };
     // The rig the model's actor fits, before any edit moves a bone under it.

@@ -48,11 +48,6 @@ f32 Smooth(f32 t) {
     return t * t * (3.0f - 2.0f * t);
 }
 
-/// `powExp2`: 0 to a positive power is 0.
-f32 PowExp2(f32 base, f32 power) {
-    return base > 0.0f ? std::exp2(std::log2(base) * power) : 0.0f;
-}
-
 /// A register as the program reads it: its map through its transform, or the
 /// one value a map of a single colour (the engine's defaults) reads as.
 struct Input {
@@ -158,25 +153,6 @@ Size SizeOf(std::initializer_list<const Input*> inputs) {
 }
 
 // ---------------------------------------------------------------------------
-// Colour (math/color.slang)
-// ---------------------------------------------------------------------------
-
-Vector3f RgbToHsv(const Vector3f& c) {
-    constexpr f32 kEpsilon = 1e-10f;
-    const Vector4f p = c.y < c.z ? Vector4f{c.z, c.y, -1.0f, 0.6666667f} : Vector4f{c.y, c.z, 0.0f, -0.33333334f};
-    const Vector4f q = c.x < p.x ? Vector4f{p.x, p.y, p.w, c.x} : Vector4f{c.x, p.y, p.z, p.x};
-    const f32 chroma = q.x - std::min(q.w, q.y);
-    return {std::fabs((q.w - q.y) / (6.0f * chroma + kEpsilon) + q.z), chroma / (q.x + kEpsilon), q.x};
-}
-
-Vector3f HsvToRgb(const Vector3f& hsv) {
-    const f32 h = hsv.x * 6.0f;
-    const auto channel = [&](f32 c) { return ((Saturate(c) - 1.0f) * hsv.y + 1.0f) * hsv.z; };
-    return {channel(std::fabs(h - 3.0f) - 1.0f), channel(2.0f - std::fabs(h - 2.0f)),
-            channel(2.0f - std::fabs(h - 4.0f))};
-}
-
-// ---------------------------------------------------------------------------
 // Skin (graphs/actor/hero/skin.slang)
 // ---------------------------------------------------------------------------
 
@@ -227,7 +203,7 @@ ComposedBody ComposeSkin(const Program& program) {
         const f32 toMarking = (surface.y - own) * area;
         const f32 marked = (toMarking + own) - state.x * toMarking;
         const f32 roughness = (Saturate(surface.w * 2.0f - 1.0f + marked) - marked) * art + marked;
-        return Vector4f{aoScale * Saturate(ao.At(uv).x + aoAdd), roughness, QuantisedMetal(metalness), 1.0f};
+        return Vector4f{aoScale * Saturate(ao.At(uv).x + aoAdd), roughness, QuantisedMetal(metalness), 0.0f};
     };
     if (const Size size = SizeOf({&rough, &cavity, &metal, &ao, &marking, &makeup}); size.width != 0) {
         out.orm = MakeImage(size.width, size.height, false, surfaceAt);
@@ -306,7 +282,7 @@ ComposedBody ComposeHair(const Program& program, const HairKind& kind) {
         });
     const f32 own = program.Value("Hair Roughness");
     const auto surfaceAt = [&](Vector2f uv) {
-        return Vector4f{aoScale * ao.At(uv).x, mapped ? rough.At(uv).x : own, 0.0f, 1.0f};
+        return Vector4f{aoScale * ao.At(uv).x, mapped ? rough.At(uv).x : own, 0.0f, 0.0f};
     };
     if (const Size size = SizeOf({&ao, &rough}); size.width != 0)
         out.orm = MakeImage(size.width, size.height, false, surfaceAt);
@@ -389,7 +365,7 @@ ComposedBody ComposeEye(const Program& program) {
     });
     if (look.z != rest.x)
         out.orm = MakeImage(texels.width / 2, texels.height / 2, false, [&](Vector2f uv) {
-            return Vector4f{1.0f, rest.x + (look.z - rest.x) * shade(uv).iris, 0.0f, 1.0f};
+            return Vector4f{1.0f, rest.x + (look.z - rest.x) * shade(uv).iris, 0.0f, 0.0f};
         });
     out.glows = (shape.y > 0.0f || rest.y > 0.0f) && !glow.Black();
     return out;
@@ -412,7 +388,7 @@ ComposedBody ComposeSheet(const Program& program) {
         });
     if (const Size size = SizeOf({&rough, &metal, &ao}); size.width != 0)
         out.orm = MakeImage(size.width, size.height, false, [&](Vector2f uv) {
-            return Vector4f{ao.At(uv).x, rough.At(uv).x * scale, metal.At(uv).x, 1.0f};
+            return Vector4f{ao.At(uv).x, rough.At(uv).x * scale, metal.At(uv).x, 0.0f};
         });
     return out;
 }

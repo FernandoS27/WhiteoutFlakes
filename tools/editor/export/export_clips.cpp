@@ -5,10 +5,14 @@
 
 #include "io/wem/wem_export.h"
 #include "m3_export.h"
+#if WDX_ENABLE_D4
+#include "io/d4/d4_names.h"
+#endif
 
 #include <whiteout/models/cross/m2_wc3_sequences.h>
 #include <whiteout/models/wem/anim/track_read.h>
 
+#include <algorithm>
 #include <optional>
 
 namespace whiteout::flakes {
@@ -16,7 +20,9 @@ namespace whiteout::flakes {
 namespace wem = ::whiteout::models::wem;
 namespace cross = ::whiteout::models::cross;
 
-ClipKind KindOfClip(const wem::Clip& clip) {
+namespace {
+
+ClipKind WowKind(const wem::Clip& clip) {
     const wem::NativeBag::Entry* id = clip.native.find("animationId");
     if (id == nullptr || id->value < 0 || id->value > 0xFFFF)
         return ClipKind::Other;
@@ -24,6 +30,39 @@ ClipKind KindOfClip(const wem::Clip& clip) {
     if (!named)
         return ClipKind::Other;
     return named->name.starts_with("Cinematic") ? ClipKind::Cinematic : ClipKind::Basic;
+}
+
+} // namespace
+
+std::vector<ClipKind> ClipKindsOf(const wem::Document& document) {
+    std::vector<ClipKind> out;
+    for (const wem::Clip& clip : document.clips)
+        out.push_back(WowKind(clip));
+    if (io::HasDiabloClips(document)) {
+        const std::vector<io::DiabloClipIntent> intents = io::DiabloClipIntents(document);
+        for (usize c = 0; c < out.size() && c < intents.size(); ++c)
+            if (intents[c] != io::DiabloClipIntent::None)
+                out[c] = ClipKind::Basic;
+    } else if (document.defaultProfile == wem::ProfileId::Generic) {
+        // An Overwatch hero's rest; its others have no names.
+        for (usize c = 0; c < out.size(); ++c)
+            if (document.clips[c].name == "Stand")
+                out[c] = ClipKind::Basic;
+    }
+    return out;
+}
+
+std::vector<bool> StartingClips(const wem::Document& clips) {
+    std::vector<bool> out(clips.clips.size(), true);
+#if WDX_ENABLE_D4
+    // `AnimKey_Run (bar_skills_2HM)`: another stance's has its set after it.
+    const auto starts = [](const wem::Clip& clip) {
+        return io::IsD4AnimKey(clip.name) && clip.name.find('(') == std::string::npos;
+    };
+    if (std::any_of(clips.clips.begin(), clips.clips.end(), starts))
+        std::transform(clips.clips.begin(), clips.clips.end(), out.begin(), starts);
+#endif
+    return out;
 }
 
 bool ListsClip(const wem::Clip& clip) {
@@ -75,7 +114,7 @@ std::vector<std::string> ExportedClipNames(const wem::Document& clips, const std
     switch (naming) {
     case ClipNaming::Mdx:
         cross::CrossM2Sequences(named);
-        io::CrossD3SequenceNames(named, unread);
+        io::CrossDiabloSequenceNames(named, unread);
         break;
     case ClipNaming::M3:
         RestateClipNamesForM3(named, unread);

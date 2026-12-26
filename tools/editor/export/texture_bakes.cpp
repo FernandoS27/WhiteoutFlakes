@@ -1,11 +1,10 @@
 #include "texture_bakes.h"
 
 #include "export_text.h"
+#include "texture_codec.h"
 #include "texture_io.h"
 
-#if WDX_ENABLE_OVERWATCH
 #include "io/ow/ow_wem_maps.h"
-#endif
 #include "whiteout/flakes/content_provider.h"
 #include "whiteout/flakes/util/path_utf8.h"
 
@@ -113,6 +112,32 @@ u32 AddBakedTexture(wem::Document& document, std::map<u32, BakedTexture>& baked,
     document.textures.push_back(std::move(ref));
     baked.insert_or_assign(index, std::move(bake));
     return index;
+}
+
+int WriteBakedBeside(wem::Document& document, const std::map<u32, BakedTexture>& baked,
+                     const std::filesystem::path& folder, wem::Diagnostics& diagnostics) {
+    int written = 0;
+    for (const auto& [index, map] : baked) {
+        if (index >= document.textures.size()) {
+            continue;
+        }
+        wem::TextureRef& ref = document.textures[index];
+        const usize dot = ref.path.find_last_of('.');
+        const usize slash = ref.path.find_last_of("/\\");
+        const std::string stem =
+            dot != std::string::npos && (slash == std::string::npos || dot > slash) ? ref.path.substr(0, dot) : ref.path;
+        if (ref.path != stem + ".dds") {
+            ref.path = stem + ".dds";
+            ref.key = wem::TexturePath{ref.path};
+        }
+        const EncodedTexture made = EncodeBaked(map);
+        if (!made || !WriteFileCreatingDirs(folder / io::FsPathFromUtf8(ref.path), made.bytes)) {
+            diagnostics.warn(wem::DiagCode::Unspecified, "the baked map '" + ref.path + "' was not written");
+            continue;
+        }
+        ++written;
+    }
+    return written;
 }
 
 /// The directional mean an env sample is approximated by, times @p gain: the
@@ -308,9 +333,18 @@ void BakeMaskedFolds(wem::Document& document, io::IContentProvider* provider,
 /// says (both rows import as `AddAlpha`); shipped bases are nearly opaque
 /// there, so the add goes on whole.
 void TakeComposed(std::map<u32, tx::Texture> media, std::map<u32, BakedTexture>& baked) {
-    for (auto& [index, pixels] : media)
-        baked.insert_or_assign(index, BakedTexture(std::move(pixels), tx::PixelFormat::BC3,
-                                                   {tx::TextureKind::Diffuse, tx::TextureKind::AlphaMask, true}));
+    for (auto& [index, pixels] : media) {
+        // One that says what it holds is taken at its word; the rest are colours.
+        const bool normal = pixels.kind() == tx::TextureKind::Normal;
+        const bool packed = pixels.kind() == tx::TextureKind::Multikind && !pixels.isSrgb();
+        if (normal || packed)
+            baked.insert_or_assign(index, BakedTexture::Declared(std::move(pixels), normal ? tx::PixelFormat::BC5
+                                                                                           : tx::PixelFormat::BC3));
+        else
+            baked.insert_or_assign(index,
+                                   BakedTexture(std::move(pixels), tx::PixelFormat::BC3,
+                                                {tx::TextureKind::Diffuse, tx::TextureKind::AlphaMask, true}));
+    }
 }
 
 void BakeOrmGlow(wem::Document& document, io::IContentProvider* provider, std::map<u32, BakedTexture>& baked,
@@ -389,7 +423,7 @@ void BakeOrmGlow(wem::Document& document, io::IContentProvider* provider, std::m
 }
 
 void BakeOverwatchMaps(wem::Document& document, io::IContentProvider* provider, std::map<u32, BakedTexture>& baked,
-                       bool forWc3, wem::Diagnostics& diagnostics) {
+                       const io::OwRestating& restating, wem::Diagnostics& diagnostics) {
 #if WDX_ENABLE_OVERWATCH
     using Holds = io::OwMadeMap::Holds;
     const io::OwPlaceMap place = [&](const io::OwMadeMap& map) -> u32 {
@@ -401,8 +435,9 @@ void BakeOverwatchMaps(wem::Document& document, io::IContentProvider* provider, 
             pixels->setChannelKind(tx::Channel::R, tx::TextureKind::AmbientOcclusion);
             pixels->setChannelKind(tx::Channel::G, tx::TextureKind::Roughness);
             pixels->setChannelKind(tx::Channel::B, tx::TextureKind::Metalness);
-            // A mask of nothing: an unused channel comes out full.
-            pixels->setChannelKind(tx::Channel::A, tx::TextureKind::AlphaMask);
+            // Without a reflectance a mask of nothing: an unused channel comes out full.
+            pixels->setChannelKind(tx::Channel::A, restating.reflectance ? tx::TextureKind::Specular
+                                                                         : tx::TextureKind::AlphaMask);
             return AddBakedTexture(document, baked, map.stem,
                                    BakedTexture::Declared(std::move(*pixels), tx::PixelFormat::BC3));
         }
@@ -417,11 +452,11 @@ void BakeOverwatchMaps(wem::Document& document, io::IContentProvider* provider, 
                                    ? BakedChannels{tx::TextureKind::Diffuse, tx::TextureKind::TransparencyMask, true}
                                    : BakedChannels{tx::TextureKind::Emissive, tx::TextureKind::Unused, true});
     };
-    if (const u32 made = io::RestateOwMaps(document, wem::ProfileId::Generic, forWc3, provider, place, diagnostics);
+    if (const u32 made = io::RestateOwMaps(document, wem::ProfileId::Generic, restating, provider, place, diagnostics);
         made != 0)
         diagnostics.info(wem::DiagCode::Unspecified, std::to_string(made) + " map(s) restated from Overwatch's");
 #else
-    (void)document, (void)provider, (void)baked, (void)forWc3, (void)diagnostics;
+    (void)document, (void)provider, (void)baked, (void)restating, (void)diagnostics;
 #endif
 }
 

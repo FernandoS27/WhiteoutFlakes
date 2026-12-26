@@ -45,18 +45,18 @@
   "equip.npc": "Un PNG fatto di parti ha invece {{UI:d4_wardrobe.npc_look}}: gli aspetti che il gioco fornisce per lui. Sono numerati, perché il gioco non ne conserva i nomi.",
   "equip.missing": "Quando i dati del gioco non hanno un pezzo per uno slot nello stile scelto, il pannello elenca lo slot sotto {{UI:d4_wardrobe.missing}}. Al suo posto si vede il pezzo semplice del corpo, come nel gioco.",
 
-  "export.p1": "{{UI:menu.file}} ▸ {{UI:menu.file.export}} scrive un modello di Diablo IV come glTF, FBX, OBJ o WEM (<code>.wem</code>). Scrive ciò che è sullo schermo:",
+  "export.p1": "{{UI:menu.file}} ▸ {{UI:menu.file.export}} scrive un modello di Diablo IV come glTF, FBX, OBJ o WEM (<code>.wem</code>), oppure come modello di Warcraft III o StarCraft II. Scrive ciò che è sullo schermo:",
   "export.pieces": "I pezzi mostrati, nella loro posa di riposo.",
   "export.items": "Ciò che un giocatore impugna o porta sulla schiena, e il trofeo di una cavalcatura, ciascuno su un nodo proprio.",
   "export.skeleton": "Lo scheletro. Il gioco non fornisce i nomi delle ossa, quindi ogni osso prende il nome dal suo numero, in esadecimale.",
   "export.clips": "Ogni clip che l'attore riproduce, campionata 30 volte al secondo, con la clip di riposo per prima.",
   "export.p2": "I materiali sono scritti come PBR: la mappa del colore, la mappa delle normali e una mappa che raccoglie occlusione, rugosità e metallicità. I pigmenti e i colori della pelle, dei capelli e degli occhi vengono cotti nella mappa del colore. Un <code>.wem</code> indica invece le mappe del gioco stesso, e tiene quelle ricolorate come immagini in una cartella accanto.",
+  "export.start": "La scheda {{UI:dialog.export.animations}} sceglie le clip e permette di rinominarle. All'inizio sono scelte le clip di movimento della postura mostrata, i cui nomi iniziano con <code>AnimKey_</code>.",
   "export.p3": "Non vengono esportati:",
   "export.no.effects": "Gli effetti.",
   "export.no.attached": "Gli attori che gli effetti agganciano.",
   "export.no.glow": "Il bagliore di un segno sul corpo.",
-  "export.no.motion": "Le parti in movimento dei materiali degli effetti, come lo scorrimento, il rumore e la dissolvenza.",
-  "export.no.layers": "I livelli superiori dei materiali a più livelli.",
+  "export.no.motion": "Il rumore e la dissolvenza dei materiali degli effetti, e la maggior parte dei loro movimenti. Un'immagine che scorre a velocità costante continua a scorrere in un <code>.wem</code>, in un modello di Warcraft III o in uno di StarCraft II.",
 
   "limits.p2": "I banchi di suoni, il terreno, le scene e i mondi non si aprono.",
   "limits.p3": "Alcuni file sono forniti cifrati, e non si possono leggere finché il gioco non ne fornisce la chiave. Il programma lo dice e li salta."

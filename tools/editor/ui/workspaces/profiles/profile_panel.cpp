@@ -13,6 +13,7 @@
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
 #include "edit/profile_edits.h"
+#include "export/pbr_encode.h"
 #include "export/sc2_corn_build.h"
 #include "io/wem/wem_profiles.h"
 #include "localization.h"
@@ -171,7 +172,10 @@ void ProfilePanel::Build() {
 void ProfilePanel::RequestAdd(wem::ProfileId profile, wem::ProfileId from) {
     // Asked wherever the crossing bakes; Classic made from StarCraft does not.
     const bool toWc3 = wem::IsWc3Hd(profile) && wem::IsStarCraft(from);
-    if (!toWc3 && !(wem::IsStarCraft(profile) && wem::IsWc3(from))) {
+    const edit::EditSession* session = ctx_.app.Edit().Session();
+    const bool fromPbr =
+        from == wem::ProfileId::Generic && session && EncodesPbrSurfaces(session->Document(), profile);
+    if (!toWc3 && !fromPbr && !(wem::IsStarCraft(profile) && wem::IsWc3(from))) {
         ctx_.app.Edit().AddProfile(profile, from);
         return;
     }
@@ -201,6 +205,8 @@ void ProfilePanel::BuildCrossPopup(edit::EditSession& session) {
     ViewerApp& app = ctx_.app;
     const f32 wrap = ImGui::GetFontSize() * 26.0f;
     const bool toWc3 = wem::IsWc3(crossProfile_);
+    // Neither game's effects: its maps are all there is to choose.
+    const bool fromPbr = crossFrom_ == wem::ProfileId::Generic;
     Note(toWc3 ? "profiles.cross.prompt" : "profiles.cross.prompt_sc2", wrap);
     ImGui::Spacing();
     // Both write beside the model; one with no folder is saved first.
@@ -208,12 +214,15 @@ void ProfilePanel::BuildCrossPopup(edit::EditSession& session) {
     bool textures = crossTextures_;
     if (ImGui::Checkbox(T("profiles.cross.textures"), &textures))
         crossTextures_ = textures;
-    Note(toWc3 ? "profiles.cross.textures_hint" : "profiles.cross.textures_hint_sc2", wrap);
+    Note(fromPbr ? "profiles.cross.textures_hint_pbr"
+         : toWc3 ? "profiles.cross.textures_hint"
+                 : "profiles.cross.textures_hint_sc2",
+         wrap);
     bool particles = false;
     bool popcorn = false;
     int children = 0;
     int events = 0;
-    if (!toWc3) {
+    if (!toWc3 && !fromPbr) {
         // The `.m3` export's effect choices, each made this set's alone.
         const Wc3Effects has = EffectsOf(session.Document());
         ImGui::Spacing();
@@ -256,7 +265,7 @@ void ProfilePanel::BuildCrossPopup(edit::EditSession& session) {
         events = has.events ? crossEvents_ : 0;
         Note("profiles.cross.held_sc2", wrap);
     }
-    if (toWc3) {
+    if (toWc3 && !fromPbr) {
         ImGui::Spacing();
         const bool systems = CarriesSc2Emitters(session.Document());
         particles = systems && crossParticles_;

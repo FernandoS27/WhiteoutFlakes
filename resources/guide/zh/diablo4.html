@@ -498,7 +498,7 @@
 <p>同一组中的<span class="ui">特效</span>播放游戏向 Actor 发送消息时它所显示的东西：在它死亡、被高亮或被摧毁时。弹出窗口按编号列出每条消息。</p>
 
 <h2 id="export">导出</h2>
-<p><span class="ui">文件</span> ▸ <span class="ui">导出</span>把 Diablo IV 模型写成 glTF、FBX、OBJ 或 WEM（<code>.wem</code>）。它写出屏幕上显示的内容：</p>
+<p><span class="ui">文件</span> ▸ <span class="ui">导出</span>把 Diablo IV 模型写成 glTF、FBX、OBJ 或 WEM（<code>.wem</code>），或写成 Warcraft III 或 StarCraft II 模型。它写出屏幕上显示的内容：</p>
 <ul>
   <li>显示的部件，处于静止姿势。</li>
   <li>玩家手持或背在背上的物品，以及坐骑的战利品，各自位于自己的节点上。</li>
@@ -506,20 +506,25 @@
   <li>Actor 播放的每个片段，每秒采样 30 次，静止姿势片段排在最前。</li>
 </ul>
 <p>材质按 PBR 写出：颜色贴图、法线贴图，以及一张打包了环境光遮蔽、粗糙度和金属度的贴图。颜料以及皮肤、头发和眼睛的颜色会烘焙进颜色贴图。<code>.wem</code> 则改为指向游戏自己的贴图，并把重新着色的贴图以图片形式保存在旁边的文件夹中。</p>
+<p>写成 Warcraft III 或 StarCraft II 模型时有所不同：</p>
+<ul>
+  <li>贴图会按那个游戏的读取方式重新制作，大小不超过<span class="ui">最大贴图</span>，初始为 2048。Warcraft III Classic 没有 PBR：环境光遮蔽会压暗颜色贴图，发光的部分由第二个图层叠加上去。</li>
+  <li>在 StarCraft II 中，材质会反射一张小图，内容是模型在自己游戏里的周围环境。关闭<span class="ui">写出其原游戏的反射</span>就不会写出它。</li>
+  <li>布料和松动部件会经过模拟，它们的动作总是写进动画。</li>
+  <li><span class="ui">动画</span>选项卡用来选择片段，也可以给片段改名。初始选中的是当前架势的移动片段，它们的名称以 <code>AnimKey_</code> 开头。</li>
+</ul>
 <p>以下内容不会导出：</p>
 <ul>
   <li>特效。</li>
   <li>特效附加的 Actor。</li>
   <li>身体纹饰的发光。</li>
-  <li>特效材质中会动的部分，例如滚动、噪波和溶解。</li>
-  <li>分层材质的上层图层。</li>
+  <li>特效材质的噪波和溶解，以及它们的大部分运动。以固定速度滚动的图片，在 <code>.wem</code>、Warcraft III 模型和 StarCraft II 模型中仍会滚动。</li>
 </ul>
 
 <h2 id="limits">目前还不能做的事</h2>
 <p>音效库、地形、场景和世界无法打开。</p>
 <p>有些文件在游戏中是加密的，在游戏附带它们的密钥之前无法读取。程序会提示这一点并跳过它们。</p>
 <p>对这个游戏的模型，<span class="ui">编辑模型</span>会变灰，它的工具提示会说明原因。</p>
-<p>这个游戏的模型目前还不能转换为 Warcraft III 或 StarCraft II 的格式。</p>
 
 <p class="next"><a href="games.html">支持的游戏：所有游戏一览</a></p>
 

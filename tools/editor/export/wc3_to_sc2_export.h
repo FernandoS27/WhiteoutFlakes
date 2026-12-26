@@ -63,6 +63,8 @@ namespace io {
 class IContentProvider;
 }
 
+struct Wc3TargetVolume;
+
 /// The Warcraft III replaceable texture ids the export spends.
 inline constexpr u32 kReplaceableTeamColor = 1;
 inline constexpr u32 kReplaceableTeamGlow = 2;
@@ -110,6 +112,15 @@ struct Wc3ToSc2Result {
     u32 volTargetNode = ~0u;
     Vector3f volTargetScale{1.0f, 1.0f, 1.0f};
 };
+
+/// The references StarCraft II's gameplay reads that a model from another game
+/// does not state (WC3_TO_SC2_COMPLETION_PLAN.md C3.2). Each is a root helper --
+/// a bone wherever `toM3` meets one -- with the attachment on it: `Ref_Origin`
+/// at the origin (523 of 543 paired models that lack one), `Ref_OverHead` at
+/// @p overhead, `Vol_Target` as @p volume with `Ref_Target` on it (1,069 of
+/// 1,070), and `Ref_Center` at the volume's height (998 of 1,030).
+void AddStandardRefs(::whiteout::models::wem::Model& model, const Wc3TargetVolume& volume, f32 overhead,
+                     Wc3ToSc2Result& result, ::whiteout::models::wem::Diagnostics& diagnostics);
 
 /// @brief Restate a Warcraft III document's conventions for a StarCraft II
 ///        export, in place. A no-op for a document not authored as Warcraft III

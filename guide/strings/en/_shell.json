@@ -59,7 +59,10 @@
   "game.h.limits": "What it does not do yet",
   "game.limits.maps": "Maps and terrain do not open.",
   "game.limits.edit": "{{UI:ribbon.edit}} is greyed for this game's models, and its tooltip says why.",
-  "game.limits.convert": "This game's models do not convert to Warcraft III or StarCraft II formats yet.",
+  "game.export.other": "A Warcraft III or StarCraft II model is written differently:",
+  "game.export.maps": "The maps are remade as that game reads them, no larger than {{UI:dialog.export.texture_size}}, which starts at 2048. Warcraft III Classic has no PBR: the occlusion darkens its colour map, and a second layer adds what glows.",
+  "game.export.reflections": "In StarCraft II the materials reflect a small picture of the surroundings the model has in its own game. Turn off {{UI:dialog.m3.game_reflections}} to leave it out.",
+  "game.export.physics": "Cloth and loose parts are simulated, and their motion is always written into the animations.",
   "game.up": "Supported Games: every game at a glance",
 
   "_sep": "What a page puts between two names in a table cell, and after a tooltip it quotes whole: a language's own marks.",

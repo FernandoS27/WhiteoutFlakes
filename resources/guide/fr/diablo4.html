@@ -498,7 +498,7 @@
 <p><span class="ui">Effets</span>, dans le même groupe, joue ce que l'acteur montre quand le jeu lui envoie un message : quand il meurt, quand il est mis en surbrillance ou quand il est détruit. Sa fenêtre contextuelle liste chaque message par son numéro.</p>
 
 <h2 id="export">Exporter</h2>
-<p><span class="ui">Fichier</span> ▸ <span class="ui">Exporter</span> écrit un modèle Diablo IV en glTF, FBX, OBJ ou WEM (<code>.wem</code>). Il écrit ce qui est à l'écran :</p>
+<p><span class="ui">Fichier</span> ▸ <span class="ui">Exporter</span> écrit un modèle Diablo IV en glTF, FBX, OBJ ou WEM (<code>.wem</code>), ou en modèle Warcraft III ou StarCraft II. Il écrit ce qui est à l'écran :</p>
 <ul>
   <li>Les pièces affichées, dans leur pose de repos.</li>
   <li>Ce qu'un joueur tient ou porte dans le dos, et le trophée d'une monture, chacun sur son propre nœud.</li>
@@ -506,20 +506,25 @@
   <li>Chaque clip que joue l'acteur, échantillonné 30 fois par seconde, son clip de repos en premier.</li>
 </ul>
 <p>Les matériaux sont écrits en PBR : la texture de couleur, la texture de normales, et une texture qui regroupe occlusion, rugosité et métallicité. Les pigments et les couleurs de la peau, des cheveux et des yeux sont cuites dans la texture de couleur. Un <code>.wem</code> désigne à la place les textures propres au jeu, et garde celles qui sont recolorées en images dans un dossier à côté.</p>
+<p>Un modèle Warcraft III ou StarCraft II est écrit autrement :</p>
+<ul>
+  <li>Les textures sont refaites comme ce jeu les lit, sans dépasser <span class="ui">Texture la plus grande</span>, qui commence à 2048. Warcraft III Classic n'a pas de PBR : l'occlusion assombrit sa texture de couleur, et une seconde couche ajoute ce qui brille.</li>
+  <li>Dans StarCraft II, les matériaux reflètent une petite image du décor que le modèle a dans son propre jeu. Désactivez <span class="ui">Écrire les reflets de son propre jeu</span> pour la laisser de côté.</li>
+  <li>Le tissu et les parties mobiles sont simulés, et leur mouvement est toujours écrit dans les animations.</li>
+  <li>L'onglet <span class="ui">Animations</span> choisit les clips et permet de les renommer. Au départ, il retient les clips de déplacement de la posture affichée, dont le nom commence par <code>AnimKey_</code>.</li>
+</ul>
 <p>Ne sont pas exportés :</p>
 <ul>
   <li>Les effets.</li>
   <li>Les acteurs que les effets attachent.</li>
   <li>La lueur d'une marque corporelle.</li>
-  <li>Les parties animées des matériaux d'effet, comme le défilement, le bruit et la dissolution.</li>
-  <li>Les couches supérieures des matériaux à plusieurs couches.</li>
+  <li>Le bruit et la dissolution des matériaux d'effet, et la plupart de leurs mouvements. Une image qui défile à vitesse constante défile encore dans un <code>.wem</code>, un modèle Warcraft III ou un modèle StarCraft II.</li>
 </ul>
 
 <h2 id="limits">Ce qu'il ne fait pas encore</h2>
 <p>Les banques de sons, le terrain, les scènes et les mondes ne s'ouvrent pas.</p>
 <p>Certains fichiers sont livrés chiffrés, et ne peuvent pas être lus tant que le jeu ne livre pas leur clé. Le programme le dit et les ignore.</p>
 <p><span class="ui">Modifier le modèle</span> est grisé pour les modèles de ce jeu, et son infobulle dit pourquoi.</p>
-<p>Les modèles de ce jeu ne se convertissent pas encore aux formats de Warcraft III ou de StarCraft II.</p>
 
 <p class="next"><a href="games.html">Jeux pris en charge : tous les jeux d'un coup d'œil</a></p>
 

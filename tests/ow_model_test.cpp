@@ -401,6 +401,13 @@ TEST_CASE("An Overwatch material is read from its slots", "[ow]") {
         CHECK(d.rim[0].color.y == 0.25f);
         CHECK(d.rim[0].exponent == 3.0f);
         CHECK(d.rim[1].exponent == 0.0f);
+        const auto back = OwRimOfText(OwRimText(d.rim));
+        CHECK(back[0].color.x == 0.5f);
+        CHECK(back[0].color.y == 0.25f);
+        CHECK(back[0].exponent == 3.0f);
+        CHECK(back[1].exponent == 0.0f);
+        CHECK(OwRimText({}).empty());
+        CHECK(OwRimOfText("a rim")[0].exponent == 0.0f);
     }
     SECTION("Hair is dyed by a mask, each dye with a kink") {
         namespace constants = owm::constants;
@@ -447,6 +454,26 @@ TEST_CASE("An Overwatch material is read from its slots", "[ow]") {
         CHECK(d.opacityFrom == Desc::Opacity::Map);
         CHECK_FALSE(d.twoSided);
     }
+}
+
+TEST_CASE("A rim comes apart into a flat part and an edge", "[ow]") {
+    for (const f32 power : {0.1f, 0.6f, 2.0f, 5.0f}) {
+        INFO("power " << power);
+        const OwRimParts parts = OwRimPartsOf(power);
+        f64 weight = 0.0, mean = 0.0, apart = 0.0, tilt = 0.0;
+        for (u32 i = 0; i < 4000; ++i) {
+            const f64 c = (i + 0.5) / 4000.0, area = 2.0 * c;
+            const f64 rim = 1.0 - std::pow(c, power), edge = (1.0 - c) * (1.0 - c);
+            const f64 off = parts.flat + parts.edge * edge - rim;
+            weight += area, mean += area * rim, apart += area * off, tilt += area * off * edge;
+        }
+        CHECK(parts.mean == Catch::Approx(mean / weight).margin(1e-3));
+        // Nearest in least squares: what is off is off to neither side of either part.
+        CHECK(std::fabs(apart / weight) < 1e-3);
+        CHECK(std::fabs(tilt / weight) < 1e-3);
+        CHECK(parts.flat >= 0.0f);
+    }
+    CHECK(OwRimPartsOf(0.0f).mean == 0.0f);
 }
 
 TEST_CASE("Light is gathered from a cube as the surface faces it", "[ow]") {

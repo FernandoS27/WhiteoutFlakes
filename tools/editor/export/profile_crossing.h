@@ -18,10 +18,11 @@ struct CrossingChoices; // edit/profile_edits.h
 
 namespace whiteout::flakes {
 
-/// @p document's @p profile set made as that game's export makes it, its baked maps and
-/// effects written beside @p beside and its textures read through @p provider. False, and
-/// why in @p report, when it cannot be made.
-bool CrossMaterialSet(::whiteout::models::wem::Document& document, ::whiteout::models::wem::ProfileId profile, const edit::CrossingChoices& choices,
+/// @p document's @p profile set, derived from @p from's, made as that game's export makes
+/// it, its baked maps and effects written beside @p beside and its textures read through
+/// @p provider. False, and why in @p report, when it cannot be made.
+bool CrossMaterialSet(::whiteout::models::wem::Document& document, ::whiteout::models::wem::ProfileId profile,
+                      ::whiteout::models::wem::ProfileId from, const edit::CrossingChoices& choices,
                       io::IContentProvider* provider, const std::filesystem::path& beside,
                       ::whiteout::models::wem::Diagnostics& report);
 

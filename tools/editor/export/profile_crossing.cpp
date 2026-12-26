@@ -4,6 +4,7 @@
 #include "export/corn_effect_build.h"
 #include "export/export_options.h"
 #include "export/m3_export.h"
+#include "export/pbr_encode.h"
 #include "export/sc2_corn_build.h"
 #include "export/wc3_to_sc2_export.h"
 #include "io/wem/wem_profiles.h"
@@ -17,9 +18,11 @@ namespace whiteout::flakes {
 
 namespace wem = ::whiteout::models::wem;
 
-bool CrossMaterialSet(wem::Document& document, wem::ProfileId profile, const edit::CrossingChoices& choices,
-                      io::IContentProvider* provider, const std::filesystem::path& beside,
-                      wem::Diagnostics& report) {
+bool CrossMaterialSet(wem::Document& document, wem::ProfileId profile, wem::ProfileId from,
+                      const edit::CrossingChoices& choices, io::IContentProvider* provider,
+                      const std::filesystem::path& beside, wem::Diagnostics& report) {
+    if (from == wem::ProfileId::Generic)
+        return choices.textures && CrossPbrMaterials(document, profile, provider, beside.parent_path(), report);
     if (wem::IsWc3(profile)) {
         const Wc3SetCrossing crossed = CrossMaterialsToWc3(document, profile, provider,
                                                            beside.parent_path(), report, choices.textures);

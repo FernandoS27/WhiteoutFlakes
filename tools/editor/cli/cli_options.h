@@ -252,6 +252,8 @@ struct ConvertOptions {
 
     std::filesystem::path mdxPath;
     MdxExportOptions mdx;
+    /// Diablo IV: every clip, not the ones an export starts with.
+    bool allClips = false;
 
     std::filesystem::path m3Path;
     M3ExportOptions m3;

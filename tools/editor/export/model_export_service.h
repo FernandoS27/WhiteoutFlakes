@@ -92,6 +92,14 @@ struct ModelCapabilities {
     /// The current profile is StarCraft II's or Heroes', so Export MDX offers
     /// its particle systems as PopcornFX (SC2_CORN_EXPORT_DESIGN.md §9).
     bool exportMdxSc2 = false;
+    /// A Diablo IV or Overwatch model on screen: its clips are sampled as it
+    /// plays, its physics in them always (`ModelExportService::Start`).
+    bool exportSampled = false;
+    /// The model's metallic-roughness maps are made into the other games' own
+    /// (`EncodePbrSurfaces`), so the dialogs ask how large.
+    bool exportMadeMaps = false;
+    /// Its game has reflections of its own for Export ▸ M3 to write.
+    bool exportGameReflections = false;
     bool exportM3 = false;
     /// Export ▸ M3A: the clips as an animation file for an `.m3` that exists,
     /// solved for its skeleton (`m3a_export.h`).
@@ -178,6 +186,15 @@ struct ExportClipList {
     ::whiteout::models::wem::Document clips;
     /// Per clip: the physics bake acts in it (`wem::UnbakedPhysicsClips`).
     std::vector<bool> physics;
+    /// Per clip: an export to another game starts with it (`StartingClips`);
+    /// empty for every one.
+    std::vector<bool> starts;
+};
+
+/// What an export to another game starts from with nothing asked.
+struct ExportStart {
+    std::vector<ClipPick> clips;
+    std::optional<f32> reduceKeysPercent;
 };
 
 class ModelExportService {
@@ -220,6 +237,10 @@ public:
     /// them: the held document's, else a Preview's parsed `.m2` sequences in
     /// the order its import makes them clips. Nothing for any other model.
     std::optional<ExportClipList> ExportClips() const;
+    /// The clips and key reduction the model on screen goes to Warcraft III or
+    /// StarCraft II with: everything as it is, but for one whose clips are
+    /// sampled (`ModelCapabilities::exportSampled`), a key a frame a bone.
+    ExportStart Start() const;
     /// Every clip of a held document, for an export whose point is which clips
     /// go (`.m3a`); else what `ExportClips` lists.
     std::optional<ExportClipList> AnimationClips() const;

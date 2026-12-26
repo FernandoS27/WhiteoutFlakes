@@ -134,6 +134,23 @@ struct OwSurfaceDesc {
     Vector2f uvScale{1.0f, 1.0f};
 };
 
+/// @brief @p rim as text, for a document's mark; empty without a tint.
+std::string OwRimText(const std::array<OwSurfaceDesc::RimTint, 2>& rim);
+/// @brief The reverse; no tint for anything else.
+std::array<OwSurfaceDesc::RimTint, 2> OwRimOfText(std::string_view text);
+
+/// @brief A rim's weight, 1 - facing^power, over all that is seen of a sphere:
+///        its mean, and the @ref flat + @ref edge * (1 - facing)^2 nearest to it
+///        (least squares), the second part being how Warcraft III and StarCraft
+///        II draw a rim.
+struct OwRimParts {
+    f32 mean = 0.0f;
+    f32 flat = 0.0f;
+    f32 edge = 0.0f;
+};
+/// @p power is the tint's exponent times the gloss.
+OwRimParts OwRimPartsOf(f32 power);
+
 /// @p hairOpacityUvSet is OwMaterial's.
 OwSurfaceDesc OwDescribeMaterial(const models::ow::Material& material,
                                  const models::ow::MaterialData& data, u8 hairOpacityUvSet = 0);

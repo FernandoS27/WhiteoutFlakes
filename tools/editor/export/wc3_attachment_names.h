@@ -46,4 +46,7 @@ struct Wc3TargetVolume {
 
 Wc3TargetVolume Wc3TargetVolumeOf(const models::wem::Model& model);
 
+/// The same around the box from @p lo to @p hi.
+Wc3TargetVolume Wc3TargetVolumeAround(const Vector3f& lo, const Vector3f& hi);
+
 } // namespace whiteout::flakes

@@ -122,6 +122,7 @@ struct ProfileAxisState {
     };
     std::vector<wem::ProfileId> profiles;
     wem::ProfileId defaultProfile = wem::ProfileId::Generic;
+    wem::ProfileId assetProfile = wem::ProfileId::Count;
     /// Empty for Make Active, which writes no model.
     std::vector<ModelState> models;
     std::vector<Tracks> tracks;
@@ -183,8 +184,14 @@ struct CrossingChoices {
 /// (`AddSc2CornTwins`). False when it made nothing: a StarCraft set then
 /// takes the blocks its derived materials export as, and a Warcraft III one
 /// stays as derived, crossed by its export.
-using MaterialCrossing =
-    std::function<bool(wem::Document&, wem::ProfileId, const CrossingChoices&, wem::Diagnostics&)>;
+/// Given the set's profile, then the one it was derived from.
+using MaterialCrossing = std::function<bool(wem::Document&, wem::ProfileId, wem::ProfileId, const CrossingChoices&,
+                                            wem::Diagnostics&)>;
+
+/// Whether a game's set of @p profile added from @p from starts at the
+/// metallic-roughness materials no game's set holds (Diablo IV's, Overwatch's,
+/// a `.glb`'s): @ref MaterialCrossing then makes its maps as the export does.
+bool CrossesPbr(const wem::Document& document, wem::ProfileId profile, wem::ProfileId from);
 
 /// Add: @p profile's set derived from @p from's in every model, drawn by every
 /// section @p from draws, and declared. @p report receives what the derive

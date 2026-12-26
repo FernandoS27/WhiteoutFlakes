@@ -48,6 +48,7 @@ class Game;
 struct Actor;
 struct Appearance;
 struct Cloth;
+struct ClothData;
 struct Dye;
 struct Material;
 struct ParticleSystem;
@@ -254,6 +255,9 @@ public:
     void CreatePoseStages(renderer::animation::PoseStageList& out) const override;
     /// @brief Whether the death switch would drop anything.
     bool HasDeathRagdoll() const;
+    /// @brief Whether anything of it moves by its physics while it lives: a
+    ///        live rig's body or a shown sub-object's cloth.
+    bool HasLivePhysics() const;
 
     // ---- IAnimationSource ----
 
@@ -342,6 +346,9 @@ public:
     ///        this actor's under trigger flag 0x400000, else the event's
     ///        `dwShaderMapOverride`; nullopt keeps the actor's own.
     std::optional<u32> PayloadState(const D4EffectEvent& e) const;
+    /// @brief @p payload as @ref LoadBySno opens it, of @p game.
+    static std::shared_ptr<D4ModelAdapter> LoadPayload(const std::shared_ptr<const sno::d4::Game>& game,
+                                                       const ActorPayload& payload, D4AssetCache& cache);
     /// @brief The shader maps' base state (`dwShaderMapOverride`), -1 none.
     u32 ShaderMapState() const {
         return shaderMapState_;
@@ -360,6 +367,12 @@ public:
     ///        node's world (`BoneWorld·transformInv[bone]·hp.transform`). False
     ///        when the appearance has no such hardpoint.
     bool Hardpoint(u32 hash, i32& node, Matrix44f& offset) const;
+    /// @brief Where a particle system, light or actor linked to @p link (0
+    ///        `default`) rides (`sub_140B93F30`): @p node -1 for the actor's
+    ///        origin, as when it has no such hardpoint. On a gizmo of type 23 or
+    ///        48 (barrels, sacks, urns) an empty link, or one the model lacks,
+    ///        takes `HP_chest` first.
+    void AttachPoint(u32 link, i32& node, Matrix44f& offset) const;
     /// @brief Hardpoint @p hash's place at rest, in the model's metres.
     std::optional<Vector3f> HardpointRest(u32 hash) const;
 
@@ -506,6 +519,8 @@ private:
     /// Read the shown geosets' Cloth SNOs and @p actor's physics definitions.
     void ResolvePhysics(const sno::d4::Game& game, const sno::d4::Actor* actor, const std::string& what);
     const sno::d4::Cloth* ClothDef(i32 snoId) const;
+    /// @p g's cooked cloth; null for a geoset the game simulates none for.
+    const sno::d4::ClothData* ClothDataOf(const Geoset& g) const;
     renderer::profiles::diablo4::D4RigSource RigSource() const;
     i32 TextureFor(const sno::d4::Game& game, i32 snoId);
     /// A persona's textures, listed after @ref textures_, and what draws them.

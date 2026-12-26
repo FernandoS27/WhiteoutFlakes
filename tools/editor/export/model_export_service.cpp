@@ -17,6 +17,7 @@
 #include "export/interchange_export.h"
 #include "export/obj_export.h"
 #include "export/print/print_export.h"
+#include "export/source_game.h"
 #include "io/file_content_provider.h"
 #include "io/mdx_model_adapter.h"
 #include "io/wem/wem_export.h"
@@ -426,8 +427,8 @@ bool IsD4Source(const model::Actor* actor) {
 #endif
 }
 
-/// Diablo IV's and Overwatch's.
-bool GoesToInterchangeAlone(const model::Actor* actor) {
+/// Diablo IV's and Overwatch's, whose clips are sampled off the running model.
+bool IsSampledSource(const model::Actor* actor) {
 #if WDX_ENABLE_OVERWATCH
     if (actor && actor->animation.HasSource() &&
         dynamic_cast<const io::OwModelAdapter*>(actor->animation.Source().get()))
@@ -555,6 +556,12 @@ u32 ModelExportService::PhysicsClips() const {
                              : nullptr)
         return ow->HasCloth() && ow->Animation() ? static_cast<u32>(ow->GetSequences().size()) : 0u;
 #endif
+#if WDX_ENABLE_D4
+    if (const auto* d4 = actor && actor->animation.HasSource()
+                             ? dynamic_cast<const io::D4ModelAdapter*>(actor->animation.Source().get())
+                             : nullptr)
+        return d4->HasLivePhysics() && d4->Animation() ? static_cast<u32>(d4->GetSequences().size()) : 0u;
+#endif
 #if WDX_ENABLE_M2
     // From a Preview there is no document yet: what the import will make of
     // the file (`m2_physics::Import`), a rig running from creation in every
@@ -582,7 +589,7 @@ std::optional<ExportClipList> ModelExportService::ExportClips() const {
         const bool wow = std::any_of(held->clips.begin(), held->clips.end(), [](const wem::Clip& clip) {
             return clip.native.find("animationId") != nullptr;
         });
-        if (!wow)
+        if (!wow && SourceGameOf(*held) == SourceGame::Other)
             return std::nullopt;
         ExportClipList list;
         list.clips = ClipsOf(*held);
@@ -591,11 +598,22 @@ std::optional<ExportClipList> ModelExportService::ExportClips() const {
             list.physics[clip] = true;
         return list;
     }
+    const model::Actor* actor = playback_.FocusActor();
+    if (IsSampledSource(actor)) {
+        const auto* source = dynamic_cast<const renderer::model::IModelSource*>(actor->animation.Source().get());
+        ExportClipList list;
+        list.clips.defaultProfile = wem::ProfileId::Generic;
+        list.clips.clips = io::LiveClipHeads(*source);
+        if (list.clips.clips.empty())
+            return std::nullopt;
+        list.physics.assign(list.clips.clips.size(), PhysicsClips() != 0);
+        list.starts = StartingClips(list.clips);
+        return list;
+    }
 #if WDX_ENABLE_M2
     // From a Preview there is no document yet: the clips the import will make,
     // a sequence each in `M2WithParentClips`' order, named and keyed as it
     // makes them. The global loops after them are never listed.
-    const model::Actor* actor = playback_.FocusActor();
     if (!IsM2Source(actor))
         return std::nullopt;
     const auto* m2 = dynamic_cast<const io::M2ModelAdapter*>(actor->animation.Source().get());
@@ -623,6 +641,18 @@ std::optional<ExportClipList> ModelExportService::ExportClips() const {
 #else
     return std::nullopt;
 #endif
+}
+
+ExportStart ModelExportService::Start() const {
+    ExportStart start;
+    if (HeldDocument() || !IsSampledSource(playback_.FocusActor()))
+        return start;
+    start.reduceKeysPercent = kSampledKeyReduction;
+    if (const std::optional<ExportClipList> list = ExportClips())
+        for (u32 clip = 0; clip < list->starts.size(); ++clip)
+            if (!list->starts[clip])
+                start.clips.push_back({clip, false, {}});
+    return start;
 }
 
 std::optional<ExportClipList> ModelExportService::AnimationClips() const {
@@ -822,7 +852,8 @@ ModelCapabilities ModelExportService::Capabilities() const {
     // file's shape.
     const bool held = HeldDocument() != nullptr;
     caps.exportMdx = caps.exportWem && actor && (held || !IsMdxSource(actor));
-    caps.exportMdxClassic = caps.exportMdx && (held || IsWowSource(actor));
+    caps.exportSampled = !held && IsSampledSource(actor);
+    caps.exportMdxClassic = caps.exportMdx && (held || caps.exportSampled || IsWowSource(actor));
     // A held document's current profile is the one drawn; a preview's is its file's.
     const DocumentState& state = documents_.ActiveState();
     const wem::ProfileId current =
@@ -844,14 +875,15 @@ ModelCapabilities ModelExportService::Capabilities() const {
     caps.exportObj = caps.exportWem;
     caps.exportFbx = caps.exportWem;
     caps.exportPrint = caps.exportWem;
-    // Diablo IV and Overwatch go to the interchange formats and WEM alone: their
-    // conversions to the other games' are not made (design P9).
-    if (!held && GoesToInterchangeAlone(actor)) {
-        caps.exportMdx = caps.exportMdxClassic = caps.exportMdxWow = caps.exportMdxD3 = false;
-        caps.exportMdxSc2 = caps.exportMdxCards = false;
-        caps.exportM3 = caps.exportM3a = false;
-        caps.exportPrint = false;
-    }
+    // Diablo IV's and Overwatch's bones have no names an `.m3`'s could match,
+    // and a print of their layered shells is not made.
+    if (caps.exportSampled)
+        caps.exportM3a = caps.exportPrint = false;
+    const wem::Document* document = HeldDocument();
+    caps.exportGameReflections =
+        caps.exportSampled || (document && SourceGameOf(*document) != SourceGame::Other);
+    caps.exportMadeMaps =
+        caps.exportGameReflections || (document && document->defaultProfile == wem::ProfileId::Generic);
     caps.saveWem = held;
     caps.saveM3 = !held && IsM3Source(actor);
 

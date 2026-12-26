@@ -1512,6 +1512,20 @@ if(WDX_ENABLE_D2R)
                                "${WhiteoutFlakes_SOURCE_DIR}/src/renderer/corn_effects"
                                "${WhiteoutFlakes_SOURCE_DIR}/src/renderer/corn_effects/cornflakes/internal")
 endif()
+# Metallic-roughness materials written as Warcraft III's and StarCraft II's.
+wdx_add_test(pbr_encode_test pbr_encode_test.cpp)
+target_link_libraries(pbr_encode_test PRIVATE WhiteoutFlakesConvert)
+target_include_directories(pbr_encode_test PRIVATE
+    "${WhiteoutFlakes_SOURCE_DIR}/tools/editor"
+    "${WhiteoutFlakes_SOURCE_DIR}/tools/common")
+if(WDX_ENABLE_OVERWATCH OR WDX_ENABLE_D4)
+    # Heroes and actors of the installed games written as both and read back.
+    wdx_add_test(pbr_export_test pbr_export_test.cpp)
+    target_link_libraries(pbr_export_test PRIVATE WhiteoutFlakesConvert)
+    target_include_directories(pbr_export_test PRIVATE
+        "${WhiteoutFlakes_SOURCE_DIR}/tools/editor"
+        "${WhiteoutFlakes_SOURCE_DIR}/tools/common")
+endif()
 if(WDX_ENABLE_OVERWATCH)
     # Storage names, the catalog, what a material asks for, the split by bones,
     # and heroes of the installed game through the adapter and its clips.

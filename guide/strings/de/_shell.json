@@ -60,7 +60,10 @@
   "game.h.limits": "Was es noch nicht kann",
   "game.limits.maps": "Karten und Gelände lassen sich nicht öffnen.",
   "game.limits.edit": "{{UI:ribbon.edit}} ist für die Modelle dieses Spiels ausgegraut, und sein Tooltip sagt, warum.",
-  "game.limits.convert": "Die Modelle dieses Spiels lassen sich noch nicht in Formate von Warcraft III oder StarCraft II umwandeln.",
+  "game.export.other": "Ein Modell für Warcraft III oder StarCraft II wird anders geschrieben:",
+  "game.export.maps": "Die Maps werden so neu erstellt, wie dieses Spiel sie liest, höchstens so groß wie unter {{UI:dialog.export.texture_size}} gewählt; am Anfang sind das 2048. Warcraft III Classic kennt kein PBR: Die Okklusion dunkelt die Farb-Map ab, und eine zweite Schicht fügt hinzu, was leuchtet.",
+  "game.export.reflections": "In StarCraft II spiegeln die Materialien ein kleines Bild der Umgebung, die das Modell in seinem eigenen Spiel hat. Schalte {{UI:dialog.m3.game_reflections}} aus, um es wegzulassen.",
+  "game.export.physics": "Stoff und lose Teile werden simuliert, und ihre Bewegung wird immer in die Animationen geschrieben.",
   "game.up": "Unterstützte Spiele: alle Spiele auf einen Blick",
 
   "_sep": "What a page puts between two names in a table cell, and after a tooltip it quotes whole: a language's own marks.",

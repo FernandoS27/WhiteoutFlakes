@@ -1,5 +1,6 @@
 #include "io/wem/wem_export.h"
 
+#include "io/wem/adapter_wem_export.h"
 #include "io/wem/reference_paths.h"
 #include "io/wem/wem_import.h"
 #include "io/wem/wem_profiles.h"
@@ -30,6 +31,7 @@
 #endif
 #if WDX_ENABLE_D4
 #include "io/d4/d4_model_adapter.h"
+#include "io/d4/d4_names.h"
 #include "io/d4/d4_wem_export.h"
 #endif
 #if WDX_ENABLE_D3
@@ -472,8 +474,9 @@ WemExportResult ExportModelToWem(renderer::model::IModelSource& source, IContent
     if (auto* d4 = dynamic_cast<D4ModelAdapter*>(&source)) {
         result.formatId = "d4";
         wem::Document document;
-        if (!ExportD4ToWem(*d4, provider, document, result.diagnostics,
-                           options.composedMedia ? &result.media : nullptr, options.recolouredMediaOnly)) {
+        if (!ExportD4ToWem(*d4, provider, {.physics = options.bakePhysics, .leftOut = options.leftOutClips}, document,
+                           result.diagnostics, options.composedMedia ? &result.media : nullptr,
+                           options.recolouredMediaOnly)) {
             result.error = "the Diablo IV model did not convert";
             return result;
         }
@@ -489,7 +492,8 @@ WemExportResult ExportModelToWem(renderer::model::IModelSource& source, IContent
     if (auto* ow = dynamic_cast<OwModelAdapter*>(&source)) {
         result.formatId = "ow";
         wem::Document document;
-        if (!ExportOwToWem(*ow, options.bakePhysics, document, result.diagnostics)) {
+        if (!ExportOwToWem(*ow, {.physics = options.bakePhysics, .leftOut = options.leftOutClips}, document,
+                           result.diagnostics)) {
             result.error = "the Overwatch model did not convert";
             return result;
         }
@@ -917,42 +921,84 @@ WemStagingResult PrepareWemExport(const wem::Document& document, wem::ProfileId 
     return staged;
 }
 
-/// Each model's bones of the written copy reduced at @p tier
-/// (BONE_REDUCTION_RESEARCH.md §7.3), and what went said in @p out.
-std::vector<D3ClipIntent> D3ClipIntents(const wem::Document& document) {
+std::vector<wem::Clip> LiveClipHeads(const renderer::model::IModelSource& source) {
+    std::vector<wem::Clip> out;
+#if WDX_ENABLE_D4
+    if (const auto* d4 = dynamic_cast<const D4ModelAdapter*>(&source); d4 && d4->Animation())
+        out = adapter_export::ClipHeads(source);
+#endif
+#if WDX_ENABLE_OVERWATCH
+    if (const auto* ow = dynamic_cast<const OwModelAdapter*>(&source); ow && ow->Animation()) {
+        out = adapter_export::ClipHeads(source);
+        NameOwRest(*ow, out);
+    }
+#endif
+    (void)source;
+    return out;
+}
+
+namespace {
+
+/// Diablo IV names a clip by the power that plays it, its movement by keys no
+/// other game has.
+bool HasD4Clips(const wem::Document& document) {
+#if WDX_ENABLE_D4
+    return std::any_of(document.clips.begin(), document.clips.end(),
+                       [](const wem::Clip& clip) { return IsD4AnimKey(clip.name); });
+#else
+    (void)document;
+    return false;
+#endif
+}
+
+} // namespace
+
+bool HasDiabloClips(const wem::Document& document) {
+    return wem::GameOf(document.defaultProfile) == wem::Game::Diablo || HasD4Clips(document);
+}
+
+std::vector<DiabloClipIntent> DiabloClipIntents(const wem::Document& document) {
+#if WDX_ENABLE_D4
+    if (HasD4Clips(document)) {
+        std::vector<DiabloClipIntent> out;
+        for (const wem::Clip& clip : document.clips)
+            out.push_back(D4ClipIntentOf(clip.name));
+        return out;
+    }
+#endif
     struct Row {
         u32 tag;
-        D3ClipIntent intent;
+        DiabloClipIntent intent;
     };
     // `g_ActorAnimTagNames` @0x71010A79C0, in the order a clip two tags name
     // takes its intent (Hope walks and runs on one clip).
     static constexpr Row kRows[] = {
-        {0x11000, D3ClipIntent::Stand},  {0x11070, D3ClipIntent::Walk},   {0x11060, D3ClipIntent::Run},
-        {0x11090, D3ClipIntent::Attack}, {0x110a0, D3ClipIntent::Attack}, {0x110b0, D3ClipIntent::Attack},
-        {0x110c0, D3ClipIntent::Attack}, {0x110c4, D3ClipIntent::Attack}, {0x110c7, D3ClipIntent::Attack},
-        {0x110d0, D3ClipIntent::Attack}, {0x110e0, D3ClipIntent::Attack}, {0x110f0, D3ClipIntent::Attack},
-        {0x11100, D3ClipIntent::Attack}, {0x11020, D3ClipIntent::StandHit}, {0x11010, D3ClipIntent::Death},
-        {0x14010, D3ClipIntent::Death},  {0x14020, D3ClipIntent::Death},  {0x47100, D3ClipIntent::Birth},
-        {0x47108, D3ClipIntent::Birth},  {0x64800, D3ClipIntent::Birth},
+        {0x11000, DiabloClipIntent::Stand},  {0x11070, DiabloClipIntent::Walk},   {0x11060, DiabloClipIntent::Run},
+        {0x11090, DiabloClipIntent::Attack}, {0x110a0, DiabloClipIntent::Attack}, {0x110b0, DiabloClipIntent::Attack},
+        {0x110c0, DiabloClipIntent::Attack}, {0x110c4, DiabloClipIntent::Attack}, {0x110c7, DiabloClipIntent::Attack},
+        {0x110d0, DiabloClipIntent::Attack}, {0x110e0, DiabloClipIntent::Attack}, {0x110f0, DiabloClipIntent::Attack},
+        {0x11100, DiabloClipIntent::Attack}, {0x11020, DiabloClipIntent::StandHit}, {0x11010, DiabloClipIntent::Death},
+        {0x14010, DiabloClipIntent::Death},  {0x14020, DiabloClipIntent::Death},  {0x47100, DiabloClipIntent::Birth},
+        {0x47108, DiabloClipIntent::Birth},  {0x64800, DiabloClipIntent::Birth},
     };
-    std::vector<D3ClipIntent> out(document.clips.size(), D3ClipIntent::None);
+    std::vector<DiabloClipIntent> out(document.clips.size(), DiabloClipIntent::None);
     for (const Row& row : kRows) {
         for (const wem::AnimSet& set : document.animSets) {
             const u32 first = set.baseAnimSet == wem::kInvalidIndex ? set.find(row.tag) : wem::kInvalidIndex;
-            if (first >= out.size() || out[first] != D3ClipIntent::None)
+            if (first >= out.size() || out[first] != DiabloClipIntent::None)
                 continue;
             // The tag names the first permutation; the rest follow it.
             const i64 anim = document.clips[first].native.value("animSnoId", -1);
             for (u32 c = first; c < out.size() && document.clips[c].model == document.clips[first].model &&
                                 (c == first || document.clips[c].native.value("animSnoId", -1) == anim);
                  ++c)
-                if (out[c] == D3ClipIntent::None)
+                if (out[c] == DiabloClipIntent::None)
                     out[c] = row.intent;
         }
     }
     for (u32 c = 0; c < out.size(); ++c) {
         const wem::Clip& clip = document.clips[c];
-        if (out[c] != D3ClipIntent::None || clip.looping)
+        if (out[c] != DiabloClipIntent::None || clip.looping)
             continue;
         std::string word;
         for (const char ch : clip.name + "_") {
@@ -961,7 +1007,7 @@ std::vector<D3ClipIntent> D3ClipIntents(const wem::Document& document) {
                 continue;
             }
             if (word == "spawn")
-                out[c] = D3ClipIntent::Birth;
+                out[c] = DiabloClipIntent::Birth;
             word.clear();
         }
     }
@@ -970,16 +1016,17 @@ std::vector<D3ClipIntent> D3ClipIntents(const wem::Document& document) {
 
 namespace {
 
-void RenameD3Clips(wem::Document& document, wem::Diagnostics& out) {
+void RenameDiabloClips(wem::Document& document, wem::Diagnostics& out) {
     // The M3 export's words, spelt as Warcraft III spells them.
-    static constexpr const char* kNames[] = {"", "Stand", "Walk", "Walk Fast", "Attack", "Stand Hit", "Death", "Birth"};
-    const std::vector<D3ClipIntent> intents = D3ClipIntents(document);
+    static constexpr const char* kNames[] = {"", "Stand", "Walk", "Walk Fast", "Attack",
+                                              "Stand Hit", "Death", "Birth", "Spell", "Decay Flesh"};
+    const std::vector<DiabloClipIntent> intents = DiabloClipIntents(document);
     std::map<std::string, u32> seen;
     u32 renamed = 0;
     for (u32 c = 0; c < document.clips.size(); ++c) {
         wem::Clip& clip = document.clips[c];
         // The model's own: an attached one's go in as its global loops.
-        if (intents[c] == D3ClipIntent::None || wem::IsGlobalLoop(clip) ||
+        if (intents[c] == DiabloClipIntent::None || wem::IsGlobalLoop(clip) ||
             (clip.model != 0 && clip.model != wem::kInvalidIndex))
             continue;
         const std::string name = kNames[static_cast<u32>(intents[c])];
@@ -990,16 +1037,18 @@ void RenameD3Clips(wem::Document& document, wem::Diagnostics& out) {
     if (renamed != 0)
         out.info(wem::DiagCode::LossyKindConversion,
                  std::to_string(renamed) +
-                     " clip(s) renamed to Warcraft III's words by the tag their actor plays them on");
+                     " clip(s) renamed to Warcraft III's words by what their actor plays them for");
 }
 
 } // namespace
 
-void CrossD3SequenceNames(wem::Document& document, wem::Diagnostics& out) {
-    if (wem::GameOf(document.defaultProfile) == wem::Game::Diablo)
-        RenameD3Clips(document, out);
+void CrossDiabloSequenceNames(wem::Document& document, wem::Diagnostics& out) {
+    if (HasDiabloClips(document))
+        RenameDiabloClips(document, out);
 }
 
+/// Each model's bones of the written copy reduced at @p tier
+/// (BONE_REDUCTION_RESEARCH.md §7.3), and what went said in @p out.
 void ReduceExportBones(wem::Document& document, u32 tier, wem::Diagnostics& out) {
     for (u32 m = 0; m < document.models.size(); ++m) {
         const wem::skinning::BoneReducePlan plan =
@@ -1131,8 +1180,8 @@ MdxExportResult ConvertWemToMdx(const wem::Document& document, const MdxExportOp
             ::whiteout::models::cross::CrossM2Sequences(writable()).diagnostics);
     }
     // The source's game: the staged copy is already Warcraft III's.
-    if (diablo && !toWrite->clips.empty())
-        RenameD3Clips(writable(), result.diagnostics);
+    if (diablo || HasDiabloClips(*toWrite))
+        RenameDiabloClips(writable(), result.diagnostics);
     const auto carriesM2Attachments = [](const wem::Document& doc) {
         for (const wem::Model& model : doc.models)
             for (const wem::Node& node : model.nodes.nodes)

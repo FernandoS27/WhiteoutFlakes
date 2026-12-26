@@ -149,7 +149,8 @@ private:
     // Export to MDX. A WEM model (`held`) offers both generations — Classic is
     // v800, Reforged v1800 — since a set it carries is written as it is. So
     // does a World of Warcraft model, whose classic derive has been measured
-    // (BLP1 textures, one UV set, the Skin Quantizer's bone groups). For a model
+    // (BLP1 textures, one UV set, the Skin Quantizer's bone groups), and a
+    // Diablo IV or Overwatch one, whose maps are made for either. For a model
     // converted from any other game Classic is drawn disabled: that derive is a
     // different material vocabulary (§7.2.1) nothing has measured yet. The row
     // is drawn rather than hidden because the file IS generation-specific, and
@@ -158,6 +159,12 @@ private:
         i32 profile = 1; // 0 = classic, 1 = Reforged
         bool textures = true;
         std::string texturePrefix; // Settings' `[Export] MdxTexturePrefix=`, e.g. war3mapImported\ .
+        /// Of the maps made for the game (`ModelCapabilities::exportMadeMaps`),
+        /// into `kTextureSizes`; the row shows while `madeMaps`.
+        i32 textureSize = 2;
+        bool madeMaps = false;
+        /// `ModelCapabilities::exportSampled`.
+        bool sampled = false;
         i32 effectCards = 2;  // EffectCardBake: 0 off, 1 still, 2 flipbook
         i32 flipbookRate = 1; // FlipbookRate: 0 low, 1 medium, 2 high
         i32 bakeQuality = 1;  // BakeQuality: 0 low, 1 high
@@ -204,6 +211,13 @@ private:
     // version field is the difference (v29 imports as StarCraft II, v30 as Heroes).
     struct M3Choices {
         i32 profile = 0; // 0 = StarCraft II, 1 = Heroes of the Storm
+        i32 textureSize = 2; // as MdxChoices
+        bool madeMaps = false;
+        bool sampled = false;
+        /// The source game's own reflections, and whether it has any
+        /// (`ModelCapabilities::exportGameReflections`).
+        bool reflections = true;
+        bool gameReflections = false;
         /// The *Check* row's last answer, for the profile it was asked of.
         std::optional<std::vector<std::string>> checks;
         /// With it, the PopcornFX effects' ledger by loss (P5).
@@ -221,6 +235,8 @@ private:
         i32 childModels = 2;
         /// What becomes of Warcraft III's spawn and splat events: an `EventObjects`.
         i32 eventObjects = 1;
+        /// As MdxChoices, for a sampled model's note.
+        u32 bakeable = 0;
         /// The baked clips, and whether they go out as their keys (D6).
         u32 baked = 0;
         bool bakedKeys = false;
@@ -304,6 +320,8 @@ private:
     /// none for a model the tab is not for. The picks stay while the model does.
     /// @p every: every clip of a held document, for the `.m3a` export, whose
     /// point the list is.
+    /// The first time, those an export to another game starts with
+    /// (`StartingClips`); every one under its own name.
     void PrepareClipChoices(ClipChoices& c, ClipNaming naming, bool every = false);
     /// @p rows as the modal's Options tab beside an Animations tab, or alone
     /// when @p c lists nothing.
@@ -350,6 +368,7 @@ private:
     void MdxRows(MdxChoices& o, bool folderHints = true);
     MdxExportOptions MdxOptionsOf(const MdxChoices& o, bool rememberPrefix);
     void M3Rows(M3Choices& o, bool folderHints = true);
+    void M3Warcraft3Rows(M3Choices& o);
     M3ExportOptions M3OptionsOf(const M3Choices& o);
     /// Preselects the game the document is: the session's, or the install a
     /// `.m3` came out of.

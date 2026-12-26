@@ -684,7 +684,7 @@ TEST_CASE("A Warcraft III set added from StarCraft II is crossed with what the d
     edit::RemoveProfile(document, kReforged, wem::ProfileId::Sc2);
     REQUIRE_FALSE(document.carries(kReforged));
     std::vector<std::pair<wem::ProfileId, edit::CrossingChoices>> asked;
-    const edit::MaterialCrossing crossing = [&](wem::Document&, wem::ProfileId profile,
+    const edit::MaterialCrossing crossing = [&](wem::Document&, wem::ProfileId profile, wem::ProfileId,
                                                 const edit::CrossingChoices& choices, wem::Diagnostics&) {
         asked.emplace_back(profile, choices);
         return false;
@@ -701,6 +701,27 @@ TEST_CASE("A Warcraft III set added from StarCraft II is crossed with what the d
     // Within a game nothing is crossed, and nothing asked.
     REQUIRE_FALSE(edit::AddProfile(document, kDefinitive, kReforged, wem::ProfileId::Sc2, nullptr, &crossing).empty());
     CHECK(asked.size() == 1);
+}
+
+TEST_CASE("Generic's textures stay its own when a Warcraft III set is made active", "[profile_edits]") {
+    wem::Document document = Convert();
+    REQUIRE_FALSE(edit::AddProfile(document, wem::ProfileId::Generic, kReforged, kReforged).empty());
+    document.defaultProfile = wem::ProfileId::Generic;
+    document.assetProfile = wem::ProfileId::Count;
+    // An `.mdx`'s keep the words it gave them.
+    wem::Document fromMdx = document;
+    fromMdx.textures.front().flags = 3;
+    REQUIRE_FALSE(edit::ActivateProfile(fromMdx, kReforged, wem::ProfileId::Generic).empty());
+    CHECK(fromMdx.assetSource() == kReforged);
+    // A `.glb`'s have none.
+    for (wem::TextureRef& ref : document.textures)
+        ref.flags = ref.replaceableId = 0;
+    const edit::ProfileEdit made = edit::ActivateProfile(document, kReforged, wem::ProfileId::Generic);
+    REQUIRE_FALSE(made.empty());
+    CHECK(document.defaultProfile == kReforged);
+    CHECK(document.assetSource() == wem::ProfileId::Generic);
+    edit::Undo(document, made, 0);
+    CHECK(document.assetProfile == wem::ProfileId::Count);
 }
 
 TEST_CASE("A move within Warcraft III converts nothing", "[profile_edits][convert]") {

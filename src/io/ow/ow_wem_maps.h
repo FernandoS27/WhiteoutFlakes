@@ -41,6 +41,8 @@ inline constexpr const char* kGlowMask = "owGlowMask"; ///< The emissive map sca
 inline constexpr const char* kAddedColor = "owAddedColor"; ///< The text is a map to add to the base colour.
 inline constexpr const char* kDye = "owDye"; ///< The text is OwDyeText's.
 inline constexpr const char* kDyeMask = "owDyeMask"; ///< The text is the map of how much each dye takes.
+inline constexpr const char* kRim = "owRim"; ///< The text is OwRimText's.
+inline constexpr const char* kRimMask = "owRimMask"; ///< The text is the map of where each rim is.
 } // namespace ow_marks
 
 /// @brief A map to put in a document.
@@ -64,11 +66,36 @@ using OwPlaceMap = std::function<u32(const OwMadeMap&)>;
 /// @brief Whether any section of @p document has marks.
 bool OwHasMarks(const models::wem::Document& document);
 
+/// What a dielectric reflects head-on where an ORM's alpha is full
+/// (OwRestating::reflectance).
+inline constexpr f32 kOwReflectanceRange = 0.08f;
+
+/// What the maps are restated for.
+struct OwRestating {
+    /// Warcraft III's shader: a colour without a map has to be one, and an
+    /// opaque map's alpha is not looked at.
+    bool forWc3 = false;
+    /// The ORM's alpha holds what the dielectric part of the surface reflects
+    /// head-on, over kOwReflectanceRange, its channel a Specular; else nothing.
+    bool reflectance = false;
+    /// An occlusion laid out on another UV set gets a map of its own, red, in the
+    /// occlusion slot, which names the set; else it is left out.
+    bool occlusionApart = false;
+    /// What becomes of the rims, where the surface turns away and its colour goes
+    /// over to another.
+    enum class Rims : u8 {
+        LeftOut,
+        InColor,  ///< The base colour has as much of them as is seen on the whole.
+        WithEdge, ///< It has what every side shows, and a fresnel of the material the rest.
+    };
+    Rims rims = Rims::LeftOut;
+    u32 maxSize = 0; ///< The longest side a map is made at; 0 for the game's own.
+};
+
 /// @brief Restates the maps of @p profile's materials that marked sections draw
-///        with, read through @p provider. @p forWc3 makes them Warcraft III's:
-///        its normal maps have green running down the image, and a colour
-///        without a map has to be one. Returns how many it placed.
-u32 RestateOwMaps(models::wem::Document& document, models::wem::ProfileId profile, bool forWc3,
+///        with, read through @p provider. Normal maps keep the game's green, up
+///        the image, which is every target's. Returns how many it placed.
+u32 RestateOwMaps(models::wem::Document& document, models::wem::ProfileId profile, const OwRestating& restating,
                   IContentProvider* provider, const OwPlaceMap& place, models::wem::Diagnostics& diagnostics);
 
 } // namespace whiteout::flakes::io

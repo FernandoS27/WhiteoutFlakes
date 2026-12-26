@@ -60,7 +60,10 @@
   "game.h.limits": "まだできないこと",
   "game.limits.maps": "マップと地形は開けません。",
   "game.limits.edit": "このゲームのモデルでは{{UI:ribbon.edit}}がグレー表示になり、ツールチップに理由が示されます。",
-  "game.limits.convert": "このゲームのモデルは、まだ Warcraft III や StarCraft II の形式に変換できません。",
+  "game.export.other": "Warcraft III や StarCraft II のモデルとして書き出すときは、次の点が違います。",
+  "game.export.maps": "マップは、そのゲームが読む形に作り直されます。大きさの上限は{{UI:dialog.export.texture_size}}で、最初は 2048 です。Warcraft III Classic には PBR がないので、オクルージョンでカラーマップを暗くし、光る部分は 2 枚目のレイヤーで加算します。",
+  "game.export.reflections": "StarCraft II では、元のゲームでのモデルの周囲を写した小さな画像がマテリアルに映り込みます。含めない場合は{{UI:dialog.m3.game_reflections}}をオフにします。",
+  "game.export.physics": "布や揺れる部分はシミュレーションされ、その動きは常にアニメーションに書き込まれます。",
   "game.up": "対応ゲーム：すべてのゲームの一覧",
 
   "_sep": "What a page puts between two names in a table cell, and after a tooltip it quotes whole: a language's own marks.",

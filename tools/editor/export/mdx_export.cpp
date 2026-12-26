@@ -4,6 +4,7 @@
 #include "mdx_export.h"
 #include "pose_stage_physics.h"
 
+#include "attachment_points.h"
 #include "corn_effect_build.h"
 #include "d3_corn_build.h"
 #include "d3_surface_bake.h"
@@ -12,12 +13,14 @@
 #include "lod_simplify.h"
 #include "export_texture_set.h"
 #include "multitex_particle_bake.h"
+#include "pbr_encode.h"
 #include "sc2_corn_build.h"
 #include "sc2_pbr_export.h"
 #include "texture_bakes.h"
 #include "texture_codec.h"
 #include "texture_io.h"
 
+#include "io/ow/ow_wem_maps.h"
 #include "io/wem/wem_export.h"
 #include "io/wem/wem_profiles.h"
 #include "whiteout/flakes/content_provider.h"
@@ -27,6 +30,12 @@
 #endif
 #if WDX_ENABLE_D2R
 #include "io/d2r/d2r_paths.h"
+#endif
+#if WDX_ENABLE_D4
+#include "io/d4/d4_paths.h"
+#endif
+#if WDX_ENABLE_OVERWATCH
+#include "io/ow/ow_texture.h"
 #endif
 
 #include <whiteout/models/mdx/writer.h>
@@ -75,13 +84,25 @@ constexpr tx::pbr::NormalRestatement kNormalRestatement{/*swapXY=*/false, /*inve
 /// in and must not be shadowed by.
 ///
 /// Empty for a source with no folder of its own; those textures keep whatever
-/// path the model gave them.
-const char* AssetFolderFor(wem::ProfileId source) {
-    switch (source) {
+/// path the model gave them. Diablo IV and Overwatch have no profile, so what
+/// their documents name says which it is.
+const char* AssetFolderFor(const wem::Document& document) {
+    switch (document.assetSource()) {
     case wem::ProfileId::Sc2:
         return "Star2";
     case wem::ProfileId::Heroes:
         return "Heroes";
+    case wem::ProfileId::Generic:
+#if WDX_ENABLE_OVERWATCH
+        if (io::OwHasMarks(document))
+            return "Overwatch";
+#endif
+#if WDX_ENABLE_D4
+        if (std::any_of(document.textures.begin(), document.textures.end(),
+                        [](const wem::TextureRef& ref) { return io::D4IsCascPath(ref.path); }))
+            return "Diablo4";
+#endif
+        return "";
     default:
         return "";
     }
@@ -108,6 +129,15 @@ fs::path OutputRelPath(const std::string& fileName, const std::string& modelStem
         }
 #endif
         relative = io::FsPathFromUtf8(export_text::ForwardSlashes(fileName));
+#if WDX_ENABLE_D4
+        // Nor are the folders of Diablo IV's ones to keep: all of its textures are in one.
+        if (io::D4IsCascPath(fileName))
+            relative = io::FsPathFromUtf8(io::D4NameOfPath(fileName) + extension);
+#endif
+#if WDX_ENABLE_OVERWATCH
+        if (io::OwIsTexturePath(fileName))
+            relative = relative.filename();
+#endif
         relative.replace_extension(extension);
     } else {
         relative = io::FsPathFromUtf8(modelStem + "_" + std::to_string(index) + extension);
@@ -519,6 +549,8 @@ MdxExportReport ExportModelAsMdx(const MdxExportRequest& request) {
     wemOptions.retargetHeroesToStarCraft2 = true;
     // An item's colour is no map of Diablo II's: it goes as a picture.
     wemOptions.composedMedia = wemOptions.recolouredMediaOnly = options.textures;
+    // Warcraft III runs no physics, so what the source simulates goes in as keys.
+    wemOptions.bakePhysics = true;
     std::map<u32, ::whiteout::textures::Texture> media;
     // The editor's recordings follow their clips past the ones left out.
     std::vector<std::shared_ptr<const wem::BakeRun>> bakeRuns = options.bakeRuns;
@@ -569,6 +601,7 @@ MdxExportReport ExportModelAsMdx(const MdxExportRequest& request) {
                                 "helper");
     }
     SettleD3Looks(document);
+    RestatePointsForWc3(document, report.diagnostics);
     std::map<u32, BakedTexture> wowBakes;
     TakeComposed(std::move(media), wowBakes);
     if (options.textures) {
@@ -580,7 +613,13 @@ MdxExportReport ExportModelAsMdx(const MdxExportRequest& request) {
         // The dyes before the glow, which multiplies what they coloured.
         BakeD3Dyes(document, subject.provider, wowBakes, report.diagnostics);
         BakeD3Glow(document, subject.provider, wowBakes, report.diagnostics);
-        BakeOverwatchMaps(document, subject.provider, wowBakes, wem::IsWc3Hd(options.profile), report.diagnostics);
+        // A PBR source's surfaces as this profile lights them.
+        if (EncodesPbrSurfaces(document, options.profile))
+            EncodePbrSurfaces(document, subject.provider, options.profile, {.maxTextureSize = options.maxTextureSize},
+                              wowBakes, report.diagnostics);
+        else
+            BakeOverwatchMaps(document, subject.provider, wowBakes, {.forWc3 = wem::IsWc3Hd(options.profile)},
+                              report.diagnostics);
         if (options.childFacesCamera)
             BakeD3FacingRim(document, subject.provider, wowBakes, report.diagnostics);
         if (corn) {
@@ -669,7 +708,7 @@ MdxExportReport ExportModelAsMdx(const MdxExportRequest& request) {
     }
 
     TextureExporter textures(request, document.textures, pbr.baked,
-                             AssetFolderFor(document.assetSource()), report);
+                             AssetFolderFor(document), report);
     // The actors a Diablo III model's effects spawn, written after it.
     constexpr u32 kMaxChildActorDepth = 2;
     std::vector<D3ChildActor> childActors;

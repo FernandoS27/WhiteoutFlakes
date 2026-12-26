@@ -445,7 +445,11 @@ Counts CheckDocument(D4ModelAdapter& adapter, Install& install, const wem::Docum
         itemNodes += item.model->NodeCount();
         itemMeshes += item.meshes;
     }
-    REQUIRE(model.nodes.size() == adapter.NodeCount() + itemNodes);
+    const auto points = static_cast<usize>(
+        std::count_if(model.nodes.nodes.begin(), model.nodes.nodes.end(),
+                      [](const wem::Node& node) { return node.kind == wem::NodeKind::Attachment; }));
+    // Then what its creation leaves standing.
+    REQUIRE(model.nodes.size() >= adapter.NodeCount() + itemNodes + points);
     CHECK(model.nodes.nodes[0].name == "root");
     usize named = 0;
     const auto& bones = adapter.Appearance().skeleton.bones;
@@ -490,7 +494,8 @@ Counts CheckDocument(D4ModelAdapter& adapter, Install& install, const wem::Docum
         }
         used += distinct.size();
     }
-    REQUIRE(model.meshes.size() == shown + itemMeshes);
+    // What its creation leaves standing (a staff) comes on top.
+    REQUIRE(model.meshes.size() >= shown + itemMeshes);
     usize badWeights = 0, upTexture = 0, downTexture = 0;
     for (const wem::Mesh& mesh : std::span(model.meshes).first(shown)) {
         ourTriangles += mesh.faceCount();
@@ -694,6 +699,23 @@ TEST_CASE("Diablo IV actors export to WEM as they are drawn", "[d4][install]") {
         const fio::WemExportResult exported = Export(*shaman, *install, false, "shaman");
         CheckDocument(*shaman, *install, *exported.document, "shaman");
         CheckPoses(*shaman, *exported.document, SequenceWith(*shaman, "walk"), "shaman");
+    }
+
+    SECTION("A mummy, whose shell scrolls") {
+        auto mummy = D4ModelAdapter::Load(ContentRef::FromPath("base:meta\\Actor\\cultist_caster_female_mummy.acr"), *install->cache);
+        REQUIRE(mummy);
+        const fio::WemExportResult exported = Export(*mummy, *install, false, "mummy");
+        usize scrolling = 0;
+        for (const wem::Material& material : exported.document->models.front().setFor(wem::ProfileId::Generic)->materials)
+            for (const wem::MaterialFeature& feature : material.Common().features)
+                if (const wem::UvAnimationFeature* motion = feature.uvAnimation()) {
+                    ++scrolling;
+                    INFO(material.name << " " << motion->scrollRate.x << " " << motion->scrollRate.y);
+                    CHECK(feature.layer == 0);
+                    CHECK(motion->scrollRate.x > 0.0f);
+                    CHECK(std::fabs(motion->scrollRate.x - motion->scrollRate.y) < 1e-3f);
+                }
+        CHECK(scrolling == 1);
     }
 
     SECTION("The Barbarian in his first tier, composed") {

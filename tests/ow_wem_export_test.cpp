@@ -29,6 +29,7 @@
 #include "io/ow/ow_texture.h"
 #include "io/ow/ow_wem_export.h"
 #include "io/ow/ow_wem_maps.h"
+#include "io/wem/adapter_wem_export.h"
 #include "io/wem/wem_export.h"
 #include "io/wem/wem_import.h"
 #include "renderer/profiles/overwatch/overwatch_profile.h"
@@ -195,7 +196,7 @@ PoseMiss ComparePose(OwModelAdapter& adapter, const wem::Document& document, i32
 
     const u32 index = ClipOf(adapter, sequence);
     REQUIRE(index < document.clips.size());
-    REQUIRE(document.clips[index].name == info.name);
+    REQUIRE(document.clips[index].name == (sequence == adapter.RestSequence() ? "Stand" : info.name));
     const wem::ClipPose clip(document, 0, index);
     REQUIRE_FALSE(clip.empty());
     std::vector<Matrix44f> frames, skinning;
@@ -204,7 +205,7 @@ PoseMiss ComparePose(OwModelAdapter& adapter, const wem::Document& document, i32
 
     const wem::Model& model = document.models.front();
     const std::vector<usize> source = NodesOf(adapter);
-    REQUIRE(model.nodes.size() == source.size());
+    REQUIRE(model.nodes.size() >= source.size()); // Its points come after.
     for (u32 n = 0; n < source.size(); ++n) {
         const Matrix44f& a = pose.boneWorldMatrices[source[n]];
         miss.frames = std::max(miss.frames, Distance(Scaled({a.data[3][0], a.data[3][1], a.data[3][2]}),
@@ -347,7 +348,14 @@ void CheckDocument(OwModelAdapter& adapter, const wem::Document& document, const
     const auto table = adapter.GetSequences();
     CHECK(document.clips.size() == (adapter.Animation() ? table.size() : 0u));
     if (!document.clips.empty())
-        CHECK(document.clips.front().name == table[static_cast<usize>(adapter.RestSequence())].name);
+        CHECK(document.clips.front().name == "Stand");
+    // The points every hero has.
+    for (const char* point : {"Head", "Chest", "Overhead", "Hand Left", "Hand Right"}) {
+        INFO(point);
+        CHECK(std::any_of(model.nodes.nodes.begin(), model.nodes.nodes.end(), [&](const wem::Node& node) {
+            return node.kind == wem::NodeKind::Attachment && node.name == point;
+        }));
+    }
 
     const wem::Diagnostics validation = wem::Validate(document, wem::ValidateLevel::Profile);
     for (const wem::Diagnostic& entry : validation.all())
@@ -451,10 +459,14 @@ TEST_CASE("A part that is hidden is not exported", "[ow][install]") {
             mercy->SetPartShown(p, false);
     wem::Document document;
     wem::Diagnostics diagnostics;
-    REQUIRE(ExportOwToWem(*mercy, false, document, diagnostics));
+    REQUIRE(ExportOwToWem(*mercy, {.physics = false}, document, diagnostics));
     CHECK(document.models.front().meshes.size() < meshes);
-    CHECK(document.models.front().nodes.size() < nodes);
-    CHECK(document.models.front().nodes.size() == NodesOf(*mercy).size());
+    const auto& exported = document.models.front().nodes.nodes;
+    const auto bones = static_cast<usize>(std::count_if(exported.begin(), exported.end(), [](const wem::Node& node) {
+        return node.kind == wem::NodeKind::Bone;
+    }));
+    CHECK(bones < nodes);
+    CHECK(bones == NodesOf(*mercy).size());
 }
 
 TEST_CASE("Overwatch's cloth is simulated into the clips when asked", "[ow][install]") {
@@ -464,9 +476,9 @@ TEST_CASE("Overwatch's cloth is simulated into the clips when asked", "[ow][inst
         SKIP("built without physics");
     wem::Document held, simulated;
     wem::Diagnostics diagnostics;
-    REQUIRE(ExportOwToWem(*mercy, false, held, diagnostics));
+    REQUIRE(ExportOwToWem(*mercy, {.physics = false}, held, diagnostics));
     const Clock clock;
-    REQUIRE(ExportOwToWem(*mercy, true, simulated, diagnostics));
+    REQUIRE(ExportOwToWem(*mercy, {.physics = true}, simulated, diagnostics));
     const double ms = clock.Ms();
     REQUIRE(simulated.clips.size() == held.clips.size());
     const wem::Model& model = simulated.models.front();
@@ -516,7 +528,7 @@ TEST_CASE("Overwatch's maps are restated as the slots mean them", "[ow][install]
     wem::Diagnostics diagnostics;
     for (const bool forWc3 : {false, true}) {
         wem::Document document;
-        REQUIRE(ExportOwToWem(*tracer, false, document, diagnostics));
+        REQUIRE(ExportOwToWem(*tracer, {.physics = false}, document, diagnostics));
         const wem::Document before = document;
         std::map<std::string, u32> made;
         usize sums = 0;
@@ -556,12 +568,13 @@ TEST_CASE("Overwatch's maps are restated as the slots mean them", "[ow][install]
                         const f32 k = 2.0f / (1.0f + 31.875f * s.v[2]);
                         const f32 px = (s.v[0] - 128.0f / 255.0f) * k, py = (s.v[1] - 128.0f / 255.0f) * k;
                         const f32 z = 2.0f / (1.0f + px * px + py * py);
-                        const f32 n[3] = {px * z, (forWc3 ? -py : py) * z, z - 1.0f};
+                        const f32 n[3] = {px * z, py * z, z - 1.0f}; // Green up the image for every target.
                         for (int c = 0; c < 3; ++c)
                             worst = std::max(worst, std::fabs(m.v[c] * 2.0f - 1.0f - n[c]));
                     } else if (map.holds == OwMadeMap::Holds::Orm) {
-                        worst = std::max(worst, std::fabs(m.v[1] - (1.0f - s.v[1])));
-                        worst = std::max(worst, std::fabs(m.v[2] - std::max(2.0f * s.v[0] - 1.0f, 0.0f)));
+                        const f32 metal = std::max(2.0f * s.v[0] - 1.0f, 0.0f);
+                        worst = std::max(worst, std::fabs(m.v[1] - ((1.0f - s.v[1]) * 0.985f + 0.015f)));
+                        worst = std::max(worst, std::fabs(m.v[2] - metal * metal));
                         worst = std::max(worst, m.v[3]);
                     } else if (map.holds == OwMadeMap::Holds::Color) {
                         const Rgba more = added ? added->over(x, y, game.texture) : Rgba{};
@@ -575,7 +588,7 @@ TEST_CASE("Overwatch's maps are restated as the slots mean them", "[ow][install]
             CHECK(worst < 0.01f);
             return index;
         };
-        const u32 count = RestateOwMaps(document, wem::ProfileId::Generic, forWc3, &install.reader, place, diagnostics);
+        const u32 count = RestateOwMaps(document, wem::ProfileId::Generic, {.forWc3 = forWc3}, &install.reader, place, diagnostics);
         std::printf("[ow-maps] Tracer%s: %u maps in %.0f ms\n", forWc3 ? " for Warcraft III" : "", count, clock.Ms());
         CHECK(count == made.size());
         CHECK(count > 0);
@@ -593,7 +606,7 @@ TEST_CASE("Overwatch's maps are restated as the slots mean them", "[ow][install]
         }
         // Again, there is nothing left of the game's to restate.
         if (!forWc3)
-            CHECK(RestateOwMaps(document, wem::ProfileId::Generic, forWc3, &install.reader,
+            CHECK(RestateOwMaps(document, wem::ProfileId::Generic, {}, &install.reader,
                                 [](const OwMadeMap&) -> u32 { return wem::kInvalidIndex; }, diagnostics) == 0);
     }
 }
@@ -605,7 +618,7 @@ TEST_CASE("Overwatch's hair keeps an opacity laid out on its own", "[ow][install
     const auto hero = install.Open(kVendetta);
     wem::Diagnostics diagnostics;
     wem::Document document;
-    REQUIRE(ExportOwToWem(*hero, false, document, diagnostics));
+    REQUIRE(ExportOwToWem(*hero, {.physics = false}, document, diagnostics));
     const wem::Document before = document;
     std::map<u32, Map> made;
     const Clock clock;
@@ -618,7 +631,7 @@ TEST_CASE("Overwatch's hair keeps an opacity laid out on its own", "[ow][install
         document.textures.emplace_back().path = map.stem + ".png";
         return index;
     };
-    RestateOwMaps(document, wem::ProfileId::Generic, false, &install.reader, place, diagnostics);
+    RestateOwMaps(document, wem::ProfileId::Generic, {}, &install.reader, place, diagnostics);
     const double ms = clock.Ms();
 
     const auto baseOf = [](const wem::Document& d, u32 slot) {
@@ -669,14 +682,52 @@ TEST_CASE("Overwatch's hair keeps an opacity laid out on its own", "[ow][install
     CHECK(unlike * 3 > triangles);
 }
 
+TEST_CASE("Overwatch's rims go into the colour and one fresnel", "[ow][install]") {
+    Install install;
+    const auto zomnic = install.Open(0x02E0000000000175ull); // The Halloween one: orange at every edge.
+    using Rims = OwRestating::Rims;
+    std::map<Rims, f32> red;
+    for (const Rims rims : {Rims::LeftOut, Rims::InColor, Rims::WithEdge}) {
+        wem::Diagnostics diagnostics;
+        wem::Document document;
+        REQUIRE(ExportOwToWem(*zomnic, {.physics = false}, document, diagnostics));
+        std::map<u32, flakes::BakedTexture> baked;
+        flakes::BakeOverwatchMaps(document, &install.reader, baked, {.reflectance = true, .rims = rims, .maxSize = 256},
+                                  diagnostics);
+        usize edges = 0;
+        f64 sum = 0.0, count = 0.0;
+        for (const wem::Material& material : document.models.front().setFor(wem::ProfileId::Generic)->materials) {
+            const wem::CommonMaterial& common = material.Common();
+            if (const wem::MaterialFeature* edge = common.feature(wem::FeatureKind::Fresnel)) {
+                ++edges;
+                CHECK(edge->layer == wem::kWholeMaterial);
+                CHECK(edge->fresnel()->outMax > 0.0f);
+                CHECK(edge->fresnel()->outMax <= 1.0f);
+                CHECK(edge->fresnel()->color.x > edge->fresnel()->color.y);
+            }
+            const wem::TextureInput* base = common.pbr()->find(wem::PbrSlot::BaseColor);
+            if (!base || !baked.contains(base->texture))
+                continue;
+            const auto texels = std::as_const(baked.at(base->texture).texture).mipData(0);
+            for (usize i = 0; i + 3 < texels.size(); i += 4, count += 1.0)
+                sum += texels[i] - texels[i + 2];
+        }
+        CHECK(edges == (rims == Rims::WithEdge ? 1u : 0u));
+        red[rims] = static_cast<f32>(sum / std::max(count, 1.0));
+    }
+    // The more of the rim the colour holds, the redder it is.
+    CHECK(red[Rims::InColor] > red[Rims::WithEdge]);
+    CHECK(red[Rims::WithEdge] > red[Rims::LeftOut]);
+}
+
 TEST_CASE("Overwatch's maps are written as a Warcraft III export writes them", "[ow][install]") {
     Install install;
     const auto mercy = install.Open(kMercy); // Her feathers have no colour but their glow.
     wem::Diagnostics diagnostics;
     wem::Document document;
-    REQUIRE(ExportOwToWem(*mercy, false, document, diagnostics));
+    REQUIRE(ExportOwToWem(*mercy, {.physics = false}, document, diagnostics));
     std::map<u32, flakes::BakedTexture> baked;
-    flakes::BakeOverwatchMaps(document, &install.reader, baked, /*forWc3=*/true, diagnostics);
+    flakes::BakeOverwatchMaps(document, &install.reader, baked, {.forWc3 = true}, diagnostics);
     // The smallest of each container: a colour, a normal and an ORM.
     std::map<tx::PixelFormat, const flakes::BakedTexture*> each;
     for (const auto& [index, map] : baked) {

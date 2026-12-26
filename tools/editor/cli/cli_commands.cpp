@@ -258,13 +258,22 @@ bool Convert(ViewerApp& app, const ConvertOptions& c, RunMode mode) {
         return outcome.ok;
     };
     ModelExportService& exports = app.Exports();
+    // As the dialogs open for the model.
+    const auto started = [&](auto options) {
+        ExportStart start = exports.Start();
+        if (!c.allClips)
+            options.clips = std::move(start.clips);
+        if (!options.reduceKeysPercent)
+            options.reduceKeysPercent = start.reduceKeysPercent;
+        return options;
+    };
     switch (mode) {
     case RunMode::ExportWem:
         return logged("Export WEM", exports.ExportWem(c.wemPath));
     case RunMode::ExportMdx:
-        return logged("Export MDX", exports.ExportMdx(c.mdxPath, c.mdx));
+        return logged("Export MDX", exports.ExportMdx(c.mdxPath, started(c.mdx)));
     case RunMode::ExportM3:
-        return logged("Export M3", exports.ExportM3(c.m3Path, c.m3));
+        return logged("Export M3", exports.ExportM3(c.m3Path, started(c.m3)));
     case RunMode::ExportGltf: {
         GltfExportOptions gltf = c.gltf;
         gltf.binary = tools::ToLowerAscii(io::PathToUtf8(c.gltfPath.extension())) != ".gltf";
@@ -275,6 +284,10 @@ bool Convert(ViewerApp& app, const ConvertOptions& c, RunMode mode) {
     case RunMode::ExportFbx:
         return logged("Export FBX", exports.ExportFbx(c.fbxPath, c.fbx));
     case RunMode::ExportPrint: {
+        if (!exports.Capabilities().exportPrint) {
+            std::fprintf(stderr, "[viewer] Export 3D print: this model has no 3D print export\n");
+            return false;
+        }
         // A model of many large parts takes a while to unite: say how far it is.
         u32 parts = 0;
         io::ExportProgress progress;
@@ -314,7 +327,7 @@ bool Convert(ViewerApp& app, const ConvertOptions& c, RunMode mode) {
         const std::string path =
             c.commitPath.empty() ? CommitModelPath(archive, kind, game, stem, c.mdx.texturePrefix) : c.commitPath;
         if (wc3) {
-            MdxExportOptions mdx = c.mdx;
+            MdxExportOptions mdx = started(c.mdx);
             if (mdx.texturePrefix.empty())
                 mdx.texturePrefix = ArchiveFolder(ArchivePath(path));
             return logged("Commit MDX", exports.CommitMdx(archive, path, caps.exportMdx ? std::optional(mdx) : std::nullopt,
@@ -322,8 +335,8 @@ bool Convert(ViewerApp& app, const ConvertOptions& c, RunMode mode) {
         }
         M3SaveOptions save = c.saveM3;
         save.textures = true;
-        return logged("Commit M3", exports.CommitM3(archive, path, caps.exportM3 ? std::optional(c.m3) : std::nullopt,
-                                                    save));
+        return logged("Commit M3", exports.CommitM3(archive, path,
+                                                    caps.exportM3 ? std::optional(started(c.m3)) : std::nullopt, save));
     }
     default:
         return false;

@@ -7,6 +7,7 @@
 #include <whiteout/models/wem/diagnostics.h>
 #include <whiteout/models/wem/document.h>
 #include <whiteout/models/wem/geometry/render_view.h>
+#include <whiteout/models/wem/materials/features.h>
 
 #include <algorithm>
 #include <array>
@@ -19,6 +20,7 @@
 #include <set>
 #include <span>
 #include <string_view>
+#include <thread>
 #include <vector>
 
 namespace whiteout::flakes::io {
@@ -34,6 +36,13 @@ using Rgba = std::array<f32, 4>; ///< As stored, 0..1.
 constexpr f32 kNoMapReflectance = 0.5f;
 constexpr f32 kNoMapGloss = 0.3f;
 constexpr f32 kEyeGloss = 0.92f;
+
+/// The light a rim's fresnel gives for a colour of 1: Overwatch lights the tint
+/// as it does the rest of the surface, Warcraft III and StarCraft II show it as
+/// it is. [my call, by eye]
+constexpr f32 kRimLight = 0.5f;
+/// A fresnel of less than this at the very edge is none.
+constexpr f32 kNoEdge = 0.02f;
 
 f32 ToLinear(f32 c) {
     return c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f);
@@ -61,20 +70,23 @@ u8 Byte(f32 v) {
     return static_cast<u8>(std::clamp(v, 0.0f, 1.0f) * 255.0f + 0.5f);
 }
 
-/// A map's largest mip as RGBA8.
+/// A map's largest mip within @p maxSize (0: its largest) as RGBA8.
 struct Image {
     tx::Texture texture;
     std::span<const u8> texels;
+    u32 mip = 0;
 
-    explicit Image(tx::Texture&& from) : texture(std::move(from)) {
+    explicit Image(tx::Texture&& from, u32 maxSize) : texture(std::move(from)) {
         texture.format(tx::PixelFormat::RGBA8);
-        texels = std::as_const(texture).mipData(0);
+        while (maxSize != 0 && mip + 1 < texture.mipCount() && std::max(width(), height()) > maxSize)
+            ++mip;
+        texels = std::as_const(texture).mipData(mip);
     }
     u32 width() const {
-        return texture.width();
+        return std::max(texture.width() >> mip, 1u);
     }
     u32 height() const {
-        return texture.height();
+        return std::max(texture.height() >> mip, 1u);
     }
     const u8* texel(i64 x, i64 y) const {
         const i64 w = width(), h = height();
@@ -110,7 +122,7 @@ struct Image {
 /// made of the same ones.
 class Files {
 public:
-    explicit Files(IContentProvider& provider) : provider_(provider) {}
+    Files(IContentProvider& provider, u32 maxSize) : provider_(provider), maxSize_(maxSize) {}
 
     /// Null when it does not read.
     std::shared_ptr<const Image> Get(const std::string& path) {
@@ -120,7 +132,7 @@ public:
         std::shared_ptr<const Image> image;
         if (const auto bundle = OwReadTexture(provider_, path))
             if (auto texture = OwDecodeTexture(*bundle); texture && texture->width() != 0 && texture->height() != 0)
-                image = std::make_shared<const Image>(std::move(*texture));
+                image = std::make_shared<const Image>(std::move(*texture), maxSize_);
         if (kept_.size() == 4)
             kept_.erase(kept_.begin());
         kept_.emplace_back(path, image);
@@ -129,20 +141,45 @@ public:
 
 private:
     IContentProvider& provider_;
+    u32 maxSize_;
     std::vector<std::pair<std::string, std::shared_ptr<const Image>>> kept_;
 };
 
+/// @p f gives each texel, called from several threads.
 template <class F>
 tx::Texture Fill(u32 width, u32 height, F f) {
     tx::Texture out = tx::Texture::create2D(tx::PixelFormat::RGBA8, width, height, 1);
-    u8* to = out.mipData(0).data();
-    for (u32 y = 0; y < height; ++y)
-        for (u32 x = 0; x < width; ++x, to += 4) {
-            const Rgba v = f(x, y);
-            for (int c = 0; c < 4; ++c)
-                to[c] = Byte(v[c]);
-        }
+    u8* const texels = out.mipData(0).data();
+    const u32 threads = std::clamp(std::thread::hardware_concurrency(), 1u, std::min(height, 8u));
+    std::vector<std::thread> pool;
+    pool.reserve(threads);
+    for (u32 t = 0; t < threads; ++t)
+        pool.emplace_back([&, t] {
+            for (u32 y = t; y < height; y += threads) {
+                u8* to = texels + static_cast<usize>(y) * width * 4;
+                for (u32 x = 0; x < width; ++x, to += 4) {
+                    const Rgba v = f(x, y);
+                    for (int c = 0; c < 4; ++c)
+                        to[c] = Byte(v[c]);
+                }
+            }
+        });
+    for (std::thread& thread : pool)
+        thread.join();
     return out;
+}
+
+/// ow_standard.slang's reading of the packed map: how metallic a reflectance
+/// is, what the rest reflects head-on, and the roughness of a gloss.
+f32 MetalOf(f32 reflectance) {
+    const f32 over = std::clamp(2.0f * reflectance - 1.0f, 0.0f, 1.0f);
+    return over * over;
+}
+f32 DielectricOf(f32 reflectance) {
+    return (0.02f + 0.06f * std::clamp(reflectance - 0.25f, 0.0f, 1.0f)) * std::clamp(4.0f * reflectance, 0.0f, 1.0f);
+}
+f32 RoughnessOf(f32 gloss) {
+    return (1.0f - gloss) * 0.985f + 0.015f;
 }
 
 /// A triangle that has its opacity on UVs of its own.
@@ -196,6 +233,12 @@ std::vector<f32> LaidOnColor(const Image& map, int channel, std::span<const Opac
     return out;
 }
 
+/// A place on a material's surface, and how much surface it stands for.
+struct SurfacePoint {
+    Vector2f uv;
+    f32 area = 0.0f;
+};
+
 /// What a material's marks and slots say it is made of; paths are empty for none.
 struct Recipe {
     Kind kind = Kind::Standard;
@@ -204,31 +247,48 @@ struct Recipe {
     std::string packed;
     std::string occlusion;    ///< On the base colour's UVs.
     bool baseAlphaIsOcclusion = false;
+    std::string occlusionApart; ///< On UV set @ref occlusionSet instead.
+    u32 occlusionSet = 0;
     std::string opacity;
     int opacityChannel = 0;
     std::span<const OpacityTriangle> opacityTriangles; ///< When it is on UVs of its own.
     std::string addedColor;
     std::string dye; ///< OwDyeText's.
     std::string dyeMask;
+    std::array<OwSurfaceDesc::RimTint, 2> rim;
+    std::string rimText; ///< OwRimText's.
+    std::string rimMask;
+    OwRestating::Rims rims = OwRestating::Rims::LeftOut;
     std::string glowMask;
     bool glowOnBaseUvs = true;
 };
 
 class Restater {
 public:
-    Restater(wem::Document& document, bool forWc3, IContentProvider& provider, const OwPlaceMap& place,
+    Restater(wem::Document& document, const OwRestating& restating, IContentProvider& provider, const OwPlaceMap& place,
              wem::Diagnostics& diagnostics)
-        : document_(document), forWc3_(forWc3), files_(provider), place_(place),
+        : document_(document), restating_(restating), files_(provider, restating.maxSize), place_(place),
           diagnostics_(diagnostics) {}
 
-    /// @p triangles are the material's, when its opacity is on UVs of its own.
-    void Restate(wem::Material& material, const wem::NativeBag& marks, std::span<const OpacityTriangle> triangles) {
+    /// @p triangles are the material's, when its opacity is on UVs of its own;
+    /// @p points are over all of it, when it has rims and they are asked for.
+    void Restate(wem::Material& material, const wem::NativeBag& marks, std::span<const OpacityTriangle> triangles,
+                 std::span<const SurfacePoint> points) {
         wem::PbrDeferredBody* body = material.MutableCommon().pbr();
         if (!body)
             return;
         Recipe r = RecipeOf(*body, marks);
         r.opacityTriangles = triangles;
         const bool opaque = material.Common().blend == wem::BlendMode::Opaque;
+        if (!r.rimMask.empty()) {
+            rimmed_ += 1;
+            // The overlay would hide what shows through.
+            const bool solid = opaque || material.Common().blend == wem::BlendMode::AlphaKey;
+            r.rims = restating_.rims == OwRestating::Rims::WithEdge && !solid ? OwRestating::Rims::InColor
+                                                                              : restating_.rims;
+        }
+        if (r.rims == OwRestating::Rims::WithEdge)
+            Edge(r, *body, points, material.MutableCommon().features);
         const auto input = [&](wem::PbrSlot slot) {
             const wem::TextureInput* own = body->find(slot);
             const wem::TextureInput* base = body->find(wem::PbrSlot::BaseColor);
@@ -247,13 +307,16 @@ public:
         const wem::TextureInput* packed = body->find(wem::PbrSlot::Orm);
         const u32 orm = packed && r.packed.empty() ? wem::kInvalidIndex : Orm(r);
         const u32 glow = Glow(r, *body);
+        const u32 apart = restating_.occlusionApart ? OcclusionApart(r) : wem::kInvalidIndex;
+        unoccluded_ += !restating_.occlusionApart && !r.occlusionApart.empty() ? 1u : 0u;
         // The opacity where it is asked for, and no occlusion in its place. The
         // renderer does not look at an opaque map's alpha, so it can wait there.
         if (!r.base.empty() && (!r.opacity.empty() || !r.addedColor.empty() || !r.dye.empty() ||
-                                (r.baseAlphaIsOcclusion && !(opaque && forWc3_))))
+                                r.rims != OwRestating::Rims::LeftOut ||
+                                (r.baseAlphaIsOcclusion && !(opaque && restating_.forWc3))))
             bind(wem::PbrSlot::BaseColor, Base(r), true);
         // Warcraft III has no colour but a map's, and draws white without one.
-        if (forWc3_ && !body->find(wem::PbrSlot::BaseColor) &&
+        if (restating_.forWc3 && !body->find(wem::PbrSlot::BaseColor) &&
             bind(wem::PbrSlot::BaseColor, Flat(body->baseColorFactor), true))
             body->baseColorFactor = {1.0f, 1.0f, 1.0f, body->baseColorFactor.w};
         bind(wem::PbrSlot::Normal, Normal(r), false);
@@ -262,14 +325,27 @@ public:
         } else if (!r.packed.empty()) {
             // Its red is no occlusion and its blue no metal.
             std::erase_if(body->slots, [](const auto& entry) { return entry.first == wem::PbrSlot::Orm; });
-            body->roughnessFactor = 1.0f - kNoMapGloss;
+            body->roughnessFactor = RoughnessOf(kNoMapGloss);
             body->metallicFactor = 0.0f;
         }
         bind(wem::PbrSlot::Emissive, glow, true);
+        if (apart != wem::kInvalidIndex) {
+            wem::TextureInput to;
+            to.texture = apart;
+            to.uvSet = r.occlusionSet;
+            to.colorSpace = wem::ColorSpace::Linear;
+            body->set(wem::PbrSlot::AmbientOcclusion, to);
+        }
     }
 
     u32 placed() const {
         return placed_;
+    }
+    u32 rimmed() const {
+        return rimmed_;
+    }
+    u32 unoccluded() const {
+        return unoccluded_;
     }
 
 private:
@@ -297,12 +373,15 @@ private:
             r.addedColor = marks.text(ow_marks::kAddedColor);
             r.dye = marks.text(ow_marks::kDye);
             r.dyeMask = r.dye.empty() ? std::string() : marks.text(ow_marks::kDyeMask);
+            r.rimText = marks.text(ow_marks::kRim);
+            r.rim = OwRimOfText(r.rimText);
+            r.rimMask = r.rimText.empty() ? std::string() : marks.text(ow_marks::kRimMask);
         }
         if (const wem::NativeBag::Entry* occlusion = marks.find(ow_marks::kOcclusion)) {
             r.baseAlphaIsOcclusion = !r.base.empty() && occlusion->text.empty();
             // One laid out on another UV set does not go into a map of this one.
-            if (occlusion->value == 1)
-                r.occlusion = occlusion->text.empty() ? r.base : occlusion->text;
+            (occlusion->value == 1 ? r.occlusion : r.occlusionApart) = occlusion->text.empty() ? r.base : occlusion->text;
+            r.occlusionSet = static_cast<u32>(std::max<i64>(occlusion->value, 1) - 1);
         }
         if (marks.value(ow_marks::kGlowMask) != 0) {
             r.glowMask = PathOf(body, wem::PbrSlot::Emissive);
@@ -332,7 +411,57 @@ private:
         return at->second;
     }
 
+    /// A mask's three weights: the game reads it as the colour its format says.
+    static Vector3f Weights(const Image& mask, const Rgba& texel) {
+        static const std::vector<f32> kLinear = TableOf(ToLinear);
+        return mask.texture.isSrgb() ? Vector3f{Look(kLinear, texel[0]), Look(kLinear, texel[1]), Look(kLinear, texel[2])}
+                                     : Vector3f{texel[0], texel[1], texel[2]};
+    }
+
+    /// The rims' part no map holds, over what Base puts in the colour: both as
+    /// one fresnel, each as strong as it is on the surface as a whole.
+    void Edge(const Recipe& r, const wem::PbrDeferredBody& body, std::span<const SurfacePoint> points,
+              std::vector<wem::MaterialFeature>& features) {
+        const auto mask = files_.Get(r.rimMask);
+        const auto packed = r.packed.empty() ? nullptr : files_.Get(r.packed);
+        if (!mask || (!r.packed.empty() && !packed))
+            return;
+        const wem::TextureInput* base = body.find(wem::PbrSlot::BaseColor);
+        const Vector2f scale = base ? Vector2f{base->uvTransform.m[0][0], base->uvTransform.m[1][1]} : Vector2f{1, 1};
+        f64 area = 0.0;
+        std::array<f64, 2> strong{};
+        for (const SurfacePoint& point : points) {
+            const Vector2f uv{point.uv.x * scale.x, point.uv.y * scale.y};
+            const Vector3f there = Weights(*mask, mask->at(uv));
+            const f32 gloss = packed ? packed->at(uv)[1] : kNoMapGloss;
+            area += point.area;
+            for (usize i = 0; i < r.rim.size(); ++i) {
+                const OwRimParts parts = OwRimPartsOf(r.rim[i].exponent * gloss);
+                const f32 weight = i == 0 ? there.x : there.y;
+                strong[i] += point.area * std::clamp(weight * parts.edge / std::max(1.0f - parts.flat * weight, 1e-3f), 0.0f, 1.0f);
+            }
+        }
+        if (area <= 0.0)
+            return;
+        // The second is laid over the first.
+        const f32 over = static_cast<f32>(strong[1] / area), under = static_cast<f32>(strong[0] / area) * (1.0f - over);
+        const f32 all = over + under;
+        if (all < kNoEdge)
+            return;
+        const Vector3f color = (r.rim[0].color * under + r.rim[1].color * over) * (kRimLight / all);
+        wem::MaterialFeature feature;
+        feature.id = wem::NextFeatureId(features);
+        feature.layer = wem::kWholeMaterial;
+        wem::FresnelFeature fresnel;
+        fresnel.color = color;
+        fresnel.exponent = 2.0f;
+        fresnel.outMax = all;
+        feature.payload = fresnel;
+        features.push_back(feature);
+    }
+
     u32 Base(const Recipe& r) {
+        const bool rims = r.rims != OwRestating::Rims::LeftOut;
         std::string recipe = r.opacity;
         for (const std::string* part : {&r.addedColor, &r.dye, &r.dyeMask})
             if (!part->empty())
@@ -341,19 +470,24 @@ private:
             recipe += "|laid" + std::to_string(std::hash<std::string_view>{}(
                                     {reinterpret_cast<const char*>(r.opacityTriangles.data()),
                                      r.opacityTriangles.size_bytes()}));
+        if (rims)
+            recipe += (r.rims == OwRestating::Rims::InColor ? "|rims" : "|rims' flat") + r.rimText + "|" + r.rimMask +
+                      "|" + r.packed;
         return Place(OwMadeMap::Holds::Color, r.base, "_color", recipe, [&]() -> std::optional<tx::Texture> {
             const auto base = files_.Get(r.base);
             const auto opacity = r.opacity.empty() ? nullptr : files_.Get(r.opacity);
             const auto added = r.addedColor.empty() ? nullptr : files_.Get(r.addedColor);
             const auto dyeMask = r.dyeMask.empty() ? nullptr : files_.Get(r.dyeMask);
+            const auto rimMask = rims ? files_.Get(r.rimMask) : nullptr;
+            const auto packed = rimMask && !r.packed.empty() ? files_.Get(r.packed) : nullptr;
             if (!base || (!r.opacity.empty() && !opacity) || (!r.addedColor.empty() && !added) ||
-                (!r.dyeMask.empty() && !dyeMask))
+                (!r.dyeMask.empty() && !dyeMask) || (rims && (!rimMask || (!r.packed.empty() && !packed))))
                 return std::nullopt;
             static const std::vector<f32> kLinear = TableOf(ToLinear);
             static const std::vector<f32> kSrgb = TableOf(ToSrgb);
             const OwHairDesc hair = OwDyeOfText(r.dye);
-            const u32 w = std::max(base->width(), opacity ? opacity->width() : 0);
-            const u32 h = std::max(base->height(), opacity ? opacity->height() : 0);
+            const u32 w = std::max({base->width(), opacity ? opacity->width() : 0, rimMask ? rimMask->width() : 0});
+            const u32 h = std::max({base->height(), opacity ? opacity->height() : 0, rimMask ? rimMask->height() : 0});
             const std::vector<f32> laid =
                 opacity && !r.opacityTriangles.empty()
                     ? LaidOnColor(*opacity, r.opacityChannel, r.opacityTriangles, w, h)
@@ -364,21 +498,23 @@ private:
                        : opacity                ? opacity->at(x, y, w, h)[r.opacityChannel]
                        : r.baseAlphaIsOcclusion ? 1.0f
                                                 : v[3];
-                if (!added && hair.dyeing == OwHairDesc::Dyeing::None)
+                if (!added && !rimMask && hair.dyeing == OwHairDesc::Dyeing::None)
                     return v;
                 Vector3f c{Look(kLinear, v[0]), Look(kLinear, v[1]), Look(kLinear, v[2])};
                 if (added) {
                     const Rgba more = added->at(x, y, w, h);
                     c = {c.x + Look(kLinear, more[0]), c.y + Look(kLinear, more[1]), c.z + Look(kLinear, more[2])};
                 }
-                Vector3f mask{0, 0, 0};
-                if (dyeMask) {
-                    const Rgba m = dyeMask->at(x, y, w, h);
-                    mask = dyeMask->texture.isSrgb()
-                               ? Vector3f{Look(kLinear, m[0]), Look(kLinear, m[1]), Look(kLinear, m[2])}
-                               : Vector3f{m[0], m[1], m[2]};
+                c = OwDyedColor(hair, c, dyeMask ? Weights(*dyeMask, dyeMask->at(x, y, w, h)) : Vector3f{0, 0, 0});
+                if (rimMask) {
+                    const Vector3f there = Weights(*rimMask, rimMask->at(x, y, w, h));
+                    const f32 gloss = packed ? packed->at(x, y, w, h)[1] : kNoMapGloss;
+                    for (usize i = 0; i < r.rim.size(); ++i) {
+                        const OwRimParts parts = OwRimPartsOf(r.rim[i].exponent * gloss);
+                        const f32 seen = r.rims == OwRestating::Rims::InColor ? parts.mean : parts.flat;
+                        c = c + (r.rim[i].color - c) * (seen * (i == 0 ? there.x : there.y));
+                    }
                 }
-                c = OwDyedColor(hair, c, mask);
                 return Rgba{Look(kSrgb, c.x), Look(kSrgb, c.y), Look(kSrgb, c.z), v[3]};
             });
         });
@@ -397,9 +533,7 @@ private:
     u32 Normal(const Recipe& r) {
         if (r.normal.empty())
             return wem::kInvalidIndex;
-        // Warcraft III's green runs down the image, the game's and glTF's up.
-        const f32 up = forWc3_ ? -1.0f : 1.0f;
-        return Place(OwMadeMap::Holds::Normal, r.normal, "_normal", forWc3_ ? "down" : "up", [&, up]() -> std::optional<tx::Texture> {
+        return Place(OwMadeMap::Holds::Normal, r.normal, "_normal", {}, [&]() -> std::optional<tx::Texture> {
             const auto map = files_.Get(r.normal);
             if (!map)
                 return std::nullopt;
@@ -408,20 +542,20 @@ private:
                 const f32 flat = 2.0f / (1.0f + 31.875f * s[2]);
                 const f32 px = (s[0] - 128.0f / 255.0f) * flat, py = (s[1] - 128.0f / 255.0f) * flat;
                 const f32 z = 2.0f / (1.0f + px * px + py * py);
-                return Rgba{px * z * 0.5f + 0.5f, py * z * up * 0.5f + 0.5f, (z - 1.0f) * 0.5f + 0.5f, 1.0f};
+                return Rgba{px * z * 0.5f + 0.5f, py * z * 0.5f + 0.5f, (z - 1.0f) * 0.5f + 0.5f, 1.0f};
             });
         });
     }
 
-    /// Nothing in the alpha, where Warcraft III has its team colour's mask, also for
-    /// glTF: no reader of one looks there, but this viewer when it opens it again.
+    /// Unless the reflectance goes in the alpha, nothing does: Warcraft III has its
+    /// team colour's mask there, and this viewer reads one in a glTF's it opens again.
     u32 Orm(const Recipe& r) {
         const std::string& from = r.packed.empty() ? r.occlusion : r.packed;
         const bool eye = r.kind == Kind::Eye;
         if (from.empty())
             return wem::kInvalidIndex;
         const std::string recipe = r.occlusion + (r.baseAlphaIsOcclusion ? "|a" : "|r") + (r.packed.empty() ? "|bare" : "") +
-                                   (eye ? "|eye" : "");
+                                   (eye ? "|eye" : "") + (restating_.reflectance ? "|reflectance" : "|squared metal");
         return Place(OwMadeMap::Holds::Orm, from, "_orm", recipe, [&, eye]() -> std::optional<tx::Texture> {
             const auto packed = r.packed.empty() ? nullptr : files_.Get(r.packed);
             const auto occlusion = r.occlusion.empty() ? nullptr : files_.Get(r.occlusion);
@@ -432,10 +566,25 @@ private:
             const int channel = r.baseAlphaIsOcclusion ? 3 : 0;
             return Fill(w, h, [&](u32 x, u32 y) {
                 const Rgba p = packed ? packed->at(x, y, w, h) : Rgba{kNoMapReflectance, kNoMapGloss, 0, 0};
-                return Rgba{occlusion ? occlusion->at(x, y, w, h)[channel] : 1.0f, 1.0f - (eye ? kEyeGloss : p[1]),
-                            p[0] * 2.0f - 1.0f, 0.0f};
+                return Rgba{occlusion ? occlusion->at(x, y, w, h)[channel] : 1.0f, RoughnessOf(eye ? kEyeGloss : p[1]),
+                            MetalOf(p[0]), restating_.reflectance ? DielectricOf(p[0]) / kOwReflectanceRange : 0.0f};
             });
         });
+    }
+
+    u32 OcclusionApart(const Recipe& r) {
+        if (r.occlusionApart.empty())
+            return wem::kInvalidIndex;
+        const int channel = r.baseAlphaIsOcclusion ? 3 : 0;
+        return Place(OwMadeMap::Holds::Orm, r.occlusionApart, "_occlusion", channel == 3 ? "a" : "r",
+                     [&, channel]() -> std::optional<tx::Texture> {
+                         const auto map = files_.Get(r.occlusionApart);
+                         if (!map)
+                             return std::nullopt;
+                         return Fill(map->width(), map->height(), [&](u32 x, u32 y) {
+                             return Rgba{map->at(x, y, map->width(), map->height())[channel], 1.0f, 0.0f, 0.0f};
+                         });
+                     });
     }
 
     /// The light a mask lets out of the base colour. Laid out on other UVs, it
@@ -479,12 +628,14 @@ private:
     }
 
     wem::Document& document_;
-    bool forWc3_;
+    OwRestating restating_;
     Files files_;
     const OwPlaceMap& place_;
     wem::Diagnostics& diagnostics_;
     std::map<std::string, u32> made_; ///< By recipe.
     u32 placed_ = 0;
+    u32 rimmed_ = 0;     ///< Materials that have rims.
+    u32 unoccluded_ = 0; ///< Whose occlusion is left out, laid out on another UV set.
 };
 
 /// Of each material slot of @p model, the triangles with an opacity on UVs of
@@ -528,6 +679,43 @@ std::map<u32, std::vector<OpacityTriangle>> OpacityTrianglesOf(const wem::Model&
     return out;
 }
 
+/// The middle of every triangle of @p model by its material slot, of those with rims.
+std::map<u32, std::vector<SurfacePoint>> RimmedPointsOf(const wem::Model& model) {
+    namespace geom = wem::geom;
+    std::map<u32, std::vector<SurfacePoint>> out;
+    for (const wem::Mesh& mesh : model.meshes) {
+        const auto rimmed = [](const wem::MeshSection& section) { return section.native.find(ow_marks::kRim) != nullptr; };
+        if (std::none_of(mesh.sections.begin(), mesh.sections.end(), rimmed))
+            continue;
+        geom::RenderMeshDesc desc;
+        desc.attributes = {{geom::names::kPosition, utils::AttributeClass::Position},
+                           {geom::names::uv(0), utils::AttributeClass::UV}};
+        const geom::RenderMesh view = geom::BuildRenderMesh(mesh, desc);
+        struct Corner {
+            Vector3f position;
+            Vector2f uv;
+        };
+        if (view.vertices.vertex_stride != sizeof(Corner))
+            continue;
+        for (const geom::RenderRange& range : view.ranges) {
+            if (!rimmed(mesh.sections[range.section]))
+                continue;
+            std::vector<SurfacePoint>& to = out[range.materialSlot];
+            for (u32 i = 0; i + 2 < range.indexCount; i += 3) {
+                Corner c[3];
+                for (u32 k = 0; k < 3; ++k)
+                    std::memcpy(&c[k], view.vertices.data.data() + usize(view.indices[range.firstIndex + i + k]) * sizeof(Corner),
+                                sizeof(Corner));
+                const Vector3f a = c[1].position - c[0].position, b = c[2].position - c[0].position;
+                const Vector3f n{a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x};
+                to.push_back({{(c[0].uv.x + c[1].uv.x + c[2].uv.x) / 3.0f, (c[0].uv.y + c[1].uv.y + c[2].uv.y) / 3.0f},
+                              std::sqrt(n.x * n.x + n.y * n.y + n.z * n.z)});
+            }
+        }
+    }
+    return out;
+}
+
 } // namespace
 
 bool OwHasMarks(const wem::Document& document) {
@@ -539,16 +727,18 @@ bool OwHasMarks(const wem::Document& document) {
     return false;
 }
 
-u32 RestateOwMaps(wem::Document& document, wem::ProfileId profile, bool forWc3, IContentProvider* provider,
-                  const OwPlaceMap& place, wem::Diagnostics& diagnostics) {
+u32 RestateOwMaps(wem::Document& document, wem::ProfileId profile, const OwRestating& restating,
+                  IContentProvider* provider, const OwPlaceMap& place, wem::Diagnostics& diagnostics) {
     if (!provider || !OwHasMarks(document))
         return 0;
-    Restater restater(document, forWc3, *provider, place, diagnostics);
+    Restater restater(document, restating, *provider, place, diagnostics);
     for (wem::Model& model : document.models) {
         wem::ProfileMaterialSet* set = model.setFor(profile);
         if (!set)
             continue;
         const auto triangles = OpacityTrianglesOf(model);
+        const auto points = restating.rims == OwRestating::Rims::WithEdge ? RimmedPointsOf(model)
+                                                                          : std::map<u32, std::vector<SurfacePoint>>();
         std::set<u32> done;
         for (const wem::Mesh& mesh : model.meshes)
             for (const wem::MeshSection& section : mesh.sections) {
@@ -559,10 +749,26 @@ u32 RestateOwMaps(wem::Document& document, wem::ProfileId profile, bool forWc3, 
                 if (material >= set->materials.size() || !done.insert(material).second)
                     continue;
                 const auto own = triangles.find(section.materialSlot);
+                const auto over = points.find(section.materialSlot);
                 restater.Restate(set->materials[material], section.native,
-                                 own != triangles.end() ? own->second : std::span<const OpacityTriangle>());
+                                 own != triangles.end() ? own->second : std::span<const OpacityTriangle>(),
+                                 over != points.end() ? over->second : std::span<const SurfacePoint>());
             }
     }
+    if (restater.unoccluded() != 0)
+        diagnostics.info(wem::DiagCode::FeatureDropped,
+                         std::to_string(restater.unoccluded()) +
+                             " material(s) have their occlusion on a second UV set, which no slot beside a packed map holds");
+    if (restater.rimmed() != 0)
+        diagnostics.info(restating.rims == OwRestating::Rims::LeftOut ? wem::DiagCode::FeatureDropped
+                                                                      : wem::DiagCode::LossyKindConversion,
+                         std::to_string(restater.rimmed()) +
+                             (restating.rims == OwRestating::Rims::LeftOut
+                                  ? " material(s) turn to another colour at their edges, which is left out"
+                              : restating.rims == OwRestating::Rims::InColor
+                                  ? " material(s) turn to another colour at their edges: their own has its mean"
+                                  : " material(s) turn to another colour at their edges: part of it is in their own, "
+                                    "the rest one rim over the whole material"));
     return restater.placed();
 }
 

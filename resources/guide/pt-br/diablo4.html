@@ -498,7 +498,7 @@
 <p><span class="ui">Efeitos</span>, no mesmo grupo, reproduz o que o ator mostra quando o jogo lhe envia uma mensagem: quando ele morre, quando é destacado ou quando é destruído. O pop-up lista cada mensagem pelo número.</p>
 
 <h2 id="export">Exportar</h2>
-<p><span class="ui">Arquivo</span> ▸ <span class="ui">Exportar</span> grava um modelo do Diablo IV como glTF, FBX, OBJ ou WEM (<code>.wem</code>). Ele grava o que está na tela:</p>
+<p><span class="ui">Arquivo</span> ▸ <span class="ui">Exportar</span> grava um modelo do Diablo IV como glTF, FBX, OBJ ou WEM (<code>.wem</code>), ou como um modelo do Warcraft III ou do StarCraft II. Ele grava o que está na tela:</p>
 <ul>
   <li>As peças mostradas, na pose de repouso delas.</li>
   <li>O que um jogador empunha ou leva nas costas, e o troféu de uma montaria, cada um em um nó próprio.</li>
@@ -506,20 +506,25 @@
   <li>Todos os clipes que o ator reproduz, amostrados 30 vezes por segundo, com o clipe de repouso primeiro.</li>
 </ul>
 <p>Os materiais são gravados como PBR: o mapa de cor, o mapa de normais e um mapa que junta oclusão, rugosidade e metalicidade. Os pigmentos e as cores da pele, do cabelo e dos olhos são assados no mapa de cor. Um <code>.wem</code>, em vez disso, nomeia os mapas do próprio jogo e guarda os recoloridos como imagens em uma pasta ao lado.</p>
+<p>Um modelo do Warcraft III ou do StarCraft II é gravado de outra forma:</p>
+<ul>
+  <li>Os mapas são refeitos como esse jogo os lê, sem passar de <span class="ui">Maior textura</span>, que começa em 2048. O Warcraft III Classic não tem PBR: a oclusão escurece o mapa de cor dele, e uma segunda camada soma o que brilha.</li>
+  <li>No StarCraft II, os materiais refletem uma pequena imagem do ambiente que o modelo tem no próprio jogo. Desative <span class="ui">Escrever os reflexos do próprio jogo</span> para deixá-la de fora.</li>
+  <li>O tecido e as partes soltas são simulados, e o movimento deles é sempre gravado nas animações.</li>
+  <li>A aba <span class="ui">Animações</span> escolhe os clipes e permite renomeá-los. Ela começa com os clipes de movimento da postura mostrada, cujos nomes começam com <code>AnimKey_</code>.</li>
+</ul>
 <p>Não são exportados:</p>
 <ul>
   <li>Os efeitos.</li>
   <li>Os atores que os efeitos prendem.</li>
   <li>O brilho de uma marca corporal.</li>
-  <li>As partes móveis dos materiais de efeito, como rolagem, ruído e dissolução.</li>
-  <li>As camadas superiores dos materiais em camadas.</li>
+  <li>O ruído e a dissolução dos materiais de efeito, e a maior parte do movimento deles. Uma imagem que rola em velocidade constante continua rolando em um <code>.wem</code>, em um modelo do Warcraft III ou em um do StarCraft II.</li>
 </ul>
 
 <h2 id="limits">O que ainda não faz</h2>
 <p>Bancos de som, terreno, cenas e mundos não abrem.</p>
 <p>Alguns arquivos vêm criptografados no jogo e não podem ser lidos até que o jogo traga a chave deles. O programa avisa e os ignora.</p>
 <p><span class="ui">Editar modelo</span> fica em cinza para os modelos deste jogo, e a dica dele diz por quê.</p>
-<p>Os modelos deste jogo ainda não são convertidos para formatos do Warcraft III ou do StarCraft II.</p>
 
 <p class="next"><a href="games.html">Jogos compatíveis: todos os jogos de relance</a></p>
 

@@ -15,6 +15,7 @@
 #include <whiteout/textures/texture.h>
 
 #include <array>
+#include <filesystem>
 #include <map>
 #include <optional>
 #include <string>
@@ -23,6 +24,7 @@ namespace whiteout::flakes {
 
 namespace io {
 class IContentProvider;
+struct OwRestating;
 }
 
 /// The document texture @p ref, read and decoded as RGBA8 for a bake's pixel
@@ -59,6 +61,13 @@ u32 AddBakedTexture(::whiteout::models::wem::Document& document, std::map<u32, B
 u32 AddBakedTexture(::whiteout::models::wem::Document& document, std::map<u32, BakedTexture>& baked,
                     std::string path, BakedTexture bake);
 
+/// Each of @p baked written under @p folder at its document texture's path,
+/// made `.dds` first: a bake is written as a DDS whatever the texture it
+/// stands for was called (the tileset probe stands for a `.blp` replaceable).
+/// How many were written.
+int WriteBakedBeside(::whiteout::models::wem::Document& document, const std::map<u32, BakedTexture>& baked,
+                     const std::filesystem::path& folder, ::whiteout::models::wem::Diagnostics& diagnostics);
+
 /// The pictures a source composed (`io::WemExportResult::media`, by document
 /// texture) as bakes, so what an export makes of them reads them as it does a
 /// map of its own.
@@ -87,10 +96,10 @@ void BakeOrmGlow(::whiteout::models::wem::Document& document, io::IContentProvid
                  std::map<u32, BakedTexture>& baked, ::whiteout::models::wem::Diagnostics& diagnostics);
 
 /// Bake the maps an Overwatch model's sections are marked for (ow_wem_maps.h)
-/// into what the slots of their material say. @p forWc3 makes them a Reforged
-/// file's. A document of any other game has no such mark.
+/// into what the slots of their material say, as @p restating asks. A document
+/// of any other game has no such mark.
 void BakeOverwatchMaps(::whiteout::models::wem::Document& document, io::IContentProvider* provider,
-                       std::map<u32, BakedTexture>& baked, bool forWc3,
+                       std::map<u32, BakedTexture>& baked, const io::OwRestating& restating,
                        ::whiteout::models::wem::Diagnostics& diagnostics);
 
 } // namespace whiteout::flakes

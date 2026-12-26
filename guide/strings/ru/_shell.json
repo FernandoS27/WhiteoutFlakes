@@ -60,7 +60,10 @@
   "game.h.limits": "Чего программа пока не делает",
   "game.limits.maps": "Карты и ландшафт не открываются.",
   "game.limits.edit": "Кнопка {{UI:ribbon.edit}} серая для моделей этой игры, и её подсказка объясняет почему.",
-  "game.limits.convert": "Модели этой игры пока не конвертируются в форматы Warcraft III или StarCraft II.",
+  "game.export.other": "Модель Warcraft III или StarCraft II записывается иначе:",
+  "game.export.maps": "Карты переделываются так, как их читает эта игра, и не больше размера в поле {{UI:dialog.export.texture_size}}; вначале это 2048. В Warcraft III Classic нет PBR: затенение затемняет карту цвета, а второй слой добавляет то, что светится.",
+  "game.export.reflections": "В StarCraft II материалы отражают небольшую картинку окружения, которое модель видит в своей игре. Чтобы её не было, выключите {{UI:dialog.m3.game_reflections}}.",
+  "game.export.physics": "Ткань и свободные части симулируются, и их движение всегда записывается в анимации.",
   "game.up": "Поддерживаемые игры: все игры на одной странице",
 
   "_sep": "What a page puts between two names in a table cell, and after a tooltip it quotes whole: a language's own marks.",

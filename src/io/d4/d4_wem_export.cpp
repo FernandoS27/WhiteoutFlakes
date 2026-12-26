@@ -2,18 +2,24 @@
 
 #include "io/d4/d4_asset_cache.h"
 #include "io/d4/d4_model_adapter.h"
+#include "io/d4/d4_names.h"
 #include "io/d4/d4_player.h"
 #include "io/d4/d4_wem_body.h"
 #include "io/d4/d4_wem_maps.h"
 #include "io/wem/adapter_wem_export.h"
+#include "io/wem/wem_export.h"
+#include "renderer/effects/d4_effect_player.h"
+#include "renderer/particle/d4/d4_material_anim.h"
 #include "renderer/profiles/diablo4/d4_surface_table.h"
 #include "renderer/profiles/diablo4/diablo4_profile.h"
 #include "whiteout/flakes/content_provider.h"
 
 #include <whiteout/models/wem/diagnostics.h>
 #include <whiteout/models/wem/document.h>
+#include <whiteout/models/wem/materials/features.h>
 #include <whiteout/models/wem/retarget.h>
 #include <whiteout/sno/d4/appearance.h>
+#include <whiteout/sno/d4/game.h>
 
 #include <algorithm>
 #include <array>
@@ -81,6 +87,21 @@ u32 AddNodes(D4ModelAdapter& adapter, std::vector<shared::Node>& out, std::set<s
     return static_cast<u32>(first);
 }
 
+/// The actor's hardpoints on @p model's nodes, by the names that are known.
+void AddHardpoints(const D4ModelAdapter& adapter, std::set<std::string>& used, wem::Model& model) {
+    for (const sno::d4::Hardpoint& point : adapter.Appearance().skeleton.hardpoints) {
+        i32 node = 0;
+        Matrix44f offset;
+        if (!adapter.Hardpoint(point.hash, node, offset))
+            continue;
+        std::string name(D4HardpointName(point.hash));
+        if (name.empty())
+            continue; // A hash no one can ask for.
+        const u32 at = shared::AddPoint(model, shared::UniqueName(std::move(name), used), static_cast<u32>(node), offset);
+        model.nodes.nodes[at].native.set(kD4HardpointKey, static_cast<i64>(point.hash));
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Pieces
 // ---------------------------------------------------------------------------
@@ -119,24 +140,109 @@ f32 ShearOf(const Matrix44f& m) {
     return residual;
 }
 
+/// A model that hangs off the body.
+struct Hanging {
+    D4ModelAdapter::ActorPayload actor;
+    std::string name;
+    i32 node = 0;
+    Matrix44f offset = Matrix44f::identity(); ///< inside the node's world
+    bool effect = false; ///< The creation's, and not in a hand.
+};
+
+/// The actors the body's creation makes and leaves standing: a shaman's staff,
+/// a wagon's load. What it plays for a time is an effect.
+class CreatedActors final : public renderer::effects::D4EffectHost {
+public:
+    explicit CreatedActors(const D4ModelAdapter& body) : body_(body) {
+        // Whatever starts a moment late is there by now.
+        constexpr f32 kSettled = 1.0f;
+        renderer::effects::D4EffectPlayer player;
+        player.Bind(body.Effects(), 0);
+        if (player.Empty())
+            return;
+        player.PlayEvents(body.CreateEvents(), false, *this);
+        for (const i32 group : body.LookGroups())
+            player.PlayGroup(group, *this);
+        player.Tick(kSettled, *this);
+    }
+    std::vector<Hanging> Take(const std::vector<shared::Node>& nodes) {
+        std::vector<Hanging> out;
+        for (auto& [object, made] : made_) {
+            if (made.second) { // Placed once: it stays where the bind has it.
+                made.first.offset = made.first.offset * nodes[static_cast<usize>(made.first.node)].rest *
+                                    Matrix44f::inverse(nodes[0].rest);
+                made.first.node = 0;
+            }
+            out.push_back(std::move(made.first));
+        }
+        return out;
+    }
+
+    u32 Start(const renderer::effects::D4EffectSpawn& s) override {
+        if (s.event->kind != D4EffectKind::Actor || s.event->duration > 0.0f || s.event->life > 0.0f)
+            return 0;
+        Hanging hung;
+        hung.actor = {s.event->sno, s.event->lookHash, body_.PayloadState(*s.event)};
+        hung.effect = true;
+        i32 node = -1;
+        Matrix44f place = Matrix44f::identity();
+        body_.AttachPoint(s.link, node, place);
+        hung.node = std::max(node, 0);
+        hung.offset = Matrix44f::scaling({s.scale, s.scale, s.scale}) * s.offset * place;
+        if (const sno::TocEntry* entry = body_.SharedGame() ? body_.SharedGame()->find(s.event->sno) : nullptr)
+            hung.name = entry->name;
+        made_.emplace(++last_, std::pair(std::move(hung), s.detached));
+        return last_;
+    }
+    void Outro(u32 object) override {
+        made_.erase(object);
+    }
+    void Remove(u32 object) override {
+        made_.erase(object);
+    }
+    void Detach(u32) override {}
+    bool Alive(u32 object) override {
+        return made_.contains(object);
+    }
+
+private:
+    const D4ModelAdapter& body_;
+    std::map<u32, std::pair<Hanging, bool>> made_; ///< And whether it was placed once.
+    u32 last_ = 0;
+};
+
 /// The items on the body as the view hangs them (ModelLoader::SpawnD4EffectActor),
 /// each read once however many hands hold it. @p read keeps them.
 void AddItems(const D4ModelAdapter& body, IContentProvider* provider, std::vector<shared::Node>& nodes,
-              std::set<std::string>& used, std::map<i32, std::shared_ptr<D4ModelAdapter>>& read,
+              std::set<std::string>& used,
+              std::map<D4ModelAdapter::ActorPayload, std::shared_ptr<D4ModelAdapter>>& read,
               std::vector<Piece>& pieces, wem::Diagnostics& diagnostics) {
     D4AssetCache cache(provider);
+    std::vector<Hanging> hangings;
+    for (const D4ModelAdapter::Attachment& at : body.Attachments())
+        hangings.push_back({{at.actor}, D4ArmName(at.arm), at.node, at.offset});
+    for (Hanging& made : CreatedActors(body).Take(nodes))
+        hangings.push_back(std::move(made));
     u32 moving = 0;
-    for (const D4ModelAdapter::Attachment& at : body.Attachments()) {
-        const std::string item = std::string("item_") + D4ArmName(at.arm);
+    for (const Hanging& at : hangings) {
+        const std::string item = "item_" + at.name;
         auto found = read.find(at.actor);
         if (found == read.end())
-            found = read.emplace(at.actor, D4ModelAdapter::LoadActor(body.SharedGame(), at.actor, cache, {})).first;
+            found = read.emplace(at.actor,
+                                 at.effect ? D4ModelAdapter::LoadPayload(body.SharedGame(), at.actor, cache)
+                                           : D4ModelAdapter::LoadActor(body.SharedGame(), at.actor.snoId, cache, {}))
+                        .first;
         if (!found->second) {
-            diagnostics.warn(wem::DiagCode::Unspecified, item + " (actor " + std::to_string(at.actor) + ") does not read");
+            diagnostics.warn(wem::DiagCode::Unspecified,
+                             item + " (actor " + std::to_string(at.actor.snoId) + ") does not read");
             continue;
         }
         D4ModelAdapter& model = *found->second;
         Piece piece(model);
+        // Of what the creation makes, the glows and mists are effects.
+        for (usize g = 0; at.effect && g < piece.shown.size(); ++g)
+            if (piece.shown[g] && piece.surfaces->Surface(static_cast<u32>(g))->family == d4p::D4Family::Vfx)
+                piece.shown[g] = 0;
         if (!piece.Shows())
             continue;
         piece.item = item;
@@ -159,10 +265,13 @@ void AddItems(const D4ModelAdapter& body, IContentProvider* provider, std::vecto
 // ---------------------------------------------------------------------------
 
 /// The layered and VFX programs number their maps their own way
-/// (d4_layered.slang, d4_vfx.slang): base colour and normal, and the VFX colour.
-constexpr u32 kLayeredBase = 0;
+/// (d4_layered.slang, d4_vfx.slang): the first layer's colour and the mesh's
+/// normal, and the VFX colour.
+constexpr u32 kLayeredColor = 4;
 constexpr u32 kLayeredNormal = 1;
 constexpr u32 kVfxColor = 0;
+/// The maps one ORM packs.
+constexpr u32 kPackedMaps[] = {d4p::kD4Roughness, d4p::kD4Metal, d4p::kD4Ao};
 
 struct MaterialTable {
     wem::ProfileMaterialSet set;
@@ -175,10 +284,57 @@ struct MaterialTable {
     u32 glowing = 0;
     u32 layered = 0;
     u32 vfx = 0;
+    u32 shifted = 0;
     u32 worldDyed = 0;
     u32 unsharedUv = 0;
+    u32 sharedTexels = 0;
     u32 unread = 0;
+    u32 still = 0;
 };
+
+/// How far a second the map of @p entry's slot @p slot scrolls, where that is
+/// all it does and always at one rate; none for a map that does not move so.
+std::optional<Vector2f> ScrollOf(const D4ModelAdapter::MaterialEntry& entry, i32 slot) {
+    namespace pd4 = renderer::particle::d4;
+    if (!entry.anim || slot < 0)
+        return std::nullopt;
+    // Watched a while: what makes it move may follow a curve or a random draw.
+    constexpr f32 kStep = 1.0f / 30.0f;
+    constexpr u32 kSteps = 90;
+    pd4::EvalCtx c;
+    c.looped = entry.anim->looped;
+    c.period = entry.anim->duration;
+    pd4::MaterialAnim run(entry.anim, 0, &c);
+    std::array<f32, 6> was{};
+    std::vector<Vector2f> moved;
+    for (u32 i = 0; i <= kSteps; ++i) {
+        c.time = static_cast<f32>(i) * kStep;
+        if (i != 0)
+            run.Step(kStep, c.time, &c);
+        run.Evaluate(c);
+        const pd4::MaterialMotion::Texture* at = run.Motion() ? run.Motion()->TextureAt(slot) : nullptr;
+        if (!at)
+            return std::nullopt;
+        if (i != 0) {
+            for (const usize fixed : {0, 1, 3, 4})
+                if (std::fabs(at->rows[fixed] - was[fixed]) > 1e-4f)
+                    return std::nullopt;
+            moved.push_back({at->rows[2] - was[2], at->rows[5] - was[5]});
+        }
+        was = at->rows;
+    }
+    // Its place comes back by a whole number of tiles now and then.
+    std::vector<Vector2f> sorted = moved;
+    std::nth_element(sorted.begin(), sorted.begin() + sorted.size() / 2, sorted.end(),
+                     [](const Vector2f& a, const Vector2f& b) { return a.x + a.y < b.x + b.y; });
+    const Vector2f step = sorted[sorted.size() / 2];
+    const auto even = std::count_if(moved.begin(), moved.end(), [&](const Vector2f& m) {
+        return std::fabs(m.x - step.x) < 1e-4f && std::fabs(m.y - step.y) < 1e-4f;
+    });
+    if (static_cast<usize>(even) * 10 < moved.size() * 8 || (step.x == 0.0f && step.y == 0.0f))
+        return std::nullopt;
+    return Vector2f{step.x / kStep, step.y / kStep};
+}
 
 u32 TextureFor(i32 index, wem::ColorSpace space, const std::vector<renderer::model::TextureData>& textures,
                MaterialTable& table, wem::Document& document) {
@@ -227,18 +383,55 @@ wem::BlendMode BlendOf(const d4p::D4Blend& blend) {
     return wem::BlendMode::AlphaBlend;
 }
 
+/// A geoset's material and dye: what one slot stands for.
+std::tuple<const D4ModelAdapter*, i32, i32> SlotKey(const Piece& piece, usize g) {
+    const D4ModelAdapter::Geoset& geoset = piece.adapter->Geosets()[g];
+    const bool dyed = piece.surfaces->AppearanceOf(*piece.surfaces->Surface(static_cast<u32>(g))).On();
+    return {piece.adapter, geoset.material, dyed ? geoset.dye : -1};
+}
+
+/// All that @p piece draws with geoset @p g's material, laid out on the maps
+/// composed for it: as its albedo is.
+UvRaster RasterOf(const Piece& piece, usize g, std::span<const MeshData> meshes, const wem::Matrix3x2f& toMap) {
+    std::vector<UvCorner> corners;
+    for (usize other = 0; other < piece.shown.size() && other < meshes.size(); ++other) {
+        const MeshData& mesh = meshes[other];
+        if (!piece.shown[other] || SlotKey(piece, other) != SlotKey(piece, g) || mesh.baked.stride != sizeof(BakedVertex))
+            continue;
+        const usize count = mesh.baked.data.size() / sizeof(BakedVertex);
+        for (usize i = 0; i + 2 < mesh.indices.size(); i += 3) {
+            if (mesh.indices[i] >= count || mesh.indices[i + 1] >= count || mesh.indices[i + 2] >= count)
+                continue;
+            for (usize c = 0; c < 3; ++c) {
+                BakedVertex v;
+                std::memcpy(&v, mesh.baked.data.data() + mesh.indices[i + c] * sizeof(v), sizeof(v));
+                corners.push_back({v.uv, v.uv1, v.normal, v.tangent});
+            }
+        }
+    }
+    return UvRaster(corners, toMap);
+}
+
+/// @p uv repeated @p x by @p y times as often.
+wem::Matrix3x2f Tiled(wem::Matrix3x2f uv, f32 x, f32 y) {
+    for (int c = 0; c < 3; ++c) {
+        uv.m[0][c] *= x;
+        uv.m[1][c] *= y;
+    }
+    return uv;
+}
+
 /// The slot geoset @p g of @p piece draws with, its material made on first use
 /// from the surface the viewer draws it with. One material (and dye) is one slot.
 /// @p recolouredOnly composes no map that only packs the game's.
-u32 SlotFor(const Piece& piece, usize g, MapCache& maps, MaterialTable& table, wem::Model& model,
-            wem::Document& document, std::map<u32, tx::Texture>* media, bool recolouredOnly) {
+u32 SlotFor(const Piece& piece, usize g, std::span<const MeshData> meshes, MapCache& maps, MaterialTable& table,
+            wem::Model& model, wem::Document& document, std::map<u32, tx::Texture>* media, bool recolouredOnly) {
     const D4ModelAdapter& adapter = *piece.adapter;
     const d4p::D4Surface& surface = *piece.surfaces->Surface(static_cast<u32>(g));
     const d4p::D4ActorAppearance& dye = piece.surfaces->AppearanceOf(surface);
     const std::vector<renderer::model::TextureData>& textures = piece.textures;
     const Composer composer{textures, maps};
-    const D4ModelAdapter::Geoset& geoset = adapter.Geosets()[g];
-    const std::tuple<const D4ModelAdapter*, i32, i32> key{&adapter, geoset.material, dye.On() ? geoset.dye : -1};
+    const std::tuple<const D4ModelAdapter*, i32, i32> key = SlotKey(piece, g);
     if (const auto found = table.slotOf.find(key); found != table.slotOf.end())
         return found->second;
     const D4ModelAdapter::MaterialEntry* entry = adapter.MaterialOf(g);
@@ -264,6 +457,15 @@ u32 SlotFor(const Piece& piece, usize g, MapCache& maps, MaterialTable& table, w
     };
     const auto bindComposed = [&](wem::PbrSlot slot, tx::Texture pixels, const char* suffix, wem::ColorSpace space,
                                   const wem::Matrix3x2f& uv) {
+        if (slot == wem::PbrSlot::Normal) {
+            pixels.setKind(tx::TextureKind::Normal);
+        } else if (slot == wem::PbrSlot::Orm) {
+            pixels.setKind(tx::TextureKind::Multikind);
+            pixels.setChannelKind(tx::Channel::R, tx::TextureKind::AmbientOcclusion);
+            pixels.setChannelKind(tx::Channel::G, tx::TextureKind::Roughness);
+            pixels.setChannelKind(tx::Channel::B, tx::TextureKind::Metalness);
+            pixels.setChannelKind(tx::Channel::A, tx::TextureKind::AlphaMask);
+        }
         wem::TextureInput input;
         input.texture = AddComposed(std::move(pixels), material.name + suffix, space, table, document, *media);
         input.colorSpace = space;
@@ -275,10 +477,35 @@ u32 SlotFor(const Piece& piece, usize g, MapCache& maps, MaterialTable& table, w
             return std::find(slots.begin(), slots.end(), entry.first) != slots.end();
         });
     };
+    // What a program makes of its maps, over the maps themselves.
+    const auto take = [&](ComposedMaps composed, const wem::Matrix3x2f& uv) {
+        if (composed.albedo) {
+            bindComposed(wem::PbrSlot::BaseColor, std::move(*composed.albedo), "_albedo", wem::ColorSpace::Srgb, uv);
+            body.baseColorFactor = {1.0f, 1.0f, 1.0f, 1.0f};
+        }
+        if (composed.orm) {
+            dropSlots({wem::PbrSlot::Roughness, wem::PbrSlot::Metallic, wem::PbrSlot::AmbientOcclusion});
+            bindComposed(wem::PbrSlot::Orm, std::move(*composed.orm), "_orm", wem::ColorSpace::Linear, uv);
+            body.roughnessFactor = 1.0f;
+            body.metallicFactor = 1.0f;
+        }
+        if (composed.normal)
+            bindComposed(wem::PbrSlot::Normal, std::move(*composed.normal), "_normal", wem::ColorSpace::Linear, uv);
+        if (composed.glow) {
+            bindComposed(wem::PbrSlot::Emissive, std::move(*composed.glow), "_emissive", wem::ColorSpace::Srgb, uv);
+            body.emissiveFactor = {composed.glowScale, composed.glowScale, composed.glowScale};
+        }
+    };
+    const auto rasterOf = [&](const wem::Matrix3x2f& toMap) {
+        UvRaster raster = RasterOf(piece, g, meshes, toMap);
+        table.sharedTexels += raster.shared() > 0.05f ? 1u : 0u;
+        return raster;
+    };
 
     // Skin, hair and eyes: their colours are the program's, not a map's.
     std::optional<ComposedBody> own = media && entry ? ComposeBody(adapter, *entry, maps) : std::nullopt;
     const d4p::D4MaterialData& data = surface.data;
+    std::optional<Vector2f> scroll;
     common.cull = surface.twoSided ? wem::CullMode::None : wem::CullMode::Back;
     switch (surface.family) {
     case d4p::D4Family::Actor:
@@ -298,35 +525,37 @@ u32 SlotFor(const Piece& piece, usize g, MapCache& maps, MaterialTable& table, w
         }
         // The game's maps as they are, for a reader of `.wem`; the factors
         // are what each reads without its map.
-        const MapRef rough = MapOf(surface, d4p::kD4Roughness);
-        const MapRef metal = MapOf(surface, d4p::kD4Metal);
-        const MapRef ao = MapOf(surface, d4p::kD4Ao);
+        MapRef rough = MapOf(surface, d4p::kD4Roughness);
+        MapRef metal = MapOf(surface, d4p::kD4Metal);
+        MapRef ao = MapOf(surface, d4p::kD4Ao);
+        if (!actor) // The environment reads them at the albedo's UV.
+            rough.uv = metal.uv = ao.uv = albedo.uv;
         body.roughnessFactor = bindMap(wem::PbrSlot::Roughness, rough, wem::ColorSpace::Linear) ? 1.0f : rough.absent.x;
         body.metallicFactor =
             bindMap(wem::PbrSlot::Metallic, metal, wem::ColorSpace::Linear) ? 1.0f : QuantisedMetal(metal.absent.x);
-        bindMap(wem::PbrSlot::AmbientOcclusion, ao, wem::ColorSpace::Linear);
+        if (actor || data.v[2].y == 0.0f)
+            bindMap(wem::PbrSlot::AmbientOcclusion, ao, wem::ColorSpace::Linear);
+        ComposeWants wants = actor ? ActorComposes(surface, dye) : EnvironmentComposes(surface);
+        // Without its maps composed: a glow is the albedo's, through a mask.
+        table.glowing += media == nullptr && wants.glow ? 1u : 0u;
         if (actor) {
             if (data.family.y >= 0.0f) {
                 common.blend = wem::BlendMode::AlphaKey;
                 common.alphaTestThreshold = data.family.y;
             }
-            // The emissive mask lerps the albedo to the emissive colour and
-            // glows (v0.x its multiplier); no PBR slot holds the lerp.
-            table.glowing += MapOf(surface, d4p::kD4EmissiveMask).texture >= 0 && data.v[0].x > 0.0f ? 1u : 0u;
         } else {
             // The cut reads max(Opaque, alpha).
             if (data.family.y >= 0.0f && data.v[0].w <= data.family.y) {
                 common.blend = wem::BlendMode::AlphaKey;
                 common.alphaTestThreshold = data.family.y;
             }
-            // The tint and the brightness, as a factor; the HSV adjust and the
-            // world dye have none.
+            // The tint and the brightness, as a factor; the HSV adjust has none,
+            // and the world's dye changes from place to place.
             body.baseColorFactor = {body.baseColorFactor.x * data.color.x * data.v[0].z,
                                     body.baseColorFactor.y * data.color.y * data.v[0].z,
                                     body.baseColorFactor.z * data.color.z * data.v[0].z, body.baseColorFactor.w};
-            table.worldDyed += data.v[2].w > 0.5f || data.v[1].x != 0.0f || data.v[1].y != 0.0f || data.v[1].z != 0.0f
-                                   ? 1u
-                                   : 0u;
+            table.shifted += media == nullptr && wants.albedo ? 1u : 0u;
+            table.worldDyed += data.v[2].w > 0.5f ? 1u : 0u;
         }
         if (actor && entry && albedo.texture >= 0 && IsHair(*entry)) {
             common.blend = wem::BlendMode::AlphaKey;
@@ -334,45 +563,49 @@ u32 SlotFor(const Piece& piece, usize g, MapCache& maps, MaterialTable& table, w
         }
         if (media == nullptr || own)
             break;
-        // What a reader of glTF, FBX or OBJ needs composed: one ORM, and the
-        // albedo where a dye or wetness changes it.
-        const bool recolour = actor && ((dye.On() && MapOf(surface, d4p::kD4DyeMask).texture >= 0) || data.v[3].w > 0.0f);
-        if (recolouredOnly && !recolour)
+        // What the program makes of its maps, and one ORM for a reader that
+        // cannot read the game's.
+        wants.orm = wants.orm || !recolouredOnly;
+        if (!wants.albedo && !wants.orm && !wants.normal && !wants.glow)
             break;
-        bool unshared = false;
-        for (const u32 k : {d4p::kD4Roughness, d4p::kD4Metal, d4p::kD4Ao})
-            unshared = unshared || (MapOf(surface, k).texture >= 0 && !SameUv(MapOf(surface, k).uv, albedo.uv));
-        table.unsharedUv += actor && unshared ? 1u : 0u;
-        if (actor) {
-            ComposedPair composed = ComposeActor(surface, dye, composer, recolour);
-            if (composed.orm) {
-                dropSlots({wem::PbrSlot::Roughness, wem::PbrSlot::Metallic, wem::PbrSlot::AmbientOcclusion});
-                bindComposed(wem::PbrSlot::Orm, std::move(*composed.orm), "_orm", wem::ColorSpace::Linear, albedo.uv);
-                body.roughnessFactor = 1.0f;
-                body.metallicFactor = 1.0f;
-            }
-            if (composed.albedo)
-                bindComposed(wem::PbrSlot::BaseColor, std::move(*composed.albedo), "_albedo", wem::ColorSpace::Srgb,
-                             albedo.uv);
-            else if (recolour && albedo.texture >= 0)
-                ++table.unread;
-        } else if (std::optional<tx::Texture> orm = ComposeEnvironmentOrm(surface, composer)) {
-            dropSlots({wem::PbrSlot::Roughness, wem::PbrSlot::Metallic, wem::PbrSlot::AmbientOcclusion});
-            bindComposed(wem::PbrSlot::Orm, std::move(*orm), "_orm", wem::ColorSpace::Linear, albedo.uv);
-            body.roughnessFactor = 1.0f;
-            body.metallicFactor = 1.0f;
-        }
+        // A map laid out at a scale of its own cannot repeat with the albedo's.
+        const bool apart = actor && std::any_of(std::begin(kPackedMaps), std::end(kPackedMaps), [&](u32 k) {
+            return MapOf(surface, k).texture >= 0 && !SameUv(MapOf(surface, k).uv, albedo.uv);
+        });
+        table.unsharedUv += apart ? 1u : 0u;
+        std::optional<UvRaster> raster;
+        if (ReadsSecondUv(surface))
+            raster = rasterOf(albedo.uv);
+        const UvRaster* second = raster && !raster->empty() ? &*raster : nullptr;
+        ComposedMaps composed = actor ? ComposeActor(surface, dye, composer, wants, second)
+                                      : ComposeEnvironment(surface, composer, wants, second);
+        table.unread += wants.albedo && !composed.albedo && albedo.texture >= 0 ? 1u : 0u;
+        take(std::move(composed), albedo.uv);
         break;
     }
-    case d4p::D4Family::Layered:
-        // The base layer alone (d4_layered.slang's maps 0 and 1).
-        bindMap(wem::PbrSlot::BaseColor, MapOf(surface, kLayeredBase), wem::ColorSpace::Srgb);
-        bindMap(wem::PbrSlot::Normal, MapOf(surface, kLayeredNormal), wem::ColorSpace::Linear);
+    case d4p::D4Family::Layered: {
         body.metallicFactor = 0.0f;
         ++table.layered;
+        if (media) {
+            if (const UvRaster raster = rasterOf({}); !raster.empty()) {
+                take(ComposeLayered(surface, composer, raster), {});
+                break;
+            }
+        }
+        // The first layer alone, where it lies on the mesh's own UV (rows 11,
+        // 16 and 19 of the program's block), and the mesh's normal.
+        const auto row = [&](u32 r) -> const Vector4f& { return data.v[r - 10]; };
+        MapRef color = MapOf(surface, kLayeredColor);
+        color.uv = row(16).z == 0.0f ? Tiled(color.uv, row(19).x * row(11).w, row(19).y * row(11).w) : wem::Matrix3x2f{};
+        MapRef normal = MapOf(surface, kLayeredNormal);
+        normal.uv = {};
+        bindMap(wem::PbrSlot::BaseColor, color, wem::ColorSpace::Srgb);
+        bindMap(wem::PbrSlot::Normal, normal, wem::ColorSpace::Linear);
         break;
+    }
     case d4p::D4Family::Vfx:
-        bindMap(wem::PbrSlot::BaseColor, MapOf(surface, kVfxColor), wem::ColorSpace::Srgb);
+        if (bindMap(wem::PbrSlot::BaseColor, MapOf(surface, kVfxColor), wem::ColorSpace::Srgb) && entry && !own)
+            scroll = ScrollOf(*entry, entry->block.uvSlots[kVfxColor]);
         body.metallicFactor = 0.0f;
         common.blend = BlendOf(surface.passBlend);
         common.depth.write = surface.depthWrite;
@@ -403,6 +636,16 @@ u32 SlotFor(const Piece& piece, usize g, MapCache& maps, MaterialTable& table, w
         }
         table.glowing += own->glows ? 1u : 0u;
     }
+    if (scroll) {
+        wem::MaterialFeature feature;
+        feature.id = wem::NextFeatureId(common.features);
+        feature.layer = 0; // The only map it has.
+        wem::UvAnimationFeature motion;
+        motion.scrollRate = *scroll;
+        feature.payload = motion;
+        common.features.push_back(feature);
+    }
+    table.still += entry && entry->anim && !scroll ? 1u : 0u;
 
     const u32 slot = model.addSlot(material.name);
     table.set.materials.push_back(std::move(material));
@@ -452,8 +695,9 @@ std::vector<shared::Vertex> VerticesOf(const Piece& piece, const MeshData& data)
 
 } // namespace
 
-bool ExportD4ToWem(D4ModelAdapter& adapter, IContentProvider* provider, wem::Document& out,
-                   wem::Diagnostics& diagnostics, std::map<u32, tx::Texture>* media, bool recolouredOnly) {
+bool ExportD4ToWem(D4ModelAdapter& adapter, IContentProvider* provider, const shared::Sampling& sampling,
+                   wem::Document& out, wem::Diagnostics& diagnostics, std::map<u32, tx::Texture>* media,
+                   bool recolouredOnly) {
     std::vector<Piece> pieces;
     pieces.emplace_back(adapter);
     if (!pieces.front().Shows()) {
@@ -469,7 +713,7 @@ bool ExportD4ToWem(D4ModelAdapter& adapter, IContentProvider* provider, wem::Doc
     std::set<std::string> nodeNames;
     AddNodes(adapter, nodes, nodeNames);
     const usize bodyNodes = nodes.size();
-    std::map<i32, std::shared_ptr<D4ModelAdapter>> items;
+    std::map<D4ModelAdapter::ActorPayload, std::shared_ptr<D4ModelAdapter>> items;
     AddItems(adapter, provider, nodes, nodeNames, items, pieces, diagnostics);
     shared::BuildNodes(nodes, model);
     // An item stands where its root is bound, so it skins by the identity there.
@@ -477,6 +721,7 @@ bool ExportD4ToWem(D4ModelAdapter& adapter, IContentProvider* provider, wem::Doc
         if (!piece.item.empty())
             piece.place = Matrix44f::inverse(piece.adapter->RestWorld(0)) *
                           Matrix44f::inverse(model.nodes.nodes[piece.firstNode].poseMatrices[0]);
+    AddHardpoints(adapter, nodeNames, model);
 
     MapCache maps(media ? provider : nullptr);
     MaterialTable materials;
@@ -491,7 +736,7 @@ bool ExportD4ToWem(D4ModelAdapter& adapter, IContentProvider* provider, wem::Doc
         for (usize g = 0; g < piece.shown.size() && g < meshes.size(); ++g) {
             if (!piece.shown[g])
                 continue;
-            const u32 slot = SlotFor(piece, g, maps, materials, model, document, media, recolouredOnly);
+            const u32 slot = SlotFor(piece, g, meshes, maps, materials, model, document, media, recolouredOnly);
             const D4ModelAdapter::MaterialEntry* entry = piece.adapter->MaterialOf(g);
             const std::vector<shared::Vertex> vertices = VerticesOf(piece, meshes[g]);
             shared::Geoset geoset;
@@ -512,17 +757,27 @@ bool ExportD4ToWem(D4ModelAdapter& adapter, IContentProvider* provider, wem::Doc
             diagnostics.info(code, std::to_string(count) + " material(s) " + what);
     };
     said(materials.glowing, wem::DiagCode::FeatureDropped,
-         "glow where their emissive mask lerps the albedo to the emissive colour, which no PBR slot holds");
-    said(materials.layered, wem::DiagCode::LayerDropped, "are layered: their base layer exports, the upper layers do not");
+         "glow through a mask over their albedo, which no slot of theirs holds: the glow is left out");
+    if (media)
+        said(materials.layered, wem::DiagCode::LossyKindConversion, "are layered: their layers are composed into one");
+    else
+        said(materials.layered, wem::DiagCode::LayerDropped,
+             "are layered: their first layer exports, the upper one does not");
     said(materials.vfx, wem::DiagCode::FeatureDropped,
-         "are effect programs: their colour map exports, unlit, without the noise, scrolls and dissolve");
-    said(materials.worldDyed, wem::DiagCode::FeatureDropped, "shift their hue or take the world dye, which no factor holds");
+         "are effect programs: their colour map exports, unlit, without the noise and dissolve");
+    said(materials.still, wem::DiagCode::FeatureDropped,
+         "move in a way no material here does, a scroll under a mask or a value over time, and stand still");
+    said(materials.shifted, wem::DiagCode::FeatureDropped, "shift their hue, which no factor holds");
+    said(materials.worldDyed, wem::DiagCode::FeatureDropped,
+         "take the dye of where they stand in the world, which is left out");
     said(materials.unsharedUv, wem::DiagCode::LossyKindConversion,
-         "pack a roughness, metal or AO map whose UV transform is not the albedo's, read at the albedo's");
-    said(materials.unread, wem::DiagCode::TextureUnresolved, "kept their undyed albedo: a map they dye with did not read");
+         "read a map at another scale than their albedo, which it repeats with here");
+    said(materials.sharedTexels, wem::DiagCode::LossyKindConversion,
+         "have triangles that share their albedo's texels but not their second UV set's: one stands for all");
+    said(materials.unread, wem::DiagCode::TextureUnresolved, "kept the game's albedo: a map they compose with did not read");
     if (media && materials.composed != 0)
         diagnostics.info(wem::DiagCode::Unspecified,
-                         std::to_string(materials.composed) + " map(s) composed from the game's: ORMs and recoloured albedos");
+                         std::to_string(materials.composed) + " map(s) composed from the game's");
     model.profileSets.push_back(std::move(materials.set));
 
     shared::SetBounds(model, document);
@@ -531,8 +786,8 @@ bool ExportD4ToWem(D4ModelAdapter& adapter, IContentProvider* provider, wem::Doc
     // the axes cannot always hold: the sampling says where.
     // The items' nodes hold still: no clip of the body moves them.
     if (adapter.Animation())
-        shared::BuildClips(adapter, std::span<const shared::Node>(nodes).first(bodyNodes), kD4ExportFps,
-                           /*physics=*/false, document, diagnostics);
+        shared::BuildClips(adapter, std::span<const shared::Node>(nodes).first(bodyNodes), kD4ExportFps, sampling,
+                           document, diagnostics);
 
     // Metres to the units the viewer draws the model at, a Generic document's.
     wem::RescaleResult rescaled = wem::RescaleDocument(document, d4p::Diablo4Profile::kD4UnitsToRendererUnits);

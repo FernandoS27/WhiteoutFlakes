@@ -9,6 +9,7 @@
 #include "texture_bakes.h"
 #include "texture_io.h"
 
+#include "io/ow/ow_wem_maps.h"
 #include "io/wem/wem_export.h"
 #include "io/wem/wem_import.h"
 #include "renderer/profiles/sc2_heroes/sc2_team_colors.h"
@@ -180,7 +181,7 @@ StagedInterchange StageInterchangeExport(const ExportSubject& subject,
     if (options.textures && subject.provider != nullptr)
         BakeOrmGlow(document, subject.provider, staged.baked.baked, report.diagnostics);
     if (options.textures)
-        BakeOverwatchMaps(document, subject.provider, staged.baked.baked, false, report.diagnostics);
+        BakeOverwatchMaps(document, subject.provider, staged.baked.baked, {}, report.diagnostics);
     // A derive that failed leaves its profile declared with no materials behind
     // it, and the authored slots are better than none.
     const auto hasMaterials = [&](wem::ProfileId id) {

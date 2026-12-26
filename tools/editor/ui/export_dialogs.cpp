@@ -77,6 +77,38 @@ void ReduceKeysRow(bool& on, f32& percent) {
     ImGui::EndDisabled();
 }
 
+/// The sizes *Largest texture* offers, in pixels a side.
+constexpr u32 kTextureSizes[] = {512, 1024, 2048, 4096};
+
+/// *Largest texture*: of the maps an export makes from a metallic-roughness
+/// model's (`EncodePbrSurfaces`).
+void TextureSizeRow(i32& size) {
+    const auto label = [](u32 pixels) { return std::to_string(pixels) + " \xC3\x97 " + std::to_string(pixels); };
+    size = std::clamp(size, 0, static_cast<i32>(std::size(kTextureSizes)) - 1);
+    ImGui::SetNextItemWidth(ui::kTextureFormatComboWidth);
+    if (ImGui::BeginCombo(i18n::tr("dialog.export.texture_size"), label(kTextureSizes[size]).c_str())) {
+        for (i32 s = 0; s < static_cast<i32>(std::size(kTextureSizes)); ++s)
+            if (ImGui::Selectable(label(kTextureSizes[s]).c_str(), s == size))
+                size = s;
+        ImGui::EndCombo();
+    }
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        ImGui::SetTooltip("%s", i18n::tr("dialog.export.texture_size.tip"));
+}
+
+u32 TextureSizeOf(i32 size) {
+    return kTextureSizes[std::clamp(size, 0, static_cast<i32>(std::size(kTextureSizes)) - 1)];
+}
+
+/// In place of the physics rows for a model whose clips are sampled: Warcraft
+/// III runs no physics, and StarCraft II none of theirs.
+void SampledPhysicsNote(u32 bakeable) {
+    if (bakeable == 0)
+        return;
+    ImGui::Separator();
+    ImGui::TextDisabled("%s", i18n::tr("dialog.export.physics_baked"));
+}
+
 /// The tier the row picked, remembered for the next export; the default
 /// where the model has no cloth to show it for.
 wem::ClothDetail ClothDetailOf(u32 cloths, i32 detail) {
@@ -275,11 +307,16 @@ ExportDialogs::~ExportDialogs() = default;
 template <class Choices, class Row>
 void ExportDialogs::KeptRows(Choices& o, Row&& row) {
     using C = std::remove_const_t<Choices>;
-    // A row the three Warcraft III writers share keeps one key.
+    // A row the three Warcraft III writers share keeps one key; a sampled
+    // model's, which starts on, another.
     const auto reduceKeys = [&](auto& c) {
-        row("ReduceKeys", c.reduceKeys, 0, 1);
-        row("ReduceKeysPercent", c.reducePercent, 0.01, 2.0);
+        bool sampled = false;
+        if constexpr (requires { c.sampled; })
+            sampled = c.sampled;
+        row(sampled ? "SampledReduceKeys" : "ReduceKeys", c.reduceKeys, 0, 1);
+        row(sampled ? "SampledReduceKeysPercent" : "ReduceKeysPercent", c.reducePercent, 0.01, 2.0);
     };
+    const f64 largest = static_cast<f64>(std::size(kTextureSizes) - 1);
     if constexpr (std::is_same_v<C, SaveAsChoices>) {
         row("MdlDialect", o.dialect, 0, 1);
         row("SaveAsTextures", o.textures, 0, 1);
@@ -290,6 +327,7 @@ void ExportDialogs::KeptRows(Choices& o, Row&& row) {
     } else if constexpr (std::is_same_v<C, MdxChoices>) {
         row("MdlDialect", o.dialect, 0, 1);
         row("MdxTextures", o.textures, 0, 1);
+        row("MdxTextureSize", o.textureSize, 0, largest);
         row("MdxEffectCards", o.effectCards, 0, 2);
         row("MdxFlipbookRate", o.flipbookRate, 0, 2);
         row("MdxBakeQuality", o.bakeQuality, 0, 1);
@@ -299,6 +337,8 @@ void ExportDialogs::KeptRows(Choices& o, Row&& row) {
         reduceKeys(o);
     } else if constexpr (std::is_same_v<C, M3Choices>) {
         row("M3Textures", o.textures, 0, 1);
+        row("M3TextureSize", o.textureSize, 0, largest);
+        row("M3GameReflections", o.reflections, 0, 1);
         row("M3ExactPasses", o.exactPasses, 0, 1);
         row("M3SharpenTeamKey", o.sharpenTeamKey, 0, 1);
         row("M3War3ModTextures", o.war3ModTextures, 0, 1);
@@ -520,7 +560,7 @@ void ExportDialogs::PreparePhysicsChoices() {
     if (held)
         for (const wem::Clip& clip : held->clips)
             baked += clip.physics && clip.physics->baked ? 1u : 0u;
-    mdx_.Values().bakeable = bakeable;
+    mdx_.Values().bakeable = m3_.Values().bakeable = bakeable;
     mdx_.Values().bakePhysics = defaults.bakePhysics;
     gltf_.Values().bakeable = bakeable;
     gltf_.Values().bakePhysics = defaults.bakePhysics;
@@ -570,13 +610,15 @@ void ExportDialogs::PrepareClipChoices(ClipChoices& c, ClipNaming naming, bool e
     c.source = source;
     c.filter.clear();
     c.rows.clear();
+    const std::vector<ClipKind> kinds = ClipKindsOf(list->clips);
     for (u32 clip = 0; clip < list->clips.clips.size(); ++clip) {
         const wem::Clip& each = list->clips.clips[clip];
         if (!ListsClip(each))
             continue;
         ClipChoices::Row row;
         row.clip = clip;
-        row.kind = KindOfClip(each);
+        row.kind = kinds[clip];
+        row.keep = naming == ClipNaming::Own || clip >= list->starts.size() || list->starts[clip];
         row.physics = clip < list->physics.size() && list->physics[clip];
         c.rows.push_back(std::move(row));
     }
@@ -803,6 +845,8 @@ void ExportDialogs::PrepareMdxChoices(MdxChoices& o, bool mdl) {
     o.cards = caps.exportMdxCards;
     o.d3 = caps.exportMdxD3;
     o.sc2 = caps.exportMdxSc2;
+    o.madeMaps = caps.exportMadeMaps;
+    o.sampled = o.reduceKeys = caps.exportSampled;
     const DocumentState& state = ctx_.app.Documents().ActiveState();
     const wem::ProfileId shown =
         state.edit ? state.edit->DrawnProfile() : edit::DrawnProfile(state.interchangeProfile);
@@ -842,6 +886,10 @@ void ExportDialogs::PrepareM3Choices(M3Choices& o) {
                                  : state.sourceGame != wem::ProfileId::Count ? state.sourceGame
                                                                              : state.interchangeProfile;
     o.profile = shown == wem::ProfileId::Heroes ? 1 : 0;
+    const ModelCapabilities caps = ctx_.app.Exports().Capabilities();
+    o.madeMaps = caps.exportMadeMaps;
+    o.gameReflections = caps.exportGameReflections;
+    o.sampled = o.reduceKeys = caps.exportSampled;
     RecallRows([&](auto&& row) { KeptRows(o, row); });
     o.checks.reset();
     o.checkedProfile = -1;
@@ -1216,6 +1264,8 @@ void ExportDialogs::MdxRows(MdxChoices& o, bool folderHints) {
                         Wc3TextureExtension(o.profile == 0 ? wem::ProfileId::Wc3Classic
                                                            : wem::ProfileId::Wc3Reforged));
     ImGui::TextDisabled("%s", convert.c_str());
+    if (o.madeMaps)
+        TextureSizeRow(o.textureSize);
     if (folderHints)
         ImGui::TextDisabled("%s", i18n::tr("dialog.mdx.export_hint"));
     ImGui::SetNextItemWidth(ui::kTextureFormatComboWidth);
@@ -1248,7 +1298,10 @@ void ExportDialogs::MdxRows(MdxChoices& o, bool folderHints) {
     ImGui::EndDisabled();
     ReduceKeysRow(o.reduceKeys, o.reducePercent);
     ReduceBonesRow(o.reduceBones);
-    BakePhysicsRow(BakeableOf(o.bakeable, o.animations), o.bakePhysics);
+    if (o.sampled)
+        SampledPhysicsNote(o.bakeable);
+    else
+        BakePhysicsRow(BakeableOf(o.bakeable, o.animations), o.bakePhysics);
     ClothDetailRow(o.cloths, o.clothDetail);
     // A classic file has no `FAFX` to name it by.
     FaceRow(o.faceFile, o.writeFace, o.profile == 0 && o.classic ? "dialog.export.face.classic" : nullptr,
@@ -1310,7 +1363,8 @@ MdxExportOptions ExportDialogs::MdxOptionsOf(const MdxChoices& o, bool rememberP
     options.lods = lods;
     options.reduceKeysPercent = ReduceKeysPercent(o.reduceKeys, o.reducePercent);
     options.reduceBones = ReduceBonesTier(o.reduceBones);
-    if (o.bakeable > 0) {
+    options.maxTextureSize = TextureSizeOf(o.textureSize);
+    if (o.bakeable > 0 && !o.sampled) {
         options.bakePhysics = o.bakePhysics;
         if (o.bakePhysics)
             options.bakeRuns = {ctx_.app.Edit().SharedSimulateRecording()};
@@ -1326,25 +1380,9 @@ MdxExportOptions ExportDialogs::MdxOptionsOf(const MdxChoices& o, bool rememberP
     return options;
 }
 
-void ExportDialogs::M3Rows(M3Choices& o, bool folderHints) {
-    ImGui::TextUnformatted(i18n::tr("dialog.m3.prompt"));
-    ImGui::RadioButton(i18n::tr("dialog.m3.sc2"), &o.profile, 0);
-    ImGui::SameLine();
-    ImGui::RadioButton(i18n::tr("dialog.m3.heroes"), &o.profile, 1);
-
-    // The MDX popup's checkbox string; its own hint, because a `.m3`
-    // names textures by mod path and they go in a folder of their own.
-    // No format row: both profiles read `.dds`.
-    ImGui::Separator();
-    ImGui::Checkbox(i18n::tr("dialog.mdx.export_textures"), &o.textures);
-    ImGui::BeginDisabled(!o.textures);
-    ImGui::TextDisabled("%s: dds", i18n::tr("dialog.mdx.convert_to"));
-    if (folderHints)
-        ImGui::TextDisabled("%s", i18n::tr("dialog.m3.export_hint"));
-    ImGui::EndDisabled();
-
-    // The Warcraft III knobs; inert for every other source. War3 (Mod) is
-    // StarCraft II's, and it only saves writing textures.
+// The Warcraft III knobs; inert for every other source. War3 (Mod) is
+// StarCraft II's, and it only saves writing textures.
+void ExportDialogs::M3Warcraft3Rows(M3Choices& o) {
     ImGui::Separator();
     ImGui::Checkbox(i18n::tr("dialog.m3.exact_passes"), &o.exactPasses);
     ImGui::Checkbox(i18n::tr("dialog.m3.sharpen_team_key"), &o.sharpenTeamKey);
@@ -1372,8 +1410,38 @@ void ExportDialogs::M3Rows(M3Choices& o, bool folderHints) {
     ImGui::Checkbox(i18n::tr("dialog.m3.war3_mod_textures"), &o.war3ModTextures);
     ImGui::TextDisabled("%s", i18n::tr("dialog.m3.war3_mod_hint"));
     ImGui::EndDisabled();
+}
+
+void ExportDialogs::M3Rows(M3Choices& o, bool folderHints) {
+    ImGui::TextUnformatted(i18n::tr("dialog.m3.prompt"));
+    ImGui::RadioButton(i18n::tr("dialog.m3.sc2"), &o.profile, 0);
+    ImGui::SameLine();
+    ImGui::RadioButton(i18n::tr("dialog.m3.heroes"), &o.profile, 1);
+
+    // The MDX popup's checkbox string; its own hint, because a `.m3`
+    // names textures by mod path and they go in a folder of their own.
+    // No format row: both profiles read `.dds`.
+    ImGui::Separator();
+    ImGui::Checkbox(i18n::tr("dialog.mdx.export_textures"), &o.textures);
+    ImGui::BeginDisabled(!o.textures);
+    ImGui::TextDisabled("%s: dds", i18n::tr("dialog.mdx.convert_to"));
+    if (o.madeMaps)
+        TextureSizeRow(o.textureSize);
+    if (o.gameReflections) {
+        ImGui::Checkbox(i18n::tr("dialog.m3.game_reflections"), &o.reflections);
+        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+            ImGui::SetTooltip("%s", i18n::tr("dialog.m3.game_reflections.tip"));
+    }
+    if (folderHints)
+        ImGui::TextDisabled("%s", i18n::tr("dialog.m3.export_hint"));
+    ImGui::EndDisabled();
+
+    if (!o.sampled)
+        M3Warcraft3Rows(o);
     ReduceKeysRow(o.reduceKeys, o.reducePercent);
     ReduceBonesRow(o.reduceBones);
+    if (o.sampled)
+        SampledPhysicsNote(o.bakeable);
     FaceRow(o.faceFile, o.writeFace, nullptr, "dialog.export.face.tip_m3");
     CheckRow(o);
     // D6: a baked clip plays its source's physics, or its keys.
@@ -1494,6 +1562,8 @@ M3ExportOptions ExportDialogs::M3OptionsOf(const M3Choices& o) {
     options.eventObjects = static_cast<EventObjects>(o.eventObjects);
     RememberRows([&](auto&& row) { KeptRows(o, row); });
     options.war3ModTextures = o.war3ModTextures && o.profile == 0;
+    options.maxTextureSize = TextureSizeOf(o.textureSize);
+    options.reflections = o.reflections;
     options.reduceKeysPercent = ReduceKeysPercent(o.reduceKeys, o.reducePercent);
     options.reduceBones = ReduceBonesTier(o.reduceBones);
     if (o.baked > 0) {
@@ -1641,6 +1711,7 @@ void ExportDialogs::OpenCommit(std::filesystem::path archive, CommitGame game) {
     o.mdx.bakePhysics = mdx_.Values().bakePhysics;
     o.mdx.cloths = mdx_.Values().cloths;
     o.mdx.clothDetail = mdx_.Values().clothDetail;
+    o.m3.bakeable = m3_.Values().bakeable;
     o.m3.baked = m3_.Values().baked;
     o.m3.bakedKeys = m3_.Values().bakedKeys;
     o.mdx.reduceBones = mdx_.Values().reduceBones;

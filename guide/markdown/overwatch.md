@@ -47,11 +47,18 @@ What a hero carries plays along with the hero's clip. An object that only some c
 <a id="export"></a>
 ## Exporting
 
-*File* ▸ *Export* writes an Overwatch model as glTF, FBX, OBJ or WEM (`.wem`): the parts that are shown, the skeleton, and every clip, sampled 30 times a second. The game ships no bone names, so each bone is named by its number, in hexadecimal.
+*File* ▸ *Export* writes an Overwatch model as glTF, FBX, OBJ or WEM (`.wem`), or as a Warcraft III or StarCraft II model: the parts that are shown, the skeleton, and every clip, sampled 30 times a second. The game ships no bone names, so each bone is named by its number, in hexadecimal.
 
 - In the exported clips the cloth follows the body. To have it swing there too, turn on the option that bakes physics into the clips. A `.wem` always has it.
 - The materials are written as PBR: the colour map, the normal map, and one map that packs occlusion, roughness and metalness. A `.wem` names the game's own maps instead. Glass becomes a plain tint, and the wet layer over the eyes is left out.
 - A model is written at the size the program draws it, where 60 centimetres stand for one metre of the game. Scale it by 1.667 to get its real size.
+
+A Warcraft III or StarCraft II model is written differently:
+
+- The maps are remade as that game reads them, no larger than *Largest texture*, which starts at 2048. Warcraft III Classic has no PBR: the occlusion darkens its colour map, and a second layer adds what glows.
+- In StarCraft II the materials reflect a small picture of the surroundings the model has in its own game. Turn off *Write its own game's reflections* to leave it out.
+- Cloth and loose parts are simulated, and their motion is always written into the animations.
+- The *Animations* tab picks the clips, and can rename them. It starts with all of them. They are named by number, so give those the game should play a name such as `Stand`, `Walk` or `Attack`.
 
 <a id="limits"></a>
 ## What it does not do yet
@@ -59,7 +66,5 @@ What a hero carries plays along with the hero's clip. An object that only some c
 The models are drawn with a light model of the program's own, which reads the game's textures: colour, normals, roughness, metalness, occlusion and glow. The light is that of one of the game's own maps by day, read from your installation: its sun, which stays beside the camera, and its surroundings. The game's own shaders and its effects are not drawn.
 
 *Edit Model* is greyed for this game's models, and its tooltip says why.
-
-This game's models do not convert to Warcraft III or StarCraft II formats yet.
 
 [Supported Games: every game at a glance](games.md)

@@ -1336,9 +1336,10 @@ TEST_CASE("an export writes the clips its Animations tab keeps, under the names 
     document.clips[kWalk].native.set("variationIndex", i64{1});
     document.clips[kAttack].native.set("animationId", i64{dance});
     document.clips[kDeath].native.set("animationId", i64{1});
-    CHECK(flakes::KindOfClip(document.clips[kStand]) == flakes::ClipKind::Basic);
-    CHECK(flakes::KindOfClip(document.clips[kAttack]) == flakes::ClipKind::Cinematic);
-    CHECK(flakes::KindOfClip(document.clips[kDecayFlesh]) == flakes::ClipKind::Other);
+    const std::vector<flakes::ClipKind> kinds = flakes::ClipKindsOf(document);
+    CHECK(kinds[kStand] == flakes::ClipKind::Basic);
+    CHECK(kinds[kAttack] == flakes::ClipKind::Cinematic);
+    CHECK(kinds[kDecayFlesh] == flakes::ClipKind::Other);
 
     // The tab's names: a variant is numbered among the clips kept.
     const Document clips = flakes::ClipsOf(document);

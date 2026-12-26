@@ -7,10 +7,12 @@
 #include "corn_fit.h"
 #include "corn_flipbook_texture.h"
 
+#include "attachment_points.h"
 #include "color_math.h"
 #include "d3_surface_bake.h"
 #include "export_text.h"
 #include "export_texture_set.h"
+#include "pbr_encode.h"
 #include "sequence_video.h"
 #include "texture_bakes.h"
 #include "texture_codec.h"
@@ -21,6 +23,7 @@
 #include "io/d3/d3_types.h"
 #include "io/file_content_provider.h"
 #include "io/mdx_model_adapter.h"
+#include "io/ow/ow_wem_maps.h"
 #include "io/wem/wem_export.h"
 #include "io/storage/casc_source.h"
 #include "whiteout/flakes/content_provider.h"
@@ -500,36 +503,37 @@ void KeepDeathRigsUp(wem::Document& document, wem::Clip& clip) {
     }
 }
 
-/// Rename Diablo III clips to the StarCraft II vocabulary.
+/// Rename Diablo III and Diablo IV clips to the StarCraft II vocabulary.
 ///
 /// The StarCraft II editor binds behaviour to the LEADING token of a sequence
-/// name ('Stand 01', 'Attack 02'); a clip is renamed for the tag its actor
-/// plays it on (`io::D3ClipIntents`). One no such tag names keeps its own (it
+/// name ('Stand 01', 'Attack 02'); a clip is renamed for what its actor plays
+/// it for (`io::DiabloClipIntents`). One that says nothing keeps its own (it
 /// stays selectable, just not auto-bound), and variants number per target in
 /// encounter order.
-void RestateD3SequenceNames(wem::Document& document, wem::Diagnostics& diagnostics) {
-    if (document.defaultProfile != wem::ProfileId::Diablo3) {
+void RestateDiabloSequenceNames(wem::Document& document, wem::Diagnostics& diagnostics) {
+    if (!io::HasDiabloClips(document)) {
         return;
     }
-    static constexpr const char* kTargets[] = {"", "Stand", "Walk", "Run", "Attack", "Stand Hit", "Death", "Birth"};
-    const std::vector<io::D3ClipIntent> intents = io::D3ClipIntents(document);
+    static constexpr const char* kTargets[] = {"",          "Stand", "Walk",  "Run",   "Attack",
+                                               "Stand Hit", "Death", "Birth", "Spell", "Dead"};
+    const std::vector<io::DiabloClipIntent> intents = io::DiabloClipIntents(document);
     std::map<std::string, int> counts;
     int renamed = 0;
     for (u32 c = 0; c < document.clips.size(); ++c) {
-        if (intents[c] == io::D3ClipIntent::None)
+        if (intents[c] == io::DiabloClipIntent::None)
             continue;
         wem::Clip& clip = document.clips[c];
         const std::string target = kTargets[static_cast<u32>(intents[c])];
         const int n = ++counts[target];
         clip.name = target + (n < 10 ? " 0" : " ") + std::to_string(n);
-        if (intents[c] == io::D3ClipIntent::Death)
+        if (intents[c] == io::DiabloClipIntent::Death)
             KeepDeathRigsUp(document, clip);
         ++renamed;
     }
     if (renamed != 0) {
         diagnostics.info(wem::DiagCode::LossyKindConversion,
                          std::to_string(renamed) +
-                             " clip(s) renamed to the StarCraft II vocabulary by the tag their actor plays them on",
+                             " clip(s) renamed to the StarCraft II vocabulary by what their actor plays them for",
                          wem::ElementRef(wem::ElementKind::Document, 0), wem::ProfileId::Sc2);
     }
 }
@@ -1973,6 +1977,9 @@ M3ExportReport ExportInChain(const M3ExportRequest& request, M3ExportChain& chai
     wemOptions.documentName = subject.modelName;
     // An item's colour is no map of Diablo II's: it goes as a picture.
     wemOptions.composedMedia = wemOptions.recolouredMediaOnly = options.textures;
+    // What the source's own code simulates (Diablo IV's bodies and cloth,
+    // Overwatch's cloth) is no rig StarCraft II could run: it goes in as keys.
+    wemOptions.bakePhysics = true;
     std::map<u32, ::whiteout::textures::Texture> media;
     std::optional<wem::Document> exported =
         ConvertThroughWem(subject, wemOptions, report, options.clips, nullptr, &media);
@@ -2062,7 +2069,13 @@ M3ExportReport ExportInChain(const M3ExportRequest& request, M3ExportChain& chai
         // The dyes before the glow, which multiplies what they coloured.
         BakeD3Dyes(document, subject.provider, baked, report.diagnostics);
         BakeD3Glow(document, subject.provider, baked, report.diagnostics);
-        BakeOverwatchMaps(document, subject.provider, baked, false, report.diagnostics);
+        // A PBR source's surfaces as this profile lights them.
+        if (EncodesPbrSurfaces(document, options.profile))
+            EncodePbrSurfaces(document, subject.provider, options.profile,
+                              {.maxTextureSize = options.maxTextureSize, .reflections = options.reflections}, baked,
+                              report.diagnostics);
+        else
+            BakeOverwatchMaps(document, subject.provider, baked, {}, report.diagnostics);
     }
 
     const u32 teamGlowMask = options.effects && options.textures
@@ -2073,9 +2086,10 @@ M3ExportReport ExportInChain(const M3ExportRequest& request, M3ExportChain& chai
     // twins its channels into the target set with everything else. Diablo III
     // and World of Warcraft clip names take the StarCraft II vocabulary on the
     // way, as do World of Warcraft attachment points.
-    RestateD3SequenceNames(document, report.diagnostics);
+    RestateDiabloSequenceNames(document, report.diagnostics);
     RestateM2SequenceNames(document, report.diagnostics);
     RestateM2AttachmentNames(document, report.diagnostics);
+    RestatePointsForSc2(document, options.standardRefs, restated, report.diagnostics);
     SynthesizeUvRateClips(document);
 
     // A converted PopcornFX effect draws its renderers' textures: in the
@@ -2377,7 +2391,7 @@ M3ExportReport ExportInChain(const M3ExportRequest& request, M3ExportChain& chai
 void RestateClipNamesForM3(wem::Document& document, wem::Diagnostics& diagnostics) {
     if (wem::IsWc3(document.assetSource()))
         RenameSequencesForSc2(document, diagnostics);
-    RestateD3SequenceNames(document, diagnostics);
+    RestateDiabloSequenceNames(document, diagnostics);
     RestateM2SequenceNames(document, diagnostics);
 }
 

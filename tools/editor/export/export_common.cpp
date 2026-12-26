@@ -84,7 +84,12 @@ std::optional<::whiteout::models::wem::Document> ConvertThroughWem(
     std::map<u32, ::whiteout::textures::Texture>* media) {
     io::ProgressOr(subject.progress).Begin(io::ExportStage::Converting);
     std::optional<::whiteout::models::wem::Document> document;
-    const auto convert = [&] { document = ConvertHere(subject, options, report, media); };
+    // What is not kept need not be sampled.
+    io::WemExportOptions picked = options;
+    for (const ClipPick& pick : clips)
+        if (!pick.keep)
+            picked.leftOutClips.push_back(pick.clip);
+    const auto convert = [&] { document = ConvertHere(subject, picked, report, media); };
     if (!subject.onHost) {
         convert();
     } else if (!subject.onHost(convert)) {

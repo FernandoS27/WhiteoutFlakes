@@ -255,6 +255,20 @@ void BuildNodes(std::span<const Node> nodes, wem::Model& model) {
     }
 }
 
+u32 AddPoint(wem::Model& model, std::string name, u32 parent, const Matrix44f& local) {
+    wem::NodeTree& tree = model.nodes;
+    wem::Node node;
+    node.name = std::move(name);
+    node.kind = wem::NodeKind::Attachment;
+    node.resetPayloadForKind();
+    node.parent = parent;
+    node.local = wem::FromMatrix(local);
+    const Matrix44f bind = tree.nodes[parent].poseMatrices[0] * Matrix44f::inverse(wem::ToMatrix(node.local));
+    node.poses.push_back(wem::FromMatrix(bind));
+    node.poseMatrices.push_back(bind);
+    return tree.add(std::move(node));
+}
+
 bool BuildMesh(const Geoset& geoset, std::span<const i32> nodeOf, wem::Model& model, wem::Diagnostics& diagnostics) {
     const usize count = geoset.vertices.size();
     if (count == 0 || (geoset.skin && geoset.skin->influences.size() != count))
@@ -326,8 +340,42 @@ void SetBounds(wem::Model& model, wem::Document& document) {
     document.bounds = model.bounds;
 }
 
-void BuildClips(const renderer::model::IModelSource& source, std::span<const Node> nodes, u32 fps, bool physics,
-                wem::Document& document, wem::Diagnostics& diagnostics) {
+std::vector<usize> ClipOrder(const renderer::model::IModelSource& source) {
+    // The rest first: a reader with no rest of its own opens on the first clip.
+    const usize count = source.GetSequences().size();
+    std::vector<usize> order;
+    const i32 rest = source.RestSequence();
+    if (rest >= 0 && static_cast<usize>(rest) < count)
+        order.push_back(static_cast<usize>(rest));
+    for (usize s = 0; s < count; ++s)
+        if (static_cast<i32>(s) != rest)
+            order.push_back(s);
+    return order;
+}
+
+namespace {
+
+wem::Clip HeadOf(const renderer::model::SequenceInfo& sequence) {
+    wem::Clip clip;
+    clip.name = sequence.name;
+    clip.model = 0;
+    clip.duration = static_cast<f32>(std::max(sequence.endMs - sequence.startMs, 0)) / 1000.0f;
+    clip.looping = !sequence.nonLooping;
+    return clip;
+}
+
+} // namespace
+
+std::vector<wem::Clip> ClipHeads(const renderer::model::IModelSource& source) {
+    const std::vector<renderer::model::SequenceInfo> table = source.GetSequences();
+    std::vector<wem::Clip> out;
+    for (const usize s : ClipOrder(source))
+        out.push_back(HeadOf(table[s]));
+    return out;
+}
+
+void BuildClips(const renderer::model::IModelSource& source, std::span<const Node> nodes, u32 fps,
+                const Sampling& sampling, wem::Document& document, wem::Diagnostics& diagnostics) {
     struct {
         u32 keys = 0;
         f32 worst = 0.0f;
@@ -335,23 +383,20 @@ void BuildClips(const renderer::model::IModelSource& source, std::span<const Nod
     } shear;
     wem::Model& model = document.models.front();
     const std::vector<renderer::model::SequenceInfo> table = source.GetSequences();
-    // The rest first: a reader with no rest of its own opens on the first clip.
-    std::vector<usize> order;
-    const i32 rest = source.RestSequence();
-    if (rest >= 0 && static_cast<usize>(rest) < table.size())
-        order.push_back(static_cast<usize>(rest));
-    for (usize s = 0; s < table.size(); ++s)
-        if (static_cast<i32>(s) != rest)
-            order.push_back(s);
-    for (const usize s : order) {
+    for (const usize s : ClipOrder(source)) {
         const i32 length = std::max(table[s].endMs - table[s].startMs, 0);
+        const u32 at = static_cast<u32>(document.clips.size());
+        if (std::find(sampling.leftOut.begin(), sampling.leftOut.end(), at) != sampling.leftOut.end()) {
+            document.clips.push_back(HeadOf(table[s]));
+            continue;
+        }
         const std::vector<i32> ms = KeyTimesMs(length, fps);
         std::vector<f32> times(ms.size());
         for (usize k = 0; k < ms.size(); ++k)
             times[k] = static_cast<f32>(ms[k]) / 1000.0f;
         const bool loops = !table[s].nonLooping;
 
-        Player player(source, static_cast<i32>(s), table[s], physics);
+        Player player(source, static_cast<i32>(s), table[s], sampling.physics);
         // Whole loops until the cloth has settled into them, unless the pose
         // jumps from the end to the start. The cloth may still swing another
         // way on every other one, so the last keys lead into where the loop
@@ -405,11 +450,7 @@ void BuildClips(const renderer::model::IModelSource& source, std::span<const Nod
             }
         }
 
-        wem::Clip clip;
-        clip.name = table[s].name;
-        clip.model = 0;
-        clip.duration = static_cast<f32>(length) / 1000.0f;
-        clip.looping = loops;
+        wem::Clip clip = HeadOf(table[s]);
         wem::SubTrackContainer container;
         for (usize n = 0; n < nodes.size(); ++n) {
             const wem::Transform& bind = model.nodes.nodes[n].local;

@@ -45,18 +45,18 @@
   "equip.npc": "由部件组成的 NPC 则有{{UI:d4_wardrobe.npc_look}}：游戏为它附带的各种外观。外观按编号列出，因为游戏没有为它们保存名称。",
   "equip.missing": "当游戏数据中没有某个槽位在所选风格下的部件时，面板会在{{UI:d4_wardrobe.missing}}下列出该槽位。取而代之显示的是朴素的身体部件，与游戏中一样。",
 
-  "export.p1": "{{UI:menu.file}} ▸ {{UI:menu.file.export}}把 Diablo IV 模型写成 glTF、FBX、OBJ 或 WEM（<code>.wem</code>）。它写出屏幕上显示的内容：",
+  "export.p1": "{{UI:menu.file}} ▸ {{UI:menu.file.export}}把 Diablo IV 模型写成 glTF、FBX、OBJ 或 WEM（<code>.wem</code>），或写成 Warcraft III 或 StarCraft II 模型。它写出屏幕上显示的内容：",
   "export.pieces": "显示的部件，处于静止姿势。",
   "export.items": "玩家手持或背在背上的物品，以及坐骑的战利品，各自位于自己的节点上。",
   "export.skeleton": "骨架。游戏没有附带骨骼名称，所以每根骨骼以它的编号命名，用十六进制表示。",
   "export.clips": "Actor 播放的每个片段，每秒采样 30 次，静止姿势片段排在最前。",
   "export.p2": "材质按 PBR 写出：颜色贴图、法线贴图，以及一张打包了环境光遮蔽、粗糙度和金属度的贴图。颜料以及皮肤、头发和眼睛的颜色会烘焙进颜色贴图。<code>.wem</code> 则改为指向游戏自己的贴图，并把重新着色的贴图以图片形式保存在旁边的文件夹中。",
+  "export.start": "{{UI:dialog.export.animations}}选项卡用来选择片段，也可以给片段改名。初始选中的是当前架势的移动片段，它们的名称以 <code>AnimKey_</code> 开头。",
   "export.p3": "以下内容不会导出：",
   "export.no.effects": "特效。",
   "export.no.attached": "特效附加的 Actor。",
   "export.no.glow": "身体纹饰的发光。",
-  "export.no.motion": "特效材质中会动的部分，例如滚动、噪波和溶解。",
-  "export.no.layers": "分层材质的上层图层。",
+  "export.no.motion": "特效材质的噪波和溶解，以及它们的大部分运动。以固定速度滚动的图片，在 <code>.wem</code>、Warcraft III 模型和 StarCraft II 模型中仍会滚动。",
 
   "limits.p2": "音效库、地形、场景和世界无法打开。",
   "limits.p3": "有些文件在游戏中是加密的，在游戏附带它们的密钥之前无法读取。程序会提示这一点并跳过它们。"

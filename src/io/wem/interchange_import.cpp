@@ -811,7 +811,7 @@ struct RestatedFiles {
         document.textures.push_back(std::move(ref));
         return static_cast<::whiteout::u32>(document.textures.size() - 1);
     };
-    return RestateOwMaps(document, profile, true, provider, place, diagnostics);
+    return RestateOwMaps(document, profile, {.forWc3 = true}, provider, place, diagnostics);
 #else
     (void)document, (void)profile, (void)provider, (void)diagnostics;
     return 0;

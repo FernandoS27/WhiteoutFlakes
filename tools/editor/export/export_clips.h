@@ -17,20 +17,27 @@ namespace whiteout::flakes {
 
 /// How an export names the clips it writes.
 enum class ClipNaming : u8 {
-    Mdx, ///< Warcraft III's (`cross::CrossM2Sequences`).
+    Mdx, ///< Warcraft III's (`cross::CrossM2Sequences`, `io::CrossDiabloSequenceNames`).
     M3,  ///< StarCraft II's (`RestateClipNamesForM3`).
     Own, ///< As the model names them: glTF and FBX.
 };
 
-/// What a World of Warcraft animation is, by the name Warcraft III's table
-/// gives it.
+/// What an animation is to Warcraft III: World of Warcraft's by the name its
+/// table gives it, Diablo's by its intent (`io::DiabloClipIntents`).
 enum class ClipKind : u8 {
     Basic,     ///< One the games play on their own: Stand, Walk, Attack, Spell, Death...
     Cinematic, ///< Named `Cinematic ...`: for cinematics and triggers.
-    Other,     ///< One the table does not name, which keeps its own.
+    Other,     ///< One nothing names, which keeps its own.
 };
 
-ClipKind KindOfClip(const ::whiteout::models::wem::Clip& clip);
+/// Each of @p document's clips'.
+std::vector<ClipKind> ClipKindsOf(const ::whiteout::models::wem::Document& document);
+
+/// Which of @p clips an export to Warcraft III or StarCraft II starts with:
+/// Diablo IV's movement keys (`AnimKey_*`) in the stance shown, the other
+/// stances', the mounts' and its hundreds of powers being for the user to add;
+/// every clip of any other model.
+std::vector<bool> StartingClips(const ::whiteout::models::wem::Document& clips);
 
 /// Whether the tab lists @p clip: an animation, never a global loop, which
 /// plays under every one.

@@ -451,17 +451,23 @@
 <p>What a hero carries plays along with the hero's clip. An object that only some clips use, such as an emote's prop, shows in those clips alone. Coats, capes and other cloth swing with the movement.</p>
 
 <h2 id="export">Exporting</h2>
-<p><span class="ui">File</span> ▸ <span class="ui">Export</span> writes an Overwatch model as glTF, FBX, OBJ or WEM (<code>.wem</code>): the parts that are shown, the skeleton, and every clip, sampled 30 times a second. The game ships no bone names, so each bone is named by its number, in hexadecimal.</p>
+<p><span class="ui">File</span> ▸ <span class="ui">Export</span> writes an Overwatch model as glTF, FBX, OBJ or WEM (<code>.wem</code>), or as a Warcraft III or StarCraft II model: the parts that are shown, the skeleton, and every clip, sampled 30 times a second. The game ships no bone names, so each bone is named by its number, in hexadecimal.</p>
 <ul>
   <li>In the exported clips the cloth follows the body. To have it swing there too, turn on the option that bakes physics into the clips. A <code>.wem</code> always has it.</li>
   <li>The materials are written as PBR: the colour map, the normal map, and one map that packs occlusion, roughness and metalness. A <code>.wem</code> names the game's own maps instead. Glass becomes a plain tint, and the wet layer over the eyes is left out.</li>
   <li>A model is written at the size the program draws it, where 60 centimetres stand for one metre of the game. Scale it by 1.667 to get its real size.</li>
 </ul>
+<p>A Warcraft III or StarCraft II model is written differently:</p>
+<ul>
+  <li>The maps are remade as that game reads them, no larger than <span class="ui">Largest texture</span>, which starts at 2048. Warcraft III Classic has no PBR: the occlusion darkens its colour map, and a second layer adds what glows.</li>
+  <li>In StarCraft II the materials reflect a small picture of the surroundings the model has in its own game. Turn off <span class="ui">Write its own game&#x27;s reflections</span> to leave it out.</li>
+  <li>Cloth and loose parts are simulated, and their motion is always written into the animations.</li>
+  <li>The <span class="ui">Animations</span> tab picks the clips, and can rename them. It starts with all of them. They are named by number, so give those the game should play a name such as <code>Stand</code>, <code>Walk</code> or <code>Attack</code>.</li>
+</ul>
 
 <h2 id="limits">What it does not do yet</h2>
 <p>The models are drawn with a light model of the program's own, which reads the game's textures: colour, normals, roughness, metalness, occlusion and glow. The light is that of one of the game's own maps by day, read from your installation: its sun, which stays beside the camera, and its surroundings. The game's own shaders and its effects are not drawn.</p>
 <p><span class="ui">Edit Model</span> is greyed for this game's models, and its tooltip says why.</p>
-<p>This game's models do not convert to Warcraft III or StarCraft II formats yet.</p>
 
 <p class="next"><a href="games.html">Supported Games: every game at a glance</a></p>
 

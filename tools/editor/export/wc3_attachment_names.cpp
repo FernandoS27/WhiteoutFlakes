@@ -161,10 +161,14 @@ Wc3TargetVolume Wc3TargetVolumeOf(const models::wem::Model& model) {
                           (std::max)(a.z, b.z) + p.z});
         }
     }
-    Wc3TargetVolume volume;
     if (!any) {
-        return volume;
+        return {};
     }
+    return Wc3TargetVolumeAround(lo, hi);
+}
+
+Wc3TargetVolume Wc3TargetVolumeAround(const Vector3f& lo, const Vector3f& hi) {
+    Wc3TargetVolume volume;
     const Vector3f half{(hi.x - lo.x) * 0.5f, (hi.y - lo.y) * 0.5f, (hi.z - lo.z) * 0.5f};
     volume.center = Vector3f{(lo.x + hi.x) * 0.5f, (lo.y + hi.y) * 0.5f, (lo.z + hi.z) * 0.5f};
     // 1.44 times the half extent in StarCraft II units (1/100 of Warcraft

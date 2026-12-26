@@ -498,7 +498,7 @@
 <p><span class="ui">Effetti</span>, nello stesso gruppo, riproduce ciò che l'attore mostra quando il gioco gli invia un messaggio: quando muore, quando viene evidenziato o quando viene distrutto. Il suo popup elenca ogni messaggio per numero.</p>
 
 <h2 id="export">Esportare</h2>
-<p><span class="ui">File</span> ▸ <span class="ui">Esporta</span> scrive un modello di Diablo IV come glTF, FBX, OBJ o WEM (<code>.wem</code>). Scrive ciò che è sullo schermo:</p>
+<p><span class="ui">File</span> ▸ <span class="ui">Esporta</span> scrive un modello di Diablo IV come glTF, FBX, OBJ o WEM (<code>.wem</code>), oppure come modello di Warcraft III o StarCraft II. Scrive ciò che è sullo schermo:</p>
 <ul>
   <li>I pezzi mostrati, nella loro posa di riposo.</li>
   <li>Ciò che un giocatore impugna o porta sulla schiena, e il trofeo di una cavalcatura, ciascuno su un nodo proprio.</li>
@@ -506,20 +506,25 @@
   <li>Ogni clip che l'attore riproduce, campionata 30 volte al secondo, con la clip di riposo per prima.</li>
 </ul>
 <p>I materiali sono scritti come PBR: la mappa del colore, la mappa delle normali e una mappa che raccoglie occlusione, rugosità e metallicità. I pigmenti e i colori della pelle, dei capelli e degli occhi vengono cotti nella mappa del colore. Un <code>.wem</code> indica invece le mappe del gioco stesso, e tiene quelle ricolorate come immagini in una cartella accanto.</p>
+<p>Un modello di Warcraft III o StarCraft II viene scritto in modo diverso:</p>
+<ul>
+  <li>Le mappe vengono rifatte come le legge quel gioco, senza superare <span class="ui">Texture più grande</span>, che parte da 2048. Warcraft III Classic non ha il PBR: l'occlusione scurisce la sua mappa del colore, e un secondo livello aggiunge ciò che brilla.</li>
+  <li>In StarCraft II i materiali riflettono una piccola immagine dell'ambiente che il modello ha nel suo gioco. Disattiva <span class="ui">Scrivi i riflessi del suo gioco</span> per lasciarla fuori.</li>
+  <li>Il tessuto e le parti libere vengono simulati, e il loro movimento è sempre scritto nelle animazioni.</li>
+  <li>La scheda <span class="ui">Animazioni</span> sceglie le clip e permette di rinominarle. All'inizio sono scelte le clip di movimento della postura mostrata, i cui nomi iniziano con <code>AnimKey_</code>.</li>
+</ul>
 <p>Non vengono esportati:</p>
 <ul>
   <li>Gli effetti.</li>
   <li>Gli attori che gli effetti agganciano.</li>
   <li>Il bagliore di un segno sul corpo.</li>
-  <li>Le parti in movimento dei materiali degli effetti, come lo scorrimento, il rumore e la dissolvenza.</li>
-  <li>I livelli superiori dei materiali a più livelli.</li>
+  <li>Il rumore e la dissolvenza dei materiali degli effetti, e la maggior parte dei loro movimenti. Un'immagine che scorre a velocità costante continua a scorrere in un <code>.wem</code>, in un modello di Warcraft III o in uno di StarCraft II.</li>
 </ul>
 
 <h2 id="limits">Ciò che non fa ancora</h2>
 <p>I banchi di suoni, il terreno, le scene e i mondi non si aprono.</p>
 <p>Alcuni file sono forniti cifrati, e non si possono leggere finché il gioco non ne fornisce la chiave. Il programma lo dice e li salta.</p>
 <p><span class="ui">Modifica modello</span> è in grigio per i modelli di questo gioco, e il suo suggerimento dice perché.</p>
-<p>I modelli di questo gioco non si convertono ancora nei formati di Warcraft III o StarCraft II.</p>
 
 <p class="next"><a href="games.html">Giochi supportati: tutti i giochi a colpo d'occhio</a></p>
 

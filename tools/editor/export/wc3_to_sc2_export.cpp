@@ -10,6 +10,7 @@
 #include "texture_bakes.h"
 #include "texture_codec.h"
 #include "texture_io.h"
+#include "texture_rows.h"
 #include "wc3_attachment_names.h"
 
 #include "renderer/bls/bls_mat_params.h"
@@ -342,29 +343,6 @@ struct SplitSurface {
     /// specular to shape; the whole map when nothing is metal.
     f32 medianRoughness = kOrmFallback[1];
 };
-
-/// @p rows in bands run on the texture workers, `band(index, y0, y1)`, one
-/// index per band and @p bands of them, so a band gathers into its own slot.
-template <typename BandFn>
-void ForRowBands(u32 rows, u32 bands, BandFn&& band) {
-    ::whiteout::interfaces::WorkerPool& pool = TextureWorkers();
-    ::whiteout::utils::JobGroup group;
-    for (u32 b = 0; b < bands; ++b) {
-        const u32 y0 = static_cast<u32>(static_cast<u64>(rows) * b / bands);
-        const u32 y1 = static_cast<u32>(static_cast<u64>(rows) * (b + 1) / bands);
-        group.add(1);
-        pool.submit({[&band, &group, b, y0, y1] {
-            band(b, y0, y1);
-            group.done();
-        }});
-    }
-    group.wait();
-}
-
-/// Enough bands to keep every worker busy as they finish unevenly.
-u32 RowBandsFor(u32 rows) {
-    return std::max(1u, std::min(rows, static_cast<u32>(TextureWorkers().threadCount()) * 4));
-}
 
 /// One pass over the texels gathers everything: the team share, the roughness
 /// medians, and both baked planes.
@@ -1640,14 +1618,10 @@ int RenumberSequences(wem::Document& document) {
     return renamed;
 }
 
-/// The references StarCraft II's gameplay reads that Warcraft III models do not
-/// state (WC3_TO_SC2_COMPLETION_PLAN.md C3.2). Each is a root helper -- a bone
-/// wherever `toM3` meets one -- with the attachment on it: `Ref_Origin` at the
-/// origin (523 of 543 paired models that lack one), `Ref_OverHead` at
-/// `kOverheadRefHeight`, `Vol_Target` around the collision shapes with
-/// `Ref_Target` on it (1,069 of 1,070), and `Ref_Center` at the volume's height
-/// (998 of 1,030).
-void AddStandardRefs(wem::Model& model, Wc3ToSc2Result& result, wem::Diagnostics& diagnostics) {
+} // namespace
+
+void AddStandardRefs(wem::Model& model, const Wc3TargetVolume& volume, f32 overhead,
+                     Wc3ToSc2Result& result, wem::Diagnostics& diagnostics) {
     const auto named = [&model](std::string_view wanted) {
         for (const wem::Node& node : model.nodes.nodes) {
             if (node.kind != wem::NodeKind::Attachment || node.name.size() != wanted.size()) {
@@ -1664,9 +1638,10 @@ void AddStandardRefs(wem::Model& model, Wc3ToSc2Result& result, wem::Diagnostics
         }
         return false;
     };
-    // Pivot-relative like the rest of the import: the rest is the pivot.
-    const auto add = [&model](const std::string& name, wem::NodeKind kind, u32 parent,
-                              const Vector3f& at) {
+    // A Warcraft III model's rest is the pivot; another's has its bind beside it.
+    const bool bound = model.nodes.rig == wem::RigConvention::ExplicitBind;
+    const auto add = [&model, bound](const std::string& name, wem::NodeKind kind, u32 parent,
+                                     const Vector3f& at) {
         wem::Node node;
         node.name = name;
         node.kind = kind;
@@ -1675,7 +1650,16 @@ void AddStandardRefs(wem::Model& model, Wc3ToSc2Result& result, wem::Diagnostics
         node.pivot = at;
         node.local.translation =
             parent == wem::kInvalidNode ? at : Vector3f{0.0f, 0.0f, 0.0f};
-        node.poses.push_back(node.local);
+        if (bound) {
+            Matrix44f bind = Matrix44f::identity();
+            bind.data[3][0] = -at.x;
+            bind.data[3][1] = -at.y;
+            bind.data[3][2] = -at.z;
+            node.poses.push_back(wem::FromMatrix(bind));
+            node.poseMatrices.push_back(bind);
+        } else {
+            node.poses.push_back(node.local);
+        }
         return model.nodes.add(std::move(node));
     };
     const auto point = [&](const std::string& bone, const std::string& attachment,
@@ -1690,10 +1674,9 @@ void AddStandardRefs(wem::Model& model, Wc3ToSc2Result& result, wem::Diagnostics
         added += " Ref_Origin";
     }
     if (!named("Ref_Overhead")) {
-        point("Ref_OverHead", "Ref_Overhead", Vector3f{0.0f, 0.0f, kOverheadRefHeight});
+        point("Ref_OverHead", "Ref_Overhead", Vector3f{0.0f, 0.0f, overhead});
         added += " Ref_Overhead";
     }
-    const Wc3TargetVolume volume = Wc3TargetVolumeOf(model);
     const u32 target = add("Vol_Target", wem::NodeKind::Helper, wem::kInvalidNode, volume.center);
     result.volTargetNode = target;
     result.volTargetScale = volume.scale;
@@ -1707,13 +1690,10 @@ void AddStandardRefs(wem::Model& model, Wc3ToSc2Result& result, wem::Diagnostics
     }
     diagnostics.info(wem::DiagCode::LossyKindConversion,
                      "added StarCraft II's targeting volume" +
-                         std::string(volume.fromCollision ? " around the collision shapes"
-                                                          : " at its default") +
+                         std::string(volume.fromCollision ? " around the model" : " at its default") +
                          (added.empty() ? std::string() : " and" + added),
                      wem::ElementRef(wem::ElementKind::Node, target), wem::ProfileId::Sc2);
 }
-
-} // namespace
 
 std::optional<tx::Texture> WhiteTeamGlow() {
     i32 w = 0;
@@ -1828,7 +1808,8 @@ Wc3ToSc2Result RestateWc3AsSc2(wem::Document& document, io::IContentProvider* pr
     RenameSequencesForSc2(document, diagnostics);
     RenameAttachments(document, diagnostics);
     if (options.standardRefs && !document.models.empty()) {
-        AddStandardRefs(document.models.front(), result, diagnostics);
+        AddStandardRefs(document.models.front(), Wc3TargetVolumeOf(document.models.front()), kOverheadRefHeight, result,
+                        diagnostics);
     }
 
     RestateClassicTextures(document, provider, options, result, diagnostics);
@@ -1839,36 +1820,6 @@ Wc3ToSc2Result RestateWc3AsSc2(wem::Document& document, io::IContentProvider* pr
 }
 
 namespace {
-
-/// Each of @p baked written under @p folder at its document texture's path,
-/// made `.dds` first: a bake is written as a DDS whatever the texture it
-/// stands for was called (the tileset probe stands for a `.blp` replaceable).
-/// How many were written.
-int WriteBakedBeside(wem::Document& document, const std::map<u32, BakedTexture>& baked,
-                     const std::filesystem::path& folder, wem::Diagnostics& diagnostics) {
-    int written = 0;
-    for (const auto& [index, map] : baked) {
-        if (index >= document.textures.size()) {
-            continue;
-        }
-        wem::TextureRef& ref = document.textures[index];
-        const std::size_t dot = ref.path.find_last_of('.');
-        const std::size_t slash = ref.path.find_last_of("/\\");
-        const std::string stem =
-            dot != std::string::npos && (slash == std::string::npos || dot > slash) ? ref.path.substr(0, dot) : ref.path;
-        if (ref.path != stem + ".dds") {
-            ref.path = stem + ".dds";
-            ref.key = wem::TexturePath{ref.path};
-        }
-        const EncodedTexture made = EncodeBaked(map);
-        if (!made || !WriteFileCreatingDirs(folder / io::FsPathFromUtf8(ref.path), made.bytes)) {
-            diagnostics.warn(wem::DiagCode::Unspecified, "the baked map '" + ref.path + "' was not written");
-            continue;
-        }
-        ++written;
-    }
-    return written;
-}
 
 /// @p baked with each map the bake restated in place, at one of the @p shared
 /// textures the other game's set reads too, moved to an entry and a file of

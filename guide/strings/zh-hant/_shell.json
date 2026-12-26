@@ -60,7 +60,10 @@
   "game.h.limits": "目前還不能做的事",
   "game.limits.maps": "地圖與地形無法開啟。",
   "game.limits.edit": "對這個遊戲的模型，{{UI:ribbon.edit}}會呈灰色，工具提示會說明原因。",
-  "game.limits.convert": "這個遊戲的模型目前還無法轉換為 Warcraft III 或 StarCraft II 的格式。",
+  "game.export.other": "寫成 Warcraft III 或 StarCraft II 模型時有所不同：",
+  "game.export.maps": "貼圖會依那個遊戲的讀取方式重新製作，大小不超過{{UI:dialog.export.texture_size}}，一開始是 2048。Warcraft III Classic 沒有 PBR：環境光遮蔽會壓暗顏色貼圖，發光的部分由第二個圖層疊加上去。",
+  "game.export.reflections": "在 StarCraft II 中，材質會反射一張小圖，內容是模型在自己遊戲裡的周圍環境。關閉{{UI:dialog.m3.game_reflections}}就不會寫出它。",
+  "game.export.physics": "布料與鬆動部件會經過模擬，它們的動作一定會寫進動畫。",
   "game.up": "支援的遊戲：所有遊戲一覽",
 
   "_sep": "What a page puts between two names in a table cell, and after a tooltip it quotes whole: a language's own marks.",

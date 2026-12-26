@@ -37,6 +37,7 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace whiteout::flakes::io {
 
@@ -60,9 +61,14 @@ struct WemExportOptions {
     /// cannot read them stays theirs.
     bool recolouredMediaOnly = false;
 
-    /// Overwatch only, whose cloth no document holds: its simulation goes into
-    /// the clips. Off, it follows the bones that hold it.
+    /// Diablo IV and Overwatch only, whose bodies and cloth no document holds:
+    /// their simulation goes into the clips. Off, they follow the bones that
+    /// hold them.
     bool bakePhysics = false;
+
+    /// The same two only, whose clips are sampled one by one: those the caller
+    /// will drop, by document clip. They come without keys.
+    std::vector<u32> leftOutClips;
 
     /// Diablo III only: which look's materials are written. Empty means the
     /// look the actor is currently wearing, which is what the user is looking
@@ -186,6 +192,16 @@ struct LodReport {
 /// when it cannot be, with the reason in @p report.
 using LodSimplifier = std::function<bool(const wem::Mesh& lod0, u32 targetTriangles,
                                          bool lockBorders, wem::Mesh& out, LodReport& report)>;
+
+/// The native entries of a Diablo IV and an Overwatch hardpoint's node: its
+/// hash, and its GUID's own number.
+inline constexpr const char* kD4HardpointKey = "d4Hardpoint";
+inline constexpr const char* kOwHardpointKey = "owHardpoint";
+
+/// The clips `ExportModelToWem` makes of a live Diablo IV or Overwatch @p source,
+/// named, without their keys: what an export's clip list shows. Nothing for
+/// another game's.
+std::vector<::whiteout::models::wem::Clip> LiveClipHeads(const renderer::model::IModelSource& source);
 
 /// The native text that carries an export's own name for a clip (the export
 /// dialog's Animations tab) past the renames the export makes on the way out:
@@ -354,25 +370,31 @@ WemStagingResult PrepareWemExport(const wem::Document& document, wem::ProfileId 
 MdxExportResult ConvertWemToMdx(const wem::Document& document,
                                 const MdxExportOptions& options = {});
 
-/// What a Diablo III clip does, by the tag its actor's core map plays it on.
-enum class D3ClipIntent : u8 { None, Stand, Walk, Run, Attack, StandHit, Death, Birth };
+/// What a Diablo III or Diablo IV clip does.
+enum class DiabloClipIntent : u8 { None, Stand, Walk, Run, Attack, StandHit, Death, Birth, Spell, Dead };
 
-/// @brief Each clip's intent, by @p document's root anim sets.
+/// @brief Each clip's intent.
 ///
-/// A clip a tag of `g_ActorAnimTagNames` names (`NEUTRAL` 0x11000, `WALK`
+/// Diablo IV's by the power it plays under, which is its name
+/// (`D4ClipIntentOf`). Diablo III's by @p document's root anim sets, by the tag
+/// its actor's core map plays it on: a clip a tag of `g_ActorAnimTagNames` names (`NEUTRAL` 0x11000, `WALK`
 /// 0x11070, ...) has that tag's intent, as do the permutations imported beside
 /// it; a non-looping clip whose name has the word `spawn` is a Birth. Every
 /// other clip has none, whatever its name says: Hope's `bound_idle_01` is a
 /// scripted tag's, not her stand.
-std::vector<D3ClipIntent> D3ClipIntents(const wem::Document& document);
+std::vector<DiabloClipIntent> DiabloClipIntents(const wem::Document& document);
 
-/// @brief Diablo III clips named as Warcraft III plays them.
+/// @brief Diablo III and Diablo IV clips named as Warcraft III plays them.
 ///
 /// Warcraft III picks a sequence by the leading words of its name (`Stand`,
-/// `Walk`, `Attack`). A clip with a `D3ClipIntent` is named for it, the second
+/// `Walk`, `Attack`). A clip with a `DiabloClipIntent` is named for it, the second
 /// and later of one name spelt `Stand - 1`, as the `.m2` crossing spells them;
 /// every other clip keeps its own. Nothing for another game.
-void CrossD3SequenceNames(wem::Document& document, wem::Diagnostics& out);
+void CrossDiabloSequenceNames(wem::Document& document, wem::Diagnostics& out);
+
+/// Whether @p document's clips are Diablo's, by its game or, Diablo IV's being
+/// Generic, by the names of their powers.
+bool HasDiabloClips(const wem::Document& document);
 
 // ============================================================================
 // StarCraft II

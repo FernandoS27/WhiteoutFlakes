@@ -40,6 +40,10 @@ struct Node {
 /// @brief @p nodes as @p model's tree, bound where they rest.
 void BuildNodes(std::span<const Node> nodes, ::whiteout::models::wem::Model& model);
 
+/// @brief A point on node @p parent of @p model, a tree BuildNodes made, at
+///        @p local in the node's space; after every node there is. Its index.
+u32 AddPoint(::whiteout::models::wem::Model& model, std::string name, u32 parent, const Matrix44f& local);
+
 struct Vertex {
     Vector3f position;
     Vector3f normal;
@@ -68,12 +72,28 @@ bool BuildMesh(const Geoset& geoset, std::span<const i32> nodeOf, ::whiteout::mo
 /// @brief The box of @p model and @p document around its meshes.
 void SetBounds(::whiteout::models::wem::Model& model, ::whiteout::models::wem::Document& document);
 
-/// @brief A clip per sequence of @p source, its rest first, sampled at @p fps
+/// @brief The sequences of @p source as BuildClips makes clips of them: its
+///        rest first, then the rest of them in their own order.
+std::vector<usize> ClipOrder(const renderer::model::IModelSource& source);
+
+/// @brief The clips BuildClips makes of @p source, their names and lengths alone.
+std::vector<::whiteout::models::wem::Clip> ClipHeads(const renderer::model::IModelSource& source);
+
+/// What BuildClips samples.
+struct Sampling {
+    /// Run the source's own pose stages (its bodies and cloth) over each clip,
+    /// a looping one once through first.
+    bool physics = false;
+    /// Clips, by their place in ClipOrder, the caller will drop: made empty,
+    /// which leaves the others where they are.
+    std::span<const u32> leftOut;
+};
+
+/// @brief A clip per sequence of @p source in ClipOrder, sampled at @p fps
 ///        from the pose @p source evaluates onto @p document's first model,
-///        which has @p nodes. @p physics runs @p source's own pose stages over
-///        it, a looping clip once through first.
-void BuildClips(const renderer::model::IModelSource& source, std::span<const Node> nodes, u32 fps, bool physics,
-                ::whiteout::models::wem::Document& document,
+///        which has @p nodes.
+void BuildClips(const renderer::model::IModelSource& source, std::span<const Node> nodes, u32 fps,
+                const Sampling& sampling, ::whiteout::models::wem::Document& document,
                 ::whiteout::models::wem::Diagnostics& diagnostics);
 
 } // namespace whiteout::flakes::io::adapter_export

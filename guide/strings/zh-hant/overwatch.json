@@ -22,9 +22,10 @@
   "anim.p2": "列在{{UI:toolbar.ow_clips.partial}}下的片段只移動身體的一部分。列在{{UI:toolbar.ow_clips.additive}}下的片段是疊加到姿勢上的動作。兩者都在靜止姿勢片段之上播放。",
   "anim.p3": "英雄攜帶的物品會隨英雄的片段一起播放。只有某些片段才用到的物品，例如表情動作的道具，只在那些片段中顯示。大衣、披風與其他布料會隨動作擺動。",
   "parts.p1": "功能區{{UI:ribbon.group.look}}群組中的{{UI:toolbar.d2r_parts}}會開啟一個快顯視窗，用來顯示或隱藏模型的部件。{{UI:toolbar.ow_parts.carried}}列出它攜帶的物品。{{UI:toolbar.ow_parts.groups}}列出它自身網格的部件（有多個部件時）。它們沒有名稱，因此依編號列出。有些部件會互相取代，例如戴帽子時的頭髮和不戴帽子時的頭髮，模型一開始不用的那些會隱藏。只有當模型有內容可列時，才會出現這個按鈕。",
-  "export.p1": "{{UI:menu.file}} ▸ {{UI:menu.file.export}}會把 Overwatch 模型寫成 glTF、FBX、OBJ 或 WEM（<code>.wem</code>）：顯示的部件、骨架，以及每個片段，每秒取樣 30 次。遊戲沒有附帶骨骼名稱，所以每根骨骼以它的編號命名，以十六進位表示。",
+  "export.p1": "{{UI:menu.file}} ▸ {{UI:menu.file.export}}會把 Overwatch 模型寫成 glTF、FBX、OBJ 或 WEM（<code>.wem</code>），或寫成 Warcraft III 或 StarCraft II 模型：顯示的部件、骨架，以及每個片段，每秒取樣 30 次。遊戲沒有附帶骨骼名稱，所以每根骨骼以它的編號命名，以十六進位表示。",
   "export.p2": "在匯出的片段中，布料會跟著身體。要讓它在那裡也擺動，請開啟把物理烘焙進片段的選項。<code>.wem</code> 一定會包含它。",
   "export.p3": "材質以 PBR 寫出：顏色貼圖、法線貼圖，以及一張打包了環境光遮蔽、粗糙度與金屬度的貼圖。<code>.wem</code> 則改為指向遊戲自己的貼圖。玻璃會變成單純的色調，眼睛表面的濕潤層不會寫出。",
   "export.p4": "模型以程式繪製它的大小寫出，遊戲中的 1 公尺寫成 60 公分。把它放大到 1.667 倍，就得到真實大小。",
+  "export.start": "{{UI:dialog.export.animations}}分頁用來選擇片段，也可以為片段改名。一開始會全部選取。它們以編號命名，所以請為要讓遊戲播放的片段取 <code>Stand</code>、<code>Walk</code> 或 <code>Attack</code> 這樣的名稱。",
   "limits.p1": "模型以程式自己的光照模型繪製，它讀取遊戲的貼圖：顏色、法線、粗糙度、金屬度、遮蔽與發光。光線取自遊戲中一張白天的地圖，從你安裝的遊戲讀取：它的太陽（始終在攝影機旁邊）和周圍的環境。遊戲本身的著色器與特效不會繪製。"
 }

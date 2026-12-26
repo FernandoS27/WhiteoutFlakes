@@ -1864,6 +1864,7 @@ add_library(WhiteoutFlakesLib STATIC
     src/io/wem/interchange_import.cpp
     src/io/wem/reference_paths.cpp
     src/io/wem/adapter_wem_export.cpp
+    src/io/wem/uv_raster.cpp
     src/public_api/renderer_api.cpp
 )
 
@@ -2037,6 +2038,7 @@ if(WDX_ENABLE_D4)
         src/io/d4/d4_asset_cache.cpp
         src/io/d4/d4_effect_resolver.cpp
         src/io/d4/d4_model_adapter.cpp
+        src/io/d4/d4_names.cpp
         src/io/d4/d4_particle_adapter.cpp
         src/io/d4/d4_player.cpp
         src/io/d4/d4_texture.cpp
@@ -2491,6 +2493,12 @@ add_library(WhiteoutFlakesConvert STATIC
     # The texture bakes more than one converter runs, and the effect-card unwrap.
     tools/editor/export/d3_surface_bake.cpp
     tools/editor/export/texture_bakes.cpp
+    # A PBR material (Diablo IV's, Overwatch's, a .glb's) as the target game's own.
+    tools/editor/export/pbr_encode.cpp
+    tools/editor/export/pbr_surface.cpp
+    tools/editor/export/reflection_cube.cpp
+    tools/editor/export/source_game.cpp
+    tools/editor/export/attachment_points.cpp
     tools/editor/export/card_atlas.cpp
     tools/editor/export/effect_card_bake.cpp
     tools/editor/export/multitex_particle_bake.cpp

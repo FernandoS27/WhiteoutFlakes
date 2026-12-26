@@ -60,7 +60,10 @@
   "game.h.limits": "아직 하지 않는 일",
   "game.limits.maps": "맵과 지형은 열리지 않습니다.",
   "game.limits.edit": "이 게임의 모델에서는 {{UI:ribbon.edit}} 버튼이 회색으로 비활성화되며, 툴팁이 그 이유를 알려 줍니다.",
-  "game.limits.convert": "이 게임의 모델은 아직 Warcraft III나 StarCraft II 형식으로 변환되지 않습니다.",
+  "game.export.other": "Warcraft III나 StarCraft II 모델은 다르게 씁니다.",
+  "game.export.maps": "맵은 그 게임이 읽는 형태로 다시 만들어지며, 크기는 {{UI:dialog.export.texture_size}} 값을 넘지 않습니다. 처음 값은 2048입니다. Warcraft III Classic에는 PBR이 없으므로, 오클루전으로 색상 맵을 어둡게 하고 빛나는 부분은 두 번째 레이어로 더합니다.",
+  "game.export.reflections": "StarCraft II에서는 모델이 원래 게임에서 놓인 주변을 담은 작은 그림이 머티리얼에 비칩니다. 빼려면 {{UI:dialog.m3.game_reflections}} 옵션을 끕니다.",
+  "game.export.physics": "천과 흔들리는 부분은 시뮬레이션하며, 그 움직임은 항상 애니메이션에 기록됩니다.",
   "game.up": "지원하는 게임: 모든 게임 한눈에 보기",
 
   "_sep": "What a page puts between two names in a table cell, and after a tooltip it quotes whole: a language's own marks.",

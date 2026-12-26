@@ -451,17 +451,23 @@
 <p>Ciò che un eroe porta si riproduce insieme alla clip dell'eroe. Un oggetto che solo alcune clip usano, come l'oggetto di scena di un'emote, appare solo in quelle clip. Cappotti, mantelli e altri tessuti oscillano con il movimento.</p>
 
 <h2 id="export">Esportare</h2>
-<p><span class="ui">File</span> ▸ <span class="ui">Esporta</span> scrive un modello di Overwatch come glTF, FBX, OBJ o WEM (<code>.wem</code>): le parti mostrate, lo scheletro e ogni clip, campionata 30 volte al secondo. Il gioco non fornisce i nomi delle ossa, quindi ogni osso prende il nome dal suo numero, in esadecimale.</p>
+<p><span class="ui">File</span> ▸ <span class="ui">Esporta</span> scrive un modello di Overwatch come glTF, FBX, OBJ o WEM (<code>.wem</code>), oppure come modello di Warcraft III o StarCraft II: le parti mostrate, lo scheletro e ogni clip, campionata 30 volte al secondo. Il gioco non fornisce i nomi delle ossa, quindi ogni osso prende il nome dal suo numero, in esadecimale.</p>
 <ul>
   <li>Nelle clip esportate il tessuto segue il corpo. Perché oscilli anche lì, attiva l'opzione che esegue il bake della fisica nelle clip. Un <code>.wem</code> lo contiene sempre.</li>
   <li>I materiali sono scritti come PBR: la mappa del colore, la mappa delle normali e una mappa che raccoglie occlusione, rugosità e metallicità. Un <code>.wem</code> indica invece le mappe del gioco stesso. Il vetro diventa una semplice tinta, e lo strato umido sugli occhi viene lasciato fuori.</li>
   <li>Un modello viene scritto alla dimensione in cui il programma lo disegna, dove 60 centimetri valgono un metro del gioco. Scalalo di 1,667 per ottenere la sua dimensione reale.</li>
 </ul>
+<p>Un modello di Warcraft III o StarCraft II viene scritto in modo diverso:</p>
+<ul>
+  <li>Le mappe vengono rifatte come le legge quel gioco, senza superare <span class="ui">Texture più grande</span>, che parte da 2048. Warcraft III Classic non ha il PBR: l'occlusione scurisce la sua mappa del colore, e un secondo livello aggiunge ciò che brilla.</li>
+  <li>In StarCraft II i materiali riflettono una piccola immagine dell'ambiente che il modello ha nel suo gioco. Disattiva <span class="ui">Scrivi i riflessi del suo gioco</span> per lasciarla fuori.</li>
+  <li>Il tessuto e le parti libere vengono simulati, e il loro movimento è sempre scritto nelle animazioni.</li>
+  <li>La scheda <span class="ui">Animazioni</span> sceglie le clip e permette di rinominarle. All'inizio sono scelte tutte. Hanno un numero come nome, quindi dai a quelle che il gioco deve riprodurre un nome come <code>Stand</code>, <code>Walk</code> o <code>Attack</code>.</li>
+</ul>
 
 <h2 id="limits">Ciò che non fa ancora</h2>
 <p>I modelli sono disegnati con un modello di illuminazione proprio del programma, che legge le texture del gioco: colore, normali, ruvidità, metallicità, occlusione e bagliore. La luce è quella di una mappa del gioco di giorno, letta dalla tua installazione: il suo sole, che resta accanto alla telecamera, e ciò che la circonda. Gli shader propri del gioco e i suoi effetti non vengono disegnati.</p>
 <p><span class="ui">Modifica modello</span> è in grigio per i modelli di questo gioco, e il suo suggerimento dice perché.</p>
-<p>I modelli di questo gioco non si convertono ancora nei formati di Warcraft III o StarCraft II.</p>
 
 <p class="next"><a href="games.html">Giochi supportati: tutti i giochi a colpo d'occhio</a></p>
 

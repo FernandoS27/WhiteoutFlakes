@@ -83,6 +83,11 @@ struct ClipPick {
     std::string name;
 };
 
+/// The key reduction a sampled model's export starts with, in percent
+/// (`ModelExportService::Start`): a key a frame a bone, most of them on the line
+/// between their neighbours.
+inline constexpr f32 kSampledKeyReduction = 0.1f;
+
 /// Through WEM into Warcraft III (`--export-mdx`).
 struct MdxExportOptions {
     ::whiteout::models::wem::ProfileId profile = ::whiteout::models::wem::ProfileId::Wc3Reforged;
@@ -93,6 +98,9 @@ struct MdxExportOptions {
     /// Editor's import folder. The files land under it beside the model too.
     /// The game's own textures are not written, and keep their names.
     std::string texturePrefix;
+    /// The longest side of a map made from a metallic-roughness material's own
+    /// (`EncodePbrSurfaces`): Diablo IV's and Overwatch's are up to 4096.
+    u32 maxTextureSize = 2048;
     EffectCardBake effectCards = EffectCardBake::Flipbook;
     FlipbookRate flipbookRate = FlipbookRate::Medium;
     BakeQuality bakeQuality = BakeQuality::High;
@@ -149,6 +157,7 @@ struct MdxExportOptions {
         v.field("profile", profile);
         v.field("textures", textures);
         v.field("texturePrefix", texturePrefix);
+        v.field("maxTextureSize", maxTextureSize);
         v.field("effectCards", effectCards);
         v.field("flipbookRate", flipbookRate);
         v.field("bakeQuality", bakeQuality);
@@ -165,11 +174,17 @@ struct MdxExportOptions {
     }
 };
 
-/// Through WEM into StarCraft II (`--export-m3`). The last five matter only for
-/// a Warcraft III source (WC3_SD_MATERIAL_TO_SC2_DESIGN.md §5).
+/// Through WEM into StarCraft II (`--export-m3`). Those from `exactPasses` to
+/// `standardRefs` matter mostly for a Warcraft III source
+/// (WC3_SD_MATERIAL_TO_SC2_DESIGN.md §5).
 struct M3ExportOptions {
     ::whiteout::models::wem::ProfileId profile = ::whiteout::models::wem::ProfileId::Sc2;
     bool textures = true;
+    /// As `MdxExportOptions::maxTextureSize`.
+    u32 maxTextureSize = 2048;
+    /// A Diablo IV or Overwatch model's materials reflect their own game's cube,
+    /// written beside the model.
+    bool reflections = true;
     /// A composite section for every approximate pass fold.
     bool exactPasses = false;
     /// Bake keyed alpha binary over a team plate.
@@ -209,6 +224,8 @@ struct M3ExportOptions {
     void reflect(V& v) {
         v.field("profile", profile);
         v.field("textures", textures);
+        v.field("maxTextureSize", maxTextureSize);
+        v.field("reflections", reflections);
         v.field("exactPasses", exactPasses);
         v.field("sharpenTeamKey", sharpenTeamKey);
         v.field("war3ModTextures", war3ModTextures);

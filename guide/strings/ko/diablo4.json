@@ -45,18 +45,18 @@
   "equip.npc": "부품으로 만든 NPC에는 대신 {{UI:d4_wardrobe.npc_look}}이 있습니다. 게임이 그 NPC용으로 제공하는 외형이며, 게임이 외형의 이름을 저장하지 않으므로 번호로 표시됩니다.",
   "equip.missing": "고른 스타일에서 어떤 슬롯의 부품이 게임 데이터에 없으면, 패널은 그 슬롯을 {{UI:d4_wardrobe.missing}} 아래에 나열합니다. 게임에서처럼 대신 기본 몸 부품이 보입니다.",
 
-  "export.p1": "{{UI:menu.file}} ▸ {{UI:menu.file.export}}는 Diablo IV 모델을 glTF, FBX, OBJ, WEM(<code>.wem</code>)으로 씁니다. 화면에 보이는 것을 씁니다.",
+  "export.p1": "{{UI:menu.file}} ▸ {{UI:menu.file.export}}는 Diablo IV 모델을 glTF, FBX, OBJ, WEM(<code>.wem</code>)으로, 또는 Warcraft III나 StarCraft II 모델로 씁니다. 화면에 보이는 것을 씁니다.",
   "export.pieces": "보이는 부품. 기본 포즈로 씁니다.",
   "export.items": "플레이어가 손에 들거나 등에 멘 것과 탈것의 전리품. 각각 자기 노드에 붙습니다.",
   "export.skeleton": "스켈레톤. 게임에 본 이름이 들어 있지 않으므로, 각 본의 이름은 16진수로 쓴 번호입니다.",
   "export.clips": "액터가 재생하는 모든 클립. 초당 30번 샘플링하며, 기본 포즈 클립이 맨 앞에 옵니다.",
   "export.p2": "머티리얼은 PBR로 씁니다. 색상 맵, 노멀 맵, 그리고 오클루전, 러프니스, 메탈니스를 하나로 묶은 맵입니다. 염료와 피부, 머리카락, 눈의 색은 색상 맵에 구워 넣습니다. <code>.wem</code>은 대신 게임 자체의 맵을 가리키며, 색을 바꾼 맵은 옆 폴더에 그림으로 넣습니다.",
+  "export.start": "{{UI:dialog.export.animations}} 탭에서 클립을 고르고 이름을 바꿀 수 있습니다. 처음에는 표시된 대기 자세의 이동 클립이 선택되어 있으며, 이름이 <code>AnimKey_</code>로 시작합니다.",
   "export.p3": "다음은 내보내지 않습니다.",
   "export.no.effects": "효과.",
   "export.no.attached": "효과가 붙이는 액터.",
   "export.no.glow": "몸 문양의 빛.",
-  "export.no.motion": "효과 머티리얼의 움직이는 부분(스크롤, 노이즈, 디졸브 등).",
-  "export.no.layers": "레이어 머티리얼의 위쪽 레이어.",
+  "export.no.motion": "효과 머티리얼의 노이즈와 디졸브, 그리고 움직임 대부분. 일정한 속도로 스크롤되는 그림은 <code>.wem</code>, Warcraft III 모델, StarCraft II 모델에서도 스크롤됩니다.",
 
   "limits.p2": "사운드 뱅크, 지형, 장면, 월드는 열리지 않습니다.",
   "limits.p3": "게임이 암호화해서 넣은 파일은 그 키가 게임에 들어올 때까지 읽을 수 없습니다. 프로그램은 그렇다고 알리고 그 파일을 건너뜁니다."

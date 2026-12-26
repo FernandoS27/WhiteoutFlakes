@@ -89,7 +89,7 @@ What an actor shows when it is created plays when it opens: particles, trails, r
 <a id="export"></a>
 ## Exporting
 
-*File* ▸ *Export* writes a Diablo IV model as glTF, FBX, OBJ or WEM (`.wem`). It writes what is on screen:
+*File* ▸ *Export* writes a Diablo IV model as glTF, FBX, OBJ or WEM (`.wem`), or as a Warcraft III or StarCraft II model. It writes what is on screen:
 
 - The pieces shown, at their rest pose.
 - What a player holds or wears on the back, and a mount's trophy, each on a node of its own.
@@ -98,13 +98,19 @@ What an actor shows when it is created plays when it opens: particles, trails, r
 
 The materials are written as PBR: the colour map, the normal map, and one map that packs occlusion, roughness and metalness. The pigments and the colours of the skin, the hair and the eyes are baked into the colour map. A `.wem` names the game's own maps instead, and keeps the recoloured ones as pictures in a folder beside it.
 
+A Warcraft III or StarCraft II model is written differently:
+
+- The maps are remade as that game reads them, no larger than *Largest texture*, which starts at 2048. Warcraft III Classic has no PBR: the occlusion darkens its colour map, and a second layer adds what glows.
+- In StarCraft II the materials reflect a small picture of the surroundings the model has in its own game. Turn off *Write its own game's reflections* to leave it out.
+- Cloth and loose parts are simulated, and their motion is always written into the animations.
+- The *Animations* tab picks the clips, and can rename them. It starts with the movement clips of the stance shown, whose names begin with `AnimKey_`.
+
 These are not exported:
 
 - The effects.
 - The actors that effects attach.
 - The glow of a body marking.
-- The moving parts of effect materials, such as scrolling, noise and dissolve.
-- The upper layers of layered materials.
+- The noise and dissolve of effect materials, and most of their movement. A picture that scrolls at a steady speed still scrolls in a `.wem`, a Warcraft III model or a StarCraft II model.
 
 <a id="limits"></a>
 ## What it does not do yet
@@ -114,7 +120,5 @@ Sound banks, terrain, scenes and worlds do not open.
 Some files ship encrypted, and cannot be read until the game ships their key. The program says so and skips them.
 
 *Edit Model* is greyed for this game's models, and its tooltip says why.
-
-This game's models do not convert to Warcraft III or StarCraft II formats yet.
 
 [Supported Games: every game at a glance](games.md)

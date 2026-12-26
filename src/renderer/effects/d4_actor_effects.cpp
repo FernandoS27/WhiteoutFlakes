@@ -253,19 +253,8 @@ private:
             hp = Matrix44f::identity();
         }
     }
-    /// An attached particle's, light's or actor's (`sub_140B93F30`): the
-    /// same, but on a gizmo of type 23 or 48 (barrels, sacks, urns) the
-    /// lookup is loose with `HP_chest`: an empty link or one the model lacks
-    /// takes `HP_chest`, and the origin only when that is missing too.
     void AttachHardpointOf(const D4EffectSpawn& s, i32& node, Matrix44f& hp) const {
-        const i32 gizmo = o_.adapter_->GizmoType();
-        if (gizmo != 23 && gizmo != 48)
-            return HardpointOf(s, node, hp);
-        if (!(s.link != 0 && o_.adapter_->Hardpoint(s.link, node, hp)) &&
-            !o_.adapter_->Hardpoint(io::kD4HardpointChest, node, hp)) {
-            node = -1;
-            hp = Matrix44f::identity();
-        }
+        o_.adapter_->AttachPoint(s.link, node, hp);
     }
     u32 StartLight(const D4EffectSpawn& s) {
         auto desc = o_.adapter_->LightDesc(s.event->sno);

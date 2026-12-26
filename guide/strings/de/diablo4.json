@@ -45,18 +45,18 @@
   "equip.npc": "Ein NPC aus Teilen hat stattdessen {{UI:d4_wardrobe.npc_look}}: die Erscheinungsformen, die das Spiel für ihn mitliefert. Sie sind nummeriert, weil das Spiel keine Namen für sie speichert.",
   "equip.missing": "Wenn die Spieldaten für einen Slot im gewählten Stil kein Teil haben, listet das Panel den Slot unter {{UI:d4_wardrobe.missing}} auf. Stattdessen erscheint das schlichte Körperteil, wie im Spiel.",
 
-  "export.p1": "{{UI:menu.file}} ▸ {{UI:menu.file.export}} schreibt ein Modell aus Diablo IV als glTF, FBX, OBJ oder WEM (<code>.wem</code>). Es schreibt, was auf dem Bildschirm zu sehen ist:",
+  "export.p1": "{{UI:menu.file}} ▸ {{UI:menu.file.export}} schreibt ein Modell aus Diablo IV als glTF, FBX, OBJ oder WEM (<code>.wem</code>) oder als Modell für Warcraft III oder StarCraft II. Es schreibt, was auf dem Bildschirm zu sehen ist:",
   "export.pieces": "Die gezeigten Teile, in ihrer Ruhehaltung.",
   "export.items": "Was ein Spieler in der Hand oder auf dem Rücken trägt, und die Trophäe eines Reittiers, jedes an einem eigenen Knoten.",
   "export.skeleton": "Das Skelett. Das Spiel liefert keine Knochennamen mit, deshalb ist jeder Knochen nach seiner Nummer benannt, hexadezimal.",
   "export.clips": "Jeder Clip, den der Actor abspielt, 30-mal pro Sekunde abgetastet, sein Clip für die Ruhehaltung zuerst.",
   "export.p2": "Die Materialien werden als PBR geschrieben: die Farb-Map, die Normal-Map und eine Map, die Okklusion, Rauheit und Metallizität bündelt. Die Pigmente und die Farben von Haut, Haaren und Augen werden in die Farb-Map gebacken. Eine <code>.wem</code> nennt stattdessen die eigenen Maps des Spiels und legt die umgefärbten als Bilder in einen Ordner daneben.",
+  "export.start": "Der Tab {{UI:dialog.export.animations}} wählt die Clips aus und kann sie umbenennen. Am Anfang sind die Bewegungsclips der gezeigten Kampfstellung gewählt, deren Namen mit <code>AnimKey_</code> beginnen.",
   "export.p3": "Nicht exportiert werden:",
   "export.no.effects": "Die Effekte.",
   "export.no.attached": "Die Actors, die Effekte anhängen.",
   "export.no.glow": "Das Leuchten einer Körperzeichnung.",
-  "export.no.motion": "Die bewegten Teile von Effektmaterialien, etwa Verschieben, Rauschen und Auflösen.",
-  "export.no.layers": "Die oberen Schichten mehrschichtiger Materialien.",
+  "export.no.motion": "Das Rauschen und Auflösen von Effektmaterialien und die meisten ihrer Bewegungen. Ein Bild, das sich mit gleichbleibender Geschwindigkeit verschiebt, tut das auch in einer <code>.wem</code> und in einem Modell für Warcraft III oder StarCraft II.",
 
   "limits.p2": "Soundbanks, Gelände, Szenen und Welten lassen sich nicht öffnen.",
   "limits.p3": "Manche Dateien liefert das Spiel verschlüsselt aus, und sie lassen sich erst lesen, wenn das Spiel ihren Schlüssel mitliefert. Das Programm sagt das und überspringt sie."

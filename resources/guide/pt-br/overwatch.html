@@ -451,17 +451,23 @@
 <p>O que um herói carrega é reproduzido junto com o clipe do herói. Um objeto que só alguns clipes usam, como o acessório de um gesto, aparece só nesses clipes. Casacos, capas e outros tecidos balançam com o movimento.</p>
 
 <h2 id="export">Exportar</h2>
-<p><span class="ui">Arquivo</span> ▸ <span class="ui">Exportar</span> grava um modelo do Overwatch como glTF, FBX, OBJ ou WEM (<code>.wem</code>): as partes mostradas, o esqueleto e todos os clipes, amostrados 30 vezes por segundo. O jogo não traz nomes de ossos, então cada osso recebe como nome o seu número, em hexadecimal.</p>
+<p><span class="ui">Arquivo</span> ▸ <span class="ui">Exportar</span> grava um modelo do Overwatch como glTF, FBX, OBJ ou WEM (<code>.wem</code>), ou como um modelo do Warcraft III ou do StarCraft II: as partes mostradas, o esqueleto e todos os clipes, amostrados 30 vezes por segundo. O jogo não traz nomes de ossos, então cada osso recebe como nome o seu número, em hexadecimal.</p>
 <ul>
   <li>Nos clipes exportados, o tecido segue o corpo. Para que ele balance ali também, ative a opção que assa a física nos clipes. Um <code>.wem</code> sempre a tem.</li>
   <li>Os materiais são gravados como PBR: o mapa de cor, o mapa de normais e um mapa que junta oclusão, rugosidade e metalicidade. Um <code>.wem</code>, em vez disso, nomeia os mapas do próprio jogo. O vidro vira uma tonalidade simples, e a camada úmida sobre os olhos fica de fora.</li>
   <li>Um modelo é gravado no tamanho em que o programa o desenha, em que 60 centímetros valem um metro do jogo. Escale-o por 1,667 para obter o tamanho real.</li>
 </ul>
+<p>Um modelo do Warcraft III ou do StarCraft II é gravado de outra forma:</p>
+<ul>
+  <li>Os mapas são refeitos como esse jogo os lê, sem passar de <span class="ui">Maior textura</span>, que começa em 2048. O Warcraft III Classic não tem PBR: a oclusão escurece o mapa de cor dele, e uma segunda camada soma o que brilha.</li>
+  <li>No StarCraft II, os materiais refletem uma pequena imagem do ambiente que o modelo tem no próprio jogo. Desative <span class="ui">Escrever os reflexos do próprio jogo</span> para deixá-la de fora.</li>
+  <li>O tecido e as partes soltas são simulados, e o movimento deles é sempre gravado nas animações.</li>
+  <li>A aba <span class="ui">Animações</span> escolhe os clipes e permite renomeá-los. Ela começa com todos. Eles têm um número como nome, então dê aos que o jogo deve reproduzir um nome como <code>Stand</code>, <code>Walk</code> ou <code>Attack</code>.</li>
+</ul>
 
 <h2 id="limits">O que ainda não faz</h2>
 <p>Os modelos são desenhados com um modelo de iluminação próprio do programa, que lê as texturas do jogo: cor, normais, rugosidade, metalicidade, oclusão e brilho. A luz é a de um dos mapas do jogo durante o dia, lida da sua instalação: o sol dele, que fica ao lado da câmera, e o que há em volta. Os shaders próprios do jogo e os efeitos dele não são desenhados.</p>
 <p><span class="ui">Editar modelo</span> fica em cinza para os modelos deste jogo, e a dica dele diz por quê.</p>
-<p>Os modelos deste jogo ainda não são convertidos para formatos do Warcraft III ou do StarCraft II.</p>
 
 <p class="next"><a href="games.html">Jogos compatíveis: todos os jogos de relance</a></p>
 

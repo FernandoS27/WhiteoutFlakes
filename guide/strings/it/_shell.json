@@ -60,7 +60,10 @@
   "game.h.limits": "Ciò che non fa ancora",
   "game.limits.maps": "Le mappe e il terreno non si aprono.",
   "game.limits.edit": "{{UI:ribbon.edit}} è in grigio per i modelli di questo gioco, e il suo suggerimento dice perché.",
-  "game.limits.convert": "I modelli di questo gioco non si convertono ancora nei formati di Warcraft III o StarCraft II.",
+  "game.export.other": "Un modello di Warcraft III o StarCraft II viene scritto in modo diverso:",
+  "game.export.maps": "Le mappe vengono rifatte come le legge quel gioco, senza superare {{UI:dialog.export.texture_size}}, che parte da 2048. Warcraft III Classic non ha il PBR: l'occlusione scurisce la sua mappa del colore, e un secondo livello aggiunge ciò che brilla.",
+  "game.export.reflections": "In StarCraft II i materiali riflettono una piccola immagine dell'ambiente che il modello ha nel suo gioco. Disattiva {{UI:dialog.m3.game_reflections}} per lasciarla fuori.",
+  "game.export.physics": "Il tessuto e le parti libere vengono simulati, e il loro movimento è sempre scritto nelle animazioni.",
   "game.up": "Giochi supportati: tutti i giochi a colpo d'occhio",
 
   "_sep": "What a page puts between two names in a table cell, and after a tooltip it quotes whole: a language's own marks.",

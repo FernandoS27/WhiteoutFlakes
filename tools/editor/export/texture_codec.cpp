@@ -189,7 +189,7 @@ EncodedTexture ClassicBlp(const tx::Texture& source, bool keepChain) {
         options.version = tx::blp::BlpVersion::BLP1;
         options.encoding = tx::blp::BlpEncoding::Palettized;
         options.alpha = alpha ? tx::blp::BlpAlphaDepth::Eight : tx::blp::BlpAlphaDepth::Zero;
-        tx::blp::Writer writer;
+        tx::blp::Writer writer(&TextureWorkers());
         return writer.write(texture, options);
     });
 }

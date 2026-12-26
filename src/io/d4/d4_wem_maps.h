@@ -1,9 +1,10 @@
 #pragma once
 
-// The maps a Diablo IV export composes for glTF, FBX and OBJ (d4_wem_export.h):
-// each read once from storage and sampled as the game's programs sample it,
-// then combined as the actor and environment programs combine them.
+// The maps a Diablo IV export composes (d4_wem_export.h): each read once from
+// storage and sampled as the game's programs sample it, then combined as the
+// actor, environment and layered programs combine them.
 
+#include "io/wem/uv_raster.h"
 #include "whiteout/flakes/types.h"
 
 #include <whiteout/models/wem/materials/common.h>
@@ -43,6 +44,11 @@ Vector4f Sample(const Map8& map, Vector2f uv, bool clamp = false);
 
 /// HLSL's saturate, NaN to 0.
 f32 Saturate(f32 v);
+/// The programs' `powExp2`: 0 to a positive power is 0.
+f32 PowExp2(f32 base, f32 power);
+/// math/color.slang's, the hue 0..1.
+Vector3f RgbToHsv(const Vector3f& c);
+Vector3f HsvToRgb(const Vector3f& hsv);
 
 /// A @p width by @p height RGBA8 image, @p shade giving each texel's linear
 /// value at its centre: the colour stored as sRGB when @p srgb, the alpha as it
@@ -89,17 +95,43 @@ struct Composer {
     static Vector4f Read(const Map8* map, const MapRef& ref, Vector2f uv0);
 };
 
-struct ComposedPair {
+/// What a material's programs make of its maps, all laid out as its albedo is.
+/// One it has nothing to say with is left out.
+struct ComposedMaps {
     std::optional<::whiteout::textures::Texture> albedo; ///< sRGB, the albedo's alpha kept
     std::optional<::whiteout::textures::Texture> orm;    ///< linear: occlusion, roughness, metal
+    std::optional<::whiteout::textures::Texture> normal; ///< x right, y up the image, z
+    std::optional<::whiteout::textures::Texture> glow;   ///< sRGB; times @ref glowScale it is the light given
+    f32 glowScale = 0.0f;
 };
 
-/// The actor program's albedo (only when @p wantAlbedo) and ORM.
-ComposedPair ComposeActor(const renderer::profiles::diablo4::D4Surface& s,
+/// Which of them to make.
+struct ComposeWants {
+    bool albedo = false;
+    bool orm = false;
+    bool normal = false;
+    bool glow = false;
+};
+
+/// What the actor program does to its maps that no slot of a material says.
+ComposeWants ActorComposes(const renderer::profiles::diablo4::D4Surface& s,
+                           const renderer::profiles::diablo4::D4ActorAppearance& dye);
+/// The same of the environment program.
+ComposeWants EnvironmentComposes(const renderer::profiles::diablo4::D4Surface& s);
+/// Whether a program reads a map at the second UV set, so its maps need the
+/// geometry's raster.
+bool ReadsSecondUv(const renderer::profiles::diablo4::D4Surface& s);
+
+/// @p raster may be null where the program reads one UV set.
+ComposedMaps ComposeActor(const renderer::profiles::diablo4::D4Surface& s,
                           const renderer::profiles::diablo4::D4ActorAppearance& dye, const Composer& composer,
-                          bool wantAlbedo);
-/// The environment program's ORM; none without a roughness, metal or AO map.
-std::optional<::whiteout::textures::Texture> ComposeEnvironmentOrm(const renderer::profiles::diablo4::D4Surface& s,
-                                                                   const Composer& composer);
+                          const ComposeWants& wants, const UvRaster* raster);
+/// No ORM without a roughness, metal or AO map.
+ComposedMaps ComposeEnvironment(const renderer::profiles::diablo4::D4Surface& s, const Composer& composer,
+                                const ComposeWants& wants, const UvRaster* raster);
+/// The layered program (d4_layered.slang): both layers, their edges and
+/// cavities, over the mesh's own UVs. Every map of it is made.
+ComposedMaps ComposeLayered(const renderer::profiles::diablo4::D4Surface& s, const Composer& composer,
+                            const UvRaster& raster);
 
 } // namespace whiteout::flakes::io::d4_export

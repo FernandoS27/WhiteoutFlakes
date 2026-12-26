@@ -184,11 +184,15 @@ std::shared_ptr<D4ModelAdapter> D4ModelAdapter::LoadActor(const std::shared_ptr<
 
 std::shared_ptr<D4ModelAdapter> D4ModelAdapter::LoadBySno(i32 snoId, D4AssetCache& cache, u32 lookHash,
                                                           std::optional<u32> state) {
-    const std::shared_ptr<const d4::Game> game = cache.SharedGame();
-    const sno::TocEntry* entry = game && snoId >= 0 ? game->find(snoId) : nullptr;
+    return LoadPayload(cache.SharedGame(), {snoId, lookHash, state}, cache);
+}
+
+std::shared_ptr<D4ModelAdapter> D4ModelAdapter::LoadPayload(const std::shared_ptr<const d4::Game>& game,
+                                                            const ActorPayload& payload, D4AssetCache& cache) {
+    const sno::TocEntry* entry = game && payload.snoId >= 0 ? game->find(payload.snoId) : nullptr;
     if (!entry || (entry->group != sno::SnoGroup::Actor && entry->group != sno::SnoGroup::Appearance))
         return nullptr;
-    return LoadEntry(game, entry->group, *entry, cache, std::string(entry->name), lookHash, nullptr, state);
+    return LoadEntry(game, entry->group, *entry, cache, std::string(entry->name), payload.lookHash, nullptr, payload.state);
 }
 
 std::shared_ptr<D4ModelAdapter> D4ModelAdapter::LoadEntry(const std::shared_ptr<const d4::Game>& shared,
@@ -863,6 +867,16 @@ const D4ModelAdapter::RopeEntry* D4ModelAdapter::FindRope(i32 snoId) const {
     return nullptr;
 }
 
+void D4ModelAdapter::AttachPoint(u32 link, i32& node, Matrix44f& offset) const {
+    const i32 gizmo = GizmoType();
+    const bool loose = gizmo == 23 || gizmo == 48;
+    if (loose ? (link != 0 && Hardpoint(link, node, offset)) || Hardpoint(kD4HardpointChest, node, offset)
+              : Hardpoint(link != 0 ? link : kD4HardpointDefault, node, offset))
+        return;
+    node = -1;
+    offset = Matrix44f::identity();
+}
+
 bool D4ModelAdapter::Hardpoint(u32 hash, i32& node, Matrix44f& offset) const {
     // `Appearance_FindHardpoint`: by hash; the frame is the bind's, carried by
     // its bone as BoneWorld·transformInv[bone]·hp.transform (bone -1 the root).
@@ -1463,6 +1477,36 @@ bool D4ModelAdapter::HasDeathRagdoll() const {
 #endif
 }
 
+const d4::ClothData* D4ModelAdapter::ClothDataOf(const Geoset& g) const {
+    // The game's host reads chunk 0's LOD 0 sub-object (CLOTH_HOST §1.2).
+    if (g.cloth < 0 || g.chunk != 0)
+        return nullptr;
+    const d4::Appearance& app = PartAppearance(g.part);
+    if (app.chunks.empty() || app.chunks[0].lods.empty())
+        return nullptr;
+    const auto& subObjects = app.chunks[0].lods[0].subObjects;
+    if (g.subObject >= subObjects.size() || subObjects[g.subObject].cloth.empty())
+        return nullptr;
+    const d4::Cloth* def = ClothDef(g.cloth);
+    const d4::ClothData& data = subObjects[g.subObject].cloth[0];
+    // `ClothHost_Create` refuses a tuning density below 1e-6.
+    return def && def->density >= 1.0e-6f && data.vertexCount != 0 ? &data : nullptr;
+}
+
+bool D4ModelAdapter::HasLivePhysics() const {
+#if WDX_HAS_PHYSICS
+    if (!appearance_ || particlesAlone_)
+        return false;
+    renderer::profiles::diablo4::D4RigSource rig;
+    rig.appearance = appearance_.get();
+    rig.live = livePhysics_;
+    return renderer::profiles::diablo4::D4HasLiveRig(rig) ||
+           std::any_of(geosets_.begin(), geosets_.end(), [&](const Geoset& g) { return ClothDataOf(g) != nullptr; });
+#else
+    return false;
+#endif
+}
+
 void D4ModelAdapter::CreatePoseStages(renderer::animation::PoseStageList& out) const {
 #if WDX_HAS_PHYSICS
     namespace d4p = renderer::profiles::diablo4;
@@ -1472,27 +1516,19 @@ void D4ModelAdapter::CreatePoseStages(renderer::animation::PoseStageList& out) c
     if (auto stage = d4p::CreateD4PhysicsStage(RigSource(), std::make_shared<d4p::D4PhysicsControl>()))
         out.push_back(std::move(stage));
 
-    // Cloth after the rig, so a cape reads the bones the ragdoll moved. The game's host
-    // reads chunk 0's LOD 0 sub-object (CLOTH_HOST §1.2), so one piece per shown one.
+    // Cloth after the rig, so a cape reads the bones the ragdoll moved: one piece per
+    // sub-object that has any.
     std::vector<renderer::physics::ClothPiece> pieces;
     for (const Geoset& g : geosets_) {
-        if (g.cloth < 0 || g.chunk != 0)
+        const d4::ClothData* data = ClothDataOf(g);
+        if (!data)
             continue;
         const d4::Appearance& app = PartAppearance(g.part);
-        if (app.chunks.empty() || app.chunks[0].lods.empty())
-            continue;
-        const auto& subObjects = app.chunks[0].lods[0].subObjects;
-        if (g.subObject >= subObjects.size() || subObjects[g.subObject].cloth.empty())
-            continue;
-        const d4::Cloth* def = ClothDef(g.cloth);
-        const d4::ClothData& data = subObjects[g.subObject].cloth[0];
-        // `ClothHost_Create` refuses a tuning density below 1e-6.
-        if (!def || !(def->density >= 1.0e-6f) || data.vertexCount == 0)
-            continue;
         std::vector<i32> nodes(app.skeleton.bones.size());
         for (usize b = 0; b < nodes.size(); ++b)
             nodes[b] = NodeOf(g.part, static_cast<i32>(b));
-        pieces.push_back(d4p::D4BuildClothPiece(app, data, *def, appearance_->skeleton.clothCapsules, std::move(nodes)));
+        pieces.push_back(d4p::D4BuildClothPiece(app, *data, *ClothDef(g.cloth), appearance_->skeleton.clothCapsules,
+                                                std::move(nodes)));
     }
     if (auto stage = renderer::physics::CreateCookedClothStage(std::move(pieces)))
         out.push_back(std::move(stage));

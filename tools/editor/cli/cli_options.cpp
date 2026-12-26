@@ -318,6 +318,19 @@ constexpr std::array kOptions = {
     Option{"--export-mdx-texture-prefix", "", "s", Group::Conversion, "<folder>",
         "put this folder in front of every custom texture path, e.g. war3mapImported\\",
         ROW_STRING(convert.mdx.texturePrefix)},
+    Option{"--export-texture-size", "", "i", Group::Conversion, "<pixels>",
+        "MDX and M3: the longest side of a map made from a metallic-roughness model's (Diablo IV, Overwatch, "
+        "glTF): 2048 (default)",
+        [](CliOptions& o, Values v, std::vector<std::string>&) {
+            const i32 size = Int(v[0]);
+            if (size < 16 || size > 8192)
+                return Fail(1, "A texture size is 16 to 8192: " + std::string(v[0]) + "\n");
+            o.convert.mdx.maxTextureSize = o.convert.m3.maxTextureSize = static_cast<u32>(size);
+            return Status{};
+        }},
+    Option{"--export-all-clips", "", "", Group::Conversion, "",
+        "MDX and M3: every clip of a Diablo IV model, not its movement keys (AnimKey_*) alone",
+        ROW_FLAG(convert.allClips)},
     Option{"--export-mdx-effect-cards", "", "s", Group::Conversion, "<mode>",
         "WoW effect cards and multi-texture particles no layer or PRE2 can draw: flipbook "
         "(default) | still | off",
@@ -399,6 +412,8 @@ constexpr std::array kOptions = {
         }},
     Option{"--export-m3-no-textures", "", "", Group::Conversion, "",
         "do not write the textures beside it", ROW_CLEAR(convert.m3.textures)},
+    Option{"--export-m3-no-reflections", "", "", Group::Conversion, "",
+        "Diablo IV and Overwatch: write no reflection cube of the game's", ROW_CLEAR(convert.m3.reflections)},
     Option{"--export-m3-exact-passes", "", "", Group::Conversion, "",
         "Warcraft III: a draw per pass the fold would otherwise approximate",
         ROW_FLAG(convert.m3.exactPasses)},

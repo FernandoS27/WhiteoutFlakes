@@ -45,18 +45,18 @@
   "equip.npc": "Un PNJ fait de parties a {{UI:d4_wardrobe.npc_look}} à la place : les apparences que le jeu livre pour lui. Elles sont numérotées, car le jeu ne stocke aucun nom pour elles.",
   "equip.missing": "Quand les données du jeu n'ont pas de pièce pour un emplacement dans le style choisi, le panneau liste l'emplacement sous {{UI:d4_wardrobe.missing}}. La pièce de corps simple s'affiche à la place, comme dans le jeu.",
 
-  "export.p1": "{{UI:menu.file}} ▸ {{UI:menu.file.export}} écrit un modèle Diablo IV en glTF, FBX, OBJ ou WEM (<code>.wem</code>). Il écrit ce qui est à l'écran :",
+  "export.p1": "{{UI:menu.file}} ▸ {{UI:menu.file.export}} écrit un modèle Diablo IV en glTF, FBX, OBJ ou WEM (<code>.wem</code>), ou en modèle Warcraft III ou StarCraft II. Il écrit ce qui est à l'écran :",
   "export.pieces": "Les pièces affichées, dans leur pose de repos.",
   "export.items": "Ce qu'un joueur tient ou porte dans le dos, et le trophée d'une monture, chacun sur son propre nœud.",
   "export.skeleton": "Le squelette. Le jeu ne livre aucun nom d'os, donc chaque os porte pour nom son numéro, en hexadécimal.",
   "export.clips": "Chaque clip que joue l'acteur, échantillonné 30 fois par seconde, son clip de repos en premier.",
   "export.p2": "Les matériaux sont écrits en PBR : la texture de couleur, la texture de normales, et une texture qui regroupe occlusion, rugosité et métallicité. Les pigments et les couleurs de la peau, des cheveux et des yeux sont cuites dans la texture de couleur. Un <code>.wem</code> désigne à la place les textures propres au jeu, et garde celles qui sont recolorées en images dans un dossier à côté.",
+  "export.start": "L'onglet {{UI:dialog.export.animations}} choisit les clips et permet de les renommer. Au départ, il retient les clips de déplacement de la posture affichée, dont le nom commence par <code>AnimKey_</code>.",
   "export.p3": "Ne sont pas exportés :",
   "export.no.effects": "Les effets.",
   "export.no.attached": "Les acteurs que les effets attachent.",
   "export.no.glow": "La lueur d'une marque corporelle.",
-  "export.no.motion": "Les parties animées des matériaux d'effet, comme le défilement, le bruit et la dissolution.",
-  "export.no.layers": "Les couches supérieures des matériaux à plusieurs couches.",
+  "export.no.motion": "Le bruit et la dissolution des matériaux d'effet, et la plupart de leurs mouvements. Une image qui défile à vitesse constante défile encore dans un <code>.wem</code>, un modèle Warcraft III ou un modèle StarCraft II.",
 
   "limits.p2": "Les banques de sons, le terrain, les scènes et les mondes ne s'ouvrent pas.",
   "limits.p3": "Certains fichiers sont livrés chiffrés, et ne peuvent pas être lus tant que le jeu ne livre pas leur clé. Le programme le dit et les ignore."

@@ -23,8 +23,14 @@
 
 #include <whiteout/models/wem/fwd.h>
 
+#include <vector>
+
 namespace whiteout::models::wem {
 class Diagnostics;
+}
+
+namespace whiteout::flakes::io::adapter_export {
+struct Sampling;
 }
 
 namespace whiteout::flakes::io {
@@ -34,10 +40,14 @@ class OwModelAdapter;
 /// The rate each sequence is sampled at, as Diablo IV's.
 inline constexpr u32 kOwExportFps = 30;
 
-/// @brief @p adapter as it is drawn now, into @p out, its cloth simulated with
-///        @p physics. False, with the reason in @p diagnostics, when it shows
-///        nothing.
-bool ExportOwToWem(OwModelAdapter& adapter, bool physics, ::whiteout::models::wem::Document& out,
-                   ::whiteout::models::wem::Diagnostics& diagnostics);
+/// @brief @p adapter as it is drawn now, into @p out, its clips as @p sampling
+///        asks (adapter_wem_export.h). False, with the reason in
+///        @p diagnostics, when it shows nothing.
+bool ExportOwToWem(OwModelAdapter& adapter, const adapter_export::Sampling& sampling,
+                   ::whiteout::models::wem::Document& out, ::whiteout::models::wem::Diagnostics& diagnostics);
+
+/// @brief The first of @p clips, the one @p adapter rests in, named `Stand`: the
+///        game names none, and it is the only one that is known for what it is.
+void NameOwRest(const OwModelAdapter& adapter, std::vector<::whiteout::models::wem::Clip>& clips);
 
 } // namespace whiteout::flakes::io

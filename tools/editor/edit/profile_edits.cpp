@@ -27,10 +27,21 @@ bool IsMaterialChannel(const wem::AnimChannelTable& table, u32 id) {
     return channel && wem::IsMaterialTarget(channel->target.kind);
 }
 
+/// Before Generic stops being the main profile: a `.glb`'s textures stay its
+/// own, since read as an `.mdx`'s their empty wrap words would clamp them.
+void KeepGenericTextures(wem::Document& document) {
+    const bool fromMdx = std::any_of(document.textures.begin(), document.textures.end(), [](const wem::TextureRef& ref) {
+        return ref.flags != 0 || ref.replaceableId != 0;
+    });
+    if (document.assetProfile == wem::ProfileId::Count && document.defaultProfile == wem::ProfileId::Generic && !fromMdx)
+        document.assetProfile = wem::ProfileId::Generic;
+}
+
 ProfileAxisState Capture(const wem::Document& document) {
     ProfileAxisState state;
     state.profiles = document.profiles;
     state.defaultProfile = document.defaultProfile;
+    state.assetProfile = document.assetProfile;
     state.models.reserve(document.models.size());
     for (const wem::Model& model : document.models) {
         ProfileAxisState::ModelState& out = state.models.emplace_back();
@@ -70,6 +81,7 @@ ProfileAxisState Capture(const wem::Document& document) {
 void Restore(wem::Document& document, const ProfileAxisState& state) {
     document.profiles = state.profiles;
     document.defaultProfile = state.defaultProfile;
+    document.assetProfile = state.assetProfile;
     if (state.models.empty())
         return;
     for (wem::Clip& clip : document.clips) {
@@ -394,13 +406,25 @@ std::vector<ProfileRow> ProfileRows(const wem::Document& document, u32 model, we
     return rows;
 }
 
+bool CrossesPbr(const wem::Document& document, wem::ProfileId profile, wem::ProfileId from) {
+    if (from != wem::ProfileId::Generic || !(wem::IsWc3(profile) || wem::IsStarCraft(profile)))
+        return false;
+    for (const wem::Model& model : document.models)
+        if (const wem::ProfileMaterialSet* set = model.setFor(from))
+            for (const wem::Material& material : set->materials)
+                if (material.Common().pbr() != nullptr)
+                    return true;
+    return false;
+}
+
 ProfileEdit AddProfile(wem::Document& document, wem::ProfileId profile, wem::ProfileId from,
                        wem::ProfileId active, wem::Diagnostics* report, const MaterialCrossing* crossing,
                        const CrossingChoices& choices) {
     if (CanAddProfile(document, profile, from) != ProfileRefusal::None)
         return {};
     ProfileEdit edit;
-    const bool crosses = CrossesGames(from, profile);
+    const bool games = CrossesGames(from, profile);
+    const bool crosses = games || CrossesPbr(document, profile, from);
     if (crosses)
         edit.imageBefore = std::make_shared<const wem::Document>(document);
     edit.before = Capture(document);
@@ -410,8 +434,8 @@ ProfileEdit AddProfile(wem::Document& document, wem::ProfileId profile, wem::Pro
     }
     if (crosses) {
         wem::Diagnostics crossed;
-        const bool made = crossing && *crossing && (*crossing)(document, profile, choices, crossed);
-        if (!made && wem::IsStarCraft(profile))
+        const bool made = crossing && *crossing && (*crossing)(document, profile, from, choices, crossed);
+        if (!made && games && wem::IsStarCraft(profile))
             for (u32 m = 0; m < document.models.size(); ++m)
                 wem::M3Converter{}.adoptNativeBlocks(document, m, profile, crossed);
         if (report)
@@ -441,8 +465,10 @@ ProfileEdit RemoveProfile(wem::Document& document, wem::ProfileId profile, wem::
         }
     }
     RemoveSet(document, profile, report);
-    if (document.defaultProfile == profile)
+    if (document.defaultProfile == profile) {
+        KeepGenericTextures(document);
         document.defaultProfile = active;
+    }
     if (edit.converts)
         edit.imageAfter = std::make_shared<const wem::Document>(document);
     edit.op = ProfileOp::Remove;
@@ -490,7 +516,10 @@ ProfileEdit MakeMainProfile(wem::Document& document, wem::ProfileId profile, wem
         // Within a game nothing converts, and the move writes no model.
         edit.before.profiles = edit.after.profiles = document.profiles;
         edit.before.defaultProfile = document.defaultProfile;
+        edit.before.assetProfile = document.assetProfile;
+        KeepGenericTextures(document);
         edit.after.defaultProfile = profile;
+        edit.after.assetProfile = document.assetProfile;
         document.defaultProfile = profile;
         return edit;
     }
