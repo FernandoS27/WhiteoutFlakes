@@ -84,7 +84,8 @@ float3 ToTarget3(float3 display)
 // @p g is whole; none once the cells are too small on screen to read.
 float LineCoverage(float2 g, float widthPx)
 {
-    let w = max(fwidth(g), float2(1e-6, 1e-6));
+    // fwidth(g), which Slang refuses in a Metal fragment program.
+    let w = max(abs(ddx(g)) + abs(ddy(g)), float2(1e-6, 1e-6));
     let d = abs(frac(g - 0.5) - 0.5) / w;
     let cover = saturate(widthPx * 0.5 + 0.5 - min(d.x, d.y));
     return cover * (1.0 - saturate((max(w.x, w.y) - 0.15) / 0.2));

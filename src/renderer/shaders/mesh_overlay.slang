@@ -914,7 +914,7 @@ float4 psMeshOverlay(MeshOverlayVSOut input) : SV_Target
         if (input.weight > 0.0)
         {
             let band = input.weight * 10.0;
-            let width = max(fwidth(band), 1e-5);
+            let width = max(abs(ddx(band)) + abs(ddy(band)), 1e-5);
             let line = abs(frac(band) - 0.5) / width;
             let contour = 1.0 - saturate(line - 0.5);
             if (contour > 0.0)
