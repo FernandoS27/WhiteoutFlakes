@@ -1272,9 +1272,11 @@ void RenderPipeline::PrepareRibbons(std::vector<RibbonDrawUnit>& out, bls::Frame
             u.actor = mi;
             u.filterMode = dl.filterMode;
             u.matFlags = (dl.twoSided ? MAT_TWO_SIDED : 0) |
-                         (dl.unshaded ? MAT_UNSHADED : 0) |
-                         (dl.unfogged ? MAT_UNFOGGED : 0);
+                         (dl.unshaded ? MAT_UNSHADED : 0);
             u.textureId = dl.textureId;
+            u.wow = dl.wow;
+            std::copy(std::begin(dl.uvScale), std::end(dl.uvScale), std::begin(u.uvScale));
+            std::copy(std::begin(dl.uvOffset), std::end(dl.uvOffset), std::begin(u.uvOffset));
             u.count = dl.vertexCount;
             u.offset = dl.vertexOffset;
             u.origin = dl.worldOrigin; // world-space strip head
@@ -1457,6 +1459,10 @@ void RenderPipeline::DrawRibbonStrip(const RibbonDrawUnit& u, const bls::FrameIn
 #endif
     if (distortionTarget)
         return;
+    if (u.wow.used && impl_->wowRibbons_ && impl_->wowRibbons_->IsReady()) {
+        DrawWowRibbon(u, frame);
+        return;
+    }
     auto* cmd = impl_->gfx_->GetImmediateContext();
     cmd->BindVertexBuffer(0, u.actor->render.ribbonVB, sizeof(Vertex));
 
@@ -1520,6 +1526,61 @@ void RenderPipeline::DrawRibbonStrip(const RibbonDrawUnit& u, const bls::FrameIn
     }
 
     cmd->Draw(u.count, u.offset);
+}
+
+void RenderPipeline::DrawWowRibbon(const RibbonDrawUnit& u, const bls::FrameInputs& frame) {
+    ribbon::WowRibbonFrame f;
+    f.view = frame.view;
+    f.projection = frame.projection;
+    f.rtvFormat = SceneTargetFormat();
+    f.extraRtvCount = SceneExtraRtvFormats(f.extraRtvFormats);
+    f.dsvFormat = impl_->depthStencilFormat_;
+    f.depthCopy = impl_->frameSoftDepth_;
+    f.depthCopyFallback = rs_.Textures().GetDefaults().White;
+    f.viewAxis = DepthCopyViewAxis(frame.view, frame.projection, FrameCamera().GetSource());
+    f.yardsPerUnit = 1.0f / ActiveProfile().WorldScale();
+
+    ribbon::WowRibbonDraw d;
+    d.vertices = u.actor->render.ribbonVB;
+    d.first = u.offset;
+    d.count = u.count;
+    d.blend = u.wow.premultiplied                 ? ribbon::WowRibbonBlend::Premultiplied
+              : u.filterMode == FILTER_ADD_ALPHA ? ribbon::WowRibbonBlend::Add
+                                                 : ribbon::WowRibbonBlend::Blend;
+    d.threeTextures = u.wow.textureId2 >= 0 && u.wow.textureId3 >= 0;
+    const auto* textures = u.actor->render.textures.get();
+    const i32 ids[3] = {u.textureId, u.wow.textureId2, u.wow.textureId3};
+    for (u32 k = 0; k < 3; ++k) {
+        const gfx::TextureHandle t =
+            textures && ids[k] >= 0 ? textures->Get(ids[k]) : gfx::TextureHandle::Invalid;
+        const bool found = t != gfx::TextureHandle::Invalid;
+        d.textures[k] = found ? t : rs_.Textures().GetDefaults().White;
+        // `0x1419B8D10`: clamped while the texture neither tiles nor scrolls
+        // along the strip, else as the texture's own flags say.
+        const bool clamps = u.uvScale[k].x == 1.0f && u.uvOffset[k].x == 0.0f;
+        d.samplers[k] =
+            rs_.Samplers().WrapVariant(clamps ? 0u : found ? textures->WrapFlags(ids[k]) : 0x3u);
+        d.uvScale[k] = u.uvScale[k];
+        d.uvOffset[k] = u.uvOffset[k];
+    }
+
+    if (debug::DrawTraceEnabled()) {
+        debug::TraceDraw t;
+        t.shadingModel = static_cast<u8>(debug::TraceShadingModel::WowRibbon);
+        t.blendClass = static_cast<u8>(d.blend);
+        t.actor.rootActor = debug::TraceRootOrdinal(rs_.Scene().Actors().All(), u.actor->handle);
+        t.actor.role = static_cast<u8>(u.actor->role);
+        t.actor.treeDepth = static_cast<u8>(u.actor->treeDepth);
+        t.actor.emitterId = u.emitterId;
+        t.vertexCount = u.count;
+        t.filterMode = u.filterMode;
+        std::copy(std::begin(ids), std::end(ids), std::begin(t.texIds));
+        t.streamMask = debug::kStreamBase;
+        t.cbHash = debug::TraceHashBytes(d.uvOffset, sizeof(d.uvOffset),
+                                         debug::TraceHashBytes(d.uvScale, sizeof(d.uvScale)));
+        debug::RecordProducerDraw(t);
+    }
+    impl_->wowRibbons_->Draw(impl_->gfx_->GetImmediateContext(), d, f);
 }
 
 i32 RenderPipeline::ComputeSelectedLod() const {
@@ -1696,6 +1757,10 @@ bool RenderPipeline::InitBlsShaders(gfx::GfxApi api) {
     if (!impl_->multiTexParticles_) {
         impl_->multiTexParticles_ = std::make_unique<particle::MultiTexParticleService>();
         impl_->multiTexParticles_->Init(*impl_->gfx_, impl_->gfx_->GetApi());
+    }
+    if (!impl_->wowRibbons_) {
+        impl_->wowRibbons_ = std::make_unique<ribbon::WowRibbonService>();
+        impl_->wowRibbons_->Init(*impl_->gfx_, impl_->gfx_->GetApi());
     }
     if (!impl_->depthCopy_) {
         impl_->depthCopy_ = std::make_unique<DepthCopyService>();
@@ -2487,6 +2552,8 @@ void RenderPipeline::CleanupGFX() {
             s->SetDevice(nullptr);
         if (impl_->multiTexParticles_)
             impl_->multiTexParticles_->Shutdown();
+        if (impl_->wowRibbons_)
+            impl_->wowRibbons_->Shutdown();
         if (impl_->depthCopy_) {
             impl_->depthCopy_->Shutdown();
             impl_->depthCopy_.reset();

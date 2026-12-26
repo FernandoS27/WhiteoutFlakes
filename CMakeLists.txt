@@ -375,6 +375,9 @@ set(SHADER_ENTRIES
     # shader — see M2_MULTITEX_DESIGN.md.
     "particle_multitex.slang|vsMultiTexParticle|vertex|kMultiTexParticleVS"
     "particle_multitex.slang|psMultiTexParticle|fragment|kMultiTexParticlePS"
+    # WoW 12.1's `gpuribbon` (WowRibbonService).
+    "wow_ribbon.slang|vsWowRibbon|vertex|kWowRibbonVS"
+    "wow_ribbon.slang|psWowRibbon|fragment|kWowRibbonPS"
     # WoW's scene depth copy (the WowDepthEffects pass): linear view depth for
     # soft particles, soft-edged geometry and M2 decals. M2_FLAGS_RE.md §5.2.
     "depth_copy.slang|vsDepthCopy|vertex|kDepthCopyVS"
@@ -1763,6 +1766,7 @@ add_library(WhiteoutFlakesLib STATIC
     src/renderer/ribbon/ribbon_forecast.cpp
     src/renderer/ribbon/ribbon_stages_sc2.cpp
     src/renderer/ribbon/ribbon_service.cpp
+    src/renderer/ribbon/wow_ribbon_service.cpp
     src/renderer/sc2/sc2_element.cpp
     src/renderer/sc2/sc2_force_field.cpp
     src/renderer/sc2/sc2_rng.cpp
@@ -2529,6 +2533,8 @@ add_library(WhiteoutFlakesConvert STATIC
     tools/editor/export/card_atlas.cpp
     tools/editor/export/effect_card_bake.cpp
     tools/editor/export/multitex_particle_bake.cpp
+    tools/editor/export/premultiplied_bake.cpp
+    tools/editor/export/ground_decal.cpp
     tools/editor/export/ribbon_bake.cpp
     # "Export to MDX": a foreign model converted THROUGH WEM into Warcraft III.
     tools/editor/export/mdx_export.cpp

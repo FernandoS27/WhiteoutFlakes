@@ -347,25 +347,19 @@ i32 RibbonEmitter::BuildStageWc3(std::vector<Vertex>& out,
     if (added <= 0)
         return 0;
 
-    // One strip, drawn once per layer. `CRibbonEmitter::Render` @0x100e7e1d0
-    // loops the emitter's CRibbonMat array rebinding texture and blend state
-    // each pass over the SAME vertex/index buffer, so the passes share a
-    // vertex range and differ only in material. Order is the array's, which
-    // the transparent queue preserves via the unit index.
-    const Vector3f origin = out[(usize)offset].position;
-    for (const RibbonLayer& layer : desc_.layers) {
-        RibbonDrawList dl;
-        dl.vertexOffset = offset;
-        dl.vertexCount = added;
-        dl.priorityPlane = desc_.priorityPlane;
-        dl.textureId = layer.textureId;
-        dl.filterMode = layer.filterMode;
-        dl.unshaded = layer.unshaded;
-        dl.unfogged = layer.unfogged;
-        dl.twoSided = layer.twoSided;
-        dl.worldOrigin = origin;
-        outDraws.push_back(dl);
-    }
+    RibbonDrawList dl;
+    dl.vertexOffset = offset;
+    dl.vertexCount = added;
+    dl.priorityPlane = desc_.priorityPlane;
+    dl.textureId = desc_.textureId;
+    dl.filterMode = desc_.filterMode;
+    dl.unshaded = desc_.unshaded;
+    dl.twoSided = desc_.twoSided;
+    dl.wow = desc_.wow;
+    std::copy(std::begin(state_.uvScale), std::end(state_.uvScale), std::begin(dl.uvScale));
+    std::copy(std::begin(uvOffset_), std::end(uvOffset_), std::begin(dl.uvOffset));
+    dl.worldOrigin = out[(usize)offset].position;
+    outDraws.push_back(dl);
     return added;
 }
 
@@ -374,18 +368,62 @@ i32 RibbonEmitter::BuildStageWc3(std::vector<Vertex>& out,
 // it bypasses the section expander entirely.
 // ---------------------------------------------------------------------------
 
+i32 RibbonEmitter::BuildStripByLength(std::vector<Vertex>& out) const {
+    // The oldest point drawn is dead and the next alive, and the strip ends
+    // between them, where the lifespan runs out (`0x1419B8BB0`).
+    const f32 lifeSpan = SimLifespan();
+    usize first = 0;
+    while (first + 1 < edges_.size() && edges_[first + 1].age >= lifeSpan)
+        ++first;
+    if (first + 1 >= edges_.size())
+        return 0;
+    std::vector<RibbonElement> points(edges_.begin() + static_cast<std::ptrdiff_t>(first), edges_.end());
+    if (points[0].age >= lifeSpan) {
+        const f32 young = lifeSpan - points[1].age;
+        const f32 keep = young / (points[0].age - points[1].age);
+        points[0].top = points[1].top + (points[0].top - points[1].top) * keep;
+        points[0].bot = points[1].bot + (points[0].bot - points[1].bot) * keep;
+    }
+
+    std::vector<f32> fromTail(points.size(), 0.0f);
+    for (usize i = 1; i < points.size(); ++i) {
+        const Vector3f a = (points[i - 1].top + points[i - 1].bot) * 0.5f;
+        const Vector3f b = (points[i].top + points[i].bot) * 0.5f;
+        fromTail[i] = fromTail[i - 1] + (b - a).length();
+    }
+    const f32 mapped = (std::max)(fromTail.back(), kWowMinMappedLength * state_.unitScale);
+
+    const Vector4f colour = {state_.color.x, state_.color.y, state_.color.z, state_.alpha};
+    const Vector3f normal = {1, 0, 0};
+    const usize before = out.size();
+    for (usize i = 0; i + 1 < points.size(); ++i) {
+        const RibbonElement& e0 = points[i];
+        const RibbonElement& e1 = points[i + 1];
+        const f32 u0 = 1.0f - fromTail[i] / mapped;
+        const f32 u1 = 1.0f - fromTail[i + 1] / mapped;
+
+        out.push_back({e0.top, normal, colour, {u0, 0.0f}});
+        out.push_back({e0.bot, normal, colour, {u0, 1.0f}});
+        out.push_back({e1.top, normal, colour, {u1, 0.0f}});
+
+        out.push_back({e0.bot, normal, colour, {u0, 1.0f}});
+        out.push_back({e1.bot, normal, colour, {u1, 1.0f}});
+        out.push_back({e1.top, normal, colour, {u1, 0.0f}});
+    }
+    return static_cast<i32>(out.size() - before);
+}
+
 i32 RibbonEmitter::BuildStrip(std::vector<Vertex>& out) const {
+    if (desc_.behavior.mapByLength)
+        return BuildStripByLength(out);
     if (state_.visibility <= 0.0f || edges_.size() < 2)
         return 0;
 
-    // Sprite-sheet cell, in the client's own axis assignment: Initialize sets
-    // tmpDU = texBox.width / ROWS and tmpDV = texBox.height / COLS (texBox is
-    // {0,0,1,1} for every `.m2`), and SetTexSlot @0x100e7d460 then indexes U by
-    // slot/cols and V by slot%cols. That is the transpose of the obvious
-    // reading, and it is unobservable in shipped data — every one of the
-    // corpus's 5293 ribbons is 1x1 — so it is transcribed, not inferred.
-    // SetTexSlot asserts `slot < m_rows * m_cols`; the slot arrives from an
-    // animation track, so clamp instead of trusting it into the divide.
+    // Sprite-sheet cell, in the client's own axis assignment: U divides by ROWS
+    // and is indexed by slot/cols, V divides by COLS and is indexed by slot%cols.
+    // That is the transpose of the obvious reading, so it is transcribed, not
+    // inferred. The slot arrives from an animation track, so clamp it instead of
+    // trusting it into the divide.
     const i32 rows = (std::max)(desc_.rows, 1);
     const i32 cols = (std::max)(desc_.cols, 1);
     const i32 slot = std::clamp(state_.slot, 0, rows * cols - 1);
@@ -404,16 +442,6 @@ i32 RibbonEmitter::BuildStrip(std::vector<Vertex>& out) const {
     const Vector4f vertColor = {state_.color.x, state_.color.y, state_.color.z, state_.alpha};
     const Vector3f normal = {1, 0, 0};
 
-    // The emitter's texture transform, applied last and per vertex. The client
-    // hands it to the stage as a matrix and transforms per fragment, but it is
-    // affine in uv, so transforming the corners and interpolating is the same
-    // result — and it keeps the ribbon draw a plain textured strip.
-    const f32* const r0 = state_.texAnimRow0;
-    const f32* const r1 = state_.texAnimRow1;
-    const auto uv = [r0, r1](f32 u, f32 v) -> Vector2f {
-        return {r0[0] * u + r0[1] * v + r0[3], r1[0] * u + r1[1] * v + r1[3]};
-    };
-
     const i32 before = (i32)out.size();
     const i32 numEdges = (i32)edges_.size();
     for (i32 i = 0; i < numEdges - 1; i++) {
@@ -423,13 +451,13 @@ i32 RibbonEmitter::BuildStrip(std::vector<Vertex>& out) const {
         const f32 u0 = texDU * e0.age * ooLife + texL;
         const f32 u1 = texDU * e1.age * ooLife + texL;
 
-        out.push_back({e0.top, normal, vertColor, uv(u0, texT)});
-        out.push_back({e0.bot, normal, vertColor, uv(u0, texB)});
-        out.push_back({e1.top, normal, vertColor, uv(u1, texT)});
+        out.push_back({e0.top, normal, vertColor, {u0, texT}});
+        out.push_back({e0.bot, normal, vertColor, {u0, texB}});
+        out.push_back({e1.top, normal, vertColor, {u1, texT}});
 
-        out.push_back({e0.bot, normal, vertColor, uv(u0, texB)});
-        out.push_back({e1.bot, normal, vertColor, uv(u1, texB)});
-        out.push_back({e1.top, normal, vertColor, uv(u1, texT)});
+        out.push_back({e0.bot, normal, vertColor, {u0, texB}});
+        out.push_back({e1.bot, normal, vertColor, {u1, texB}});
+        out.push_back({e1.top, normal, vertColor, {u1, texT}});
     }
     return (i32)out.size() - before;
 }

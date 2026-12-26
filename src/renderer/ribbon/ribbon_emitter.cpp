@@ -5,11 +5,12 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 
 namespace whiteout::flakes::renderer::ribbon {
 
 f32 RibbonEmitter::SimLifespan() const {
-    if (desc_.behavior.lifespanFloorAppliesToSim)
+    if (desc_.behavior.floorLifespan)
         return (std::max)(desc_.edgeLifespan, kRibbonMinLifespan);
     return desc_.edgeLifespan;
 }
@@ -19,8 +20,9 @@ void RibbonEmitter::SetState(const RibbonState& st) {
 
     const Vector3f newPos = whiteout::transform_point(Vector3f{0, 0, 0}, st.transform);
     const Vector3f newDir = whiteout::transform_normal(Vector3f{0, 0, 1}, st.transform).normalized();
-    const Vector3f newVert =
-        whiteout::transform_normal(Vector3f{0, 1, 0}, st.transform).normalized();
+    const Vector3f up = whiteout::transform_normal(Vector3f{0, 1, 0}, st.transform);
+    // World of Warcraft's width takes the bone's own scale (`0x1418D0720`).
+    const Vector3f newVert = desc_.behavior.pointPerUpdate ? up : up.normalized();
 
     if (posSet_) {
         prevPos_ = currPos_;
@@ -39,13 +41,7 @@ void RibbonEmitter::SetState(const RibbonState& st) {
 }
 
 bool RibbonEmitter::ShouldEmit(f32 dt) const {
-    if (!posSet_ || !IsEmitterVisible(state_.visibility))
-        return false;
-    if (desc_.behavior.requirePositiveDtToEmit && dt <= 0)
-        return false;
-    if (desc_.behavior.requirePositiveRateToEmit && desc_.edgesPerSecond <= 0)
-        return false;
-    return true;
+    return posSet_ && IsEmitterVisible(state_.visibility) && dt > 0 && desc_.edgesPerSecond > 0;
 }
 
 void RibbonEmitter::SetDesc(const RibbonDesc& d) {
@@ -67,7 +63,10 @@ void RibbonEmitter::Update(f32 dt) {
     // than a stage, so the selector is answered once instead of once per stage.
     switch (desc_.family) {
     case RibbonDesc::Family::Wc3:
-        TickWc3(dt);
+        if (desc_.behavior.pointPerUpdate)
+            TickWow(dt);
+        else
+            TickWc3(dt);
         return;
     case RibbonDesc::Family::Sc2:
         TickSc2(dt);
@@ -86,49 +85,44 @@ void RibbonEmitter::TickWc3(f32 dt) {
 
 void RibbonEmitter::PrepWc3(TickCtx& t, f32 dt) {
     t.lifeSpan = SimLifespan();
-    t.firstTick = !updatedOnce_;
-
-    if (desc_.behavior.firstFrameEmitsOneEdge && t.firstTick && desc_.edgesPerSecond > 0)
-        dt = 1.0f / desc_.edgesPerSecond + 1e-4f;
-    updatedOnce_ = true;
-
-    if (desc_.behavior.clampDtToLifespan) {
-        dt = (dt >= 0) ? (std::min)(dt, t.lifeSpan) : 0.0f;
-    } else {
-        dt = ClampDeltaTime(dt);
-        // Past a full lifespan nothing in the trail could survive, so the MDX
-        // path restarts it at the current pose rather than retiring edge by
-        // edge. WoW clamps dt instead, which is why this is behaviour-gated.
-        if (dt >= t.lifeSpan) {
-            edges_.clear();
-            headPending_ = false;
-            prevPos_ = currPos_;
-            prevDir_ = currDir_;
-            prevVertical_ = currVertical_;
-            accumEmission_ = 0;
-            dt = 0;
-        }
+    t.dt = ClampDeltaTime(dt);
+    // Past a full lifespan nothing in the trail could survive, so it restarts
+    // at the current pose.
+    if (t.dt >= t.lifeSpan) {
+        edges_.clear();
+        prevPos_ = currPos_;
+        prevDir_ = currDir_;
+        prevVertical_ = currVertical_;
+        accumEmission_ = 0;
+        t.dt = 0;
     }
-    t.dt = dt;
 }
 
 void RibbonEmitter::RetireWc3(const TickCtx& t) {
-    const f32 lifeSpan = t.lifeSpan;
-    const f32 dt = t.dt;
-    // Retire from the tail. A provisional head sits at the ring's write
-    // position, outside the live range, so it is never a retirement candidate.
-    const usize committed = edges_.size() - ((headPending_ && !edges_.empty()) ? 1u : 0u);
-    const auto committedEnd = edges_.begin() + static_cast<std::ptrdiff_t>(committed);
+    const f32 oldest = t.lifeSpan - t.dt;
     edges_.erase(edges_.begin(),
-                 std::find_if(edges_.begin(), committedEnd,
-                              [lifeSpan, dt](const RibbonElement& e) {
-                                  return e.age < (lifeSpan - dt);
-                              }));
+                 std::find_if(edges_.begin(), edges_.end(),
+                              [oldest](const RibbonElement& e) { return e.age < oldest; }));
+}
+
+RibbonElement RibbonEmitter::EdgeAtPose() const {
+    // The record's half-widths are model units; the edges are renderer ones.
+    // World of Warcraft's axis comes scaled.
+    const f32 unit = desc_.behavior.pointPerUpdate ? 1.0f : state_.unitScale;
+    const f32 above = state_.above * unit;
+    const f32 below = state_.below * unit;
+    RibbonElement e;
+    e.top = {currPos_.x + currVertical_.x * above, currPos_.y + currVertical_.y * above,
+             currPos_.z + currVertical_.z * above};
+    e.bot = {currPos_.x - currVertical_.x * below, currPos_.y - currVertical_.y * below,
+             currPos_.z - currVertical_.z * below};
+    e.age = 0;
+    e.byTick = true;
+    return e;
 }
 
 void RibbonEmitter::EmitWc3(TickCtx& t) {
     const f32 dt = t.dt;
-    const bool firstTick = t.firstTick;
     if (ShouldEmit(dt)) {
         // The record's half-widths are model units; the edges are renderer ones.
         const f32 above = state_.above * state_.unitScale;
@@ -139,27 +133,10 @@ void RibbonEmitter::EmitWc3(TickCtx& t) {
         const f32 dz = currPos_.z - prevPos_.z;
         const f32 dist = sqrtf(dx * dx + dy * dy + dz * dz);
 
-        // InitInterpDeltas' early-out. It gates the emission loop ONLY: a
-        // stationary ribbon still advances its carry and still re-places its
-        // head at the current pose, exactly as Update does past LABEL_33. The
-        // first tick is exempt, which is what lets a ribbon that spawns
-        // stationary show its head at all.
-        const bool interpValid =
-            !(desc_.behavior.skipEmitWhenStationary && dist < kWc3StationaryDistance && !firstTick);
-
-        // The provisional head from last frame is overwritten by this frame's
-        // emission rather than kept.
-        if (headPending_) {
-            edges_.pop_back();
-            headPending_ = false;
-        }
-
-        // The carry advances whether or not the loop runs: a stationary WoW
-        // ribbon still banks its fraction and still re-places its head.
         const EmissionBurst burst =
             AdvanceEmissionCarry(accumEmission_, dt, desc_.edgesPerSecond);
 
-        if (burst.count > 0 && interpValid) {
+        if (burst.count > 0) {
             const Vector3f prevDirS = {prevDir_.x * dist, prevDir_.y * dist, prevDir_.z * dist};
             const Vector3f currDirS = {currDir_.x * dist, currDir_.y * dist, currDir_.z * dist};
 
@@ -196,38 +173,102 @@ void RibbonEmitter::EmitWc3(TickCtx& t) {
             }
         }
 
-        RibbonElement head;
-        head.top = {currPos_.x + currVertical_.x * above,
-                    currPos_.y + currVertical_.y * above,
-                    currPos_.z + currVertical_.z * above};
-        head.bot = {currPos_.x - currVertical_.x * below,
-                    currPos_.y - currVertical_.y * below,
-                    currPos_.z - currVertical_.z * below};
-        head.age = 0;
-        head.byTick = true;
-        edges_.push_back(head);
+        // A head every frame, kept: the trail gains an edge per frame on top
+        // of the rate's.
+        edges_.push_back(EdgeAtPose());
         t.emittedHead = true;
-        headPending_ = desc_.behavior.headEdgeIsProvisional;
     }
 }
 
 void RibbonEmitter::MoveWc3(const TickCtx& t) {
     const f32 dt = t.dt;
-    // The head placed this frame is not aged; neither is a provisional one
-    // carried over from an earlier frame, since it lives outside the ring's
-    // live range.
-    const usize skipTail = (t.emittedHead || headPending_) ? 1u : 0u;
-    const usize updateEnd = edges_.size() - (std::min)(skipTail, edges_.size());
+    // The head placed this frame is not aged.
+    const usize updateEnd = edges_.size() - (t.emittedHead ? 1u : 0u);
     for (usize i = 0; i < updateEnd; ++i) {
         auto& e = edges_[i];
         // g*dt^2 + 2*g*age*dt == g*((age+dt)^2 - age^2), so the closed form is
         // z0 + g*t^2 — not the textbook 0.5*g*t^2. Halving it drifts by 2x.
         // Model units per second squared, like the half-widths above.
         const f32 g = desc_.gravity * state_.unitScale;
-        const f32 fall = desc_.behavior.gravitySign * (g * dt * dt + 2.0f * g * e.age * dt);
-        e.top.z += fall;
-        e.bot.z += fall;
+        const f32 fall = g * dt * dt + 2.0f * g * e.age * dt;
+        e.top.z -= fall;
+        e.bot.z -= fall;
         e.age += dt;
+    }
+}
+
+namespace {
+
+f32 Distance(const Vector3f& a, const Vector3f& b) {
+    return (a - b).length();
+}
+
+/// Splitmix32's step, as a fraction of 1.
+f32 NextUnit(u32& state) {
+    state += 0x9E3779B9u;
+    u32 z = state;
+    z = (z ^ (z >> 16)) * 0x85EBCA6Bu;
+    z = (z ^ (z >> 13)) * 0xC2B2AE35u;
+    return static_cast<f32>((z ^ (z >> 16)) >> 8) / 16777216.0f;
+}
+
+} // namespace
+
+void RibbonEmitter::SeedUvOffsets(u32 seed) {
+    for (usize k = 1; k < std::size(uvStart_); ++k) {
+        uvStart_[k].x = NextUnit(seed);
+        uvStart_[k].y = NextUnit(seed);
+    }
+    std::copy(std::begin(uvStart_), std::end(uvStart_), std::begin(uvOffset_));
+}
+
+void RibbonEmitter::LayPointWow() {
+    const RibbonElement head = EdgeAtPose();
+    if (!edges_.empty()) {
+        const f32 yard = state_.unitScale;
+        if (Distance(head.top, edges_.back().top) > kWowJumpDistance * yard) {
+            edges_.clear(); // and lays nothing this update
+            return;
+        }
+        // The client also spares the points of a straight run. They change
+        // neither the strip's shape nor its mapping, so ours keeps them.
+        const usize n = edges_.size();
+        if (n >= 2 && edges_[n - 2].age < SimLifespan()) {
+            const RibbonElement& kept = edges_[n - 2];
+            const f32 reach = kWowPointDistance * yard;
+            if (Distance(head.top, kept.top) <= reach && Distance(head.bot, kept.bot) <= reach)
+                edges_.pop_back();
+        }
+    }
+    edges_.push_back(head);
+}
+
+void RibbonEmitter::TickWow(f32 dt) {
+    dt = (std::max)(dt, 0.0f);
+    if (posSet_ && IsEmitterVisible(state_.visibility))
+        LayPointWow();
+
+    const f32 lifeSpan = SimLifespan();
+    const f32 g = desc_.gravity * state_.unitScale;
+    usize dead = 0;
+    for (usize i = 0; i + 1 < edges_.size(); ++i) {
+        RibbonElement& e = edges_[i];
+        const f32 lift = g * dt * dt + 2.0f * g * e.age * dt; // z0 + g t^2
+        e.top.z += lift;
+        e.bot.z += lift;
+        e.age += dt;
+        dead += (e.age >= lifeSpan) ? 1u : 0u;
+    }
+    // The newest dead point stays: the strip ends between it and the next.
+    if (dead > 1)
+        edges_.erase(edges_.begin(), edges_.begin() + static_cast<std::ptrdiff_t>(dead - 1));
+
+    const auto scroll = [dt](f32 rate, f32 at, f32 start) {
+        return rate == 0.0f ? start : std::fmod(rate * dt + at, 1.0f);
+    };
+    for (usize k = 0; k < std::size(uvOffset_); ++k) {
+        uvOffset_[k].x = scroll(state_.uvScroll[k].x, uvOffset_[k].x, uvStart_[k].x);
+        uvOffset_[k].y = scroll(state_.uvScroll[k].y, uvOffset_[k].y, uvStart_[k].y);
     }
 }
 } // namespace whiteout::flakes::renderer::ribbon

@@ -509,6 +509,8 @@ private:
     void EvaluateBones(const M2Clocks& clocks, const PoseRequest& req,
                        renderer::model::FrameState& fs) const;
     void EvaluateTextureTransforms(const M2Clocks& clocks, renderer::model::FrameState& fs) const;
+    /// The bone whose clock texture transform @p index runs on.
+    usize TextureTransformClock(usize index) const;
     /// @p at is the model-track time (defaults under a parent clip); @p boneAt
     /// is the clip's own, which PADC's parent texture weights are sampled at.
     void EvaluateSurfaces(const M2AnimTime& at, const M2AnimTime& boneAt, bool bindPose,

@@ -2,6 +2,7 @@
 
 #include "card_atlas.h"
 #include "d3_surface_bake.h"
+#include "premultiplied_bake.h"
 #include "texture_bakes.h"
 
 #include "io/wem/wem_import.h"
@@ -85,7 +86,8 @@ using Rgba = std::array<f32, 4>;
 /// The chain's register for one texel, stage samples in hand, unclamped: a
 /// `Mod2x` stage takes both colour and alpha past one. The vertex / batch
 /// colour stays out: it is a per-draw tint the target keeps (a geoset
-/// animation) and a bake would freeze. @p gains, where given, are each
+/// animation) and a bake would freeze, but for `Chain::tint`. @p gains, where
+/// given, are each
 /// stage's modulate gains {colour, alpha} in place of the ops' own.
 Rgba Evaluate(const std::vector<wem::CombinerStage>& stages, const std::vector<Rgba>& samples,
               const std::vector<std::array<f32, 2>>& gains) {
@@ -367,6 +369,18 @@ Motion MotionOf(const wem::Document& document, u32 modelIndex, const wem::Common
     return motion;
 }
 
+/// How a card's texels reach the screen, and so what of them averages.
+enum class Drawn : u8 {
+    Straight, ///< colour and alpha, each its own
+    /// Colour times alpha is added (`SRC_ALPHA, ONE`), so what counts is that
+    /// product, clamped once: clamping each on its own darkens every texel
+    /// where one passes one and the other does not (colour 1.5 at alpha 0.5
+    /// adds 0.75, not 0.5).
+    Weighted,
+    Over,  ///< blend 7: the colour is added whole and the alpha hides
+    Added, ///< blend 7 where it is mostly glow: the alpha is left out
+};
+
 /// What a material's chain reads: its stages, each one's picture (or its
 /// constant) and how each one's UVs move.
 struct Chain {
@@ -376,18 +390,21 @@ struct Chain {
     /// The modulate gains the source states past its ops (`D3StageGains`);
     /// empty where the ops say it all.
     std::vector<std::array<f32, 2>> gains;
-    /// The material adds colour times alpha (`SRC_ALPHA, ONE`), so what counts
-    /// is that product, clamped once: clamping each on its own darkens every
-    /// texel where one passes one and the other does not (colour 1.5 at alpha
-    /// 0.5 adds 0.75, not 0.5).
-    bool premultiply = false;
+    /// What the texels take of the draw's own tint (`FoldTint`).
+    Rgba tint{1, 1, 1, 1};
+    Drawn drawn = Drawn::Straight;
+
+    /// Whether a texel is written as light: a colour at full strength, and its
+    /// strength in the alpha.
+    bool adds() const {
+        return drawn == Drawn::Weighted || drawn == Drawn::Added;
+    }
 
     /// What the chain's register @p v puts on screen, in the terms texels
-    /// average in: the added colour when `premultiply`, else straight colour
-    /// and alpha.
+    /// average in.
     Rgba store(const Rgba& v) const {
-        if (premultiply) {
-            const f32 a = std::max(v[3], 0.0f);
+        if (adds()) {
+            const f32 a = drawn == Drawn::Added ? 1.0f : std::max(v[3], 0.0f);
             return {std::clamp(v[0] * a, 0.0f, 1.0f), std::clamp(v[1] * a, 0.0f, 1.0f),
                     std::clamp(v[2] * a, 0.0f, 1.0f), 1.0f};
         }
@@ -399,11 +416,12 @@ struct Chain {
     /// split back into a colour at full strength and its strength in alpha:
     /// their product is the same, and a faint glow kept as colour alone falls
     /// under BC3's five bits a channel (0.03 a step) where its alpha has eight.
+    /// Blend 7's the same way, where its light is no less than what it hides.
     Rgba encode(const Rgba& v) const {
-        if (!premultiply) {
+        if (drawn == Drawn::Straight) {
             return v;
         }
-        const f32 strength = std::max({v[0], v[1], v[2]});
+        const f32 strength = StraightAlpha(v, adds());
         if (strength <= 0.0f) {
             return {0.0f, 0.0f, 0.0f, 0.0f};
         }
@@ -425,7 +443,11 @@ struct Chain {
             samples[i] = SampleBilinear(*images[i], uv, input.wrapU != wem::WrapMode::Clamp,
                                         input.wrapV != wem::WrapMode::Clamp);
         }
-        return store(Evaluate(stages, samples, gains));
+        Rgba v = Evaluate(stages, samples, gains);
+        for (std::size_t c = 0; c < v.size(); ++c) {
+            v[c] *= tint[c];
+        }
+        return store(v);
     }
 };
 
@@ -1048,7 +1070,7 @@ f32 Cubic(f32 x) {
 /// — for an added colour that is its strength, so the product filters as the
 /// premultiplied value it is — and falls back to the plain mean where there
 /// is next to no alpha, which keeps the colour grown into the gutter.
-std::vector<f32> Halve(const std::vector<f32>& rgba, u32 width, u32 height, bool premultiply) {
+std::vector<f32> Halve(const std::vector<f32>& rgba, u32 width, u32 height, bool adds) {
     std::array<f32, 8> weight{};
     for (int k = 0; k < 8; ++k) {
         weight[k] = Cubic((static_cast<f32>(k) - 3.5f) * 0.5f) * 0.5f;
@@ -1102,7 +1124,7 @@ std::vector<f32> Halve(const std::vector<f32>& rgba, u32 width, u32 height, bool
             }
             // An added colour goes back to full strength, as `Chain::encode` keeps it.
             const f32 top = std::max({v[0], v[1], v[2]});
-            if (premultiply && v[3] > 0.0f && top > 0.0f) {
+            if (adds && v[3] > 0.0f && top > 0.0f) {
                 v[3] = std::min(v[3] * top, 1.0f);
                 v[0] /= top;
                 v[1] /= top;
@@ -1129,6 +1151,7 @@ tx::Texture BakeSheet(const card_atlas::Layout& layout, const Chain& chain, f32 
     tx::Texture sheet = tx::Texture::create2D(tx::PixelFormat::RGBA8, width, cellH * rows);
     const std::span<u8> dst = sheet.mipData(0);
     const std::size_t texels = static_cast<std::size_t>(layout.width) * layout.height;
+    const bool straight = chain.drawn == Drawn::Straight;
     std::vector<Rgba> samples;
     for (u32 frame = first; frame < first + count; ++frame) {
         std::vector<f32> rgba(texels * 4, 0.0f);
@@ -1146,7 +1169,7 @@ tx::Texture BakeSheet(const card_atlas::Layout& layout, const Chain& chain, f32 
                 const Rgba v =
                     chain.shade([&](u32 set) { return layout.texelUv[set][at]; }, t, samples);
                 for (int c = 0; c < 3; ++c) {
-                    sum[c] += chain.premultiply ? v[c] : v[c] * v[3];
+                    sum[c] += straight ? v[c] * v[3] : v[c];
                     plain[c] += v[c];
                 }
                 sum[3] += v[3];
@@ -1154,9 +1177,9 @@ tx::Texture BakeSheet(const card_atlas::Layout& layout, const Chain& chain, f32 
             const f32 n = static_cast<f32>(instants);
             Rgba mean{0.0f, 0.0f, 0.0f, sum[3] / n};
             for (int c = 0; c < 3; ++c) {
-                mean[c] = chain.premultiply ? sum[c] / n
-                          : sum[3] > 1e-6f  ? sum[c] / sum[3]
-                                            : plain[c] / n;
+                mean[c] = !straight        ? sum[c] / n
+                          : sum[3] > 1e-6f ? sum[c] / sum[3]
+                                           : plain[c] / n;
             }
             const Rgba texel = chain.encode(mean);
             std::copy(texel.begin(), texel.end(), rgba.begin() + at * 4);
@@ -1164,7 +1187,7 @@ tx::Texture BakeSheet(const card_atlas::Layout& layout, const Chain& chain, f32 
         // Grown twice as far before a halving, so as far after it.
         card_atlas::Dilate(rgba, layout, kDilateTexels * shrink);
         if (halve) {
-            rgba = Halve(rgba, layout.width, layout.height, chain.premultiply);
+            rgba = Halve(rgba, layout.width, layout.height, chain.adds());
         }
         const u32 x0 = ((frame - first) % columns) * cellW;
         const u32 y0 = ((frame - first) / columns) * cellH;
@@ -1180,6 +1203,23 @@ tx::Texture BakeSheet(const card_atlas::Layout& layout, const Chain& chain, f32 
         }
     }
     return sheet;
+}
+
+/// Whether blend 7's cards add more than they hide, over the texels of
+/// @p layout at a few times through @p cycle (`BlendVote`).
+bool MostlyGlow(const card_atlas::Layout& layout, const Chain& chain, f32 cycle) {
+    constexpr std::size_t kSamples = 4096;
+    const std::size_t stride = std::max<std::size_t>(layout.covered.size() / kSamples, 1);
+    BlendVote vote;
+    std::vector<Rgba> samples;
+    for (const f32 phase : {0.0f, 0.37f, 0.71f}) {
+        for (std::size_t at = 0; at < layout.covered.size(); at += stride) {
+            if (layout.covered[at]) {
+                vote.count(chain.shade([&](u32 set) { return layout.texelUv[set][at]; }, phase * cycle, samples));
+            }
+        }
+    }
+    return vote.adds();
 }
 
 /// The look the `.mdx` draws @p slot in: the default, the one the derive keeps
@@ -1276,7 +1316,9 @@ void BakeEffectCards(wem::Document& document, io::IContentProvider* provider,
             Chain chain;
             chain.stages = body->stages;
             chain.gains = D3StageGains(set->materials[*materialIndex]);
-            chain.premultiply = common.blend == wem::BlendMode::AdditiveAlpha;
+            chain.drawn = common.blend == wem::BlendMode::AdditiveAlpha ? Drawn::Weighted
+                          : common.blend == wem::BlendMode::BlendAdd      ? Drawn::Over
+                                                                          : Drawn::Straight;
             u32 sets = 1;
             for (const wem::CombinerStage& stage : chain.stages) {
                 if (stage.input.hasTexture()) {
@@ -1333,6 +1375,34 @@ void BakeEffectCards(wem::Document& document, io::IContentProvider* provider,
                 refuse("a texture did not decode");
                 continue;
             }
+            // An alpha a test reads stays where it is; blend 7's scales the
+            // colour too (`M2Shade`).
+            std::vector<Rgba> most(chain.stages.size(), Rgba{1, 1, 1, 1});
+            for (std::size_t i = 0; i < chain.stages.size(); ++i) {
+                if (const wem::TextureInput& input = chain.stages[i].input; !chain.images[i]) {
+                    most[i] = {input.constant.x, input.constant.y, input.constant.z, input.constant.w};
+                }
+            }
+            Rgba reach = Evaluate(chain.stages, most, chain.gains);
+            const bool premultiplied = common.blend == wem::BlendMode::BlendAdd;
+            if (premultiplied) {
+                reach[3] = std::max({reach[0], reach[1], reach[2], reach[3]});
+            } else if (common.blend != wem::BlendMode::AlphaBlend && common.blend != wem::BlendMode::AdditiveAlpha) {
+                reach[3] = 1.0f;
+            }
+            const TintFold fold = FoldTint(
+                document, modelIndex,
+                [&](const wem::TrackTarget& target) {
+                    return target.kind == wem::TrackTarget::Kind::MaterialLayer &&
+                           target.material.profile == profile && target.material.slot == slot &&
+                           target.material.look == look && (target.sub == wem::kWholeMaterial || target.sub == 0);
+                },
+                reach);
+            chain.tint = fold.tint;
+            for (int c = 0; premultiplied && c < 3; ++c) {
+                chain.tint[c] *= fold.tint[3];
+            }
+
             // No slower than half the frame rate at the most frames.
             const f32 retimed =
                 mode == EffectCardBake::Flipbook && !frozen
@@ -1409,6 +1479,10 @@ void BakeEffectCards(wem::Document& document, io::IContentProvider* provider,
                 continue;
             }
 
+            if (chain.drawn == Drawn::Over && MostlyGlow(*layout, chain, cycle)) {
+                chain.drawn = Drawn::Added;
+            }
+
             // Frames that follow one another stay sharp; frames that do not
             // each average as many instants as keep one from the next close.
             u32 instants = 1;
@@ -1436,6 +1510,7 @@ void BakeEffectCards(wem::Document& document, io::IContentProvider* provider,
                                                  {tx::TextureKind::Diffuse, tx::TextureKind::TransparencyMask, true}));
             }
             const u32 texture = sheets.front();
+            ApplyFold(document, modelIndex, fold);
 
             // The cards sample the sheet through uv0, a shared card its
             // original's cells some whole number of rows down: a row is a whole
@@ -1452,7 +1527,9 @@ void BakeEffectCards(wem::Document& document, io::IContentProvider* provider,
                 if (at >= layout->cornerUv.size()) {
                     continue;
                 }
-                const f32 down = std::round(sharing.lead[t] / cycle * static_cast<f32>(rows));
+                // A still has no frames to run ahead of, nor a cycle to divide by.
+                const f32 down =
+                    frames > 1 ? std::round(sharing.lead[t] / cycle * static_cast<f32>(rows)) : 0.0f;
                 const f32 row = down - std::floor(down / static_cast<f32>(rows)) * rows;
                 uv0[corner.halfedge] = {layout->cornerUv[at].x / static_cast<f32>(columns),
                                         (layout->cornerUv[at].y + row) / static_cast<f32>(rows)};
@@ -1485,6 +1562,9 @@ void BakeEffectCards(wem::Document& document, io::IContentProvider* provider,
             seed.input.weight = weight;
             seed.rgb = wem::CombinerOp::Opaque;
             seed.alpha = wem::CombinerOp::Mod;
+            if (baking.blend == wem::BlendMode::BlendAdd) {
+                baking.blend = chain.adds() ? wem::BlendMode::AdditiveAlpha : wem::BlendMode::AlphaBlend;
+            }
 
             if (frames > 1) {
                 // The flipbook: a stepped UV translation, a frame's cell a step.

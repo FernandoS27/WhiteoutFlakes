@@ -128,21 +128,32 @@ TEST_CASE("a ribbon takes its texture transform only from a model that asks", "[
     wm2::Model m = OneSequence();
     wm2::TextureTransform scroll;
     Key(scroll.translation, Vector3f{0.25f, 0.0f, 0.0f});
+    Key(scroll.scaling, Vector3f{2.0f, 3.0f, 1.0f});
     m.textureTransforms.push_back(scroll);
-    m.textureTransformCombos = {0};
+    m.textureTransformCombos = {0, 0xFFFF, 0};
     wm2::RibbonEmitter ribbon;
+    ribbon.textureIndices = {0, 1, 2};
     ribbon.boneId = 0;
     ribbon.textureTransformIndex = 0;
     m.ribbonEmitters.push_back(ribbon);
 
     const FrameState plain = Evaluate(m);
     REQUIRE(plain.ribbonStates.size() == 1);
-    CHECK(plain.ribbonStates[0].texAnimRow0[3] == 0.0f);
+    CHECK(plain.ribbonStates[0].uvScroll[0].x == 0.0f);
+    CHECK(plain.ribbonStates[0].uvScale[0].x == 1.0f);
 
     m.globalFlags.value = wm2::GlobalFlag::RibbonTextureTransforms;
     const FrameState scrolled = Evaluate(m);
     REQUIRE(scrolled.ribbonStates.size() == 1);
-    CHECK(scrolled.ribbonStates[0].texAnimRow0[3] == Approx(0.25f));
+    // One entry a texture, from the index on, and none where the combo names none.
+    const auto& ribbonState = scrolled.ribbonStates[0];
+    for (const int k : {0, 2}) {
+        CHECK(ribbonState.uvScroll[k].x == Approx(0.25f));
+        CHECK(ribbonState.uvScale[k].x == Approx(2.0f));
+        CHECK(ribbonState.uvScale[k].y == Approx(3.0f));
+    }
+    CHECK(ribbonState.uvScroll[1].x == 0.0f);
+    CHECK(ribbonState.uvScale[1].x == 1.0f);
 }
 
 TEST_CASE("per-skin vertex blocks start a profile at its own base", "[m2][flags]") {

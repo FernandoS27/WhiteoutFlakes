@@ -1013,6 +1013,10 @@ target_link_libraries(multitex_particle_bake_test PRIVATE WhiteoutFlakesConvert)
 # premultiplied blend, a life under a quarter second. Hand-built maps, G0.
 wdx_add_test(ribbon_bake_test ribbon_bake_test.cpp)
 target_link_libraries(ribbon_bake_test PRIVATE WhiteoutFlakesConvert)
+# WoW's effect cards and its blend 7: UVs inside the sheet, light in the alpha;
+# and the cards it projects on the ground.
+wdx_add_test(effect_card_bake_test effect_card_bake_test.cpp)
+target_link_libraries(effect_card_bake_test PRIVATE WhiteoutFlakesConvert)
 # A Ragdoll stage naming a rig, built from the document's own bodies and joints
 # and baked for a game without physics (WEM_PHYSICS_DESIGN.md §7).
 if(TARGET snowball)

@@ -3,18 +3,10 @@
 // ============================================================================
 // RibbonEmitter — one trail, simulated the way Blizzard's CRibbonEmitter does.
 //
-// The WC3 and WoW ribbon runtimes are the same code, evolved. Reverse
-// engineering WoW 6.0.1.18179's `Engine/Source/Services/RibbonEmitter.cpp`
-// showed its `InitInterpDeltas` / `InterpEdge` pair evaluates *exactly* the
-// blend this renderer already ran for MDX — same tangent scaling by
-// |curr-prev|, same operand order — and its `Update` emits
-// `floor(endTime-1)+1` edges at `t = (n - startTime)/(endTime - startTime)`
-// with `age = -dt*t`, which is again what the MDX path did. So this is one
-// simulation with a handful of measured divergences, not two simulations.
-//
-// Those divergences live in core::RibbonBehavior (core/ribbon_dialect.h) and
-// ride on the desc: each field is one difference established from the
-// disassembly, named rather than branched on a game enum.
+// Warcraft III and World of Warcraft 12.1 share the element, the lifespan and
+// the strip; how a trail takes its points and how the strip is mapped differ,
+// and core::RibbonBehavior (core/ribbon_dialect.h), which rides on the desc,
+// names those differences.
 //
 // StarCraft II is the general form of the same machine (RIBBON_SERVICE.md §1),
 // so it is a second set of stage variants rather than a second class: emitters
@@ -27,7 +19,7 @@
 //   ribbon_desc.h         the statics + the two DescFrom*Config converters
 //   ribbon_sc2_runtime.h  what an SC2 ribbon keeps between frames
 //   ribbon_stages_sc2.h   the oracle-gated kernels
-//   ribbon_emitter.cpp    Update/SetState + the WC3 stages
+//   ribbon_emitter.cpp    Update/SetState + the WC3 stages and the WoW tick
 //   ribbon_tick_sc2.cpp   the SC2 tick stages and the spline tick
 //   ribbon_build.cpp      all three BUILD paths + the shared section expander
 // ============================================================================
@@ -224,8 +216,13 @@ public:
     }
 
     /// @brief The lifespan the simulation actually uses — floored or raw per
-    ///        RibbonBehavior::lifespanFloorAppliesToSim.
+    ///        RibbonBehavior::floorLifespan.
     f32 SimLifespan() const;
+
+    /// @brief World of Warcraft: where the coordinate offsets of the second and
+    ///        third texture start, which the client draws at random for each
+    ///        emitter (`0x1419B45F0`). The first starts at 0.
+    void SeedUvOffsets(u32 seed);
 
     /// @brief Drop the live trail and re-arm seeding, keeping the emitter
     ///        registered. What a rewind needs: emitters are registered once at
@@ -235,7 +232,7 @@ public:
         accumEmission_ = 0;
         posSet_ = false;
         updatedOnce_ = false;
-        headPending_ = false;
+        std::copy(std::begin(uvStart_), std::end(uvStart_), std::begin(uvOffset_));
         // Every SC2 clock at once — the block IS the list, so a field added to
         // the runtime cannot be forgotten here.
         if (sc2_)
@@ -250,7 +247,6 @@ private:
     struct TickCtx {
         f32 dt = 0;
         f32 lifeSpan = 0;
-        bool firstTick = false;
         bool emittedHead = false;
     };
 
@@ -260,8 +256,20 @@ private:
     void RetireWc3(const TickCtx& t);
     void EmitWc3(TickCtx& t);
     void MoveWc3(const TickCtx& t);
+    /// An edge at the current pose, as wide as the state says.
+    RibbonElement EdgeAtPose() const;
     i32 BuildStageWc3(std::vector<Vertex>& out,
                       std::vector<RibbonDrawList>& outDraws) const;
+
+    // -- World of Warcraft 12.1 (RibbonBehavior::pointPerUpdate) ---------------
+    /// `CRibbonEmitter_Update` 0x1419B5D70 and its caller: a point while
+    /// visible, the ages, the retirement and the coordinates' scroll.
+    void TickWow(f32 dt);
+    /// 0x1419B4990: the newest point follows the pose, and stays where it was
+    /// once the emitter has moved on from the one before it.
+    void LayPointWow();
+    /// The strip mapped by length (RibbonBehavior::mapByLength).
+    i32 BuildStripByLength(std::vector<Vertex>& out) const;
 
     // -- SC2 family (ribbon_tick_sc2.cpp) -------------------------------------
     // The game's clock (O5c/O5d): `CElementBased_Tick` (sc2::TickRibbon) plans
@@ -362,11 +370,11 @@ private:
     std::vector<RibbonElement> edges_;
     f32 accumEmission_ = 0;  ///< The client's `m_startTime`: fractional edge carry.
     bool posSet_ = false;
-    bool updatedOnce_ = false;
+    bool updatedOnce_ = false; ///< SC2: past its first tick.
     u32 historyTicks_ = 0;
-    /// Set when Update emitted a provisional head; that head is the last
-    /// element and must be dropped before the next emission commits over it.
-    bool headPending_ = false;
+    /// World of Warcraft: each texture's coordinate offset, and where it started.
+    Vector2f uvOffset_[3] = {{0, 0}, {0, 0}, {0, 0}};
+    Vector2f uvStart_[3] = {{0, 0}, {0, 0}, {0, 0}};
 
     Vector3f prevPos_ = {0, 0, 0};
     Vector3f currPos_ = {0, 0, 0};

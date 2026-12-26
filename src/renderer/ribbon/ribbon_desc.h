@@ -44,9 +44,12 @@ struct RibbonDesc {
     f32 gravity = 0.0f;
     i32 rows = 1, cols = 1;
 
-    /// Draw passes over the one strip, outermost first. Carried through to the
-    /// draw unit rather than used by the simulation. Always at least one.
-    std::vector<RibbonLayer> layers{RibbonLayer{}};
+    /// What the strip is drawn with; the simulation reads none of it.
+    i32 textureId = -1;
+    i32 filterMode = 0;
+    bool unshaded = false;
+    bool twoSided = true;
+    effects::WowRibbonMaterial wow;
     i32 priorityPlane = 0;
 
     /// Which family of stage variants runs this emitter. Set at registration,

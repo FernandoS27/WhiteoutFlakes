@@ -98,6 +98,8 @@ enum class TraceShadingModel : u8 {
     D4Particle = 15,
     // Overwatch's PBR (OwStandardShading).
     OwStandard = 16,
+    // World of Warcraft's `gpuribbon` (WowRibbonService).
+    WowRibbon = 17,
     None = 255,
 };
 

@@ -95,10 +95,13 @@ inline constexpr f32 kNoiseThreshold = ::whiteout::flakes::renderer::sc2::kNoise
 inline constexpr f32 kNoiseZ1 = 0.33f;
 inline constexpr f32 kNoiseZ2 = 0.66f;
 
-/// `InitInterpDeltas`' early-out: below this much emitter travel a WoW ribbon
-/// lays no new edges. A DISTANCE in renderer units — unrelated to
-/// @ref kNoiseThreshold and to @ref kHeadUGate, which share its digits.
-inline constexpr f32 kWc3StationaryDistance = 0.001f;
+/// World of Warcraft 12.1's trail, in yards: how far the emitter moves for a
+/// new point (`0x1419B4150`), how far in one update clears the trail
+/// (`0x1419B4990`), and the shortest length the texture is stretched over
+/// (`0x1419B8DA0`).
+inline constexpr f32 kWowPointDistance = 0.01f;
+inline constexpr f32 kWowJumpDistance = 100.0f;
+inline constexpr f32 kWowMinMappedLength = 0.2f;
 
 // -- build-side constants -----------------------------------------------------
 

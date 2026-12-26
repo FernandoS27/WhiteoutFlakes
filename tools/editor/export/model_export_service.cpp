@@ -624,7 +624,7 @@ std::optional<ExportClipList> ModelExportService::ExportClips() const {
         wem::Clip clip;
         clip.name = ::whiteout::m2::sequenceName(sequence.id, sequence.variationIndex);
         clip.duration = static_cast<f32>(sequence.duration) / 1000.0f;
-        clip.looping = ::whiteout::m2::hasFlag(sequence.flags, ::whiteout::m2::SequenceFlag::Looping);
+        clip.looping = !::whiteout::m2::hasFlag(sequence.flags, ::whiteout::m2::SequenceFlag::PlaysOnce);
         clip.readRule = wem::ReadRule::Wow;
         clip.native.set("animationId", static_cast<i64>(sequence.id));
         clip.native.set("variationIndex", static_cast<i64>(sequence.variationIndex));

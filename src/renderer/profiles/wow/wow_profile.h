@@ -181,10 +181,7 @@ public:
         return core::UnlitLightingModel::BlinnPhong;
     }
     core::RibbonBehavior Ribbons() const override {
-        // The one place the two ribbon runtimes are asked to differ. Everything
-        // the MDX path already did — the interpolation blend, the edge count,
-        // the `g*t^2` fall — was measured identical in WoW 6.0.1 and stays
-        // shared; see core/ribbon_dialect.h for each divergence this selects.
+        // core/ribbon_dialect.h names each difference this selects.
         return core::RibbonBehavior::Wow();
     }
     core::ParticleBehavior Particles() const override {

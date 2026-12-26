@@ -42,9 +42,11 @@ bool RibbonNeedsPicture(const ::whiteout::models::wem::M2RibbonEmitterPayload& r
 /// @p ribbon's strip from its maps (RGBA8; `maps` are its `texture`,
 /// `texture2` and `texture3`, the last two null where it draws the first
 /// alone). The client starts the second and third at random offsets; the
-/// picture takes the pair whose light is nearest the mean of all.
+/// picture takes the pair whose light is nearest the mean of all. @p tint is
+/// what it holds of the ribbon's own colour and alpha (`FoldTint`).
 std::optional<RibbonPicture> BakeWowRibbon(const ::whiteout::models::wem::M2RibbonEmitterPayload& ribbon,
-                                           const std::array<const ::whiteout::textures::Texture*, 3>& maps);
+                                           const std::array<const ::whiteout::textures::Texture*, 3>& maps,
+                                           const std::array<f32, 4>& tint = {1, 1, 1, 1});
 
 /// Every `M2RibbonEmitter` of @p document that needs a picture, given one.
 /// Runs before the MDX conversion; nothing without a provider or with

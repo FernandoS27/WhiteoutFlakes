@@ -68,7 +68,8 @@ struct MultiTexParticleBakeSettings {
     /// What plays the sheet draws it with the record's own blend, as PopcornFX
     /// can: blends 3 (One, One) and 7 (One, InvSrcAlpha) add their colour
     /// whatever the alpha, so the two are baked apart. PRE2's one add weighs
-    /// colour by alpha, and its sheets hold that product.
+    /// colour by alpha, and its sheets hold that product; blend 7's become
+    /// blend 4's or 2's (`premultiplied_bake.h`).
     bool ownBlends = false;
 };
 
@@ -88,6 +89,8 @@ struct MultiTexParticleSheet {
     /// adds `v * frames * runs` to its cell.
     u32 variants = 1;
     bool floatCurves = false;
+    /// The M2 blend the sheet is drawn with.
+    u32 blend = 0;
     /// The life fraction each frame of a run starts at; the one at the
     /// crossing's middle time is exactly that time.
     std::vector<f32> frameStarts;

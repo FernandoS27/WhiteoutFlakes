@@ -11,9 +11,11 @@
 #include "effect_card_bake.h"
 #include "export_text.h"
 #include "export_texture_set.h"
+#include "ground_decal.h"
 #include "lod_simplify.h"
 #include "multitex_particle_bake.h"
 #include "pbr_encode.h"
+#include "premultiplied_bake.h"
 #include "ribbon_bake.h"
 #include "sc2_corn_build.h"
 #include "sc2_passes.h"
@@ -604,6 +606,7 @@ MdxExportReport ExportModelAsMdx(const MdxExportRequest& request) {
     }
     SettleD3Looks(document);
     RestatePointsForWc3(document, report.diagnostics);
+    RestateGroundDecals(document, options.profile, report.diagnostics);
     std::map<u32, BakedTexture> wowBakes;
     TakeComposed(std::move(media), wowBakes);
     if (options.textures) {
@@ -612,6 +615,8 @@ MdxExportReport ExportModelAsMdx(const MdxExportRequest& request) {
         BakeEnvAdds(document, subject.provider, wowBakes, report.diagnostics);
         BakeEffectCards(document, subject.provider, options, wowBakes, report.diagnostics);
         BakeMultiTexParticles(document, subject.provider, options, wowBakes, report.diagnostics, corn);
+        // PopcornFX has the blend, and an effect's particles keep it.
+        BakePremultiplied(document, subject.provider, options, !corn, wowBakes, report.diagnostics);
         BakeWowRibbons(document, subject.provider, options, wowBakes, report.diagnostics);
         // The dyes before the glow, which multiplies what they coloured.
         BakeD3Dyes(document, subject.provider, wowBakes, report.diagnostics);

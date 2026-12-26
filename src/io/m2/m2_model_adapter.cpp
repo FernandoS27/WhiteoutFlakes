@@ -1057,12 +1057,9 @@ std::vector<SequenceInfo> M2ModelAdapter::GetSequences() const {
         // MDX's rarity runs the other way, so feeding one to the other would
         // make a host's random pick prefer exactly the wrong variations.
         //
-        // Bit 0, not WhiteoutLib's `SequenceFlag::Looping` (0x20): 0x20 is part
-        // of the `flags & 0x130` mask that says where a sequence's *keys* live
-        // and is set on Stand and Attack1H alike. What decides looping is bit 0
-        // — `CM2Model::AnimateMTSimple` clamps the clock to the sequence's
-        // window when it is set and wraps `now % duration` when it is not.
-        s.nonLooping = (static_cast<u32>(seq.flags) & 0x1u) != 0;
+        // `CM2Model_AnimateBoneMT` clamps the clock to the sequence's window
+        // under it and wraps `now % duration` without.
+        s.nonLooping = ::whiteout::m2::hasFlag(seq.flags, ::whiteout::m2::SequenceFlag::PlaysOnce);
         out.push_back(std::move(s));
     }
     if (out.empty()) {
@@ -1602,18 +1599,21 @@ void M2ModelAdapter::CreatePoseStages(renderer::animation::PoseStageList& out) c
         out.push_back(std::move(stage));
 }
 
-void M2ModelAdapter::EvaluateTextureTransforms(const M2Clocks& clocks,
-                                               renderer::model::FrameState& fs) const {
-    fs.texAnimMatrices.reserve(model_.textureTransforms.size());
+usize M2ModelAdapter::TextureTransformClock(usize index) const {
     // Global 0x800: transform i runs on the clock of bone `map[i]`; without it
     // every one runs on bone 0's (`0x1418CF420`).
     const bool byBone = hasFlag(model_.globalFlags.value,
                                 ::whiteout::m2::GlobalFlag::TextureTransformsUsesBoneSequences);
+    return byBone && index < model_.textureTransformBoneMap.size() ? model_.textureTransformBoneMap[index]
+                                                                   : 0;
+}
+
+void M2ModelAdapter::EvaluateTextureTransforms(const M2Clocks& clocks,
+                                               renderer::model::FrameState& fs) const {
+    fs.texAnimMatrices.reserve(model_.textureTransforms.size());
     for (usize i = 0; i < model_.textureTransforms.size(); ++i) {
         const auto& tt = model_.textureTransforms[i];
-        const usize clockBone = byBone && i < model_.textureTransformBoneMap.size()
-                                    ? model_.textureTransformBoneMap[i]
-                                    : 0;
+        const usize clockBone = TextureTransformClock(i);
         const M2AnimTime& at = clocks.ModelAt(clockBone);
         const bool bindPose = clocks.BindPose(clockBone);
         Vector3f t{0.0f, 0.0f, 0.0f};
@@ -1806,44 +1806,29 @@ std::vector<renderer::effects::RibbonEmitterConfig> M2ModelAdapter::GetRibbonCon
     for (const auto& r : model_.ribbonEmitters) {
         renderer::effects::RibbonEmitterConfig cfg;
         // `textureIndices` indexes the model's texture array directly, which is
-        // the same space GetTextures numbers its output in. Only the FIRST is
-        // drawn, and the rest are deliberately dropped.
-        //
-        // 6.0.1's loader disagrees: CM2Model::InitializeLoaded sizes the
-        // emitter's CRibbonMat / CTexture / replaces arrays to
-        // `textureIndices.count` (`lea r14,[rec+0x14]`, then SetCount([r14]) on
-        // all three) and Render @0x100e7e1d0 loops that count, rebinding
-        // texture and blend over the same strip. It pairs layer i with
-        // `materialIndices[i]` unbounded — every shipped ribbon has exactly one
-        // material index, and the u16 it reads past the end is a literal 0 on
-        // all 5926 such layers in the corpus, so it lands on material 0.
-        //
-        // Drawing those extra passes is wrong on the content we have, and the
-        // textures say why: across this model every layer-0 texture's alpha
-        // reaches 0 (a shaped mask) while every layer-1/2 texture has a high
-        // alpha FLOOR — 118, 128, 50, 30, 40 — and two are 8x8/32x32 tiles that
-        // are opaque everywhere. Those are combiner inputs, not coverage masks;
-        // alpha-compositing them over the strip buries the base under a solid
-        // band. 6.0.1 is Warlords and this content is Legion+, the same version
-        // gap that made the record's zSource look live, so the pass loop is
-        // recorded here rather than acted on.
-        renderer::effects::RibbonLayer layer;
-        layer.textureId = r.textureIndices.empty() ? -1 : static_cast<i32>(r.textureIndices[0]);
-        layer.filterMode = ::whiteout::flakes::FILTER_BLEND;
-        layer.unshaded = true;
-        layer.unfogged = true;
-        if (!r.materialIndices.empty() && r.materialIndices[0] < model_.materials.size()) {
-            const auto& mat = model_.materials[r.materialIndices[0]];
-            layer.filterMode = M2BlendToFilterMode(mat.blendingMode);
-            // 12.1 draws a ribbon through `gpuribbon`, which neither lights nor
-            // fogs whatever the material says (M2_FLAGS_RE.md §5.1f). Two-sided
-            // still comes from it: 178 of the corpus's ribbon materials are not.
-            layer.twoSided = (mat.flags & renderer::profiles::wow::kM2TwoSided) != 0;
+        // the same space GetTextures numbers its output in. The client draws
+        // all three textures or the first alone (`0x1419B8DA0`).
+        const auto texture = [&r](usize k) {
+            return k < r.textureIndices.size() ? static_cast<i32>(r.textureIndices[k]) : -1;
+        };
+        cfg.textureId = texture(0);
+        cfg.wow.used = true;
+        if (texture(1) >= 0 && texture(2) >= 0) {
+            cfg.wow.textureId2 = texture(1);
+            cfg.wow.textureId3 = texture(2);
         }
-        cfg.layers.push_back(layer);
 
-        cfg.textureId = layer.textureId;
-        cfg.filterMode = layer.filterMode;
+        // The first material's blend alone, over the client's ribbon blend
+        // table (`dword_1439E6818`): 2 blends, 4 adds and every other one is
+        // premultiplied. `gpuribbon` neither lights, fogs nor culls, whatever
+        // the material says.
+        const u16 blend = !r.materialIndices.empty() && r.materialIndices[0] < model_.materials.size()
+                              ? model_.materials[r.materialIndices[0]].blendingMode
+                              : u16{2};
+        cfg.filterMode = blend == 4 ? ::whiteout::flakes::FILTER_ADD_ALPHA : ::whiteout::flakes::FILTER_BLEND;
+        cfg.wow.premultiplied = blend != 2 && blend != 4;
+        cfg.unshaded = true;
+        cfg.twoSided = true;
         cfg.rows = (r.textureRows > 0) ? r.textureRows : 1;
         cfg.cols = (r.textureCols > 0) ? r.textureCols : 1;
         cfg.emission = r.edgesPerSecond;
@@ -1851,8 +1836,6 @@ std::vector<renderer::effects::RibbonEmitterConfig> M2ModelAdapter::GetRibbonCon
         // 12.1 lifts an edge by 1.5 g t^2 (CRibbonEmitter_Update, 0x1419B5D70).
         cfg.gravity = r.gravity * 1.5f;
         cfg.priorityPlane = r.priorityPlane;
-        cfg.unshaded = layer.unshaded;
-        cfg.twoSided = layer.twoSided;
         out.push_back(cfg);
     }
     return out;
@@ -1883,9 +1866,8 @@ void M2ModelAdapter::EvaluateRibbons(const M2Clocks& clocks, const Matrix44f& wo
         if (r.boneId < model_.bones.size() && r.boneId < fs.boneWorldMatrices.size())
             bone = fs.boneWorldMatrices[static_cast<usize>(r.boneId)];
         // The emitter's frame IS the bone's, translated by the record's own
-        // offset. RibbonEmitter::SetState reads position from the translation,
-        // forward from row 2 and vertical from row 1 — the same decomposition
-        // CRibbonEmitter::SetPos does on the orientation it is handed.
+        // offset. RibbonEmitter::SetState reads position from the translation
+        // and vertical from row 1, as `0x1418D0720` does.
         Matrix44f local = Matrix44f::identity();
         local.data[3][0] = r.position.x;
         local.data[3][1] = r.position.y;
@@ -1897,29 +1879,30 @@ void M2ModelAdapter::EvaluateRibbons(const M2Clocks& clocks, const Matrix44f& wo
         st.color = SampleM2Vec3(r.colorTrack, at, {1.0f, 1.0f, 1.0f});
         st.alpha = SampleM2Fixed16(r.alphaTrack, at, 1.0f);
         st.visibility = SampleM2U8(r.visibility, at, 1) != 0 ? 1.0f : 0.0f;
-        // CM2Model::AnimateST feeds this straight to CRibbonEmitter::SetTexSlot
-        // every frame. No corpus ribbon is anything but 1x1 with slot 0, so
-        // this is correctness rather than a visible change.
-        st.slot = static_cast<i32>(SampleM2U16(r.texSlot, at, 0));
         st.unitScale = (unitScale > 0.0f) ? unitScale : 1.0f;
 
-        // The record's index is into textureTransformCombos, not into
-        // textureTransforms: over the corpus's 5293 ribbons every non-zero
-        // index is in range for the combos array and 278 are not for the direct
-        // one. Both misses below are silent by design — 1353 of those indices
-        // resolve to the combos array's 0xFFFF "no transform" sentinel, which
-        // leaves the identity the state already holds. 213 name a real one.
-        //
-        // 12.1 reads the index only from a model that sets RibbonTextureTransforms
-        // (`0x1418D0720`, which the IDB misnames CM2Model_AnimateParticles); without it the index is
-        // 0 on every corpus ribbon, and 0 would name a real combo.
-        if (hasFlag(model_.globalFlags.value, ::whiteout::m2::GlobalFlag::RibbonTextureTransforms) &&
-            static_cast<u8>(r.textureTransformIndex) < model_.textureTransformCombos.size()) {
-            const u16 combo = model_.textureTransformCombos[static_cast<u8>(r.textureTransformIndex)];
-            if (combo < fs.texAnimMatrices.size()) {
-                const auto& m = fs.texAnimMatrices[combo];
-                std::copy(std::begin(m.row0), std::end(m.row0), std::begin(st.texAnimRow0));
-                std::copy(std::begin(m.row1), std::end(m.row1), std::begin(st.texAnimRow1));
+        // Only a model that sets RibbonTextureTransforms has them (`0x1418D0720`).
+        // The record's index names the first of its textures' entries in
+        // textureTransformCombos; a transform's scaling scales the coordinates
+        // and its translation is how far they scroll a second.
+        if (hasFlag(model_.globalFlags.value, ::whiteout::m2::GlobalFlag::RibbonTextureTransforms)) {
+            const usize textures = r.textureIndices.size() > 1 ? std::size(st.uvScale) : 1;
+            for (usize k = 0; k < textures; ++k) {
+                const usize slot = static_cast<u8>(r.textureTransformIndex) + k;
+                if (slot >= model_.textureTransformCombos.size())
+                    break;
+                const u16 index = model_.textureTransformCombos[slot];
+                if (index >= model_.textureTransforms.size())
+                    continue;
+                const auto& transform = model_.textureTransforms[index];
+                const usize clockBone = TextureTransformClock(index);
+                if (clocks.BindPose(clockBone))
+                    continue;
+                const M2AnimTime& clock = clocks.ModelAt(clockBone);
+                const Vector3f scale = SampleM2Vec3(transform.scaling, clock, {1.0f, 1.0f, 1.0f});
+                const Vector3f scroll = SampleM2Vec3(transform.translation, clock, {0.0f, 0.0f, 0.0f});
+                st.uvScale[k] = {scale.x, scale.y};
+                st.uvScroll[k] = {scroll.x, scroll.y};
             }
         }
         fs.ribbonStates.push_back(st);

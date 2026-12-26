@@ -345,12 +345,29 @@ TEST_CASE("a multi-texture particle whose blend adds its colour whole keeps it w
     REQUIRE(add);
     CHECK(FrameCentre(*add, 0) == Rgba8{255, 128, 0, 15});
 
-    // PRE2's one add weighs it too, so its sheet of a blend 7 holds the same.
+    // PRE2's one add weighs it too, so a blend 7's light goes into the alpha:
+    // all of it, not the sixteenth its own alpha would leave.
     m.blend = 7;
     const std::optional<MultiTexParticleSheet> pre2 =
         BakeMultiTexParticle(m, {&flame, &white, &white}, {}, whyNot);
     REQUIRE(pre2);
-    CHECK(FrameCentre(*pre2, 0) == FrameCentre(*add, 0));
+    CHECK(pre2->blend == 4u);
+    CHECK(FrameCentre(*pre2, 0) == Rgba8{255, 128, 0, 240});
+    // Its alpha never dimmed the colour, so an add plays it at full strength.
+    wem::M2ParticleEmitterPayload lit = m;
+    lit.alphaTimes = {0.0f, 1.0f};
+    lit.alphas = {1.0f, 0.0f};
+    PlayMultiTexSheet(lit, *pre2, 7);
+    CHECK(lit.blend == 4u);
+    CHECK(lit.alphas == std::vector<f32>{1.0f, 1.0f});
+    // One that hides more than it lights is blended, and fades as it did.
+    const tx::Texture smoke = Solid(16, {8, 8, 8, 50});
+    const std::optional<MultiTexParticleSheet> body =
+        BakeMultiTexParticle(m, {&smoke, &white, &white}, {}, whyNot);
+    REQUIRE(body);
+    CHECK(body->blend == 2u);
+    CHECK(FrameCentre(*body, 0)[3] * body->alphaScale == Catch::Approx(200.0f).margin(1.0f));
+    CHECK(FrameCentre(*body, 0)[0] == Catch::Approx(41).margin(1)); // 32 over 200
 
     // Added light is not capped by its target, so its gain stays in the sheet
     // where the curve has no room, as an add's does.

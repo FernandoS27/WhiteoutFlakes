@@ -57,7 +57,8 @@ TEST_CASE("a ribbon RIBB plays as it is needs no picture", "[convert][ribbon]") 
     CHECK_FALSE(RibbonNeedsPicture(Ribbon(4)));
     CHECK(RibbonNeedsPicture(Ribbon(7)));
     CHECK(RibbonNeedsPicture(Ribbon(4, 0.1f)));
-    CHECK_FALSE(RibbonNeedsPicture(Ribbon(5, 0.1f))); // a modulate has no clear texel
+    for (const u32 other : {0u, 1u, 3u, 5u, 6u})
+        CHECK(RibbonNeedsPicture(Ribbon(other))); // the client draws every other blend as 7
     wem::M2RibbonEmitterPayload two = Ribbon(2);
     two.texture2 = 1;
     CHECK_FALSE(RibbonNeedsPicture(two)); // the client draws the first alone
@@ -90,6 +91,28 @@ TEST_CASE("a three-texture ribbon bakes to the client's product", "[convert][rib
     CHECK(a[0] == 255);
     CHECK(a[1] == Catch::Approx(128).margin(1));
     CHECK(a[3] == Catch::Approx(130).margin(1)); // 1.008 x 0.506
+}
+
+TEST_CASE("a ribbon's picture takes its colour before it is clamped", "[convert][ribbon]") {
+    const tx::Texture base = Solid({255, 128, 0, 255});
+    const tx::Texture white = Solid({255, 255, 255, 255});
+    wem::M2RibbonEmitterPayload r = Ribbon(2);
+    r.texture2 = 1;
+    r.texture3 = 2;
+    // The product is four times the first map: 4.0 and 2.0, a quarter of it 1.0 and 0.5.
+    const auto picture = BakeWowRibbon(r, {&base, &white, &white}, {0.25f, 0.25f, 0.25f, 1.0f});
+    REQUIRE(picture);
+    const Texel t = At(*picture, 0.5f);
+    CHECK(t[0] == 255);
+    CHECK(t[1] == Catch::Approx(128).margin(1));
+    CHECK(t[3] == 255);
+
+    // The client multiplies a premultiplied ribbon's colour by its alpha too.
+    const auto glow = BakeWowRibbon(Ribbon(7), {&base, nullptr, nullptr}, {1.0f, 1.0f, 1.0f, 0.5f});
+    REQUIRE(glow);
+    const Texel g = At(*glow, 0.5f);
+    CHECK(g[0] == 255);
+    CHECK(g[3] == Catch::Approx(128).margin(1));
 }
 
 TEST_CASE("a ribbon's second and third textures repeat and its first is held", "[convert][ribbon]") {

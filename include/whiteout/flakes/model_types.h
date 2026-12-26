@@ -302,22 +302,20 @@ struct M2ParticleColorOverride {
 
 namespace whiteout::flakes::renderer::effects {
 
+/// @brief What World of Warcraft's ribbon program (`gpuribbon`) draws a strip
+///        with beside its first texture: a second and a third multiplied over
+///        it, and its own blend rule.
+struct WowRibbonMaterial {
+    bool used = false;
+    /// The client draws all three textures or the first alone.
+    i32 textureId2 = -1, textureId3 = -1;
+    /// One/InvSrcAlpha: every blend but 2 and 4.
+    bool premultiplied = false;
+};
+
 /// @brief Static description of one MDX ribbon emitter. Per-frame state
 ///        (above/below/alpha/colour) flows through
 ///        `FrameState::ribbonStates`.
-/// @brief One draw pass over a ribbon's strip.
-///
-/// A `.m2` ribbon is layered: `CRibbonEmitter::Render` draws the SAME triangle
-/// strip once per `CRibbonMat`, rebinding texture and blend state each pass.
-/// MDX has one pass, so WC3 fills exactly one of these.
-struct RibbonLayer {
-    i32 textureId = -1;
-    i32 filterMode = 0; ///< @ref FilterMode.
-    bool unshaded = false;
-    bool unfogged = false;
-    bool twoSided = true;
-};
-
 struct RibbonEmitterConfig {
     i32 textureId = -1;
     i32 filterMode = 0;     ///< @ref FilterMode.
@@ -330,9 +328,7 @@ struct RibbonEmitterConfig {
 
     i32 priorityPlane = 0;
 
-    /// Draw passes, outermost first. Empty means "one pass from the scalar
-    /// fields above" — the MDX shape, kept so the WC3 path is untouched.
-    std::vector<RibbonLayer> layers;
+    WowRibbonMaterial wow; ///< Filled by the `.m2` source alone.
 };
 
 /// @brief One `SRIB` spline segment's statics (SC2_RIBBON_RE.md §1.2: four
@@ -1251,11 +1247,10 @@ struct FrameState {
         /// `above`/`below`/`gravity` — authored in model units — need the same
         /// factor. MDX leaves it 1.
         f32 unitScale = 1.0f;
-        /// The emitter's texture-coordinate transform, in @ref TexAnimMatrix's
-        /// form: `uv' = (row0, row1) · (u, v, 0, 1)`. Identity when the record
-        /// names no transform, which is every MDX ribbon and most `.m2` ones.
-        f32 texAnimRow0[4] = {1.0f, 0.0f, 0.0f, 0.0f};
-        f32 texAnimRow1[4] = {0.0f, 1.0f, 0.0f, 0.0f};
+        /// World of Warcraft, per texture: the coordinates' scale, and how far
+        /// they scroll a second. At rest when the record names no transform.
+        Vector2f uvScale[3] = {{1, 1}, {1, 1}, {1, 1}};
+        Vector2f uvScroll[3] = {{0, 0}, {0, 0}, {0, 0}};
 
         /// @brief StarCraft II sampled block (`RIB_`/`SRIB` tracks). Defaults
         ///        are inert; only the `.m3` source fills it. Two traps carried
@@ -1683,7 +1678,7 @@ struct FrameState {
 // Public re-exports.
 namespace whiteout::flakes {
 using ::whiteout::flakes::renderer::ParticleEmitterConfig;
-using ::whiteout::flakes::renderer::effects::RibbonLayer;
+using ::whiteout::flakes::renderer::effects::WowRibbonMaterial;
 using ::whiteout::flakes::renderer::effects::RibbonEmitterConfig;
 using ::whiteout::flakes::renderer::effects::Sc2ParticleEmitterConfig;
 using ::whiteout::flakes::renderer::effects::Sc2RibbonEmitterConfig;

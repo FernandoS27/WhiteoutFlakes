@@ -1,21 +1,11 @@
-// Ribbon simulation — the shared core and the two dialects that sit on it.
+// Ribbon simulation — Warcraft III's trail and World of Warcraft 12.1's.
 //
-// Warcraft III and World of Warcraft run the same ribbon code, evolved. That
-// claim is not stylistic: WoW 6.0.1.18179's `InitInterpDeltas` @0x100e7c0b0 /
-// `InterpEdge` @0x100e7c340 evaluate the same blend the MDX path here already
-// ran, and `Update` @0x100e7dab0 emits the same `floor(endTime-1)+1` edges at
-// the same parameter. So the interesting tests are of two kinds:
-//
-//   * WC3 regression — the MDX numbers, pinned. A ribbon's shape is a curve
-//     nobody eyeballs correctly, and the WC3 path had no coverage at all
-//     before the simulation moved into a shared service. These cases fail if
-//     the refactor moved a single vertex.
-//   * dialect divergence — the handful of places the two genuinely differ,
-//     each asserted against what the disassembly showed.
-//
-// The third kind is the one that would be a mistake to leave out: that the
-// SHARED half really is shared. If WC3 and WoW ever stop agreeing on the
-// interpolation curve, that is a bug in this file's premise, not a feature.
+//   * WC3 regression: the MDX numbers, pinned. A ribbon's shape is a curve
+//     nobody eyeballs correctly, so these fail if a refactor moves a vertex.
+//   * WoW 12.1: how a trail takes its points, when it lets go of them and how
+//     its strip is mapped, each against the disassembly
+//     (M2_RIBBON_MDX_DESIGN.md §1).
+//   * the service around both.
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -153,9 +143,7 @@ TEST_CASE("wc3 ribbon uses the 0.25s lifespan floor", "[ribbon]") {
     REQUIRE(em.SimLifespan() == Approx(0.25f));
 
     RibbonEmitter wow(WithBehavior(d, RibbonBehavior::Wow()));
-    // WoW applies the same 0.25 only where InitEdges sizes the ring; the
-    // simulation and the UV mapping use the raw lifespan. Measured, not
-    // assumed: gate_ribbon_edges.py, 250/250 against the binary.
+    // World of Warcraft has no floor.
     REQUIRE(wow.SimLifespan() == Approx(0.05f));
 }
 
@@ -239,154 +227,137 @@ TEST_CASE("wc3 ribbon holds when invisible and when the rate is zero", "[ribbon]
 }
 
 // ---------------------------------------------------------------------------
-// The shared half really is shared
+// World of Warcraft 12.1
 // ---------------------------------------------------------------------------
 
-TEST_CASE("both dialects agree on the interpolation curve", "[ribbon]") {
-    // Same desc, same poses, same dt, and a dt/rate pair chosen so both emit
-    // the same number of interpolated edges on the same frame. The positions
-    // must match exactly: InterpEdge and the MDX blend are the same
-    // expression, so any difference here means one of them was rewritten.
+TEST_CASE("wow ribbon lays a point per update it moved in, whatever the rate", "[ribbon]") {
     RibbonDesc d = MakeDesc();
-    d.edgesPerSecond = 4.0f;
-    d.edgeLifespan = 10.0f;
-
-    RibbonBehavior wowCurveOnly = RibbonBehavior::Wow();
-    // Hold the first-frame dt substitution off. It is a real divergence and it
-    // has its own test below; leaving it on here would feed the two emitters
-    // different dt and compare curves sampled at different parameters, which
-    // says nothing about the curve itself. The remaining WoW flags do not
-    // touch a single moving step's interpolated edges.
-    wowCurveOnly.firstFrameEmitsOneEdge = false;
-
-    RibbonEmitter wc3(WithBehavior(d, RibbonBehavior::Wc3()));
-    RibbonEmitter wow(WithBehavior(d, wowCurveOnly));
-    for (RibbonEmitter* em : {&wc3, &wow}) {
-        em->SetState(StateAt({0, 0, 0}));
-        em->SetState(StateAt({1, 2, 3}));
-        em->Update(0.5f);
-    }
-
-    const auto& a = wc3.Edges();
-    const auto& b = wow.Edges();
-    // Two interpolated edges (endTime = 2.0) plus each side's head.
-    REQUIRE(a.size() == 3);
-    REQUIRE(b.size() == 3);
-    const std::size_t n = a.size();
-    for (std::size_t i = 0; i < n; ++i) {
-        REQUIRE(a[i].top.x == Approx(b[i].top.x));
-        REQUIRE(a[i].top.y == Approx(b[i].top.y));
-        REQUIRE(a[i].top.z == Approx(b[i].top.z));
-        REQUIRE(a[i].bot.x == Approx(b[i].bot.x));
-        REQUIRE(a[i].bot.y == Approx(b[i].bot.y));
-        REQUIRE(a[i].bot.z == Approx(b[i].bot.z));
-        REQUIRE(a[i].age == Approx(b[i].age));
-    }
-}
-
-// ---------------------------------------------------------------------------
-// Dialect divergences, each one measured
-// ---------------------------------------------------------------------------
-
-TEST_CASE("wow ribbon commits exactly one edge on its first tick", "[ribbon]") {
-    RibbonDesc d = MakeDesc();
-    d.edgesPerSecond = 10.0f;
-    RibbonEmitter em(WithBehavior(d, RibbonBehavior::Wow()));
-    em.SetState(StateAt({0, 0, 0}));
-    em.SetState(StateAt({1, 0, 0}));
-
-    // dt is replaced by 1/edgesPerSecond + 1e-4 regardless of what is passed,
-    // so the first frame lays one interpolated edge plus the provisional head.
-    em.Update(1.0f / 600.0f);
-    REQUIRE(em.Edges().size() == 2);
-}
-
-TEST_CASE("wow ribbon head is provisional and does not accumulate", "[ribbon]") {
-    RibbonDesc d = MakeDesc();
-    d.edgesPerSecond = 10.0f;
     d.edgeLifespan = 100.0f;
-    RibbonEmitter wow(WithBehavior(d, RibbonBehavior::Wow()));
-    RibbonEmitter wc3(WithBehavior(d, RibbonBehavior::Wc3()));
-    wow.SetState(StateAt({0, 0, 0}));
-    wc3.SetState(StateAt({0, 0, 0}));
-
-    // 60 frames at 1/60s with a 10/sec rate: ten edges' worth of emission.
-    Sweep(wow, 60, 1.0f / 60.0f, 0.1f);
-    Sweep(wc3, 60, 1.0f / 60.0f, 0.1f);
-
-    // WoW's trail tracks the emission rate — ~10 committed edges plus the one
-    // provisional head. Its first tick spends a full edge period, so it is one
-    // frame's worth ahead; the point is the order of magnitude, not the exact
-    // count.
-    REQUIRE(wow.Edges().size() <= 14);
-    // The MDX path keeps every per-frame head, so its trail tracks the FRAME
-    // rate instead: six times as many edges for the same motion. This is the
-    // divergence with the largest practical consequence, and it is asserted
-    // rather than fixed, because changing it would change every WC3 ribbon.
-    REQUIRE(wc3.Edges().size() >= 60);
+    d.edgesPerSecond = 0.0f; // the client never reads it
+    RibbonEmitter em(WithBehavior(d, RibbonBehavior::Wow()));
+    Sweep(em, 60, 1.0f / 60.0f, 0.1f);
+    CHECK(em.Edges().size() == 60);
+    CHECK(em.Edges().back().age == 0.0f);
+    CHECK(em.Edges().front().age == Approx(59.0f / 60.0f));
 }
 
-TEST_CASE("wow ribbon stops emitting while stationary", "[ribbon]") {
+TEST_CASE("wow ribbon's newest point follows an emitter that stands still", "[ribbon]") {
     RibbonDesc d = MakeDesc();
     d.edgeLifespan = 100.0f;
     RibbonEmitter em(WithBehavior(d, RibbonBehavior::Wow()));
-    em.SetState(StateAt({0, 0, 0}));
-    em.SetState(StateAt({1, 0, 0}));
-    em.Update(1.0f / 60.0f);
-    const std::size_t moved = em.Edges().size();
-
-    // Hold the pose. InitInterpDeltas returns 0 below 0.001 units of travel,
-    // which suppresses the emission loop — but NOT the head, which is still
-    // re-placed, so the count holds steady instead of growing.
+    Sweep(em, 3, 1.0f / 60.0f, 1.0f);
+    REQUIRE(em.Edges().size() == 3);
     for (i32 i = 0; i < 30; ++i) {
-        em.SetState(StateAt({1, 0, 0}));
+        em.SetState(StateAt({3, 0, 0}));
         em.Update(1.0f / 60.0f);
     }
-    REQUIRE(em.Edges().size() == moved);
+    // The point it stopped at, and the one that keeps following it.
+    CHECK(em.Edges().size() == 4);
 
-    // The MDX path has no such check and keeps stacking coincident edges.
-    RibbonEmitter wc3(WithBehavior(d, RibbonBehavior::Wc3()));
-    wc3.SetState(StateAt({0, 0, 0}));
-    wc3.SetState(StateAt({1, 0, 0}));
-    wc3.Update(1.0f / 60.0f);
-    const std::size_t before = wc3.Edges().size();
-    for (i32 i = 0; i < 30; ++i) {
-        wc3.SetState(StateAt({1, 0, 0}));
-        wc3.Update(1.0f / 60.0f);
+    // Creeping counts once it adds up to a hundredth of a yard.
+    for (i32 i = 0; i < 10; ++i) {
+        em.SetState(StateAt({3.0f + 0.004f * static_cast<f32>(i + 1), 0, 0}));
+        em.Update(1.0f / 60.0f);
     }
-    REQUIRE(wc3.Edges().size() > before);
+    CHECK(em.Edges().size() == 8);
 }
 
-TEST_CASE("wow ribbon gravity falls the other way", "[ribbon]") {
+TEST_CASE("wow ribbon's trail outlives its visibility", "[ribbon]") {
+    RibbonDesc d = MakeDesc();
+    d.edgeLifespan = 0.5f;
+    RibbonEmitter em(WithBehavior(d, RibbonBehavior::Wow()));
+    Sweep(em, 10, 0.05f, 1.0f);
+    const auto length = [&em] {
+        std::vector<whiteout::flakes::renderer::Vertex> v;
+        if (em.BuildStrip(v) == 0)
+            return 0.0f;
+        return std::abs(v.back().position.x - v.front().position.x);
+    };
+    const f32 whole = length();
+    CHECK(whole == Approx(9.0f));
+
+    RibbonState off = StateAt({50, 0, 0});
+    off.visibility = 0.0f;
+    em.SetState(off);
+    em.Update(0.25f);
+    const f32 later = length();
+    CHECK(later > 0.0f);
+    CHECK(later < whole);
+    // No point was laid while it was off, wherever the emitter went.
+    CHECK(em.Edges().back().top.x == Approx(10.0f));
+}
+
+TEST_CASE("wow ribbon ends where its lifespan runs out, between two points", "[ribbon]") {
+    RibbonDesc d = MakeDesc();
+    d.edgeLifespan = 0.25f;
+    RibbonEmitter em(WithBehavior(d, RibbonBehavior::Wow()));
+    // One yard every tenth of a second: 0.25 s behind the head is 2.5 yards.
+    Sweep(em, 10, 0.1f, 1.0f);
+    std::vector<whiteout::flakes::renderer::Vertex> v;
+    REQUIRE(em.BuildStrip(v) > 0);
+    CHECK(v.front().position.x == Approx(7.5f));
+    CHECK(v.back().position.x == Approx(10.0f));
+    // One dead point is kept for that, and no more.
+    CHECK(em.Edges().size() == 4);
+}
+
+TEST_CASE("wow ribbon clears itself over a jump of a hundred yards", "[ribbon]") {
+    RibbonDesc d = MakeDesc();
+    d.edgeLifespan = 100.0f;
+    RibbonEmitter em(WithBehavior(d, RibbonBehavior::Wow()));
+    Sweep(em, 5, 0.1f, 1.0f);
+    em.SetState(StateAt({104, 0, 0}));
+    em.Update(0.1f);
+    CHECK(em.Edges().size() == 6);
+    em.SetState(StateAt({205, 0, 0}));
+    em.Update(0.1f);
+    CHECK(em.Edges().empty());
+}
+
+TEST_CASE("wow ribbon gravity lifts", "[ribbon]") {
     RibbonDesc d = MakeDesc();
     d.gravity = 10.0f;
     d.edgeLifespan = 100.0f;
     RibbonEmitter em(WithBehavior(d, RibbonBehavior::Wow()));
-    em.SetState(StateAt({0, 0, 0}, 0.0f, 0.0f));
-    em.SetState(StateAt({1, 0, 0}, 0.0f, 0.0f));
-    em.Update(0.5f);
-    const f32 startZ = em.Edges()[0].top.z;
-    for (i32 i = 0; i < 4; ++i) {
-        em.SetState(StateAt({2.0f + static_cast<f32>(i), 0, 0}, 0.0f, 0.0f));
+    for (i32 i = 0; i < 5; ++i) {
+        em.SetState(StateAt({static_cast<f32>(i), 0, 0}, 0.0f, 0.0f));
         em.Update(0.25f);
     }
-    // Update adds the step to z where the MDX path subtracts it.
-    REQUIRE(em.Edges()[0].top.z > startZ);
+    // g t^2 over the second since the first point was let go.
+    REQUIRE(em.Edges().front().age == Approx(1.0f));
+    CHECK(em.Edges().front().top.z == Approx(10.0f));
 }
 
-TEST_CASE("wow ribbon clamps dt instead of restarting the trail", "[ribbon]") {
+TEST_CASE("wow ribbon is mapped head to tail by length", "[ribbon]") {
     RibbonDesc d = MakeDesc();
-    d.edgeLifespan = 0.3f;
+    d.edgeLifespan = 100.0f;
     RibbonEmitter em(WithBehavior(d, RibbonBehavior::Wow()));
-    em.SetState(StateAt({0, 0, 0}));
-    Sweep(em, 10, 1.0f / 60.0f, 0.1f);
-    REQUIRE_FALSE(em.Edges().empty());
+    // Uneven steps and times: 1, 3 and 6 yards.
+    const f32 at[] = {0.0f, 1.0f, 4.0f, 10.0f};
+    for (i32 i = 0; i < 4; ++i) {
+        em.SetState(StateAt({at[i], 0, 0}));
+        em.Update(i == 2 ? 0.5f : 0.1f);
+    }
+    std::vector<whiteout::flakes::renderer::Vertex> v;
+    REQUIRE(em.BuildStrip(v) == 18);
+    CHECK(v[0].uv.x == Approx(1.0f));  // the tail
+    CHECK(v[6].uv.x == Approx(0.9f));
+    CHECK(v[12].uv.x == Approx(0.6f));
+    CHECK(v[17].uv.x == Approx(0.0f)); // the head
+    // v is 0 above the emitter and 1 below it.
+    CHECK(v[0].uv.y == 0.0f);
+    CHECK(v[1].uv.y == 1.0f);
 
-    em.SetState(StateAt({5, 0, 0}));
-    em.Update(0.4f);
-    // dt is clamped to the lifespan, so the trail retires normally rather than
-    // being thrown away — the head at minimum survives.
-    REQUIRE_FALSE(em.Edges().empty());
+    // Shorter than a fifth of a yard, the texture is cut at the head instead.
+    RibbonEmitter tiny(WithBehavior(d, RibbonBehavior::Wow()));
+    for (i32 i = 0; i < 2; ++i) {
+        tiny.SetState(StateAt({0.05f * static_cast<f32>(i), 0, 0}));
+        tiny.Update(0.1f);
+    }
+    v.clear();
+    REQUIRE(tiny.BuildStrip(v) == 6);
+    CHECK(v.front().uv.x == Approx(1.0f));
+    CHECK(v.back().uv.x == Approx(0.75f));
 }
 
 // ---------------------------------------------------------------------------
@@ -406,8 +377,8 @@ TEST_CASE("ribbon service keys emitters by model and id", "[ribbon]") {
 
     // Two models can hold different dialects at once, which is the whole point
     // of the behaviour living on the emitter rather than on a global.
-    REQUIRE_FALSE(svc.GetEmitter(1, 0)->Behavior().headEdgeIsProvisional);
-    REQUIRE(svc.GetEmitter(2, 0)->Behavior().headEdgeIsProvisional);
+    REQUIRE_FALSE(svc.GetEmitter(1, 0)->Behavior().pointPerUpdate);
+    REQUIRE(svc.GetEmitter(2, 0)->Behavior().pointPerUpdate);
 
     svc.RemoveModel(1);
     REQUIRE(svc.EmitterCount() == 1);
@@ -473,14 +444,12 @@ TEST_CASE("ribbon desc carries the mdx config through unchanged", "[ribbon]") {
     cfg.priorityPlane = 2;
 
     const RibbonDesc d = DescFromWc3Config(cfg);
-    // MDX is single-pass, so the scalar fields become exactly one layer.
-    REQUIRE(d.layers.size() == 1);
-    REQUIRE(d.layers[0].textureId == 4);
-    REQUIRE(d.layers[0].filterMode == 3);
+    REQUIRE(d.textureId == 4);
+    REQUIRE(d.filterMode == 3);
     REQUIRE(d.rows == 2);
     REQUIRE(d.cols == 4);
-    REQUIRE(d.layers[0].unshaded);
-    REQUIRE_FALSE(d.layers[0].twoSided);
+    REQUIRE(d.unshaded);
+    REQUIRE_FALSE(d.twoSided);
     REQUIRE(d.edgesPerSecond == Approx(25.0f));
     REQUIRE(d.edgeLifespan == Approx(0.75f));
     REQUIRE(d.gravity == Approx(-3.0f));
@@ -503,7 +472,7 @@ TEST_CASE("a ribbon's half-widths are model units and scale to renderer units") 
     const f32 kAbove = 0.25f, kBelow = 0.75f;
 
     auto widthAfterSweep = [&](f32 unitScale) {
-        RibbonEmitter em(WithBehavior(MakeDesc(), RibbonBehavior::Wow()));
+        RibbonEmitter em(WithBehavior(MakeDesc(), RibbonBehavior::Wc3()));
         for (i32 i = 0; i < 4; ++i) {
             RibbonState st = StateAt({static_cast<f32>(i) * 10.0f, 0, 0}, kAbove, kBelow);
             st.unitScale = unitScale;
@@ -524,6 +493,18 @@ TEST_CASE("a ribbon's half-widths are model units and scale to renderer units") 
     SECTION("at the wow profile's 100") {
         CHECK(widthAfterSweep(100.0f) == Approx((kAbove + kBelow) * 100.0f));
     }
+}
+
+TEST_CASE("a wow ribbon's width takes its bone's scale with the model's") {
+    RibbonEmitter em(WithBehavior(MakeDesc(), RibbonBehavior::Wow()));
+    RibbonState st = StateAt({0, 0, 0}, 0.25f, 0.75f);
+    // The bone doubled, in a scene of 100 units a yard.
+    st.transform = Matrix44f::scaling({200.0f, 200.0f, 200.0f});
+    st.unitScale = 100.0f;
+    em.SetState(st);
+    em.Update(0.1f);
+    REQUIRE(em.Edges().size() == 1);
+    CHECK((em.Edges()[0].top - em.Edges()[0].bot).length() == Approx(200.0f));
 }
 
 TEST_CASE("ribbon gravity is model units per second squared too") {
@@ -553,54 +534,7 @@ TEST_CASE("ribbon gravity is model units per second squared too") {
     CHECK(hundred == Approx(one * 100.0f));
 }
 
-// ---------------------------------------------------------------------------
-// Layered ribbons.
-//
-// `CRibbonEmitter::Render` @0x100e7e1d0 walks the emitter's CRibbonMat array
-// and draws the SAME strip once per entry, rebinding texture and blend state
-// between passes; CM2Model::InitializeLoaded sizes that array to the record's
-// `textureIndices.count`. 2977 of the corpus's 5293 ribbons carry more than one
-// texture and 2973 of those are genuinely distinct, so a single-texture ribbon
-// dropped a visible layer from over half of them.
-// ---------------------------------------------------------------------------
-
-TEST_CASE("a multi-layer ribbon draws one pass per layer over one strip") {
-    whiteout::flakes::renderer::effects::RibbonEmitterConfig cfg;
-    cfg.emission = 10.0f;
-    cfg.life = 1.0f;
-    cfg.layers.resize(3);
-    for (i32 i = 0; i < 3; ++i) {
-        cfg.layers[(std::size_t)i].textureId = 10 + i;
-        cfg.layers[(std::size_t)i].filterMode = i;
-    }
-
-    RibbonService svc;
-    svc.AddEmitter(1, 0, WithBehavior(DescFromWc3Config(cfg), RibbonBehavior::Wow()));
-    for (i32 i = 0; i < 4; ++i) {
-        svc.SetState(1, 0, StateAt({static_cast<f32>(i) * 10.0f, 0, 0}));
-        svc.SimulateModel(1, 0.1f);
-    }
-
-    std::vector<whiteout::flakes::renderer::Vertex> verts;
-    std::vector<RibbonDrawList> lists;
-    svc.BuildGeometry(1, RibbonBuildContext{}, verts, lists);
-
-    REQUIRE(lists.size() == 3);
-    // Every pass covers the identical vertex range — the strip is built once.
-    for (const auto& dl : lists) {
-        CHECK(dl.vertexOffset == lists[0].vertexOffset);
-        CHECK(dl.vertexCount == lists[0].vertexCount);
-        CHECK(dl.vertexCount == (i32)verts.size());
-    }
-    // ...and they differ only in material, in the array's order.
-    CHECK(lists[0].textureId == 10);
-    CHECK(lists[1].textureId == 11);
-    CHECK(lists[2].textureId == 12);
-    CHECK(lists[0].filterMode == 0);
-    CHECK(lists[2].filterMode == 2);
-}
-
-TEST_CASE("a single-layer ribbon still submits exactly one draw") {
+TEST_CASE("a ribbon submits one draw") {
     whiteout::flakes::renderer::effects::RibbonEmitterConfig cfg;
     cfg.emission = 10.0f;
     cfg.life = 1.0f;
@@ -618,6 +552,53 @@ TEST_CASE("a single-layer ribbon still submits exactly one draw") {
     svc.BuildGeometry(1, RibbonBuildContext{}, verts, lists);
     REQUIRE(lists.size() == 1);
     CHECK(lists[0].textureId == 7);
+    CHECK_FALSE(lists[0].wow.used);
+}
+
+TEST_CASE("a wow ribbon's draw carries its three textures and where they scrolled to") {
+    whiteout::flakes::renderer::effects::RibbonEmitterConfig cfg;
+    cfg.life = 1.0f;
+    cfg.textureId = 7;
+    cfg.wow.used = true;
+    cfg.wow.textureId2 = 8;
+    cfg.wow.textureId3 = 9;
+    cfg.wow.premultiplied = true;
+
+    const auto drawAfter = [&cfg](i32 updates) {
+        RibbonService svc;
+        svc.AddEmitter(1, 0, WithBehavior(DescFromWc3Config(cfg), RibbonBehavior::Wow()));
+        for (i32 i = 0; i < updates; ++i) {
+            RibbonState st = StateAt({static_cast<f32>(i), 0, 0});
+            st.uvScale[0] = {2.0f, 1.0f};
+            st.uvScroll[0] = {3.0f, 0.0f};
+            st.uvScroll[1] = {0.0f, -0.5f};
+            svc.SetState(1, 0, st);
+            svc.SimulateModel(1, 0.1f);
+        }
+        std::vector<whiteout::flakes::renderer::Vertex> verts;
+        std::vector<RibbonDrawList> lists;
+        svc.BuildGeometry(1, RibbonBuildContext{}, verts, lists);
+        REQUIRE(lists.size() == 1);
+        return lists[0];
+    };
+    const RibbonDrawList a = drawAfter(4);
+    CHECK(a.wow.textureId2 == 8);
+    CHECK(a.wow.textureId3 == 9);
+    CHECK(a.wow.premultiplied);
+    CHECK(a.uvScale[0].x == 2.0f);
+    // 1.2 turns, which wraps, and an axis that does not scroll stays at 0.
+    CHECK(a.uvOffset[0].x == Approx(0.2f).margin(1e-5));
+    CHECK(a.uvOffset[0].y == 0.0f);
+
+    // The second and third start anywhere, the same for the same emitter, and
+    // stay there on an axis that does not scroll.
+    const RibbonDrawList b = drawAfter(5);
+    CHECK(b.uvOffset[1].x == a.uvOffset[1].x);
+    CHECK(b.uvOffset[2].x == a.uvOffset[2].x);
+    CHECK(b.uvOffset[2].y == a.uvOffset[2].y);
+    CHECK(a.uvOffset[1].x > 0.0f);
+    CHECK(a.uvOffset[1].x != a.uvOffset[2].x);
+    CHECK(std::fmod(a.uvOffset[1].y - b.uvOffset[1].y + 1.0f, 1.0f) == Approx(0.05f).margin(1e-5));
 }
 
 TEST_CASE("the sprite-sheet slot indexes U by rows and V by cols") {
@@ -632,7 +613,7 @@ TEST_CASE("the sprite-sheet slot indexes U by rows and V by cols") {
     cfg.cols = 2; // V is halved
 
     auto vAt = [&](i32 slot) {
-        RibbonEmitter em(WithBehavior(DescFromWc3Config(cfg), RibbonBehavior::Wow()));
+        RibbonEmitter em(WithBehavior(DescFromWc3Config(cfg), RibbonBehavior::Wc3()));
         for (i32 i = 0; i < 4; ++i) {
             RibbonState st = StateAt({static_cast<f32>(i) * 10.0f, 0, 0});
             st.slot = slot;
@@ -667,7 +648,7 @@ TEST_CASE("an out-of-range sprite slot is clamped into the sheet") {
     cfg.cols = 2;
 
     auto uvFor = [&](i32 slot) {
-        RibbonEmitter em(WithBehavior(DescFromWc3Config(cfg), RibbonBehavior::Wow()));
+        RibbonEmitter em(WithBehavior(DescFromWc3Config(cfg), RibbonBehavior::Wc3()));
         for (i32 i = 0; i < 4; ++i) {
             RibbonState st = StateAt({static_cast<f32>(i) * 10.0f, 0, 0});
             st.slot = slot;
@@ -694,87 +675,5 @@ TEST_CASE("an out-of-range sprite slot is clamped into the sheet") {
         CHECK(uv.x <= 1.0f);
         CHECK(uv.y >= 0.0f);
         CHECK(uv.y <= 1.0f);
-    }
-}
-
-TEST_CASE("the emitter's texture transform maps the strip's uvs") {
-    // The `.m2` record's textureTransformIndex resolves — via
-    // textureTransformCombos — to one of the model's texture transforms, and
-    // the adapter hands its matrix down as two rows. This is the last thing
-    // applied to a uv, after the age scroll and the sprite cell.
-    whiteout::flakes::renderer::effects::RibbonEmitterConfig cfg;
-    cfg.emission = 10.0f;
-    cfg.life = 1.0f;
-
-    auto uvsWith = [&](const RibbonState& seed) {
-        RibbonEmitter em(WithBehavior(DescFromWc3Config(cfg), RibbonBehavior::Wow()));
-        for (i32 i = 0; i < 4; ++i) {
-            RibbonState st = StateAt({static_cast<f32>(i) * 10.0f, 0, 0});
-            st.texAnimRow0[0] = seed.texAnimRow0[0];
-            st.texAnimRow0[1] = seed.texAnimRow0[1];
-            st.texAnimRow0[3] = seed.texAnimRow0[3];
-            st.texAnimRow1[0] = seed.texAnimRow1[0];
-            st.texAnimRow1[1] = seed.texAnimRow1[1];
-            st.texAnimRow1[3] = seed.texAnimRow1[3];
-            em.SetState(st);
-            em.Update(0.1f);
-        }
-        std::vector<whiteout::flakes::renderer::Vertex> out;
-        em.BuildStrip(out);
-        REQUIRE(out.size() >= 6);
-        return out;
-    };
-
-    RibbonState identity; // the default a ribbon that names no transform keeps
-    const auto plain = uvsWith(identity);
-
-    SECTION("the default rows are the identity") {
-        RibbonState explicitIdentity;
-        explicitIdentity.texAnimRow0[0] = 1.0f;
-        explicitIdentity.texAnimRow1[1] = 1.0f;
-        const auto same = uvsWith(explicitIdentity);
-        for (std::size_t i = 0; i < plain.size(); ++i) {
-            CHECK(same[i].uv.x == Approx(plain[i].uv.x));
-            CHECK(same[i].uv.y == Approx(plain[i].uv.y));
-        }
-    }
-
-    SECTION("a translation offsets every uv by the same amount") {
-        RibbonState scrolled;
-        scrolled.texAnimRow0[3] = 0.25f;
-        scrolled.texAnimRow1[3] = -0.5f;
-        const auto moved = uvsWith(scrolled);
-        for (std::size_t i = 0; i < plain.size(); ++i) {
-            CHECK(moved[i].uv.x == Approx(plain[i].uv.x + 0.25f));
-            CHECK(moved[i].uv.y == Approx(plain[i].uv.y - 0.5f));
-        }
-    }
-
-    SECTION("a 90 degree rotation swaps the axes") {
-        // (u,v) -> (-v, u), which is what row0={0,-1} row1={1,0} spells.
-        RibbonState turned;
-        turned.texAnimRow0[0] = 0.0f;
-        turned.texAnimRow0[1] = -1.0f;
-        turned.texAnimRow1[0] = 1.0f;
-        turned.texAnimRow1[1] = 0.0f;
-        const auto rotated = uvsWith(turned);
-        for (std::size_t i = 0; i < plain.size(); ++i) {
-            CHECK(rotated[i].uv.x == Approx(-plain[i].uv.y));
-            CHECK(rotated[i].uv.y == Approx(plain[i].uv.x));
-        }
-    }
-
-    SECTION("scale multiplies the age scroll rather than replacing it") {
-        // The v span across an edge is the sprite cell; the u span is the age
-        // scroll. A scale must stretch both, not clobber them.
-        RibbonState scaled;
-        scaled.texAnimRow0[0] = 3.0f;
-        scaled.texAnimRow1[1] = 2.0f;
-        const auto big = uvsWith(scaled);
-        CHECK(big[0].uv.x == Approx(plain[0].uv.x * 3.0f));
-        CHECK(big[1].uv.y == Approx(plain[1].uv.y * 2.0f));
-        // The u values still differ edge to edge — the transform is applied to
-        // the scroll, not in place of it.
-        CHECK(big[0].uv.x != Approx(big[2].uv.x));
     }
 }

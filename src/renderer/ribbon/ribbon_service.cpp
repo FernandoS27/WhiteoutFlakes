@@ -7,6 +7,7 @@ void RibbonService::AddEmitter(ModelId model, i32 emitterId,
     std::lock_guard<std::mutex> lock(mutex_);
     RibbonEmitter& emitter = emitters_[{model, emitterId}];
     emitter.SetDesc(desc);
+    emitter.SeedUvOffsets(static_cast<u32>(emitterId));
     emitter.KeepReplayHistory(historyTicks_);
 }
 

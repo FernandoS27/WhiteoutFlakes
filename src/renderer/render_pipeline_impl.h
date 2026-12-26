@@ -9,6 +9,7 @@
 #include "renderer/corn_effects/corn_effects_gfx_backend.h"
 #include "renderer/depth_copy/depth_copy_service.h"
 #include "renderer/particle/output/multitex_particle_service.h"
+#include "renderer/ribbon/wow_ribbon_service.h"
 #include "renderer/particle/particle_service.h"
 #include "shading/shading_registry.h"
 #include "shading/unlit_shading.h"
@@ -318,6 +319,7 @@ struct RenderPipeline::Impl {
     // the D3 program's own vertex by D3ParticleShading::BeginFrame.
     particle::D3VertexStream d3UvGeo_;
     std::unique_ptr<particle::MultiTexParticleService> multiTexParticles_;
+    std::unique_ptr<ribbon::WowRibbonService> wowRibbons_;
     // WoW's depth copy, and this frame's copy: Invalid when the profile took
     // none, which is what makes everything that reads it hard-edged.
     std::unique_ptr<DepthCopyService> depthCopy_;

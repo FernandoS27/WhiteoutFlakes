@@ -166,8 +166,7 @@ public:
     }
 
     /// @brief Which variant of Blizzard's CRibbonEmitter this product's ribbon
-    ///        trails run. See core/ribbon_dialect.h: the two runtimes share one
-    ///        simulation and differ in a handful of measured details.
+    ///        trails run. See core/ribbon_dialect.h for what sets them apart.
     ///
     /// Warcraft III by default, so the MDX path is unchanged by construction
     /// rather than by inspection — the same argument UnlitLighting makes.

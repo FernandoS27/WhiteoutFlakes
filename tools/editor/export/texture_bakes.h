@@ -16,9 +16,12 @@
 
 #include <array>
 #include <filesystem>
+#include <functional>
 #include <map>
 #include <optional>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace whiteout::flakes {
 
@@ -47,6 +50,26 @@ std::array<f32, 4> SampleBilinear(const ::whiteout::textures::Texture& image, Ve
 /// @p byAlpha weights each texel by its alpha.
 std::array<f32, 3> CentreDiskMean(const ::whiteout::textures::Texture& env, f32 gain,
                                   bool byAlpha = false);
+
+/// The part of a draw's colour and alpha tracks a bake takes into its texels.
+/// The games multiply the textures by the tracks and clamp the result, where a
+/// texel is clamped before the tracks reach it: a product of textures that
+/// passes white under a dim track would lose light and change its hue.
+struct TintFold {
+    std::array<f32, 4> tint{1, 1, 1, 1}; ///< What the texels are multiplied by.
+    /// The channels it is taken from, by id, and what their keys gain for it.
+    std::vector<std::pair<u32, std::array<f32, 3>>> gains;
+};
+
+/// The fold for what @p drives picks of model @p model's colour and alpha
+/// channels, over texels that reach at most @p reach: each track's highest key,
+/// and no more of it than brings the texels back under white.
+TintFold FoldTint(const ::whiteout::models::wem::Document& document, u32 model,
+                  const std::function<bool(const ::whiteout::models::wem::TrackTarget&)>& drives,
+                  const std::array<f32, 4>& reach);
+
+/// Give @p fold's channels their gains, once the texels hold its tint.
+void ApplyFold(::whiteout::models::wem::Document& document, u32 model, const TintFold& fold);
 
 /// The file stem a bake of document texture @p index is named after.
 std::string BakeStem(const ::whiteout::models::wem::Document& document, u32 index);

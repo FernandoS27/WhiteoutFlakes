@@ -1,6 +1,7 @@
 #include "multitex_particle_bake.h"
 
 #include "cfx_text.h"
+#include "premultiplied_bake.h"
 #include "texture_bakes.h"
 
 #include <whiteout/models/cross/m2_wc3_emitters.h>
@@ -28,7 +29,7 @@ namespace tx = ::whiteout::textures;
 namespace wem = ::whiteout::models::wem;
 namespace m2 = ::whiteout::m2;
 using wem::kInvalidIndex;
-using Rgba = std::array<f32, 4>;
+using Rgba = TexelLight;
 using Flag = m2::ParticleFlag;
 
 /// A flipbook steps through the life at about this rate (at
@@ -100,8 +101,9 @@ f32 RateFactor(FlipbookRate rate) {
 
 /// What draws a texel does with it: blend it over, add its colour times its
 /// alpha, test its alpha, or add its colour as it stands, the alpha only
-/// dimming what is behind (blend 7) or read by nothing (blend 3).
-enum class Target : u8 { Blend, Additive, AlphaKey, Premultiplied, ColourAdd };
+/// dimming what is behind (blend 7) or read by nothing (blend 3). `Restated` is
+/// blend 7 for a target without it: its light, encoded for one of the first two.
+enum class Target : u8 { Blend, Additive, AlphaKey, Premultiplied, ColourAdd, Restated };
 
 /// With @p ownBlends the particle is drawn with its record's blend; otherwise
 /// with the PRE2 filter the crossing picks (`FilterOf`), whose only add weighs
@@ -113,7 +115,7 @@ Target TargetOf(u32 blend, bool ownBlends) {
     case 3:
         return ownBlends ? Target::ColourAdd : Target::Additive;
     case 7:
-        return ownBlends ? Target::Premultiplied : Target::Additive;
+        return ownBlends ? Target::Premultiplied : Target::Restated;
     case 4:
         return Target::Additive;
     default:
@@ -450,7 +452,8 @@ std::optional<MultiTexParticleSheet> BakeMultiTexParticle(
     p.threeColors = Has(m.flags, Flag::MultitexUse3Colors);
     p.modx4 = Has(m.flags, Flag::MultitexUseModx4);
     const Target target = TargetOf(m.blend, settings.ownBlends);
-    p.colourWhole = target == Target::Premultiplied || target == Target::ColourAdd;
+    p.colourWhole = target == Target::Premultiplied || target == Target::ColourAdd ||
+                    target == Target::Restated;
     p.lifespan = std::max(m.lifespan, 1e-3f);
     p.colorMult = m.colorMult;
     const Cutoff cutoff(m);
@@ -631,6 +634,19 @@ std::optional<MultiTexParticleSheet> BakeMultiTexParticle(
         }
     }
 
+    MultiTexParticleSheet sheet;
+    sheet.blend = m.blend;
+    bool adds = target == Target::Additive;
+    if (target == Target::Restated) {
+        const Rgba tint = MeanVertexColour(m);
+        BlendVote vote;
+        for (const Rgba& v : product) {
+            vote.count({v[0] * tint[0], v[1] * tint[1], v[2] * tint[2], std::min(v[3], 1.0f) * tint[3]});
+        }
+        adds = vote.adds();
+        sheet.blend = StraightBlend(adds);
+    }
+
     // The gains past one, onto the vertex colour where its curve has room.
     std::array<std::vector<f32>, 3> colorTops;
     std::vector<f32> alphaTops;
@@ -641,6 +657,8 @@ std::optional<MultiTexParticleSheet> BakeMultiTexParticle(
         }
         if (target == Target::Additive) {
             alphaTops.push_back(top * v[3]); // what an add draws is the product
+        } else if (target == Target::Restated) {
+            alphaTops.push_back(adds ? top : std::max(top, v[3]));
         } else {
             for (std::size_t c = 0; c < 3; ++c) {
                 colorTops[c].push_back(v[c]);
@@ -648,7 +666,6 @@ std::optional<MultiTexParticleSheet> BakeMultiTexParticle(
             alphaTops.push_back(v[3]);
         }
     }
-    MultiTexParticleSheet sheet;
     // A float curve takes a gain whole; otherwise only as far as it stays
     // inside one.
     const auto room = [&](f32 texelTop, f32 curveTop, bool floats) {
@@ -658,7 +675,12 @@ std::optional<MultiTexParticleSheet> BakeMultiTexParticle(
     // add's alpha, and a colour added whole, reach a target that does not cap
     // them, so a gain past one draws brighter than WoW does — G2's Dimensius
     // at 2.4x.
-    if (target != Target::Additive) {
+    if (target == Target::Restated && adds) {
+        // Its alpha curve goes (`DrawStraight`), so the colour's takes the gain.
+        const Rgba curve = CurveMax(m.colors);
+        const f32 gain = Headroom(Quantile(alphaTops, kHeadroomQuantile), Brightest(curve));
+        sheet.colorScale = {gain, gain, gain};
+    } else if (target != Target::Additive && target != Target::Restated) {
         const Rgba curve = CurveMax(m.colors);
         const auto channel = [&](std::size_t c) {
             return room(Quantile(std::move(colorTops[c]), kHeadroomQuantile), curve[c],
@@ -666,7 +688,7 @@ std::optional<MultiTexParticleSheet> BakeMultiTexParticle(
         };
         sheet.colorScale = {channel(0), channel(1), channel(2)};
     }
-    if (target != Target::AlphaKey) {
+    if (target != Target::AlphaKey && !(target == Target::Restated && adds)) {
         sheet.alphaScale = Headroom(Quantile(alphaTops, kHeadroomQuantile), CurveMax(m.alphas));
     }
     const f32 scale[3] = {sheet.colorScale.x, sheet.colorScale.y, sheet.colorScale.z};
@@ -683,6 +705,13 @@ std::optional<MultiTexParticleSheet> BakeMultiTexParticle(
                 out[c] = Byte(a > 0.0f ? added[c] / a : 0.0f);
             }
             out[3] = Byte(a);
+        } else if (target == Target::Restated) {
+            // The same split, of a colour the alpha never weighed.
+            const f32 strength = adds ? Brightest(v) : std::max(v[3], Brightest(v));
+            for (int c = 0; c < 3; ++c) {
+                out[c] = Byte(strength > 0.0f ? v[c] / strength : 0.0f);
+            }
+            out[3] = Byte(strength / (sheet.colorScale.x * sheet.alphaScale));
         } else {
             for (int c = 0; c < 3; ++c) {
                 out[c] = Byte(v[c] / scale[c]);
@@ -790,6 +819,9 @@ void PlayMultiTexSheet(wem::M2ParticleEmitterPayload& e, const MultiTexParticleS
     };
     ramp(e.headCellTimes, e.headCells, 0);
     ramp(e.tailCellTimes, e.tailCells, sheet.tailRun ? sheet.frames : 0);
+    if (sheet.blend != e.blend) {
+        DrawStraight(e, sheet.blend == StraightBlend(true));
+    }
     const f32 ceiling = sheet.floatCurves ? std::numeric_limits<f32>::max() : 1.0f;
     for (Vector3f& c : e.colors) {
         c = {std::min(c.x * sheet.colorScale.x, ceiling), std::min(c.y * sheet.colorScale.y, ceiling),
@@ -838,6 +870,11 @@ std::string BakeKey(const wem::M2ParticleEmitterPayload& m) {
     }
     for (const f32 v : CurveMax(m.colors)) {
         put(v);
+    }
+    if (m.blend == 7) {
+        for (const f32 v : MeanVertexColour(m)) {
+            put(v);
+        }
     }
     for (const std::vector<f32>* times : {&m.headCellTimes, &m.tailCellTimes, &m.alphaCutoffTimes,
                                           &m.alphaCutoffs}) {

@@ -82,6 +82,10 @@ struct RibbonDrawUnit {
     i32 filterMode = 0;
     i32 matFlags = 0;
     i32 textureId = -1;
+    /// World of Warcraft: `gpuribbon`'s inputs, and `uv · scale − offset`.
+    effects::WowRibbonMaterial wow;
+    Vector2f uvScale[3] = {{1, 1}, {1, 1}, {1, 1}};
+    Vector2f uvOffset[3] = {{0, 0}, {0, 0}, {0, 0}};
     i32 count = 0;
     i32 offset = 0;
     Vector3f origin = {0, 0, 0};
@@ -537,6 +541,8 @@ private:
     void PrepareRibbons(std::vector<RibbonDrawUnit>& out, bls::FrameInputs& outFrame);
     void DrawRibbonStrip(const RibbonDrawUnit& u, const bls::FrameInputs& frame,
                          bool distortionTarget = false);
+    // A World of Warcraft strip through its own program.
+    void DrawWowRibbon(const RibbonDrawUnit& u, const bls::FrameInputs& frame);
     // `.m3` projectors on the models in their boxes, and while @p ground,
     // cut by the grid's plane into each actor's splat VB.
     void PrepareSplats(std::vector<SplatDrawUnit>& out, bls::FrameInputs& outFrame, f32 groundZ, bool ground);

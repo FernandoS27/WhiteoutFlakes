@@ -18,18 +18,11 @@ RibbonDesc DescFromWc3Config(const RibbonEmitterConfig& cfg) {
     d.rows = cfg.rows;
     d.cols = cfg.cols;
     d.priorityPlane = cfg.priorityPlane;
-    // An MDX ribbon is one pass, so the scalar fields ARE its single layer.
-    // A config that filled `layers` (the `.m2` route) keeps them verbatim.
-    if (cfg.layers.empty()) {
-        RibbonLayer l;
-        l.textureId = cfg.textureId;
-        l.filterMode = cfg.filterMode;
-        l.unshaded = cfg.unshaded;
-        l.twoSided = cfg.twoSided;
-        d.layers = {l};
-    } else {
-        d.layers = cfg.layers;
-    }
+    d.textureId = cfg.textureId;
+    d.filterMode = cfg.filterMode;
+    d.unshaded = cfg.unshaded;
+    d.twoSided = cfg.twoSided;
+    d.wow = cfg.wow;
     return d;
 }
 

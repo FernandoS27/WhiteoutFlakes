@@ -17,6 +17,7 @@
 #include "ground_query.h"
 #include "renderer/ribbon/ribbon_constants.h"
 #include "types.h"
+#include "whiteout/flakes/model_types.h"
 #include "whiteout/flakes/types.h"
 
 namespace whiteout::flakes::renderer::ribbon {
@@ -33,8 +34,7 @@ using GroundQuery = ::whiteout::flakes::renderer::GroundQuery;
 ///
 /// WC3/WoW use the BAKED `top/bot/age` triple exactly as the old RibbonEdge
 /// did — the client stores a ring of ages beside a ring of `CGxVertexPCT`
-/// pairs, and see RibbonBehavior::headEdgeIsProvisional for the one place the
-/// ring's shape is observable. The extremes are derivable from a
+/// pairs. The extremes are derivable from a
 /// center/up/extents form, but not float-order equal, and the WC3 path is
 /// pixel-golden — so the baked pair stays (RIBBON_SERVICE.md §3.3).
 ///
@@ -70,11 +70,12 @@ struct RibbonState {
     i32 slot = 0;
     /// Model units → renderer units. `above`/`below` and the desc's `gravity`
     /// are authored in model units while the edges live in renderer ones.
+    /// World of Warcraft's `above` and `below` read the transform's own scale.
     f32 unitScale = 1.0f;
-    /// Texture-coordinate transform: `uv' = (row0, row1) · (u, v, 0, 1)`.
-    /// Identity is the no-transform case, so BuildStrip applies it unbranched.
-    f32 texAnimRow0[4] = {1.0f, 0.0f, 0.0f, 0.0f};
-    f32 texAnimRow1[4] = {0.0f, 1.0f, 0.0f, 0.0f};
+    /// World of Warcraft, per texture: the coordinates' scale, and how far they
+    /// scroll a second. The emitter keeps the offset the scroll adds up to.
+    Vector2f uvScale[3] = {{1, 1}, {1, 1}, {1, 1}};
+    Vector2f uvScroll[3] = {{0, 0}, {0, 0}, {0, 0}};
 
     /// Terrain-collision ground query, pushed with the frame (the grid unless a
     /// host registered terrain). The SC2 legacy integrator sweeps segments
@@ -192,12 +193,12 @@ struct RibbonDrawList {
     i32 textureId = -1;
     i32 filterMode = 0;
     bool unshaded = false;
-    /// The `.m2` adapter fills `RibbonLayer::unfogged` from the material's
-    /// flags and `bls_mat_params` honours MAT_UNFOGGED for every other draw;
-    /// without this field the bit had nowhere to go, so unfogged WoW ribbons
-    /// were fogged (RIBBON_REFACTOR_PLAN.md D8).
-    bool unfogged = false;
     bool twoSided = true;
+    /// World of Warcraft: the strip's material and this frame's coordinates,
+    /// `uv · uvScale − uvOffset` per texture.
+    effects::WowRibbonMaterial wow;
+    Vector2f uvScale[3] = {{1, 1}, {1, 1}, {1, 1}};
+    Vector2f uvOffset[3] = {{0, 0}, {0, 0}, {0, 0}};
     /// SC2: index into the actor's M3SurfaceTable; -1 routes down the
     /// existing BLS path.
     i32 m3Surface = -1;

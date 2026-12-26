@@ -807,8 +807,7 @@ WemStagingResult PrepareWemExport(const wem::Document& document, wem::ProfileId 
         // First, so it sees what the Bake button sees; and before the sources
         // go back, so a soft body's lumps' keys are there to take.
         if (bakesPhysics) {
-            // A `.m2` clip runs once or loops as the game plays it, which the
-            // table knows and the flag its import read does not.
+            // A `.m2` clip runs once or loops as the file written will play it.
             ::whiteout::models::cross::CrossM2Looping(baked);
             wem::BakeExportWatch watch;
             WatchExportBake(progress, watch);
@@ -1562,6 +1561,13 @@ M3ExportResult ConvertWemToM3(const wem::Document& document, const M3ExportOptio
         }
         result.emitters = ::whiteout::models::cross::CrossWc3Emitters(scratch, emitters);
         result.diagnostics.append(result.emitters->diagnostics);
+        toWrite = &scratch;
+    }
+    // After the emitters' crossing, whose nodes hang from the bones it splits.
+    if (document.defaultProfile == wem::ProfileId::Wow) {
+        if (toWrite != &scratch)
+            scratch = *toWrite;
+        result.diagnostics.append(::whiteout::models::cross::CrossM2Billboards(scratch, true).diagnostics);
         toWrite = &scratch;
     }
     // `.m3` holds one model as `.mdx` does: a Diablo III actor's spawned models

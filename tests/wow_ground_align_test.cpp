@@ -107,7 +107,7 @@ TEST_CASE("the adapter reports the model's bits and the clip's sequence", "[m2][
     wm2::Sequence seq;
     seq.id = 553;
     seq.duration = 1200;
-    seq.flags = static_cast<wm2::SequenceFlag>(0x2 | 0x20);
+    seq.flags = wm2::SequenceFlag::GroundAlignRampIn | wm2::SequenceFlag::KeysInFile;
     m.sequences.push_back(seq);
     wm2::Bone root;
     root.parentBoneId = -1;

@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <functional>
 #include <span>
 #include <tuple>
 
@@ -515,6 +516,90 @@ void BakeEnvAdds(wem::Document& document, io::IContentProvider* provider,
                     stage.rgb = wem::CombinerOp::Pass;
                 }
             }
+        }
+    }
+}
+
+namespace {
+
+/// What an animation without a key of @p channel in it shows is the rest, 1, so
+/// a track counts only where every animation keys it or a global loop does.
+std::array<f32, 3> TrackPeak(const wem::Document& document, u32 model, const wem::AnimChannel& channel, u32 lanes) {
+    std::array<f32, 3> peak{0, 0, 0};
+    bool everywhere = true;
+    bool somewhere = false;
+    bool global = false;
+    for (const wem::Clip& clip : document.clips) {
+        if (clip.model != model)
+            continue;
+        bool keyed = false;
+        for (const wem::SubTrackContainer& container : clip.containers) {
+            const wem::SubTrack* track = container.find(channel.id);
+            if (track == nullptr || track->keyCount() == 0 || !track->wellSized(channel.valueType))
+                continue;
+            keyed = true;
+            const auto* values = reinterpret_cast<const f32*>(track->values.data());
+            const usize stride = static_cast<usize>(wem::ValuesPerKey(track->interp)) * lanes;
+            for (usize k = 0; k < track->keyCount(); ++k)
+                for (u32 c = 0; c < lanes; ++c)
+                    peak[c] = std::max(peak[c], values[k * stride + c]);
+        }
+        if (wem::hasFlag(clip.flags, wem::ClipFlags::WorldClocked))
+            global = global || keyed;
+        else
+            everywhere = everywhere && keyed;
+        somewhere = somewhere || keyed;
+    }
+    return (everywhere && somewhere) || global ? peak : std::array<f32, 3>{1, 1, 1};
+}
+
+} // namespace
+
+TintFold FoldTint(const wem::Document& document, u32 model,
+                  const std::function<bool(const wem::TrackTarget&)>& drives, const std::array<f32, 4>& reach) {
+    TintFold fold;
+    std::array<f32, 4> left = reach;
+    for (const wem::AnimChannel& channel : document.models[model].animChannels.channels) {
+        const bool colour = channel.target.channel == wem::Channel::Color &&
+                            channel.valueType == wem::geom::AttrType::F32x3;
+        const bool alpha = channel.target.channel == wem::Channel::Alpha &&
+                           channel.valueType == wem::geom::AttrType::F32;
+        if (!(colour || alpha) || !drives(channel.target))
+            continue;
+        const u32 lanes = colour ? 3 : 1;
+        const u32 first = colour ? 0 : 3;
+        const std::array<f32, 3> peak = TrackPeak(document, model, channel, lanes);
+        std::array<f32, 3> gain{1, 1, 1};
+        for (u32 c = 0; c < lanes; ++c) {
+            const f32 taken = std::clamp(peak[c], 1.0f / std::max(left[first + c], 1.0f), 1.0f);
+            left[first + c] *= taken;
+            fold.tint[first + c] *= taken;
+            gain[c] = 1.0f / taken;
+        }
+        if (gain != std::array<f32, 3>{1, 1, 1})
+            fold.gains.emplace_back(channel.id, gain);
+    }
+    return fold;
+}
+
+void ApplyFold(wem::Document& document, u32 model, const TintFold& fold) {
+    for (const auto& [id, gain] : fold.gains) {
+        const wem::AnimChannel* channel = document.models[model].animChannels.find(id);
+        if (channel == nullptr)
+            continue;
+        const usize lanes = channel->valueType == wem::geom::AttrType::F32x3 ? 3 : 1;
+        for (wem::Clip& clip : document.clips) {
+            if (clip.model != model)
+                continue;
+            for (wem::SubTrackContainer& container : clip.containers)
+                for (wem::SubTrack& track : container.subTracks) {
+                    if (track.channel != id || !track.wellSized(channel->valueType))
+                        continue;
+                    // Values and tangents alike: the curve is scaled whole.
+                    auto* values = reinterpret_cast<f32*>(track.values.data());
+                    for (usize v = 0; v < track.values.size() / sizeof(f32); ++v)
+                        values[v] *= gain[v % lanes];
+                }
         }
     }
 }

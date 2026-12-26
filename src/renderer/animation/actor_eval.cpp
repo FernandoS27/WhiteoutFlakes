@@ -885,8 +885,8 @@ RibbonState ToRibbonState(const model::FrameState::RibbonFrameState& rs, const G
     st.visibility = rs.visibility;
     st.slot = rs.slot;
     st.unitScale = rs.unitScale;
-    std::copy(std::begin(rs.texAnimRow0), std::end(rs.texAnimRow0), std::begin(st.texAnimRow0));
-    std::copy(std::begin(rs.texAnimRow1), std::end(rs.texAnimRow1), std::begin(st.texAnimRow1));
+    std::copy(std::begin(rs.uvScale), std::end(rs.uvScale), std::begin(st.uvScale));
+    std::copy(std::begin(rs.uvScroll), std::end(rs.uvScroll), std::begin(st.uvScroll));
     // SC2 sampled block: the .m3 evaluator fills rs.sc2; MDX/M2 leave it
     // inert, so the copy is harmless for the WC3 family.
     st.sc2.speed = rs.sc2.speed;
