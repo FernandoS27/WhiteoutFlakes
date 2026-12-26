@@ -10,7 +10,7 @@
   "th.game": "Spiel",
   "th.smart": "Was {{UI:storage.look.smart}} zeigt",
   "look.wc3": "Die klassischen, die Reforged- und die Definitive-Dateien in einem Baum. Eine Datei, die es mehrfach gibt, steht einmal da, und eine Markierung sagt, wo es sie gibt. In der {{UI:storage.view.grid}} schalten die Pfeile unter einem Bild zwischen ihnen um, und ein Doppelklick öffnet die gezeigte.",
-  "look.sc2": "Die Ordner aller Mods und Kampagnen in einem Baum. Eine Markierung neben der Datei sagt, woher sie stammt. Die Warcraft-III-Dateien in StarCraft II haben einen eigenen Ordner, <code>war3.mod</code>.",
+  "look.sc2": "Die Ordner aller Mods und Kampagnen in einem Baum. In StarCraft II hat jede Einheit und jedes Gebäude mit mehreren Modellen einen eigenen Ordner mit den Skins, Porträts und Effekten. In Heroes of the Storm hat jeder Held einen, auch mit seinen anderen Gestalten und Begleitern. Ein Todesmodell steht unter dem Modell, zu dem es gehört, und der Pfeil neben der Zeile zeigt es. Eine Markierung neben der Datei sagt, woher sie stammt. Die Warcraft-III-Dateien in StarCraft II haben einen eigenen Ordner, <code>war3.mod</code>.",
   "look.diablo": "Monster nach Familie und Gegenstände nach Art, dann Objekte, Kulissen und Effekte, unter den Namen aus den Texten des Spiels. Mehrere Dateien, die dasselbe Modell zeigen, sind eine Zeile, die sich aufklappen lässt.",
   "look.ow": "Helden mit ihren Skins, Karten mit allem, was darin steht, Souvenirs und Waffenanhänger. Was nichts davon verwendet, steht unter {{UI:storage.smart.not_named}}.",
   "look.wow": "Die Ordner des Spiels.",

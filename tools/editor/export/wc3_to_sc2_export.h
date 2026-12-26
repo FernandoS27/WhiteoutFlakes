@@ -195,7 +195,7 @@ struct Wc3SetCrossing {
 /// @brief The other way: @p profile's set, just derived from a StarCraft II or
 ///        Heroes one, made what an `.mdx` export of the document makes it. The
 ///        layer fades become the slot's colour (`CrossSc2LayerFades`), the
-///        displacement sections leave the set (`LeaveOutSc2Displacement`), and
+///        sections that are no surface leave the set (`LeaveOutSc2Effects`), and
 ///        an HD set's maps are baked as Reforged's (`BakeSc2AsReforgedPbr`)
 ///        and written under @p folder. Nothing of the StarCraft set moves.
 ///

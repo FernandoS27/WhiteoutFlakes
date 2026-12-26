@@ -76,6 +76,7 @@ struct StorageFolder {
     enum Flags : u32 {
         kMade = 1u << 0,         ///< Made from names: the storage has no such folder.
         kPlaceholders = 1u << 1, ///< Of files hidden until they are asked for.
+        kUnit = 1u << 2,         ///< Of one thing in its looks: the first row is a picture of it all.
     };
     u32 name = 0; ///< Into StorageView::text.
     u32 parent = 0;

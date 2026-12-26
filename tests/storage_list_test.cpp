@@ -9,9 +9,11 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "io/smart/name_folders.h"
+#include "io/smart/sc2_families.h"
 #include "io/smart/smart_diablo.h"
 #include "io/smart/smart_view.h"
 #include "io/smart/smart_view_builder.h"
+#include "io/smart/storm_names.h"
 #include "io/storage_browser.h"
 #include "io/storage_keep.h"
 #include "io/storage_sieve.h"
@@ -46,12 +48,16 @@ StorageInfo InfoOf(ProductId product, StorageKind kind = StorageKind::Casc) {
     return info;
 }
 
-StorageListPtr ListOf(ProductId product, const std::vector<std::string>& paths,
-                      StorageKind kind = StorageKind::Casc) {
+StorageListPtr ListOf(const StorageInfo& info, const std::vector<std::string>& paths) {
     StorageListBuilder builder;
     for (const std::string& path : paths)
         builder.Add(path, path, BrowseTypeOfFile(path), true);
-    return builder.Finish(InfoOf(product, kind));
+    return builder.Finish(info);
+}
+
+StorageListPtr ListOf(ProductId product, const std::vector<std::string>& paths,
+                      StorageKind kind = StorageKind::Casc) {
+    return ListOf(InfoOf(product, kind), paths);
 }
 
 std::string Lower(std::string s) {
@@ -92,6 +98,28 @@ u32 ItemAt(const StorageList& list, const StorageView& view, const std::string& 
         if (view.ShownName(list, i) == name)
             return i;
     return kNoIndex;
+}
+
+/// What the variants of the item shown as @p path are called; `none` without one.
+std::string PartsOf(const StorageList& list, const StorageView& view, const std::string& path) {
+    const u32 item = ItemAt(list, view, path);
+    if (item == kNoIndex)
+        return "none";
+    std::string out;
+    for (u32 v = 0; v < view.VariantCount(item); ++v)
+        out += (v == 0 ? "" : ", ") + std::string(view.Text(view.variants[view.variantStart[item] + v].title));
+    return out;
+}
+
+/// How many of the list's files the view shows somewhere.
+usize FilesShown(const StorageList& list, const StorageView& view) {
+    std::set<u32> files;
+    for (u32 i = 0; i < view.ItemCount(list); ++i) {
+        files.insert(view.FileOf(i));
+        for (u32 v = 0; v < view.VariantCount(i); ++v)
+            files.insert(view.variants[view.variantStart[i] + v].file);
+    }
+    return files.size();
 }
 
 std::vector<std::string> MadeUpPaths(usize count, u32 seed) {
@@ -460,6 +488,7 @@ TEST_CASE("StarCraft II's mods are one tree, with Warcraft III in a folder of it
         {"mods\\liberty.sc2mod\\base.sc2assets\\assets\\units\\terran\\marine\\marine.m3",
          "mods\\void.sc2mod\\base.sc2assets\\assets\\units\\protoss\\adept\\adept.m3",
          "mods\\void.sc2mod\\base.sc2assets\\assets\\units\\protoss\\adept\\adeptportrait.m3",
+         "mods\\void.sc2mod\\base.sc2assets\\assets\\units\\protoss\\oracle\\oracle.m3",
          "mods\\novastoryassets.sc2mod\\base.sc2assets\\assets\\units\\terran\\ghost\\ghost.m3",
          "campaigns\\liberty.sc2campaign\\base.sc2assets\\assets\\units\\terran\\ghost\\ghost.m3",
          "mods\\war3.sc2mod\\base.sc2assets\\assets\\units\\human\\footman\\footman.m3",
@@ -472,7 +501,7 @@ TEST_CASE("StarCraft II's mods are one tree, with Warcraft III in a folder of it
     // One file in a folder of its own is one row.
     CHECK(Has(rows, "units\\terran\\marine.m3"));
     CHECK_FALSE(Has(rows, "units\\terran\\marine\\"));
-    CHECK(Has(rows, "units\\protoss\\adept\\adept.m3"));
+    CHECK(Has(rows, "units\\protoss\\adept.m3"));
     CHECK(Has(rows, "war3.mod\\units\\human\\footman.m3"));
     CHECK_FALSE(Has(rows, "mods\\"));
     CHECK_FALSE(Has(rows, "units\\human\\"));
@@ -484,6 +513,282 @@ TEST_CASE("StarCraft II's mods are one tree, with Warcraft III in a folder of it
     CHECK(view->VariantCount(ghost) == 2);
     CHECK(view->Note(ghost) == "Liberty, Nova");
     CHECK(view->Note(ItemAt(*list, *view, "units\\terran\\marine.m3")) == "Liberty");
+}
+
+TEST_CASE("StarCraft II's file names say look and part", "[smart][sc2]") {
+    const auto split = [](std::string_view stem) {
+        const Sc2Name name = SplitSc2Name(stem);
+        return std::string(name.look) + "|" + std::string(name.part);
+    };
+    CHECK(split("adept") == "adept|");
+    CHECK(split("adept_golden_deathragdoll") == "adept_golden|deathragdoll");
+    CHECK(split("marinedeath_00") == "marine|death_00");
+    CHECK(split("refinerydeath_blackops_coop") == "refinery|death_blackops_coop");
+    // A building is not being built, and a race is no unit.
+    CHECK(split("protossbuildingdeathex1") == "protossbuilding|deathex1");
+    CHECK(split("protossbuild") == "protossbuild|");
+    CHECK(Sc2NumberAt("plants_07") == 6);
+    CHECK(Sc2NumberAt("plants_7") == 8);
+    CHECK(Sc2NumberAt("ex2") == 3);
+    CHECK(WithoutSc2Skin("hologram_skin_adept") == "adept");
+    CHECK(WithoutSc2Skin("adept").empty());
+}
+
+TEST_CASE("StarCraft II's looks find their unit", "[smart][sc2]") {
+    const std::vector<std::string> units = {
+        "adept", "adept_golden", "hologram_skin_adept", "purifier_adept", "zealot", "zealotex2", "darkzealot",
+        "darktemplar", "darktemplar_golden", "oracle_golden", "oracle_taldarim", "purifiermp", "larva", "larva_mecha",
+        "larvalqueen", "queen", "ghost", "ghost_umojan", "overlord", "overlordtransport", "colossus",
+        "archon", "darkarchon", "darkarchon_golden", "carrier", "arcadecarrier", "arcadecarrierhero"};
+    Sc2Words words;
+    for (const std::string& unit : units)
+        words.Learn(unit);
+    words.Learn("academy");
+    words.Learn("academy_small");
+    Sc2Families families(words);
+    for (const std::string& unit : units)
+        families.Add(unit, 0);
+    families.Add("ghostacademy", 1);
+    families.Make();
+    const auto familyOf = [&](std::string_view look) {
+        const u32 at = families.Find(look);
+        return at == Sc2Families::kNoLook ? std::string() : families.Looks()[families.Looks()[at].family].name;
+    };
+    CHECK(familyOf("adept_golden") == "adept");
+    CHECK(familyOf("hologram_skin_adept") == "adept");
+    CHECK(familyOf("purifier_adept") == "adept");
+    CHECK(familyOf("zealotex2") == "zealot");
+    CHECK(familyOf("darkzealot") == "zealot");
+    CHECK(familyOf("arcadecarrierhero") == "carrier");
+    CHECK(familyOf("overlordtransport") == "overlord");
+    // What only looks alike is not one.
+    CHECK(familyOf("darktemplar_golden") == "darktemplar");
+    CHECK(familyOf("darkarchon") == "darkarchon");
+    CHECK(familyOf("larvalqueen") == "larvalqueen");
+    CHECK(familyOf("ghostacademy") == "ghostacademy");
+    // No file is called `oracle`: the skins say there is one, and it has an old name.
+    CHECK(familyOf("oracle_golden") == "oracle");
+    CHECK(familyOf("purifiermp") == "oracle");
+    // A file of another folder.
+    const auto about = [&](std::string_view name) {
+        const u32 at = families.FamilyOf(name);
+        return at == Sc2Families::kNoLook ? std::string() : families.Looks()[at].name;
+    };
+    CHECK(about("adept_missile_impact") == "adept");
+    CHECK(about("colossusbeamimpact") == "colossus");
+    CHECK(about("purifier_hologram_warpin_oracle") == "oracle");
+    CHECK(about("blinkin").empty());
+}
+
+TEST_CASE("StarCraft II's units are folders of looks, with their parts under each", "[smart][sc2]") {
+    std::vector<std::string> paths;
+    const auto add = [&](const char* mod, std::string_view folder, std::string_view stem) {
+        paths.push_back(std::string("mods\\") + mod + ".sc2mod\\base.sc2assets\\assets\\" + std::string(folder) + "\\" +
+                        std::string(stem) + "\\" + std::string(stem) + ".m3");
+    };
+    for (const char* stem : {"adept", "adept_death", "adept_deathragdoll", "adept_golden", "adept_golden_death",
+                             "hologram_skin_adept", "zealot", "zealotdeath_00", "zealotdeath_01"})
+        add("liberty", "units\\protoss", stem);
+    add("nova", "units\\protoss", "adept_death");
+    for (const char* stem : {"adeptportrait", "adept_golden_portrait"})
+        add("liberty", "portraits\\protoss", stem);
+    for (const char* stem : {"adept_missile", "adept_missile_impact", "adept_warp", "blinkin"})
+        add("liberty", "effects\\protoss", stem);
+    add("liberty", "coop\\zeratul\\units", "adept_zeratul_coop");
+    add("liberty", "coop\\zeratul\\units", "adept_zeratul_coop_death");
+    add("liberty", "coop\\zeratul\\units", "blinker_zeratul_coop");
+    const std::string doodads = "mods\\liberty.sc2mod\\base.sc2assets\\assets\\doodads\\";
+    for (const char* file : {"rock\\rock_00", "rock\\rock_01", "rockdeath\\rockdeath_00", "gate\\gate", "ship\\ship",
+                             "ship\\ship_low"})
+        paths.push_back(doodads + file + ".m3");
+    for (u32 i = 0; i < 20; ++i) {
+        const std::string number = (i < 10 ? "_0" : "_") + std::to_string(i) + ".m3";
+        paths.push_back(doodads + "sign\\sign" + number);
+        paths.push_back(doodads + "signdeath\\signdeath" + number);
+    }
+    const StorageListPtr list = ListOf(ProductId::Sc2, paths);
+    const StorageViewPtr view = SmartViewByName(*list, SmartWords());
+    REQUIRE(view);
+
+    const auto parts = [&](const char* path) { return PartsOf(*list, *view, path); };
+    CHECK(parts("units\\protoss\\adept\\adept.m3") == ", death (Liberty), death (Nova), deathragdoll, portrait");
+    CHECK(parts("units\\protoss\\adept\\adept_golden.m3") == ", death, portrait");
+    CHECK(parts("units\\protoss\\adept\\hologram_skin_adept.m3").empty());
+    CHECK(parts("units\\protoss\\adept\\adept_zeratul_coop.m3") == ", death");
+    CHECK(parts("units\\protoss\\adept\\effects\\adept_missile.m3").empty());
+    // A unit with one look needs no folder.
+    CHECK(parts("units\\protoss\\zealot.m3") == ", death_00, death_01");
+    CHECK(view->FindFolder("units\\protoss\\zealot") == kNoIndex);
+    // The folders by kind keep what is theirs.
+    CHECK(parts("portraits\\protoss\\adeptportrait.m3").empty());
+    CHECK(parts("effects\\protoss\\adept_missile.m3").empty());
+    CHECK(parts("effects\\protoss\\blinkin.m3").empty());
+    CHECK(ItemAt(*list, *view, "coop\\zeratul\\units\\adept_zeratul_coop.m3") != kNoIndex);
+    // The unit as itself is first, and what is called otherwise last.
+    const u32 adept = view->FindFolder("units\\protoss\\adept");
+    REQUIRE(adept != kNoIndex);
+    const StorageFolder& in = view->folders[adept];
+    CHECK((in.flags & StorageFolder::kUnit) != 0);
+    CHECK(view->ShownName(*list, in.firstItem) == "adept.m3");
+    CHECK(view->ShownName(*list, in.firstItem + in.itemCount - 1) == "hologram_skin_adept.m3");
+    // Numbered files are one row; many are a folder, with how each breaks.
+    CHECK(parts("doodads\\rock") == "00, 01, death_00");
+    CHECK(parts("doodads\\gate.m3").empty());
+    CHECK(parts("doodads\\sign\\sign_07.m3") == ", death");
+    // What is stored with others stays with them.
+    CHECK(parts("doodads\\ship\\ship.m3").empty());
+    CHECK(parts("doodads\\ship\\ship_low.m3").empty());
+    CHECK(FilesShown(*list, *view) == list->files.size());
+}
+
+TEST_CASE("Heroes' file names say kind, hero, look and part", "[smart][heroes]") {
+    const auto split = [](std::string_view stem) {
+        const StormName name = SplitStormName(stem);
+        return std::string(name.kind) + "|" + std::string(name.subject) + "|" + std::string(name.look) + "|" +
+               std::string(name.part);
+    };
+    CHECK(split("storm_hero_jaina_lunar") == "hero|jaina|storm_hero_jaina_lunar|");
+    CHECK(split("storm_hero_jaina_lunar_deathragdoll") == "hero|jaina|storm_hero_jaina_lunar|deathragdoll");
+    CHECK(split("storm_hero_nova_base_deathragdoll_v05") == "hero|nova|storm_hero_nova_base|deathragdoll");
+    CHECK(split("storm_hero_butcher_base_var4_death_mat") == "hero|butcher|storm_hero_butcher_base|var4_death_mat");
+    CHECK(split("storm_minion_luxoria_ranged_death_01") == "minion|luxoria|storm_minion_luxoria_ranged|death_01");
+    CHECK(split("storm_merc_hvh2_defender_03_death") == "merc|hvh2|storm_merc_hvh2_defender|death");
+    // Skins that only sound like a part.
+    CHECK(split("storm_hero_dva_deathwing") == "hero|dva|storm_hero_dva_deathwing|");
+    CHECK(split("storm_hero_kerrigan_ghost") == "hero|kerrigan|storm_hero_kerrigan_ghost|");
+    CHECK(split("storm_hero_chromie_base_ghost_mat") == "hero|chromie|storm_hero_chromie_base|ghost_mat");
+    // A building breaks in more ways than a horse.
+    CHECK(split("storm_building_heaven_tower_rubble_01") == "building|heaven|storm_building_heaven_tower|rubble_01");
+    CHECK(split("storm_mount_horse_dead") == "mount|horse|storm_mount_horse_dead|");
+    CHECK(split("bilelauncherdeath") == "||bilelauncherdeath|");
+    CHECK(split("storm_") == "||storm_|");
+    CHECK(split("") == "|||");
+
+    StormHeroes heroes;
+    for (const char* hero : {"jaina", "ana", "medic", "dva", "dvamech", "lostolaf", "d3barbarianf", "alexstrasza"})
+        heroes.Learn(hero);
+    CHECK(heroes.HeroOf("jaina") == "jaina");
+    CHECK(heroes.HeroOf("jainawaterelemental") == "jaina");
+    CHECK(heroes.HeroOf("alexdragon") == "alexstrasza");
+    CHECK(heroes.HeroOf("barbarian") == "d3barbarianf");
+    CHECK(heroes.HeroOf("dvamech") == "dva");
+    CHECK(heroes.HeroOf("lostvikingsship") == "lostvikings");
+    // Three letters begin many a word, and a hero there is no model of is none.
+    CHECK(heroes.HeroOf("analyser").empty());
+    CHECK(heroes.HeroOf("monk").empty());
+    CHECK(heroes.HeroOf("").empty());
+}
+
+TEST_CASE("Each of Heroes' heroes is a folder with all that is theirs", "[smart][heroes]") {
+    std::vector<std::string> paths;
+    const std::string assets = "mods\\heroes.stormmod\\base.stormassets\\assets\\";
+    const auto add = [&](const std::string& folder, std::initializer_list<const char*> stems) {
+        for (const std::string stem : stems)
+            paths.push_back(assets + folder + "\\" + stem + "\\" + stem + ".m3");
+    };
+    add("units\\heroes",
+        {"storm_hero_xalatath_base", "storm_hero_xalatath_base_deathragdoll", "storm_hero_xalatath_voidflame",
+         "storm_hero_deathwing_base", "storm_hero_yrel_base", "storm_hero_yrel_mecha19", "storm_store_yrel_mecha19",
+         "storm_hero_tassadar_altar", "storm_hero_tassadar_base", "storm_hero_tassadar_base_morph_archon",
+         "storm_hero_alexstrasza_base", "storm_morph_alexstraszadragon_base", "storm_morph_alexstraszadragon_base_death_mat",
+         "storm_hero_d3barbarianf_deathknight", "storm_hero_d3barbarianf_deathknight_nohelm"});
+    paths.push_back("mods\\heroes.stormmod\\teen.stormassets\\assets\\units\\heroes\\storm_hero_xalatath_base\\"
+                    "storm_hero_xalatath_base.m3");
+    add("units\\pets", {"storm_pet_xalatathvoidminion_base", "storm_pet_scout_base", "storm_portrait_yrel_bunker_background"});
+    add("units\\mounts", {"storm_mount_yrel_base", "storm_mount_yrelbike_base"});
+    add("units\\mercs", {"storm_merc_hvh_boss", "storm_merc_hvh_boss_death", "storm_luxcrypt_giant_base",
+                          "storm_luxcrypt_giant_death", "storm_minion_wcav_ranged_death"});
+    add("units\\minions", {"storm_minion_wcav_ranged", "storm_minion_wcav_melee"});
+    add("portraits", {"storm_portrait_xalatath_voidflame_background", "storm_portrait_xalatath_voidflame_var1_background",
+                      "storm_portrait_d3barbarianf_deathknightnohelm_background", "storm_portrait_alexdragon_base_background"});
+    // Stored with the effects, but none.
+    add("effects", {"storm_pet_xalatathvoidminion_base_death", "storm_hero_tassadar_base_morph_archon_death",
+                    "storm_building_heaven_fort_explosion", "storm_fx_xalatath_base_beam", "storm_effect_xalatath_base_cast",
+                    "storm_fx_barbarian_base_leap", "storm_effect_blind_impact"});
+    paths.push_back(assets + "effects\\glaze\\storm_hero_xalatath_voidflame_var2_mat.m3");
+    paths.push_back(assets + "effects\\glaze\\storm_glaze_xalatath_base_curse.m3");
+    paths.push_back(assets + "effects\\glaze\\storm_glaze_frozen.m3");
+    paths.push_back(assets + "effects\\other\\dust.m3");
+    add("buildings", {"storm_building_heaven_fort", "storm_building_heaven_fort_damage"});
+    for (const char* number : {"_00.m3", "_01.m3"})
+        paths.push_back(assets + "buildings\\storm_doodad_heaven_fence\\storm_doodad_heaven_fence" + number);
+    paths.push_back("mods\\brawl.stormmod\\bilelauncher.m3");
+    StorageInfo info = InfoOf(ProductId::Sc2);
+    info.heroes = true;
+    const StorageListPtr list = ListOf(info, paths);
+    const StorageViewPtr view = SmartViewByName(*list, SmartWords());
+    REQUIRE(view);
+    const auto parts = [&](const char* path) { return PartsOf(*list, *view, path); };
+
+    // However few models a hero has.
+    CHECK(parts("units\\heroes\\deathwing\\storm_hero_deathwing_base.m3").empty());
+    CHECK(view->FindFolder("units\\heroes\\Other") == kNoIndex);
+    CHECK(parts("units\\heroes\\xalatath\\storm_hero_xalatath_base.m3") == ", teen, deathragdoll");
+    CHECK(parts("units\\heroes\\xalatath\\storm_hero_xalatath_voidflame.m3") ==
+          ", portrait_background, portrait_var1_background, var2_mat");
+    CHECK(parts("units\\heroes\\yrel\\storm_hero_yrel_mecha19.m3") == ", store");
+    CHECK(parts("units\\heroes\\tassadar\\storm_hero_tassadar_base_morph_archon.m3") == ", death");
+    CHECK(parts("units\\heroes\\alexstrasza\\storm_morph_alexstraszadragon_base.m3") ==
+          ", death_mat, portrait_background");
+    CHECK(parts("units\\heroes\\d3barbarianf\\storm_hero_d3barbarianf_deathknight.m3").empty());
+    CHECK(parts("units\\heroes\\d3barbarianf\\storm_hero_d3barbarianf_deathknight_nohelm.m3") == ", portrait_background");
+    // The hero as themselves is first.
+    const u32 tassadar = view->FindFolder("units\\heroes\\tassadar");
+    REQUIRE(tassadar != kNoIndex);
+    CHECK(view->ShownName(*list, view->folders[tassadar].firstItem) == "storm_hero_tassadar_base.m3");
+
+    // Pets and effects are the hero's, and with their kind.
+    CHECK(parts("units\\heroes\\xalatath\\storm_pet_xalatathvoidminion_base.m3") == ", death");
+    CHECK(parts("units\\pets\\storm_pet_xalatathvoidminion_base.m3") == ", death");
+    for (const char* in : {"units\\heroes\\xalatath\\effects\\", "effects\\xalatath\\"}) {
+        CHECK(parts((std::string(in) + "storm_fx_xalatath_base_beam.m3").c_str()).empty());
+        CHECK(parts((std::string(in) + "storm_effect_xalatath_base_cast.m3").c_str()).empty());
+    }
+    CHECK(parts("units\\heroes\\xalatath\\effects\\storm_glaze_xalatath_base_curse.m3").empty());
+    CHECK(parts("effects\\glaze\\storm_glaze_xalatath_base_curse.m3").empty());
+    CHECK(parts("units\\heroes\\d3barbarianf\\storm_fx_barbarian_base_leap.m3").empty());
+    CHECK(parts("effects\\Other\\storm_effect_blind_impact.m3").empty());
+    CHECK(parts("effects\\Other\\dust.m3").empty());
+    // Anyone rides a bike; the hero's own mount is theirs.
+    CHECK(parts("units\\heroes\\yrel\\storm_mount_yrel_base.m3").empty());
+    CHECK(parts("units\\heroes\\yrel\\storm_mount_yrelbike_base.m3") == "none");
+
+    // The rest is with its kind, whatever folder it is stored in.
+    CHECK(parts("units\\mercs\\storm_merc_hvh_boss.m3") == ", death");
+    CHECK(parts("units\\mercs\\storm_luxcrypt_giant_base.m3") == ", death");
+    CHECK(parts("units\\minions\\storm_minion_wcav_ranged.m3") == ", death");
+    CHECK(parts("buildings\\storm_building_heaven_fort.m3") == ", damage, explosion");
+    CHECK(parts("portraits\\storm_portrait_yrel_bunker_background.m3").empty());
+    CHECK(parts("doodads\\storm_doodad_heaven_fence\\storm_doodad_heaven_fence_00.m3").empty());
+    CHECK(parts("Other\\bilelauncher.m3").empty());
+    CHECK(FilesShown(*list, *view) == list->files.size());
+}
+
+TEST_CASE("A hero's images are together when their folder is cut up", "[smart][heroes]") {
+    std::vector<std::string> paths;
+    const std::string assets = "mods\\heroes.stormmod\\base.stormassets\\assets\\";
+    for (const char* hero : {"jaina", "ana"})
+        paths.push_back(assets + "units\\heroes\\storm_hero_" + hero + "_base\\storm_hero_" + hero + "_base.m3");
+    for (const char* of : {"hero_jaina", "hero_ana", "fx_jaina", "ui_button", "doodad_rock"})
+        for (u32 i = 0; i < 500; ++i)
+            paths.push_back(assets + "textures\\storm_" + of + "_" + std::to_string(i) + "_diff.dds");
+    paths.push_back(assets + "textures\\storm_hero_jainastaff_diff.dds");
+    paths.push_back(assets + "textures\\storm_hero_fx_ana_mask.dds");
+    StorageInfo info = InfoOf(ProductId::Sc2);
+    info.heroes = true;
+    const StorageListPtr list = ListOf(info, paths);
+    const StorageViewPtr view = SmartViewByName(*list, SmartWords());
+    REQUIRE(view);
+    const auto folderOf = [&](const char* name) {
+        for (u32 f = 0; f < view->folders.size(); ++f)
+            if (ItemAt(*list, *view, view->PathOf(f) + "\\" + name) != kNoIndex)
+                return view->PathOf(f);
+        return std::string();
+    };
+    CHECK(folderOf("storm_hero_jainastaff_diff.dds").starts_with("textures\\hero\\jaina"));
+    CHECK(folderOf("storm_hero_fx_ana_mask.dds").starts_with("textures\\hero\\ana"));
+    CHECK(folderOf("storm_fx_jaina_7_diff.dds").starts_with("textures\\fx"));
+    CHECK(FilesShown(*list, *view) == list->files.size());
 }
 
 TEST_CASE("Warcraft III's art tiers are one tree with a mark for each", "[smart]") {

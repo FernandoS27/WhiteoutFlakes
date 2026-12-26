@@ -5,6 +5,7 @@
 
 #include "color_math.h"
 #include "export_texture_set.h"
+#include "sc2_passes.h"
 #include "sc2_pbr_export.h"
 #include "sequence_video.h"
 #include "texture_bakes.h"
@@ -2045,7 +2046,8 @@ Wc3SetCrossing CrossMaterialsToWc3(wem::Document& document, wem::ProfileId profi
         crossing.written = WriteBakedBeside(
             document, SeparateFromSource(document, profile, provider, shared, std::move(pbr.baked), "_hd"), folder, diagnostics);
     }
-    LeaveOutSc2Displacement(document, diagnostics, profile);
+    DressSc2Composites(document, profile);
+    LeaveOutSc2Effects(document, diagnostics, profile);
     crossing.ok = true;
     return crossing;
 }

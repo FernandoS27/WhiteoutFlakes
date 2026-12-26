@@ -1158,7 +1158,7 @@ set(WDX_CONVERT_HEADERS
     export_common.h export_options.h
     export_text.h export_texture_set.h gltf_export.h interchange_export.h fbx_export.h obj_export.h lod_simplify.h m2_corn_emitters.h
     m2_corn_lanes.h m2_corn_writer.h m3_export.h mdx_export.h sc2_corn_build.h sc2_corn_lanes.h
-    sc2_corn_reads.h sc2_corn_sheet.h sc2_corn_writer.h sc2_pbr_export.h sc2_ribbon_writer.h
+    sc2_corn_reads.h sc2_corn_sheet.h sc2_corn_writer.h sc2_passes.h sc2_pbr_export.h sc2_ribbon_writer.h
     texture_codec.h texture_io.h wc3_attachment_names.h wc3_to_sc2_export.h)
 if(WDX_ENABLE_M3)
     list(APPEND WDX_CONVERT_HEADERS m3_save.h)

@@ -151,6 +151,20 @@ void StorageExplorer::BuildGrid() {
     ImGui::EndChild();
 }
 
+// The picture on a folder of one unit in its looks: the first of them.
+gfx::TextureHandle StorageExplorer::CoverOf(u32 folder, float cell) {
+    const io::StorageView& view = browser_.View();
+    const io::StorageFolder& in = view.folders[folder];
+    if (!ready_ || (in.flags & io::StorageFolder::kUnit) == 0 || in.itemCount == 0)
+        return gfx::TextureHandle::Invalid;
+    const u32 file = view.FileOf(in.firstItem);
+    const StorageFileKind kind = KindOfFile(file);
+    if (IsPlateKind(kind) || kind == StorageFileKind::Texture)
+        return gfx::TextureHandle::Invalid;
+    return pool_->Acquire(browser_.List()->ArchivePath(file), IsEffectKind(kind), frameCounter_,
+                          static_cast<int>(cell));
+}
+
 void StorageExplorer::BuildCell(std::size_t index, const GridShape& shape) {
     const io::StorageList& list = *browser_.List();
     const io::StorageView& view = browser_.View();
@@ -183,7 +197,12 @@ void StorageExplorer::BuildCell(std::size_t index, const GridShape& shape) {
         float* ease = ImGui::GetStateStorage()->GetFloatRef(ImGui::GetID("##a"), 0.0f);
         *ease += ((hovered ? 1.0f : 0.0f) - *ease) * (std::min)(1.0f, ImGui::GetIO().DeltaTime * 14.0f);
         const bool made = !up && (view.folders[folder].flags & io::StorageFolder::kMade) != 0;
-        DrawFolder(dl, p0, cell, *ease, ImGui::IsItemActive(), shape.alpha, made);
+        if (const gfx::TextureHandle cover = up ? gfx::TextureHandle::Invalid : CoverOf(folder, cell);
+            cover != gfx::TextureHandle::Invalid)
+            DrawFolderCover(dl, p0, cell, *ease, ImGui::IsItemActive(), shape.alpha, made,
+                            static_cast<ImTextureID>(static_cast<std::uint64_t>(cover)));
+        else
+            DrawFolder(dl, p0, cell, *ease, ImGui::IsItemActive(), shape.alpha, made);
         const std::string_view name = up ? std::string_view("..") : view.FolderName(folder);
         if (DrawLabel(dl, ImVec2(p0.x, textY), cell, ink, name, true))
             ImGui::SetItemTooltip("%s", name.data());

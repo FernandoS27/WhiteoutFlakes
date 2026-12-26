@@ -21,7 +21,7 @@ Two buttons at the top say how the files are sorted. *Raw* shows the folders as 
 | Game | What *Smart* shows |
 |---|---|
 | Warcraft III | The classic, Reforged and Definitive files in one tree. A file that several of them have is listed once, and a mark says which have it. In *Grid View*, the arrows under a picture switch between them, and a double click opens the one shown. |
-| StarCraft II, Heroes of the Storm | The folders of all mods and campaigns in one tree. A mark beside a file says which of them it is from. The Warcraft III files in StarCraft II have a folder of their own, `war3.mod`. |
+| StarCraft II, Heroes of the Storm | The folders of all mods and campaigns in one tree. In StarCraft II, a unit or a building with several models has a folder of its own, which holds its skins, its portraits and its effects. In Heroes of the Storm, every hero has one, with the hero's other shapes and pets as well. A death model is under the model it belongs to, and the arrow beside the row shows it. A mark beside a file says which of them it is from. The Warcraft III files in StarCraft II have a folder of their own, `war3.mod`. |
 | Diablo III, Diablo IV | Monsters by family and items by type, then objects, scenery and effects, under the names in the game's own texts. Several files that show the same model are one row, which opens to list them all. |
 | Overwatch | Heroes with their skins, maps with everything that stands in them, souvenirs and weapon charms. What none of these use is under *Not named*. |
 | World of Warcraft, Diablo II Resurrected | The game's own folders. |

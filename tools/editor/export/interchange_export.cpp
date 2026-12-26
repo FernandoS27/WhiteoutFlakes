@@ -6,6 +6,7 @@
 
 #include "color_math.h"
 #include "d3_surface_bake.h"
+#include "sc2_passes.h"
 #include "texture_bakes.h"
 #include "texture_io.h"
 
@@ -156,6 +157,10 @@ StagedInterchange StageInterchangeExport(const ExportSubject& subject,
 
     staged.authoredSc2 =
         document.carries(wem::ProfileId::Sc2) || document.carries(wem::ProfileId::Heroes);
+    if (staged.authoredSc2) {
+        KeepSc2CompositeBodies(document, report.diagnostics);
+        LeaveOutSc2Effects(document, report.diagnostics);
+    }
     if (bakeSurface && staged.authoredSc2 && !document.carries(wem::ProfileId::Wc3Reforged)) {
         progress.Begin(io::ExportStage::BakingTextures);
         // No interchange format has a team slot for a runtime to fill, so the

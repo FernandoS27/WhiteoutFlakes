@@ -194,6 +194,10 @@ const tx::Texture* ExportTextureCache::Decode(const std::string& path) {
     return cached->second.has_value() ? &*cached->second : nullptr;
 }
 
+const tx::Texture* ExportTextureCache::DecodeAt(u32 index) {
+    return index < document_.textures.size() ? Decode(PathOf(document_.textures[index])) : nullptr;
+}
+
 std::string ExportTextureCache::Stem(const std::string& path) const {
     return ExportTextureStem(provider_, export_text::TrimFixedWidth(path));
 }

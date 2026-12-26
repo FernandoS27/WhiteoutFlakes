@@ -10,12 +10,13 @@
 #include "d3_surface_bake.h"
 #include "effect_card_bake.h"
 #include "export_text.h"
-#include "lod_simplify.h"
 #include "export_texture_set.h"
+#include "lod_simplify.h"
 #include "multitex_particle_bake.h"
-#include "ribbon_bake.h"
 #include "pbr_encode.h"
+#include "ribbon_bake.h"
 #include "sc2_corn_build.h"
+#include "sc2_passes.h"
 #include "sc2_pbr_export.h"
 #include "texture_bakes.h"
 #include "texture_codec.h"
@@ -644,9 +645,15 @@ MdxExportReport ExportModelAsMdx(const MdxExportRequest& request) {
     // A document authored as Warcraft III writes the sets it carries: its
     // StarCraft one was made from them, not the other way.
     const bool fromStarCraft = !wem::IsWc3(document.assetSource());
-    // Before any derive, which carries what this adds to Warcraft III's set.
-    if (fromStarCraft)
+    // Before any derive, which carries what these add to Warcraft III's set.
+    Sc2SlotPasses passes;
+    if (fromStarCraft) {
+        PlaceSc2Flipbooks(document, report.diagnostics);
+        passes = PlanSc2CompositePasses(document, options.profile, report.diagnostics);
+        if (wem::IsWc3Hd(options.profile) && options.textures)
+            SplitSc2Layers(document, passes, report.diagnostics);
         CrossSc2LayerFades(document, report.diagnostics);
+    }
     Sc2PbrBakeResult pbr;
     if (wem::IsWc3Hd(options.profile) && fromStarCraft) {
         if (options.textures) {
@@ -670,7 +677,7 @@ MdxExportReport ExportModelAsMdx(const MdxExportRequest& request) {
     }
 
     if (fromStarCraft)
-        LeaveOutSc2Displacement(document, report.diagnostics);
+        LeaveOutSc2Effects(document, report.diagnostics);
 
     // Both key by document index, and a bake only ever appends one.
     pbr.baked.merge(wowBakes);
@@ -684,6 +691,7 @@ MdxExportReport ExportModelAsMdx(const MdxExportRequest& request) {
     mdxOptions.clothDetail = options.clothDetail;
     mdxOptions.reduceBones = options.reduceBones;
     mdxOptions.faceBones = options.faceBones;
+    mdxOptions.slotPasses = std::move(passes);
     // The ladder (EDIT_MODE_MODELLING_DESIGN.md §8.3): the dialog's setting,
     // else the flag over the model's own, else the model's own.
     mdxOptions.simplifyLod = MakeLodSimplifier();

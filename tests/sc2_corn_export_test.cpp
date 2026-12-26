@@ -459,6 +459,164 @@ TEST_CASE("SC2 export: an effect model's glows, warps and fades", "[sc2corn][cas
     CHECK(!left.empty());
 }
 
+// The cinematic and story-mode models: their skin is a `CMP_` stack of whole
+// materials, which a Reforged material has no room for, so each is drawn as
+// passes of one surface over the other. Every such region once went out in one
+// blank white material.
+namespace {
+
+/// The file name @p layer wears in @p slot, folder and case dropped.
+std::string TextureOf(const whiteout::mdx::Model& out, const whiteout::mdx::Layer& layer,
+                      whiteout::mdx::Layer::SlotType slot) {
+    for (const auto& sub : layer.subTextures) {
+        if (sub.slot != slot || sub.textureId >= out.textures.size())
+            continue;
+        std::string name = out.textures[sub.textureId].fileName;
+        name = name.substr(name.find_last_of("\\/") + 1);
+        for (char& c : name)
+            c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        return name;
+    }
+    return {};
+}
+
+/// What holds for every geoset of a story model: a surface to show, a UV set
+/// the file has, and no lens flare standing as a card. An additive glow may be
+/// painted from a flare's map: the eyes of the Protoss are.
+void CheckStorySurfaces(const whiteout::mdx::Model& out) {
+    using Slot = whiteout::mdx::Layer::SlotType;
+    REQUIRE(!out.geosets.empty());
+    for (std::size_t g = 0; g < out.geosets.size(); ++g) {
+        const auto& geoset = out.geosets[g];
+        REQUIRE(geoset.materialId < out.materials.size());
+        for (const auto& layer : out.materials[geoset.materialId].layers) {
+            const std::string diffuse = TextureOf(out, layer, Slot::DiffuseMap);
+            const std::string glow = TextureOf(out, layer, Slot::EmissiveMap);
+            INFO("geoset " << g << " " << geoset.lodName << " material " << geoset.materialId
+                           << ": " << diffuse << " + " << glow);
+            CHECK_FALSE((diffuse == "white.dds" && glow == "black32.dds"));
+            const bool glows = layer.filterMode == whiteout::mdx::Layer::FilterMode::Additive ||
+                               layer.filterMode == whiteout::mdx::Layer::FilterMode::AddAlpha;
+            CHECK((glows || diffuse.find("lensflare") == std::string::npos));
+            CHECK(layer.coordId < geoset.textureCoordinateSets.size());
+            // StarCraft II's per-layer alpha factor and flipbook frame are no
+            // track of a Reforged layer's: one faded the whole surface, the
+            // other named textures by the frame's number.
+            CHECK_FALSE(layer.alphaTracks.isUsed);
+            CHECK_FALSE(layer.textureIdTracks.isUsed);
+            for (const auto& sub : layer.subTextures)
+                CHECK_FALSE(sub.tracks.isUsed);
+        }
+    }
+}
+
+} // namespace
+
+TEST_CASE("SC2 export: a story model's composite materials", "[sc2corn][casc]") {
+    using Slot = whiteout::mdx::Layer::SlotType;
+    StorageExport e;
+    if (const std::string skip = ExportFromStorage("smx1_kerriganinfestedt1.m3", e); !skip.empty())
+        SKIP(skip);
+    CheckStorySurfaces(e.out);
+    // A skin and its glow are two passes: the same region, two geosets.
+    bool passes = false;
+    for (std::size_t a = 0; a < e.out.geosets.size() && !passes; ++a)
+        for (std::size_t b = a + 1; b < e.out.geosets.size() && !passes; ++b)
+            passes = e.out.geosets[a].vertexPositions.size() ==
+                         e.out.geosets[b].vertexPositions.size() &&
+                     e.out.geosets[a].faces == e.out.geosets[b].faces &&
+                     e.out.geosets[a].materialId != e.out.geosets[b].materialId;
+    CHECK(passes);
+    std::vector<std::string> skins;
+    for (const auto& geoset : e.out.geosets)
+        for (const auto& layer : e.out.materials[geoset.materialId].layers)
+            skins.push_back(TextureOf(e.out, layer, Slot::DiffuseMap));
+    std::sort(skins.begin(), skins.end());
+    skins.erase(std::unique(skins.begin(), skins.end()), skins.end());
+    CHECK(skins.size() >= 4);
+}
+
+// The marine's armour decals lie on its third UV set, where an .mdx holds two;
+// Alarak's eyes carry lens flares.
+TEST_CASE("SC2 export: a story model's decals and lens flares", "[sc2corn][casc]") {
+    for (const char* leaf : {"sm_raynormarine.m3", "smx2_alarak.m3"}) {
+        INFO(leaf);
+        StorageExport e;
+        if (const std::string skip = ExportFromStorage(leaf, e); !skip.empty())
+            SKIP(skip);
+        CheckStorySurfaces(e.out);
+    }
+}
+
+// The hologram is drawn by fresnels on its masks, there at the silhouette and
+// near nothing facing the camera: a layer of little alpha with a rim that
+// raises it.
+TEST_CASE("SC2 export: a hologram's opacity goes by the angle", "[sc2corn][casc]") {
+    StorageExport e;
+    if (const std::string skip = ExportFromStorage("smx2_rohanna_hologram.m3", e); !skip.empty())
+        SKIP(skip);
+    CheckStorySurfaces(e.out);
+    u32 sheer = 0;
+    for (const auto& geoset : e.out.geosets)
+        for (const auto& layer : e.out.materials[geoset.materialId].layers)
+            sheer +=
+                layer.alpha > 0.0f && layer.alpha < 0.5f && layer.fresnelOpacity > 0.1f ? 1 : 0;
+    CHECK(sheer >= 3);
+}
+
+// The Adjutant's eyes blink over a sheet of eight frames, which steps by its
+// texture animation, an eighth of the sheet at a time.
+TEST_CASE("SC2 export: a story model's flipbook", "[sc2corn][casc]") {
+    using Slot = whiteout::mdx::Layer::SlotType;
+    using Catch::Matchers::WithinAbs;
+    StorageExport e;
+    if (const std::string skip = ExportFromStorage("sm_adjutant.m3", e); !skip.empty())
+        SKIP(skip);
+    CheckStorySurfaces(e.out);
+    u32 eyes = 0;
+    for (const auto& material : e.out.materials)
+        for (const auto& layer : material.layers) {
+            if (TextureOf(e.out, layer, Slot::DiffuseMap).find("adjutant_eyes") ==
+                std::string::npos)
+                continue;
+            ++eyes;
+            REQUIRE(layer.textureAnimationId < e.out.textureAnimations.size());
+            const auto& animation = e.out.textureAnimations[layer.textureAnimationId];
+            REQUIRE_FALSE(animation.scalingTracks.keys_data.empty());
+            const auto& cell = animation.scalingTracks.keys_data.front();
+            CHECK_THAT(cell.x * cell.y, WithinAbs(1.0 / 8.0, 1e-4));
+            CHECK(animation.translationTracks.interpolationType ==
+                  whiteout::mdx::InterpolationType::None);
+            CHECK(animation.translationTracks.keys_data.size() >= 6);
+        }
+    CHECK(eyes == 1);
+}
+
+// Ouros' glow lies on its own UV set over a tile repeated five times, which
+// crosses as its colour. The layer is the glow's: neither the tile's repeat nor
+// its stillness is left on it.
+TEST_CASE("SC2 export: a glow leads the layer its paint gave way to", "[sc2corn][casc]") {
+    using Slot = whiteout::mdx::Layer::SlotType;
+    using Catch::Matchers::WithinAbs;
+    StorageExport e;
+    if (const std::string skip = ExportFromStorage("smx2_ouros.m3", e); !skip.empty())
+        SKIP(skip);
+    CheckStorySurfaces(e.out);
+    u32 glows = 0;
+    for (const auto& material : e.out.materials)
+        for (const auto& layer : material.layers) {
+            if (TextureOf(e.out, layer, Slot::DiffuseMap).find("glowmask") == std::string::npos)
+                continue;
+            ++glows;
+            REQUIRE(layer.textureAnimationId < e.out.textureAnimations.size());
+            const auto& animation = e.out.textureAnimations[layer.textureAnimationId];
+            CHECK_FALSE(animation.translationTracks.keys_data.empty());
+            for (const auto& scale : animation.scalingTracks.keys_data)
+                CHECK_THAT(scale.x, WithinAbs(1.0, 1e-4));
+        }
+    CHECK(glows >= 1);
+}
+
 // --- ribbons (SC2_RIBBON_CORN_EXPORT_DESIGN.md §13, G1) ------------------------
 
 namespace {
@@ -966,11 +1124,12 @@ TEST_CASE("SC2 export: the hybrid nemesis's rim glow, lightning and tentacles", 
             if (layer.fresnelOpacity <= 0.0f)
                 continue;
             ++rims;
-            // (73, 216, 218) linear, at its peak: the layer's bias 0.1 plus its
-            // scale 0.9, the pair read as the shader reads it.
+            // (73, 216, 218) linear, at its peak. The ramp is 0.1 + 0.9 rim^1.5,
+            // and the `Add` op weighs the colour by it twice: 0.8425 is what
+            // that leaves at the silhouette once it runs as Reforged's rim^2.
             CHECK(layer.fresnelColor.x < 0.2f);
             CHECK(layer.fresnelColor.y > 0.9f);
-            CHECK_THAT(layer.fresnelOpacity, WithinAbs(1.0, 1e-4));
+            CHECK_THAT(layer.fresnelOpacity, WithinAbs(0.8425, 1e-3));
         }
     CHECK(rims == 1);
     // The ramp's 0.1 floor times the material's 3, the glow facing the camera,

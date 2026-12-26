@@ -390,11 +390,22 @@ u32 StorageBrowser::Below(u32 folder) const {
     return list_ && folder < View().folders.size() ? Sieve().Below(folder) : 0;
 }
 
-u32 StorageBrowser::ItemOfFile(u32 file) const {
+u32 StorageBrowser::ItemOfFile(u32 file, u32 folder) const {
     if (!list_ || file >= list_->files.size())
         return kNoIndex;
     if (look_ == StorageLook::Raw)
         return file;
+    if (folder < smart_->folders.size()) {
+        const StorageFolder& in = smart_->folders[folder];
+        for (u32 i = in.firstItem; i < in.firstItem + in.itemCount; ++i) {
+            if (smart_->FileOf(i) == file)
+                return i;
+            if (smart_->VariantCount(i) > 0)
+                for (u32 v = smart_->variantStart[i]; v < smart_->variantStart[i + 1]; ++v)
+                    if (smart_->variants[v].file == file)
+                        return i;
+        }
+    }
     if (itemOfFile_.empty()) {
         itemOfFile_.assign(list_->files.size(), kNoIndex);
         const u32 items = static_cast<u32>(smart_->ItemCount(*list_));

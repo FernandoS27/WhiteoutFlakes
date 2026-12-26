@@ -6,10 +6,12 @@ namespace whiteout::flakes::tools {
 
 namespace {
 
-// Of an item whose variants are open: its file, which a newer list and the other
-// look have too.
+// Of an item whose variants are open: its folder, as a file can be in several, and
+// its file, which a newer list has too.
 std::string ItemKey(const io::StorageBrowser& browser, u32 item) {
-    return '*' + ToLowerAscii(browser.List()->PathOf(browser.View().FileOf(item)));
+    const io::StorageView& view = browser.View();
+    return '*' + ToLowerAscii(view.PathOf(view.FolderOfItem(item))) + '*' +
+           ToLowerAscii(browser.List()->PathOf(view.FileOf(item)));
 }
 
 } // namespace
@@ -30,8 +32,13 @@ bool ExplorerOutline::Update(const io::StorageBrowser& browser) {
         if (path[0] != '*') {
             if (const u32 folder = browser.View().FindFolder(path); folder != io::kNoIndex)
                 openFolders_.insert(folder);
-        } else if (const u32 file = browser.List()->Find(std::string_view(path).substr(1)); file != io::kNoIndex) {
-            if (const u32 item = browser.ItemOfFile(file); item != io::kNoIndex)
+            continue;
+        }
+        const std::size_t cut = path.find('*', 1);
+        if (const u32 file = browser.List()->Find(std::string_view(path).substr(cut + 1)); file != io::kNoIndex) {
+            // Where its folder is no more, wherever it is now.
+            const u32 folder = browser.View().FindFolder(std::string_view(path).substr(1, cut - 1));
+            if (const u32 item = browser.ItemOfFile(file, folder); item != io::kNoIndex)
                 openItems_.insert(item);
         }
     }

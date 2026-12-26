@@ -36,6 +36,9 @@ void FitRect(const ImVec2& p0, const ImVec2& p1, int w, int h, ImVec2& outMin, I
 // 0 to 1 and gives a little while pressed. One made from names, which the game
 // does not have, is an outline of dashes.
 void DrawFolder(ImDrawList* dl, const ImVec2& p0, float edge, float hover, bool pressed, float alpha, bool made);
+// The same with a picture of what is in it on its front.
+void DrawFolderCover(ImDrawList* dl, const ImVec2& p0, float edge, float hover, bool pressed, float alpha, bool made,
+                     ImTextureID picture);
 // The arrow before a row that opens.
 void DrawArrow(ImDrawList* dl, const ImVec2& p, float size, bool open, ImU32 color);
 // A short word on a plate, its top right corner at @p corner. Returns its size.

@@ -88,6 +88,8 @@ public:
 
     /// The decoded texture behind @p path, or null.
     const ::whiteout::textures::Texture* Decode(const std::string& path);
+    /// The same, of the document's texture @p index.
+    const ::whiteout::textures::Texture* DecodeAt(u32 index);
 
     /// Adds a texture the source never had and returns its document index.
     u32 Intern(const std::string& path);

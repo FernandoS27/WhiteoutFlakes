@@ -113,6 +113,41 @@ TEST_CASE("The outline keeps folders open from one list to the next", "[explorer
     CHECK(outline.Find(OutlineRow::Kind::Folder, browser.View().FindFolder("a\\y")) == 2);
 }
 
+TEST_CASE("A row that is in two folders opens where it was opened", "[explorer]") {
+    std::vector<std::pair<std::string, u64>> files;
+    for (const char* path : {"units\\protoss\\adept\\adept.m3", "units\\protoss\\adept_golden\\adept_golden.m3",
+                             "coop\\zeratul\\units\\adept_z\\adept_z.m3",
+                             "coop\\zeratul\\units\\adept_z_death\\adept_z_death.m3",
+                             "coop\\zeratul\\units\\blinker_z\\blinker_z.m3"})
+        files.emplace_back(std::string("mods\\liberty.sc2mod\\base.sc2assets\\assets\\") + path, 1);
+    const StorageListPtr list = ListOf(files);
+    StorageBrowser browser;
+    browser.Show(list, SmartViewByName(*list, SmartWords()));
+    browser.SetLook(StorageLook::Smart);
+    const u32 family = browser.View().FindFolder("units\\protoss\\adept");
+    const u32 commander = browser.View().FindFolder("coop\\zeratul\\units");
+    REQUIRE(family != kNoIndex);
+    REQUIRE(commander != kNoIndex);
+    const u32 file = browser.View().FileOf(browser.View().folders[commander].firstItem);
+    CHECK(browser.ItemOfFile(file, family) != browser.ItemOfFile(file, commander));
+
+    ExplorerOutline outline;
+    outline.OpenTo(browser, family);
+    outline.OpenTo(browser, commander);
+    outline.Update(browser);
+    for (const u32 folder : {family, commander}) {
+        const std::size_t row = outline.Find(OutlineRow::Kind::Item, browser.ItemOfFile(file, folder));
+        REQUIRE(row < outline.Rows().size());
+        CHECK_FALSE(outline.Rows()[row].open);
+        outline.Toggle(browser, outline.Rows()[row]);
+        outline.Update(browser);
+        CHECK(outline.Rows()[row].open);
+        outline.Toggle(browser, outline.Rows()[row]);
+        outline.Update(browser);
+        CHECK_FALSE(outline.Rows()[row].open);
+    }
+}
+
 TEST_CASE("Only what an update brought", "[explorer]") {
     const StorageListPtr one = ListOf({{"a\\1.m3", 1}, {"a\\2.m3", 2}, {"b\\3.m3", 3}});
     const StorageListPtr two = ListOf({{"a\\1.m3", 1}, {"a\\2.m3", 9}, {"b\\3.m3", 3}, {"c\\4.m3", 4}}, "1.1", one.get());

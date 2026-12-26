@@ -292,6 +292,14 @@ struct MdxExportOptions {
     /// helper over one is written as a bone, which a face can hold.
     std::vector<std::string> faceBones;
 
+    /// @brief The passes a slot is drawn in, first to last, as the slots that
+    ///        hold them: what a StarCraft II composite is
+    ///        (`PlanSc2CompositePasses`).
+    ///
+    /// A section on such a slot is written once per pass, a geoset each over
+    /// the same vertices, since a Reforged material holds one surface.
+    std::map<u32, std::vector<u32>> slotPasses;
+
     /// The clips' physics baked at export (`WemStagingOptions::bakePhysics`).
     bool bakePhysics = false;
     const wem::BakeHooks* bakeHooks = nullptr;

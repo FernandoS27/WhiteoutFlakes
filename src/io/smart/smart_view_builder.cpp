@@ -90,11 +90,12 @@ u32 SmartViewBuilder::Folders(u32 parent, std::string_view path) {
     return parent;
 }
 
-u32 SmartViewBuilder::Row(u32 folder, std::string_view title, std::string_view note) {
+u32 SmartViewBuilder::Row(u32 folder, std::string_view title, std::string_view note, u32 rank) {
     ItemRow item;
     item.folder = folder;
     item.title = Text(title);
     item.note = Text(note);
+    item.rank = rank;
     items_.push_back(item);
     return static_cast<u32>(items_.size()) - 1;
 }
@@ -234,8 +235,10 @@ void SmartViewBuilder::SplitLong() {
         names.clear();
         for (const u32 kid : kids)
             names.push_back(View(folders_[kid].name));
-        for (u32 i = 0; i < items; ++i)
-            names.push_back(NameStem(ShownName(items_[in.items[in.itemStart[f] + i]])));
+        for (u32 i = 0; i < items; ++i) {
+            const ItemRow& item = items_[in.items[in.itemStart[f] + i]];
+            names.push_back(item.sortAs != 0 ? View(item.sortAs) : NameStem(ShownName(item)));
+        }
         const NameGroup all = GroupByName(names);
         const auto place = [&](auto&& self, const NameGroup& group, u32 folder) -> void {
             for (const NameGroup& each : group.groups) {
@@ -276,7 +279,9 @@ void SmartViewBuilder::Emit() {
     std::vector<std::pair<std::string_view, u32>> named;
     view.folders.push_back({});
     view.itemFile.reserve(items_.size());
-    const auto byName = [](const auto& a, const auto& b) {
+    const auto byName = [&](const auto& a, const auto& b) {
+        if (items_[a.second].rank != items_[b.second].rank)
+            return items_[a.second].rank < items_[b.second].rank;
         const int d = CompareNames(a.first, b.first);
         return d != 0 ? d < 0 : a.second < b.second;
     };

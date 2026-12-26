@@ -326,7 +326,8 @@ public:
     u32 Below(u32 folder) const;
     /// @brief The item of the shown view that stands for @p file, on its own or
     ///        as a variant; kNoIndex when none does.
-    u32 ItemOfFile(u32 file) const;
+    /// @param folder A file can be in several: the item in this one, if any is.
+    u32 ItemOfFile(u32 file, u32 folder = kNoIndex) const;
 
 private:
     const StorageInfo& Info() const;

@@ -1089,6 +1089,164 @@ void StretchesToBones(wem::Document& document, const std::vector<std::string>& f
     }
 }
 
+namespace {
+
+/// Writes each section on a slot of @p passes once per pass: the first in its
+/// own mesh, each later one in a copy of the mesh drawn after every other.
+/// Last of all, so the copies hold the vertices and the skin the file does.
+void LayOutSlotPasses(wem::Document& document, const std::map<u32, std::vector<u32>>& passes) {
+    if (document.models.empty())
+        return;
+    wem::Model& model = document.models.front();
+    const auto passesOf = [&](const wem::MeshSection& section) -> const std::vector<u32>* {
+        const auto found = passes.find(section.materialSlot);
+        return found != passes.end() && !found->second.empty() ? &found->second : nullptr;
+    };
+    const u32 meshCount = static_cast<u32>(model.meshes.size());
+    for (u32 m = 0; m < meshCount; ++m) {
+        std::size_t deepest = 0;
+        for (const wem::MeshSection& section : model.meshes[m].sections)
+            if (const std::vector<u32>* of = passesOf(section))
+                deepest = std::max(deepest, of->size());
+        if (deepest == 0)
+            continue;
+        for (std::size_t pass = 1; pass < deepest; ++pass) {
+            wem::Mesh copy = model.meshes[m];
+            for (wem::MeshSection& section : copy.sections) {
+                const std::vector<u32>* of = passesOf(section);
+                if (of != nullptr && pass < of->size())
+                    section.materialSlot = (*of)[pass];
+                else
+                    section.profiles = 0;
+            }
+            const u32 made = static_cast<u32>(model.meshes.size());
+            model.meshes.push_back(std::move(copy));
+            CloneSectionChannels(document, 0, m, made);
+        }
+        for (wem::MeshSection& section : model.meshes[m].sections)
+            if (const std::vector<u32>* of = passesOf(section))
+                section.materialSlot = of->front();
+    }
+}
+
+/// The UV set past the second that @p material reads and no layer of it reads
+/// the second beside: what `FoldUvSets` may move into the second's place.
+/// An HD layer has one set, its base colour's.
+std::optional<u32> UvSetToFold(const wem::Material& material) {
+    std::optional<u32> high;
+    const wem::CommonMaterial& common = material.Common();
+    const wem::PbrDeferredBody* pbr = common.pbr();
+    const wem::TextureInput* lead = pbr != nullptr ? pbr->find(wem::PbrSlot::BaseColor) : nullptr;
+    if (lead != nullptr && lead->hasTexture())
+        return lead->uvSet >= 2 ? std::optional<u32>(lead->uvSet) : std::nullopt;
+    for (u32 ordinal = 0; ordinal < common.ordinalCount(); ++ordinal) {
+        const wem::TextureInput* input = common.inputAt(ordinal);
+        if (input == nullptr || !input->hasTexture())
+            continue;
+        if (input->uvSet == 1)
+            return std::nullopt;
+        if (input->uvSet >= 2 && !high)
+            high = input->uvSet;
+    }
+    return high;
+}
+
+/// Whether @p material's layers read the first UV set beside the one
+/// `UvSetToFold` names.
+bool ReadsFirstUvSet(const wem::Material& material) {
+    const wem::CommonMaterial& common = material.Common();
+    const wem::PbrDeferredBody* pbr = common.pbr();
+    if (const wem::TextureInput* lead =
+            pbr != nullptr ? pbr->find(wem::PbrSlot::BaseColor) : nullptr;
+        lead != nullptr && lead->hasTexture())
+        return false;
+    for (u32 ordinal = 0; ordinal < common.ordinalCount(); ++ordinal)
+        if (const wem::TextureInput* input = common.inputAt(ordinal);
+            input != nullptr && input->hasTexture() && input->uvSet == 0)
+            return true;
+    return false;
+}
+
+/// Moves a third or fourth UV set a section's material reads into one a geoset
+/// holds: a StarCraft II decal lies on one. Into the first where nothing else of
+/// the material reads that, since a second set that never varies, a decal's on
+/// a part it does not reach, is not written. The coordinates are the section's
+/// own corners', so every other section keeps its two.
+void FoldUvSets(wem::Document& document, wem::ProfileId profile) {
+    namespace geom = wem::geom;
+    for (wem::Model& model : document.models) {
+        wem::ProfileMaterialSet* set = model.setFor(profile);
+        if (set == nullptr)
+            continue;
+        std::vector<std::optional<u32>> foldOf(set->materials.size());
+        std::vector<u32> foldInto(set->materials.size(), 1);
+        for (std::size_t m = 0; m < set->materials.size(); ++m) {
+            foldOf[m] = UvSetToFold(set->materials[m]);
+            foldInto[m] = ReadsFirstUvSet(set->materials[m]) ? 1 : 0;
+        }
+        for (wem::Mesh& mesh : model.meshes) {
+            std::vector<std::optional<u32>> sectionFold(mesh.sections.size());
+            std::vector<u32> sectionInto(mesh.sections.size(), 1);
+            bool any = false;
+            for (std::size_t s = 0; s < mesh.sections.size(); ++s) {
+                const u32 slot = mesh.sections[s].materialSlot;
+                if ((mesh.sections[s].profiles & wem::ProfileBit(profile)) == 0 ||
+                    slot >= set->slotBindings.size() || !set->slotBindings[slot].bound(0) ||
+                    set->slotBindings[slot].byLook[0] >= foldOf.size())
+                    continue;
+                sectionFold[s] = foldOf[set->slotBindings[slot].byLook[0]];
+                sectionInto[s] = foldInto[set->slotBindings[slot].byLook[0]];
+                any = any || sectionFold[s].has_value();
+            }
+            if (!any || !mesh.ensureConnectivity().ok())
+                continue;
+            const geom::FaceSet& faces = mesh.faceSet();
+            const geom::Topology& topology = std::as_const(mesh).topology();
+            const std::span<const u32> sectionOf = std::as_const(mesh).faceSections();
+            for (std::size_t s = 0; s < sectionFold.size(); ++s) {
+                if (!sectionFold[s] ||
+                    !mesh.attributes.has(geom::names::uv(*sectionFold[s]), geom::Domain::Halfedge))
+                    continue;
+                const auto into = mesh.attributes.getOrCreate<Vector2f>(
+                    geom::names::uv(sectionInto[s]), geom::Domain::Halfedge, geom::AttrType::F32x2);
+                const auto high =
+                    std::as_const(mesh.attributes)
+                        .get<Vector2f>(geom::names::uv(*sectionFold[s]), geom::Domain::Halfedge);
+                for (std::size_t f = 0; f < faces.faceCount(); ++f) {
+                    if ((f < sectionOf.size() ? sectionOf[f] : 0) != s)
+                        continue;
+                    geom::HalfedgeId h = topology.halfedge(geom::FaceId(static_cast<u32>(f)));
+                    for (u32 k = 0; k < faces.faceValence[f] && h.index() < high.size(); ++k) {
+                        into[h.index()] = high[h.index()];
+                        h = topology.next(h);
+                    }
+                }
+            }
+        }
+        for (std::size_t m = 0; m < set->materials.size(); ++m) {
+            if (!foldOf[m])
+                continue;
+            wem::CommonMaterial& common = set->materials[m].MutableCommon();
+            for (u32 ordinal = 0; ordinal < common.ordinalCount(); ++ordinal)
+                if (wem::TextureInput* input = common.inputAt(ordinal);
+                    input != nullptr && input->uvSet == *foldOf[m])
+                    input->uvSet = foldInto[m];
+        }
+    }
+}
+
+/// Whether any material of @p profile's sets reads a UV set a geoset lacks.
+bool ReadsHighUvSet(const wem::Document& document, wem::ProfileId profile) {
+    for (const wem::Model& model : document.models)
+        if (const wem::ProfileMaterialSet* set = model.setFor(profile))
+            for (const wem::Material& material : set->materials)
+                if (UvSetToFold(material))
+                    return true;
+    return false;
+}
+
+} // namespace
+
 MdxExportResult ConvertWemToMdx(const wem::Document& document, const MdxExportOptions& options) {
     MdxExportResult result;
 
@@ -1317,6 +1475,11 @@ MdxExportResult ConvertWemToMdx(const wem::Document& document, const MdxExportOp
     // The names the export's dialog gave, over every rename above.
     if (CarriesExportClipNames(*toWrite))
         ApplyExportClipNames(writable());
+
+    if (!options.slotPasses.empty())
+        LayOutSlotPasses(writable(), options.slotPasses);
+    if (wem::Profile(profile).maxUvSets == 2 && ReadsHighUvSet(*toWrite, profile))
+        FoldUvSets(writable(), profile);
 
     wem::MdxConverter converter;
     wem::Result<::whiteout::mdx::Model> converted =

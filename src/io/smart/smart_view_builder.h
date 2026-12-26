@@ -44,7 +44,8 @@ public:
     /// @brief A row in @p folder, with no files yet.
     /// @param title What it is called; empty for its first file's name.
     /// @param note A mark beside the name.
-    u32 Row(u32 folder, std::string_view title = {}, std::string_view note = {});
+    /// @param rank Where it comes among the rows, as for folders.
+    u32 Row(u32 folder, std::string_view title = {}, std::string_view note = {}, u32 rank = kByName);
     /// @brief The row in @p folder for files called @p name: the same one for the
     ///        same name.
     u32 RowNamed(u32 folder, std::string_view name);
@@ -54,6 +55,10 @@ public:
     /// @brief A row of one file.
     void Add(u32 folder, u32 file, std::string_view title = {}, std::string_view note = {}) {
         Put(Row(folder, title, note), file);
+    }
+    /// @brief Cut @p row's folder up as if the row were called @p name.
+    void SortAs(u32 row, std::string_view name) {
+        items_[row].sortAs = Text(name);
     }
     /// @brief Make each row's note of what its variants are called.
     void NoteVariants();
@@ -74,6 +79,8 @@ private:
         u32 folder = 0;
         u32 title = 0;
         u32 note = 0;
+        u32 rank = kByName;
+        u32 sortAs = 0; ///< Empty for its own name.
         u32 first = kNoIndex, last = kNoIndex; ///< Into puts_.
     };
     struct PutRow {

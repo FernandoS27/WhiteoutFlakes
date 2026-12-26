@@ -1,3 +1,5 @@
+#include "io/smart/smart_heroes.h"
+#include "io/smart/smart_sc2.h"
 #include "io/smart/smart_view.h"
 #include "io/smart/smart_view_builder.h"
 
@@ -10,13 +12,7 @@ namespace whiteout::flakes::io {
 
 namespace {
 
-/// Where a storage folder goes, and what its files' versions are called.
-struct Place {
-    std::string path;
-    std::string source;
-    u32 rank = 0; ///< The lowest is the version a row opens.
-    u32 folder = 0;
-};
+using Place = SmartPlace;
 
 /// The next segment of @p path, taken off it.
 std::string_view TakeSegment(std::string_view& path) {
@@ -153,14 +149,22 @@ Place PlaceD2r(std::string_view path) {
 }
 
 template <typename F>
+std::vector<Place> PlacesOf(const StorageView& raw, F&& placeOf) {
+    std::vector<Place> places(raw.folders.size());
+    for (u32 f = 0; f < raw.folders.size(); ++f)
+        if (raw.folders[f].itemCount > 0)
+            places[f] = placeOf(raw.PathOf(f));
+    return places;
+}
+
+template <typename F>
 StorageViewPtr JoinTrees(const StorageList& list, const SmartWords& words, bool note, F&& placeOf) {
     SmartViewBuilder out(list, words);
     const StorageView& raw = list.raw;
-    std::vector<Place> places(raw.folders.size());
+    std::vector<Place> places = PlacesOf(raw, placeOf);
     std::vector<u32> order;
     for (u32 f = 0; f < raw.folders.size(); ++f)
         if (raw.folders[f].itemCount > 0) {
-            places[f] = placeOf(raw.PathOf(f));
             places[f].folder = out.Folders(0, places[f].path);
             order.push_back(f);
         }
@@ -220,7 +224,8 @@ StorageViewPtr SmartViewByName(const StorageList& list, const SmartWords& words)
         return nullptr;
     switch (list.info.product) {
     case ProductId::Sc2:
-        return JoinTrees(list, words, true, [](const std::string& path) { return PlaceSc2(path); });
+        // Heroes names its files another way.
+        return (list.info.heroes ? SmartViewOfHeroes : SmartViewOfSc2)(list, words, PlacesOf(list.raw, PlaceSc2));
     case ProductId::Wc3:
         // The classic archives hold one tier: a mark on every row would say nothing.
         return JoinTrees(list, words, list.info.kind == StorageKind::Casc,
@@ -233,7 +238,7 @@ StorageViewPtr SmartViewByName(const StorageList& list, const SmartWords& words)
 }
 
 std::string SmartViewStamp(const SmartWords& words) {
-    constexpr u32 kRules = 1; // One up when views are made otherwise.
+    constexpr u32 kRules = 4; // One up when views are made otherwise.
     return std::to_string(kRules) + ' ' + std::to_string(words.Hash());
 }
 

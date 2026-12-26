@@ -460,6 +460,7 @@ private:
     void BuildGrid();      // one folder of cells
     struct GridShape;
     void BuildCell(std::size_t cell, const GridShape& shape);
+    gfx::TextureHandle CoverOf(u32 folder, float cell);
     void BuildCardSwitch(u32 item, const ImVec2& at, float width);
     void BuildVariantsPopup(u32 item);
     void BuildTree();                              // outline + preview panes

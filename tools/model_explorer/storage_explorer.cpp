@@ -510,7 +510,7 @@ void StorageExplorer::TakeLook(io::StorageLook look) {
 }
 
 void StorageExplorer::Reveal(u32 file) {
-    const u32 item = browser_.ItemOfFile(file);
+    const u32 item = browser_.ItemOfFile(file, browser_.CurrentFolder());
     if (item == kNone)
         return;
     const u32 folder = browser_.View().FolderOfItem(item);

@@ -2168,14 +2168,19 @@ if(NOT EMSCRIPTEN)
         src/io/name_filter.cpp
         src/io/smart/name_folders.cpp
         src/io/smart/read_files.cpp
+        src/io/smart/sc2_families.cpp
         src/io/smart/smart_by_name.cpp
         src/io/smart/smart_d3.cpp
         src/io/smart/smart_d4.cpp
         src/io/smart/smart_diablo.cpp
+        src/io/smart/smart_heroes.cpp
         src/io/smart/smart_of_game.cpp
         src/io/smart/smart_ow.cpp
+        src/io/smart/smart_rows.cpp
+        src/io/smart/smart_sc2.cpp
         src/io/smart/smart_view_builder.cpp
         src/io/smart/smart_words.cpp
+        src/io/smart/storm_names.cpp
         src/io/storage_browser.cpp
         src/io/storage_keep.cpp
         src/io/storage_list.cpp
@@ -2572,6 +2577,7 @@ add_library(WhiteoutFlakesConvert STATIC
     # The one crossing a slot rename cannot make: StarCraft II's
     # specular/gloss baked into a Reforged occlusion/roughness/metalness map.
     tools/editor/export/sc2_pbr_export.cpp
+    tools/editor/export/sc2_passes.cpp
     # WoW particle emitters as PopcornFX effects (M2_CORN_EMITTER_DESIGN.md):
     # building the effects the crossing plans, with the CornSyrup library.
     tools/editor/export/corn_effect_build.cpp

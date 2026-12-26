@@ -184,6 +184,27 @@ void DrawFolder(ImDrawList* dl, const ImVec2& p0, float edge, float hover, bool 
     }
 }
 
+void DrawFolderCover(ImDrawList* dl, const ImVec2& p0, float edge, float hover, bool pressed, float alpha, bool made,
+                     ImTextureID picture) {
+    const float grow = edge * (0.02f * hover - (pressed ? 0.02f : 0.0f));
+    const ImVec2 a(p0.x + edge * 0.04f - grow, p0.y + edge * 0.04f - grow);
+    const float size = edge * 0.92f + grow * 2.0f, tab = size * 0.09f, round = size * 0.04f;
+    ImVec4 ink(0.85f, 0.72f, 0.35f, alpha);
+    // One the game does not have is paler, as its dashes are where it has no picture.
+    if (made)
+        ink = ImVec4(0.58f, 0.52f, 0.36f, alpha);
+    const auto lit = [&](float from, float to) { return from + (to - from) * 0.4f * hover; };
+    const ImU32 fill = ImGui::GetColorU32(ImVec4(lit(ink.x, 1.0f), lit(ink.y, 0.90f), lit(ink.z, 0.55f), alpha));
+    dl->AddRectFilled(a, ImVec2(a.x + size * 0.44f, a.y + tab * 2.0f), fill, round);
+    dl->AddRectFilled(ImVec2(a.x, a.y + tab), ImVec2(a.x + size, a.y + size), fill, round);
+    // The picture is square: what does not fit is cut above and below.
+    const float rim = std::max(2.0f, size * 0.03f), high = size - tab - rim * 2.0f, wide = size - rim * 2.0f;
+    const float cut = (1.0f - high / wide) * 0.5f;
+    const ImVec2 q0(a.x + rim, a.y + tab + rim);
+    dl->AddImage(picture, q0, ImVec2(q0.x + wide, q0.y + high), ImVec2(0.0f, cut), ImVec2(1.0f, 1.0f - cut),
+                 ImGui::GetColorU32(ImVec4(1.0f, 1.0f, 1.0f, alpha)));
+}
+
 void DrawArrow(ImDrawList* dl, const ImVec2& p, float size, bool open, ImU32 color) {
     const ImVec2 c(p.x + size * 0.5f, p.y + size * 0.5f);
     const float r = size * 0.28f;

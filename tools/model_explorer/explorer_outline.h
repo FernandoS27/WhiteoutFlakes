@@ -68,7 +68,7 @@ private:
     }
 
     std::vector<OutlineRow> rows_;
-    std::set<std::string> open_[2]; // lower-case folder paths, and `*` + an item's file
+    std::set<std::string> open_[2]; // lower-case folder paths, and `*folder*file` of an item
     // The same as ids, of the revision the rows are of.
     std::unordered_set<u32> openFolders_, openItems_;
     u64 revision_ = ~0ull;
