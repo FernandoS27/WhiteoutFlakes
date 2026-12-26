@@ -55,7 +55,12 @@ void ExplorerOutline::Append(const io::StorageBrowser& browser, u32 folder, u16 
         if (open)
             Append(browser, each, static_cast<u16>(depth + 1));
     }
+    std::string_view heading;
     for (const u32 item : shown.items) {
+        if (const std::string_view of = view.Heading(item); of != heading) {
+            heading = of;
+            rows_.push_back({item, item, depth, OutlineRow::Kind::Heading, false});
+        }
         const u32 variants = view.VariantCount(item);
         const bool open = variants > 0 && openItems_.count(item) != 0;
         rows_.push_back({item, item, depth, OutlineRow::Kind::Item, open});

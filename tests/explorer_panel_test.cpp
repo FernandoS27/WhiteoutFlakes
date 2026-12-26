@@ -10,6 +10,7 @@
 #include "explorer_outline.h"
 #include "explorer_text.h"
 #include "io/smart/smart_view.h"
+#include "io/smart/smart_view_builder.h"
 #include "io/smart/smart_words.h"
 #include "io/storage_browser.h"
 
@@ -43,6 +44,8 @@ std::vector<std::string> RowsOf(const ExplorerOutline& outline, const StorageBro
     for (const OutlineRow& row : outline.Rows()) {
         const std::string path = row.kind == OutlineRow::Kind::Folder
                                      ? browser.View().PathOf(row.id) + (row.open ? " -" : " +")
+                                 : row.kind == OutlineRow::Kind::Heading
+                                     ? "= " + std::string(browser.View().Heading(row.id))
                                      : browser.List()->PathOf(browser.View().FileOf(row.item));
         out.push_back(std::string(row.depth, ' ') + path);
     }
@@ -66,6 +69,10 @@ TEST_CASE("The panel's own English is the catalog's", "[explorer]") {
         CHECK(catalog[row.key] == row.english);
     }
     for (const SmartWordRow& row : SmartWordRows()) {
+        INFO(row.key);
+        CHECK(catalog[row.key] == row.english);
+    }
+    for (const SmartNameRow& row : SmartNameRows()) {
         INFO(row.key);
         CHECK(catalog[row.key] == row.english);
     }
@@ -111,6 +118,30 @@ TEST_CASE("The outline keeps folders open from one list to the next", "[explorer
     outline.OpenTo(browser, browser.View().FindFolder("a\\y"));
     CHECK(outline.Update(browser));
     CHECK(outline.Find(OutlineRow::Kind::Folder, browser.View().FindFolder("a\\y")) == 2);
+}
+
+TEST_CASE("The outline has a line for each heading that has rows left", "[explorer]") {
+    const StorageListPtr list = ListOf({{"1.m3", 1}, {"2.m3", 2}, {"3.m3", 3}});
+    const SmartWords words;
+    SmartViewBuilder builder(*list, words);
+    const u32 folder = builder.Folder(0, "all");
+    for (u32 file = 0; file < 3; ++file) {
+        const u32 row = builder.Row(folder, {}, {}, file == 0 ? 0 : 1);
+        builder.SetHeading(row, file == 0 ? "First" : "Second");
+        builder.Put(row, file);
+    }
+    StorageBrowser browser;
+    browser.Show(list, builder.Finish(false));
+    browser.SetLook(StorageLook::Smart);
+    ExplorerOutline outline;
+    outline.OpenTo(browser, browser.View().FindFolder("all"));
+    CHECK(outline.Update(browser));
+    CHECK(RowsOf(outline, browser) ==
+          std::vector<std::string>{"all -", " = First", " 1.m3", " = Second", " 2.m3", " 3.m3"});
+    CHECK(outline.ParentOf(4) == 0);
+    browser.SetFilter("3.m3");
+    CHECK(outline.Update(browser));
+    CHECK(RowsOf(outline, browser) == std::vector<std::string>{"all -", " = Second", " 3.m3"});
 }
 
 TEST_CASE("A row that is in two folders opens where it was opened", "[explorer]") {

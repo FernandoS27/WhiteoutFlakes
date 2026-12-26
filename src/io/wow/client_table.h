@@ -5,6 +5,7 @@
 #include <whiteout/database/table.h>
 
 #include <optional>
+#include <vector>
 
 namespace whiteout::flakes::io {
 class IContentProvider;
@@ -27,5 +28,9 @@ struct ClientTableRef {
 /// missing, does not parse or is too narrow.
 std::optional<::whiteout::database::Table> ReadClientTable(IContentProvider& provider,
                                                            const ClientTableRef& ref);
+
+/// The same for the bytes of @p ref, which somebody else has read.
+std::optional<::whiteout::database::Table> ParseClientTable(std::optional<std::vector<u8>> bytes,
+                                                            const ClientTableRef& ref);
 
 } // namespace whiteout::flakes::io::wow

@@ -99,9 +99,11 @@ Bits FilesNamed(const StorageList& list, std::string_view text, bool ending) {
 /// The strings of a view's text, by where they start, that @p text is in.
 Bits StringsWith(const std::vector<char>& strings, std::string_view text, bool ending) {
     Bits out((strings.size() + 63) / 64, 0);
+    usize next = 0; // The end of the last one that has it: the words of an item are long.
     FindAll({strings.data(), strings.size()}, text, [&](usize offset) {
-        if (ending && strings[offset + text.size()] != '\0')
+        if (offset < next || (ending && strings[offset + text.size()] != '\0'))
             return;
+        next = offset + std::strlen(strings.data() + offset);
         while (offset > 0 && strings[offset - 1] != '\0')
             --offset;
         Set(out, offset);
@@ -134,6 +136,9 @@ void HitItems(const StorageList& list, const StorageView& view, const NameFilter
             for (u32 i = folder.firstItem; i < folder.firstItem + folder.itemCount; ++i) {
                 bool hit = inFolder[f] || Get(files, view.FileOf(i)) ||
                            (!view.itemTitle.empty() && Get(strings, view.itemTitle[i]));
+                if (!hit && ending.empty())
+                    for (const std::vector<u32>* more : {&view.itemNote, &view.itemHeading, &view.itemWords})
+                        hit = hit || (!more->empty() && Get(strings, (*more)[i]));
                 if (!hit && !view.variantStart.empty())
                     for (u32 v = view.variantStart[i]; v < view.variantStart[i + 1] && !hit; ++v)
                         hit = Get(files, view.variants[v].file) || Get(strings, view.variants[v].title);

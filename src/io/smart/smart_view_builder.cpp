@@ -285,10 +285,12 @@ void SmartViewBuilder::Emit() {
         const int d = CompareNames(a.first, b.first);
         return d != 0 ? d < 0 : a.second < b.second;
     };
-    bool titles = false, notes = false, variants = false;
+    bool titles = false, notes = false, headings = false, words = false, variants = false;
     for (const ItemRow& item : items_) {
         titles |= item.title != 0;
         notes |= item.note != 0;
+        headings |= item.heading != 0;
+        words |= item.words != 0;
         variants |= item.first != item.last;
     }
     if (variants)
@@ -330,6 +332,10 @@ void SmartViewBuilder::Emit() {
                 view.itemTitle.push_back(item.title);
             if (notes)
                 view.itemNote.push_back(item.note);
+            if (headings)
+                view.itemHeading.push_back(item.heading);
+            if (words)
+                view.itemWords.push_back(item.words);
             types = types | list_.files[puts_[item.first].file].Type();
             if (!variants)
                 continue;

@@ -1,5 +1,6 @@
 #include "io/smart/smart_words.h"
 
+#include "io/smart/wow/wow_names.h"
 #include "io/storage_list.h" // HashBytes
 
 namespace whiteout::flakes::io {
@@ -92,6 +93,14 @@ std::span<const SmartWordRow> SmartWordRows() {
     return kRows;
 }
 
+std::span<const SmartNameRow> SmartNameRows() {
+#if WDX_ENABLE_M2
+    return wow::smart::OwnNameRows();
+#else
+    return {};
+#endif
+}
+
 SmartWords::SmartWords() {
     for (const SmartWordRow& row : kRows)
         words_[static_cast<usize>(row.word)] = row.english;
@@ -101,6 +110,9 @@ u64 SmartWords::Hash() const {
     u64 h = HashBytes(locale.data(), locale.size());
     for (const std::string& word : words_)
         h = HashBytes(word.c_str(), word.size() + 1, h);
+    for (const auto& [english, text] : names_)
+        for (const std::string* each : {&english, &text})
+            h = HashBytes(each->c_str(), each->size() + 1, h);
     return h;
 }
 

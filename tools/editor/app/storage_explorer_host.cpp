@@ -72,6 +72,8 @@ io::SmartWords WordsNow() {
     io::SmartWords words;
     for (const io::SmartWordRow& row : io::SmartWordRows())
         words.Set(row.word, i18n::tr(row.key));
+    for (const io::SmartNameRow& row : io::SmartNameRows())
+        words.SetName(row.english, i18n::tr(row.key));
     if (const std::string_view locale = GameLocaleOf(i18n::Localizer::instance().current()); !locale.empty())
         words.locale = locale;
     return words;

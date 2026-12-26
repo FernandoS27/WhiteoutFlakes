@@ -25,5 +25,6 @@ struct SmartGame {
 StorageViewPtr SmartViewOfDiablo3(const SmartGame& game);
 StorageViewPtr SmartViewOfDiablo4(const SmartGame& game);
 StorageViewPtr SmartViewOfOverwatch(const SmartGame& game);
+StorageViewPtr SmartViewOfWow(const SmartGame& game);
 
 } // namespace whiteout::flakes::io

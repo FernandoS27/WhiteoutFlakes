@@ -8,6 +8,9 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "io/progress.h"
+#include "io/smart/d3_names.h"
+#include "io/smart/folder_levels.h"
 #include "io/smart/name_folders.h"
 #include "io/smart/sc2_families.h"
 #include "io/smart/smart_diablo.h"
@@ -20,6 +23,10 @@
 #if WDX_ENABLE_OVERWATCH
 #include "io/ow/ow_names.h"
 #endif
+#if WDX_ENABLE_M2
+#include "io/smart/wow/word_cutter.h"
+#include "io/smart/wow/wow_part.h"
+#endif
 
 #include <algorithm>
 #include <chrono>
@@ -28,6 +35,7 @@
 #include <fstream>
 #include <iterator>
 #include <map>
+#include <optional>
 #include <random>
 #include <set>
 #include <string>
@@ -852,7 +860,7 @@ TEST_CASE("A Diablo's actors are sorted by kind, one row for a model", "[smart][
     for (u32 i = 0; i < list->files.size(); ++i)
         at[std::string(FileStem(list->Name(i)))] = i;
     const SmartWords words;
-    DiabloView view(*list, words, /*diablo4=*/true);
+    DiabloView view(*list, words);
     const auto add = [&](const char* file, ActorType type, std::string_view model, std::string_view name = {},
                          i32 object = -1) {
         const DiabloView::Actor actor{at.at(file), type, object, model, name, {}};
@@ -893,11 +901,240 @@ TEST_CASE("A Diablo's test files and marks are told by their names", "[smart][di
     CHECK(IsMarkerModel(""));
     CHECK(IsMarkerModel("mrHardpoint_01"));
     CHECK_FALSE(IsMarkerModel("symbolic_door"));
-    // The two games count their objects apart.
-    CHECK(ObjectFolderWord(false, 11) == SmartWord::Portals);
-    CHECK(ObjectFolderWord(true, 11) == SmartWord::Shrines);
-    CHECK(ObjectFolderWord(true, 999) == SmartWord::OtherObjects);
+    CHECK(ObjectFolderWord(11) == SmartWord::Shrines);
+    CHECK(ObjectFolderWord(999) == SmartWord::OtherObjects);
 }
+
+namespace {
+
+/// Where Diablo III's model @p name is, drawn by one actor: `Characters/Angels`, or
+/// `Scenery/Zones:A5Bog` for a folder the game names.
+std::string D3PlaceOf(std::string_view name, std::optional<ActorType> type, i32 kind = -1, bool scene = false) {
+    D3Use use;
+    use.types = type ? 1u << static_cast<u32>(*type) : 0;
+    use.object = use.monster = kind;
+    use.scene = scene;
+    const D3Folder folder = D3FolderOf(name, use);
+    const SmartWords words;
+    if (!folder.name.key.empty())
+        return words[folder.top] + "/" + std::string(folder.name.list) + ":" + std::string(folder.name.key);
+    return words[folder.top] + (folder.in == folder.top ? "" : "/" + words[folder.in]);
+}
+
+} // namespace
+
+TEST_CASE("Diablo III's creatures are sorted by their names", "[smart][diablo]") {
+    constexpr i32 kDemon = 1, kHuman = 3, kCorruptAngel = 9;
+    // To the game the first two are human, and Malthael's reapers angels.
+    CHECK(D3PlaceOf("Angel_Trooper_A", ActorType::Monster, kHuman) == "Characters/Angels");
+    CHECK(D3PlaceOf("Tyrael", ActorType::Monster, kHuman) == "Characters/Angels");
+    CHECK(D3PlaceOf("x1_deathMaiden", ActorType::Monster, kCorruptAngel) == "Monsters/Reapers");
+    CHECK(D3PlaceOf("Angel_Corrupt", ActorType::Monster, kDemon) == "Monsters/Other demons");
+    CHECK(D3PlaceOf("Leah", ActorType::Monster, kHuman) == "Characters");
+    CHECK(D3PlaceOf("x1_Westmarch_Male_D", ActorType::Monster, kHuman) == "Characters/Townspeople");
+    CHECK(D3PlaceOf("TristramGuard_A", ActorType::Monster, kHuman) == "Characters/Guards and soldiers");
+    CHECK(D3PlaceOf("graveRobber_A", ActorType::Monster, kHuman) == "Monsters/Humans");
+    CHECK(D3PlaceOf("Diablo", ActorType::Monster, kDemon) == "Monsters/Bosses");
+    CHECK(D3PlaceOf("cos_pet_diablo", ActorType::Monster, kDemon) == "Cosmetics/ItemTypeNames:Pets");
+    CHECK(D3PlaceOf("p6_necro_revive_ghoul", ActorType::Monster, kDemon) == "Classes/Revived monsters");
+    CHECK(D3PlaceOf("Wizard_Male", ActorType::Player) == "Classes");
+    // What has no rule goes by the game's kind.
+    CHECK(D3PlaceOf("newcomer", ActorType::Monster, kDemon) == "Monsters/Other demons");
+    CHECK(D3PlaceOf("newcomer", ActorType::Critter) == "Monsters/Animals");
+}
+
+TEST_CASE("Diablo III's objects, scenery and effects are sorted by their names", "[smart][diablo]") {
+    constexpr i32 kChest = 1, kSwitch = 57;
+    CHECK(D3PlaceOf("trOut_Corpse_A", ActorType::Gizmo, kChest) == "Objects/Corpses and remains");
+    CHECK(D3PlaceOf("a1dun_Leor_Chest_Rare", ActorType::Gizmo, kChest) == "Objects/Chests");
+    CHECK(D3PlaceOf("newcomer", ActorType::Gizmo, kSwitch) == "Objects/Switches");
+    CHECK(D3PlaceOf("newcomer", ActorType::Gizmo, kChest) == "Objects/Other objects");
+    CHECK(D3PlaceOf("x1_Bog_Floating_Logs_A", ActorType::ServerProp) == "Scenery/Zones:A5Bog");
+    CHECK(D3PlaceOf("newcomer", ActorType::Environment) == "Scenery/Props");
+    CHECK(D3PlaceOf("WD_acidCloudRune_damage_corpse", ActorType::ServerProp) ==
+          "Skills and effects/Bnet_Classes:WitchDoctor");
+    CHECK(D3PlaceOf("DH_caltrops_base", ActorType::ClientEffect) == "Skills and effects/Bnet_Classes:DemonHunter");
+    CHECK(D3PlaceOf("x1_Malthael_scythe", ActorType::ClientEffect) == "Skills and effects/Monsters");
+    // The Skeleton King's bridge is no skeleton.
+    CHECK(D3PlaceOf("trDun_SkeletonKing_Bridge_Rail", ActorType::ClientEffect) == "Scenery/Zones:A1Cathedral");
+    CHECK(D3PlaceOf("newcomer", ActorType::Projectile) == "Skills and effects/Other");
+
+    CHECK(D3PlaceOf("x1_westm_custom_alley_06", std::nullopt, -1, true) == "Map pieces/Zones:A5Westmarch");
+    CHECK(D3PlaceOf("caOut_StingingWinds_E02_S09", std::nullopt) == "Map pieces/Zones:A2StingingWinds");
+    CHECK(D3PlaceOf("PvP_Map2_x04_y03", std::nullopt) == "Map pieces/General:Brawling");
+    CHECK(D3PlaceOf("newcomer_NSEW_02", std::nullopt) == "Map pieces");
+    CHECK(D3PlaceOf("newcomer_SEWER", std::nullopt) == "Models nothing places");
+
+    CHECK(D3PlaceOf("test_goat", ActorType::Monster) == "Placeholders");
+    CHECK(D3PlaceOf("newcomer", ActorType::AxeSymbol) == "Placeholders");
+    CHECK(IsD3Mark(D3BareName("mrHardpoint_01")));
+    CHECK(IsD3Emitter(D3BareName("x1_emitter_piranhaWave")));
+    CHECK(D3BareName("LS_x1_Pand_HexMaze") == "pand_hexmaze");
+    CHECK(D3BareName("p43_AD_Cow") == "ad_cow");
+    CHECK(D3BareName("priest") == "priest");
+}
+
+TEST_CASE("Diablo III's items are one for every class, sex and side", "[smart][diablo]") {
+    CHECK(D3WholeItem("shoulderPad_wizF_norm_base_02_L") == "shoulderPads_norm_base_02");
+    CHECK(D3WholeItem("shoulderPads_barbM_norm_base_02") == "shoulderPads_norm_base_02");
+    CHECK(D3WholeItem("Axe_norm_base_flippy_01") == "Axe_norm_base_01");
+    CHECK(D3ItemFamily("p67_shoulderPads_season_set_01") == "shoulderpads");
+    CHECK(D3ItemFamily("mightyWeapon_1H_norm_base_01") == "mightyweapon_1h");
+    CHECK(D3ItemFamily("GoldCoins").empty());
+}
+
+TEST_CASE("Folders are made of levels, none deep and none nearly empty", "[smart][levels]") {
+    enum : u32 { World = 1, Plants, Trees, Bushes, Rocks, Odd, Old, New, Other, Lamps };
+    std::vector<LevelsIn> rows;
+    const auto add = [&](usize count, std::array<u32, LevelsIn::kMost> levels, u32 soft = 0) {
+        const usize first = rows.size();
+        rows.insert(rows.end(), count, {levels, soft});
+        return first;
+    };
+    const usize trees = add(200, {World, Plants, Trees}, Old), bushes = add(90, {World, Plants, Bushes}),
+                sedge = add(4, {World, Plants, Odd}), lone = add(1, {World, Plants, Lamps});
+    const usize rocks = add(60, {World, Rocks}, Old), newRocks = add(50, {World, Rocks}, New),
+                oneRock = add(1, {World, Rocks}, Odd);
+    const usize odd = add(5, {World, Odd}), bare = add(2, {World});
+    const std::vector<LevelsOut> out = FoldersOfLevels(rows, Other);
+    using Folders = std::array<u32, LevelsIn::kMost>;
+
+    // Plants are too many for one folder. The few of a kind lie beside its folders,
+    // under a heading of their own when they are enough for one.
+    CHECK(out[trees].folders == Folders{World, Plants, Trees});
+    CHECK(out[bushes].folders == Folders{World, Plants, Bushes});
+    CHECK(out[sedge].folders == Folders{World, Plants});
+    CHECK(out[sedge].heading == Odd);
+    CHECK(out[lone].folders == Folders{World, Plants});
+    CHECK(out[lone].heading == Other);
+    CHECK(out[lone].lost == Lamps);
+    // One heading over all of a folder says nothing.
+    CHECK(out[trees].heading == 0);
+    CHECK(out[trees].lost == Old);
+    // Rocks are not divided, and say when they came.
+    CHECK(out[rocks].folders == Folders{World, Rocks});
+    CHECK(out[rocks].heading == Old);
+    CHECK(out[newRocks].heading == New);
+    CHECK(out[oneRock].heading == Other);
+    CHECK(out[odd].folders == Folders{World});
+    CHECK(out[odd].heading == Odd);
+    CHECK(out[bare].heading == Other);
+    CHECK(out[bare].lost == 0);
+}
+
+TEST_CASE("Headings part a folder's rows, and words find them", "[smart][storage-list]") {
+    const StorageListPtr list = ListOf(ProductId::Wow, {"a\\1.m2", "a\\2.m2", "a\\3.m2", "b\\4.m2"});
+    const SmartWords words;
+    SmartViewBuilder builder(*list, words);
+    const u32 folder = builder.Folder(0, "Staves");
+    const auto add = [&](u32 file, const char* title, const char* heading, u32 rank, const char* more) {
+        const u32 row = builder.Row(folder, title, {}, rank);
+        builder.SetHeading(row, heading);
+        builder.SetWords(row, more);
+        builder.Put(row, file);
+    };
+    add(0, "Zebra Staff", "Classic", 0, "");
+    add(1, "Bent Staff", "Legion", 1, "Crooked Staff\nAtiesh");
+    add(2, "Ash Staff", "Legion", 1, "");
+    builder.Add(builder.Folder(0, "Rest"), 3);
+    const StorageViewPtr made = builder.Finish(false);
+
+    const auto check = [&](const StorageView& view) {
+        std::vector<std::string> rows;
+        const StorageFolder& in = view.folders[view.FindFolder("Staves")];
+        for (u32 i = in.firstItem; i < in.firstItem + in.itemCount; ++i)
+            rows.push_back(std::string(view.Heading(i)) + ": " + std::string(view.ShownName(*list, i)));
+        CHECK(rows == std::vector<std::string>{"Classic: Zebra Staff", "Legion: Ash Staff", "Legion: Bent Staff"});
+        CHECK(view.Heading(view.folders[view.FindFolder("Rest")].firstItem).empty());
+        const auto found = [&](const char* pattern) {
+            const NameFilter filter(pattern);
+            StorageSieve sieve;
+            sieve.Run(*list, view, {BrowseType::M2, &filter, false, false});
+            return sieve.Matches();
+        };
+        CHECK(found("atiesh") == 1);
+        CHECK(found("legion") == 2);
+        CHECK(found("staff, -crooked") == 2);
+        CHECK(found("*.m2") == 4);
+        CHECK(found("frostmourne") == 0);
+    };
+    check(*made);
+
+    const ScratchFolder scratch("wf_storage_heading_test");
+    SetStorageKeepFolder(scratch.path);
+    const StorageKeepPaths keep = StorageKeepPathsOf("C:/Games/One", "wow");
+    REQUIRE(KeepStorageView(keep.smart, *made, list->hash, "one"));
+    const StorageViewPtr back = LoadStorageView(keep.smart, list->hash, "one");
+    REQUIRE(back);
+    check(*back);
+    SetStorageKeepFolder({});
+}
+
+#if WDX_ENABLE_M2
+TEST_CASE("World of Warcraft's game data is read where its tables are known", "[smart][wow]") {
+    StorageInfo info = InfoOf(ProductId::Wow);
+    for (const auto& [build, reads] : {std::pair("WOW-69587patch12.1.0_Retail", true), std::pair("12.1.0.69587", true),
+                                       std::pair("WOW-61582patch1.15.7_ClassicRetail", false),
+                                       std::pair("WOW-60000patch5.5.0_ClassicRetail", false), std::pair("", false)}) {
+        info.build = build;
+        INFO(build);
+        CHECK(SmartReadsGame(info) == reads);
+    }
+}
+
+TEST_CASE("Words written as one are cut into those that are known", "[smart][wow]") {
+    using namespace whiteout::flakes::io::wow::smart;
+    const std::set<std::string_view> known = {"vicious", "war", "fox", "warf"};
+    const WordCutter cutter([&](std::string_view word) { return known.contains(word) ? 1.0 : 10.0 * word.size(); }, 12);
+    CHECK(cutter.Cut("viciouswarfox") == std::vector<std::string>{"vicious", "war", "fox"});
+    CHECK(RunsOf("sword_2h_ashbringer02") == std::vector<std::string_view>{"sword", "2", "h", "ashbringer", "02"});
+}
+
+// A table may be missing, or be another in the next patch. The files' names are
+// enough then for all of them to be somewhere.
+TEST_CASE("World of Warcraft's models have folders without a single table", "[smart][wow]") {
+    using namespace whiteout::flakes::io::wow::smart;
+    const StorageListPtr list = ListOf(
+        ProductId::Wow,
+        {"creature\\bear\\bear.m2", "character\\human\\male\\humanmale_hd.m2",
+         "item\\objectcomponents\\weapon\\staff_2h_draenorcrafted_d_01_c.m2",
+         "item\\objectcomponents\\head\\helm_plate_raidwarrior_a_01_hum.m2",
+         "item\\objectcomponents\\head\\helm_plate_raidwarrior_a_01_huf.m2",
+         "world\\expansion07\\doodads\\kultiras\\8hu_kultiras_crate01.m2",
+         "world\\wmo\\azeroth\\buildings\\stormwind\\stormwind.wmo", "spells\\fireball_missile_low.m2",
+         "environments\\stars\\netherskybox.m2", "interface\\glues\\models\\ui_human\\ui_human.m2",
+         "nowhere\\known.m2"});
+    const Models models(*list);
+    CHECK(models.All().size() == list->files.size());
+    const ClientTables tables([](const char*, u32) { return std::optional<std::vector<u8>>(); });
+    const SmartWords words;
+    Names names(words, tables);
+    Journal journal;
+    journal.Load(tables);
+    Rows rows;
+    ProgressMonitor progress;
+    Part part{models, tables, journal, names, rows, progress};
+    // A crate is with the crates and with the people who made it.
+    std::map<std::string, std::set<std::string>> topsOf;
+    for (void (*sort)(Part&) : {SortItems, SortCreatures, SortWorld, SortEffects})
+        sort(part);
+    for (const Row& row : rows.All())
+        for (const Row::Look& look : row.looks)
+            topsOf[std::string(list->Name(look.file))].emplace(names.English(row.levels[0]));
+    CHECK(topsOf["bear.m2"].contains("Creatures"));
+    CHECK(topsOf["humanmale_hd.m2"].contains("Characters"));
+    CHECK(topsOf["staff_2h_draenorcrafted_d_01_c.m2"].contains("Items"));
+    CHECK(topsOf["helm_plate_raidwarrior_a_01_huf.m2"].contains("Items"));
+    CHECK(topsOf["8hu_kultiras_crate01.m2"] == std::set<std::string>{"Peoples and factions", "World objects"});
+    CHECK(topsOf["stormwind.wmo"].contains("Buildings"));
+    CHECK(topsOf["fireball_missile_low.m2"].contains("Spell effects"));
+    CHECK(topsOf["netherskybox.m2"].contains("Skies"));
+    CHECK(topsOf["ui_human.m2"].contains("Interface"));
+    CHECK(topsOf.size() == list->files.size());
+    // All its names are in the catalogs, or are the game's.
+    CHECK(names.Missing() == std::vector<std::string>{});
+}
+#endif
 
 TEST_CASE("The browser keeps its place when a newer list comes", "[storage-list][browser]") {
     StorageBrowser browser;

@@ -21,7 +21,11 @@ namespace {
 // Outline row indent per depth level, in logical pixels.
 constexpr ui::Dp kTreeIndent{14.0f};
 
-// The file a row stands for.
+bool StandsForFile(const OutlineRow& row) {
+    return row.kind == OutlineRow::Kind::Item || row.kind == OutlineRow::Kind::Variant;
+}
+
+// The file such a row stands for.
 u32 FileOfRow(const io::StorageView& view, const OutlineRow& row) {
     return row.kind == OutlineRow::Kind::Item ? view.FileOf(row.id) : view.variants[row.id].file;
 }
@@ -29,14 +33,18 @@ u32 FileOfRow(const io::StorageView& view, const OutlineRow& row) {
 } // namespace
 
 std::string StorageExplorer::PathOfRow(const OutlineRow& row) const {
-    return row.kind == OutlineRow::Kind::Folder ? browser_.View().PathOf(row.id)
-                                                : '*' + browser_.List()->PathOf(FileOfRow(browser_.View(), row));
+    const io::StorageView& view = browser_.View();
+    if (StandsForFile(row))
+        return '*' + browser_.List()->PathOf(FileOfRow(view, row));
+    if (row.kind == OutlineRow::Kind::Folder)
+        return view.PathOf(row.id);
+    return '=' + std::string(view.Heading(row.id)) + '=' + view.PathOf(view.FolderOfItem(row.id));
 }
 
 std::vector<u32> StorageExplorer::TreeFiles() const {
     std::vector<u32> files;
     for (const OutlineRow& row : outline_.Rows())
-        if (row.kind != OutlineRow::Kind::Folder)
+        if (StandsForFile(row))
             files.push_back(FileOfRow(browser_.View(), row));
     return files;
 }
@@ -148,6 +156,15 @@ void StorageExplorer::BuildTreeRow(std::size_t index) {
     const io::StorageList& list = *browser_.List();
     const io::StorageView& view = browser_.View();
     const OutlineRow& row = outline_.Rows()[index];
+    if (row.kind == OutlineRow::Kind::Heading) {
+        // A line to read: nothing to press, and the arrow keys pass over it.
+        const float x = kTreeIndent * static_cast<float>(row.depth);
+        ImGui::Dummy(ImVec2(ImGui::GetContentRegionAvail().x, ImGui::GetTextLineHeight()));
+        const ImVec2 at = ImGui::GetItemRectMin();
+        DrawHeading(ImGui::GetWindowDrawList(), ImVec2(at.x + x, at.y), ImGui::GetItemRectSize().x - x,
+                    view.Heading(row.id));
+        return;
+    }
     const bool folder = row.kind == OutlineRow::Kind::Folder;
     const u32 file = folder ? kNone : FileOfRow(view, row);
     const ImGuiStyle& style = ImGui::GetStyle();

@@ -97,6 +97,16 @@ bool DrawLabel(ImDrawList* dl, ImVec2 at, float width, ImU32 color, std::string_
     return label.size() != text.size() || label != text;
 }
 
+void DrawHeading(ImDrawList* dl, ImVec2 at, float width, std::string_view text, float alpha) {
+    ImVec4 ink = ui::ChromeInk(ImVec4(0.85f, 0.72f, 0.35f, 1.0f));
+    ink.w *= alpha;
+    DrawLabel(dl, at, width, ImGui::GetColorU32(ink), text);
+    const float from = at.x + ImGui::CalcTextSize(text.data(), text.data() + text.size()).x + ui::Dp(8.0f);
+    const float y = std::floor(at.y + ImGui::GetTextLineHeight() * 0.5f);
+    if (from < at.x + width)
+        dl->AddLine(ImVec2(from, y), ImVec2(at.x + width, y), ImGui::GetColorU32(ImGuiCol_Separator));
+}
+
 std::string CountText(std::size_t count) {
     std::string out = std::to_string(count);
     for (int at = static_cast<int>(out.size()) - 3; at > 0; at -= 3)

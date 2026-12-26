@@ -4,10 +4,10 @@
 // list Raw shows by path. Everything they are made from is in the install.
 //
 // Names alone put StarCraft II's and Heroes' nested mods into one tree, Warcraft
-// III's art tiers into another, and cut long folders up. Diablo III, Diablo IV
-// and Overwatch say more, in their game data: what a model is, what it is called
-// and where it belongs. Reading that takes a second or two, so what the names
-// give is there first.
+// III's art tiers into another, and cut long folders up. Diablo III, Diablo IV,
+// Overwatch and World of Warcraft say more, in their game data: what a model is,
+// what it is called and where it belongs. Reading that takes a second or two, so
+// what the names give is there first.
 
 #include "io/smart/smart_words.h"
 #include "io/storage_list.h"

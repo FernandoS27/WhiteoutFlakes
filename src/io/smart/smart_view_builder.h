@@ -60,6 +60,15 @@ public:
     void SortAs(u32 row, std::string_view name) {
         items_[row].sortAs = Text(name);
     }
+    /// @brief Put @p row under the line @p heading. All rows of a folder have one or
+    ///        none has, and those of one share a rank.
+    void SetHeading(u32 row, std::string_view heading) {
+        items_[row].heading = Text(heading);
+    }
+    /// @brief Let the filter find @p row by @p words too, a line each.
+    void SetWords(u32 row, std::string_view words) {
+        items_[row].words = Text(words);
+    }
     /// @brief Make each row's note of what its variants are called.
     void NoteVariants();
 
@@ -79,6 +88,8 @@ private:
         u32 folder = 0;
         u32 title = 0;
         u32 note = 0;
+        u32 heading = 0;
+        u32 words = 0;
         u32 rank = kByName;
         u32 sortAs = 0; ///< Empty for its own name.
         u32 first = kNoIndex, last = kNoIndex; ///< Into puts_.

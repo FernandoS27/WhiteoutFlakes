@@ -16,6 +16,10 @@ std::optional<db::Table> ReadClientTable(IContentProvider& provider, const Clien
     auto bytes = provider.ReadFile(ref.path);
     if (!bytes || bytes->empty())
         bytes = provider.ReadFile(ContentRef::FromFileId(ref.fileId));
+    return ParseClientTable(std::move(bytes), ref);
+}
+
+std::optional<db::Table> ParseClientTable(std::optional<std::vector<u8>> bytes, const ClientTableRef& ref) {
     if (!bytes || bytes->empty()) {
         if (FirstReportOf(ref.path))
             std::fprintf(stderr, "[wow] '%s' unreadable by path or by id %u\n", ref.path,

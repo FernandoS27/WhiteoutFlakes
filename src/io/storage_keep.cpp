@@ -19,7 +19,7 @@ namespace fs = std::filesystem;
 constexpr char kMagic[8] = {'W', 'F', 'S', 'T', 'L', 'I', 'S', 'T'};
 /// Raised when a struct below, what a list holds, or how a game's files are sorted changes: a kept
 /// sort is shown as it is until the install changes.
-constexpr u32 kVersion = 4;
+constexpr u32 kVersion = 5;
 constexpr auto kKeepFor = std::chrono::hours(24 * 90);
 
 enum class Kind : u32 { List = 1, View = 2, Facts = 3 };
@@ -170,6 +170,8 @@ void WriteView(Writer& out, const StorageView& view) {
     out.Section(view.itemFile);
     out.Section(view.itemTitle);
     out.Section(view.itemNote);
+    out.Section(view.itemHeading);
+    out.Section(view.itemWords);
     out.Section(view.variantStart);
     out.Section(view.variants);
 }
@@ -180,6 +182,8 @@ void ReadView(Reader& in, StorageView& view) {
     in.Section(view.itemFile);
     in.Section(view.itemTitle);
     in.Section(view.itemNote);
+    in.Section(view.itemHeading);
+    in.Section(view.itemWords);
     in.Section(view.variantStart);
     in.Section(view.variants);
 }

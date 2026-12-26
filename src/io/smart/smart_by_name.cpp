@@ -179,6 +179,24 @@ StorageViewPtr JoinTrees(const StorageList& list, const SmartWords& words, bool 
     return out.Finish(/*lift=*/true);
 }
 
+#if WDX_ENABLE_M2
+/// Whether @p build, `WOW-69587patch12.1.0_Retail`, has its tables as we read them.
+/// Those of the Classic clients are others, and so were retail's before.
+bool HasWowTables(std::string_view build) {
+    constexpr std::string_view kPatch = "patch";
+    constexpr u32 kFirst = 12;
+    if (const usize at = build.find(kPatch); at != std::string_view::npos)
+        build.remove_prefix(at + kPatch.size());
+    u32 major = 0;
+    for (const char c : build.substr(0, 3)) {
+        if (c < '0' || c > '9')
+            break;
+        major = major * 10 + static_cast<u32>(c - '0');
+    }
+    return major >= kFirst;
+}
+#endif
+
 /// The storage's own folders, with the long ones cut up.
 StorageViewPtr CutLong(const StorageList& list, const SmartWords& words) {
     SmartViewBuilder out(list, words);
@@ -216,6 +234,10 @@ bool SmartReadsGame(const StorageInfo& info) {
     if (info.product == ProductId::Overwatch)
         return true;
 #endif
+#if WDX_ENABLE_M2
+    if (info.product == ProductId::Wow)
+        return HasWowTables(info.build);
+#endif
     return false;
 }
 
@@ -238,7 +260,7 @@ StorageViewPtr SmartViewByName(const StorageList& list, const SmartWords& words)
 }
 
 std::string SmartViewStamp(const SmartWords& words) {
-    constexpr u32 kRules = 4; // One up when views are made otherwise.
+    constexpr u32 kRules = 5; // One up when views are made otherwise.
     return std::to_string(kRules) + ' ' + std::to_string(words.Hash());
 }
 

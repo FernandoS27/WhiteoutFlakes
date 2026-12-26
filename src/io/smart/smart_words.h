@@ -10,6 +10,8 @@
 #include "whiteout/flakes/types.h"
 
 #include <array>
+#include <functional>
+#include <map>
 #include <span>
 #include <string>
 #include <string_view>
@@ -107,6 +109,14 @@ struct SmartWordRow {
 /// @brief Every word, in the order of the enum.
 std::span<const SmartWordRow> SmartWordRows();
 
+/// The names of folders a game has hundreds of, told by their English rather than
+/// by a SmartWord: World of Warcraft's (wow/wow_names.cpp).
+struct SmartNameRow {
+    const char* key;     ///< In a host's catalog.
+    const char* english; ///< The same there in English, and the name's identity.
+};
+std::span<const SmartNameRow> SmartNameRows();
+
 class SmartWords {
 public:
     SmartWords(); ///< In English.
@@ -118,6 +128,16 @@ public:
     const std::string& operator[](SmartWord word) const {
         return words_[static_cast<usize>(word)];
     }
+    /// @brief One of SmartNameRows.
+    void SetName(std::string_view english, std::string text) {
+        if (!text.empty() && text != english)
+            names_[std::string(english)] = std::move(text);
+    }
+    /// @brief @p english in the user's language, or itself.
+    std::string_view Name(std::string_view english) const {
+        const auto it = names_.find(english);
+        return it == names_.end() ? english : std::string_view(it->second);
+    }
     /// The language to read a game's own names in (`deDE`); an install that has
     /// it not is read in English.
     std::string locale = "enUS";
@@ -126,6 +146,7 @@ public:
 
 private:
     std::array<std::string, static_cast<usize>(SmartWord::Count)> words_;
+    std::map<std::string, std::string, std::less<>> names_; ///< Those that differ from their English.
 };
 
 } // namespace whiteout::flakes::io

@@ -106,6 +106,12 @@ struct StorageView {
     std::vector<u32> itemTitle;
     /// A short mark beside the name (the mods a file is in). Empty as above.
     std::vector<u32> itemNote;
+    /// The line an item stands under in its folder: items of one heading lie
+    /// together. Empty as above.
+    std::vector<u32> itemHeading;
+    /// What else finds an item, a line each: names its files go by elsewhere in
+    /// the game. Never shown. Empty as above.
+    std::vector<u32> itemWords;
     /// Item i stands for variants [variantStart[i], variantStart[i + 1]); empty
     /// range for the most. Empty as above.
     std::vector<u32> variantStart;
@@ -126,6 +132,9 @@ struct StorageView {
     }
     std::string_view Note(u32 item) const {
         return itemNote.empty() ? std::string_view() : Text(itemNote[item]);
+    }
+    std::string_view Heading(u32 item) const {
+        return itemHeading.empty() ? std::string_view() : Text(itemHeading[item]);
     }
     u32 VariantCount(u32 item) const {
         return variantStart.empty() ? 0 : variantStart[item + 1] - variantStart[item];

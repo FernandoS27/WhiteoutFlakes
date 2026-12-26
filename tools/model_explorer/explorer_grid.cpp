@@ -116,27 +116,23 @@ void StorageExplorer::BuildGrid() {
     if (std::exchange(selectAllRequested_, false))
         SelectAll(GridFiles());
 
-    // Only the rows on screen are laid out at all: a folder of a game holds
-    // thousands of cells, and their text alone would overrun ImGui's 16-bit
-    // index buffer.
-    const ImVec2 origin = ImGui::GetCursorPos();
-    ImGuiListClipper clipper;
-    clipper.Begin(static_cast<int>((cells + static_cast<std::size_t>(cols) - 1) / static_cast<std::size_t>(cols)),
-                  pitch);
-    while (clipper.Step()) {
-        for (int row = clipper.DisplayStart; row < clipper.DisplayEnd; ++row) {
-            for (int col = 0; col < cols; ++col) {
-                const std::size_t index = static_cast<std::size_t>(row) * static_cast<std::size_t>(cols) +
-                                          static_cast<std::size_t>(col);
-                if (index >= cells)
-                    break;
-                ImGui::SetCursorPos(ImVec2(origin.x + static_cast<float>(col) * (cell + style.ItemSpacing.x),
-                                           origin.y + static_cast<float>(row) * pitch));
-                BuildCell(index, shape);
-            }
-            // The row is as high as the clipper was told, whatever was in it.
-            ImGui::SetCursorPos(ImVec2(origin.x, origin.y + static_cast<float>(row + 1) * pitch));
+    // The cells under one heading are a grid of their own, and so are those
+    // before the first. In most folders that is all of them.
+    const std::size_t before = cells - rows.items.size();
+    for (std::size_t first = 0; first < cells;) {
+        std::size_t end = first < before ? before : first + 1;
+        const std::string_view heading =
+            first < before ? std::string_view() : view.Heading(rows.items[first - before]);
+        while (end < cells && view.Heading(rows.items[end - before]) == heading)
+            ++end;
+        if (!heading.empty()) {
+            const ImVec2 at = ImGui::GetCursorScreenPos();
+            ImGui::Dummy(ImVec2(avail, ImGui::GetTextLineHeight()));
+            if (ImGui::IsItemVisible())
+                DrawHeading(ImGui::GetWindowDrawList(), at, avail, heading, alpha);
         }
+        BuildCells(first, end, cols, pitch, shape);
+        first = end;
     }
     ImGui::Dummy(ImVec2(0.0f, 0.0f)); // the cursor was moved by hand
 
@@ -149,6 +145,28 @@ void StorageExplorer::BuildGrid() {
     if (variantsOf_ != kNone && variantsOf_ < view.ItemCount(*browser_.List()))
         BuildVariantsPopup(variantsOf_);
     ImGui::EndChild();
+}
+
+// Only the rows on screen are laid out at all: a folder of a game holds thousands
+// of cells, and their text alone would overrun ImGui's 16-bit index buffer.
+void StorageExplorer::BuildCells(std::size_t first, std::size_t end, int cols, float pitch, const GridShape& shape) {
+    const ImVec2 origin = ImGui::GetCursorPos();
+    const float step = shape.cell + ImGui::GetStyle().ItemSpacing.x;
+    const std::size_t across = static_cast<std::size_t>(cols);
+    ImGuiListClipper clipper;
+    clipper.Begin(static_cast<int>((end - first + across - 1) / across), pitch);
+    while (clipper.Step()) {
+        for (int row = clipper.DisplayStart; row < clipper.DisplayEnd; ++row) {
+            const std::size_t left = first + static_cast<std::size_t>(row) * across;
+            for (std::size_t index = left; index < (std::min)(left + across, end); ++index) {
+                ImGui::SetCursorPos(ImVec2(origin.x + static_cast<float>(index - left) * step,
+                                           origin.y + static_cast<float>(row) * pitch));
+                BuildCell(index, shape);
+            }
+            // The row is as high as the clipper was told, whatever was in it.
+            ImGui::SetCursorPos(ImVec2(origin.x, origin.y + static_cast<float>(row + 1) * pitch));
+        }
+    }
 }
 
 // The picture on a folder of one unit in its looks: the first of them.

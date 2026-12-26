@@ -2171,6 +2171,7 @@ if(NOT EMSCRIPTEN)
         src/io/browse_type.cpp
         src/io/name_filter.cpp
         src/io/smart/d3_names.cpp
+        src/io/smart/folder_levels.cpp
         src/io/smart/name_folders.cpp
         src/io/smart/read_files.cpp
         src/io/smart/sc2_families.cpp
@@ -2194,6 +2195,32 @@ if(NOT EMSCRIPTEN)
         src/io/storage_sieve.cpp
         src/public_api/storage_browser_api.cpp
     )
+    # World of Warcraft's folders are made out of its client databases, which
+    # only the `.m2` path reads.
+    if(WDX_ENABLE_M2)
+        target_sources(WhiteoutFlakesLib PRIVATE
+            src/io/smart/smart_wow.cpp
+            src/io/smart/wow/creatures_kinds.cpp
+            src/io/smart/wow/creatures_titles.cpp
+            src/io/smart/wow/creatures_words.cpp
+            src/io/smart/wow/effects_name.cpp
+            src/io/smart/wow/effects_places.cpp
+            src/io/smart/wow/effects_scenes.cpp
+            src/io/smart/wow/effects_spells.cpp
+            src/io/smart/wow/effects_words.cpp
+            src/io/smart/wow/sort_creatures.cpp
+            src/io/smart/wow/sort_effects.cpp
+            src/io/smart/wow/sort_items.cpp
+            src/io/smart/wow/sort_world.cpp
+            src/io/smart/wow/word_cutter.cpp
+            src/io/smart/wow/world_places.cpp
+            src/io/smart/wow/world_tables.cpp
+            src/io/smart/wow/world_words.cpp
+            src/io/smart/wow/wow_name_rows.cpp
+            src/io/smart/wow/wow_names.cpp
+            src/io/smart/wow/wow_part.cpp
+        )
+    endif()
 endif()
 
 if(WDX_ENABLE_IMGUI)

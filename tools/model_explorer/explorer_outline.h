@@ -19,8 +19,8 @@
 namespace whiteout::flakes::tools {
 
 struct OutlineRow {
-    enum class Kind : u8 { Folder, Item, Variant };
-    u32 id = 0;   // folder, item, or index into StorageView::variants
+    enum class Kind : u8 { Folder, Heading, Item, Variant };
+    u32 id = 0;   // folder, item (of a heading: the first below it), or index into StorageView::variants
     u32 item = 0; // of a variant: the item it belongs to
     u16 depth = 0;
     Kind kind = Kind::Folder;

@@ -23,6 +23,10 @@ StorageViewPtr SmartViewOfGame(const StorageList& list, const SharedCasc& casc, 
     case ProductId::Overwatch:
         return SmartViewOfOverwatch(game);
 #endif
+#if WDX_ENABLE_M2
+    case ProductId::Wow:
+        return SmartViewOfWow(game);
+#endif
     default:
         (void)game;
         return nullptr;

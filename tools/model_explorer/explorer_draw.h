@@ -22,6 +22,8 @@ const char* GameLabel(const BrowseTarget& target);
 std::string FitLabel(std::string_view text, float width);
 // One line at @p at, cut to @p width; centred in it when asked. True when it was cut.
 bool DrawLabel(ImDrawList* dl, ImVec2 at, float width, ImU32 color, std::string_view text, bool centred = false);
+// The line above the rows of one heading: its words, and a rule to the end of @p width.
+void DrawHeading(ImDrawList* dl, ImVec2 at, float width, std::string_view text, float alpha = 1.0f);
 // 12345 as `12,345`.
 std::string CountText(std::size_t count);
 

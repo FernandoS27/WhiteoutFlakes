@@ -459,6 +459,7 @@ private:
     void BuildNotice();    // what the last click came to, when that was nothing
     void BuildGrid();      // one folder of cells
     struct GridShape;
+    void BuildCells(std::size_t first, std::size_t end, int cols, float pitch, const GridShape& shape);
     void BuildCell(std::size_t cell, const GridShape& shape);
     gfx::TextureHandle CoverOf(u32 folder, float cell);
     void BuildCardSwitch(u32 item, const ImVec2& at, float width);
