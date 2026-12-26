@@ -92,7 +92,7 @@ std::string StampOf(FaceGame game, io::IContentProvider* provider) {
         std::error_code ec;
         const auto when = std::filesystem::last_write_time(io::FsPathFromUtf8(root) / ".build.info", ec);
         if (!ec)
-            stamp += '@' + std::to_string(when.time_since_epoch().count());
+            stamp += '@' + std::to_string(static_cast<i64>(when.time_since_epoch().count()));
     }
     return stamp;
 }
