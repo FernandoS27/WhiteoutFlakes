@@ -1922,11 +1922,15 @@ if(Python3_Interpreter_FOUND)
                  COMMAND "${Python3_EXECUTABLE}" "${WhiteoutFlakes_SOURCE_DIR}/scripts/shot-digest.py" table
                          "$<TARGET_FILE:WhiteoutFlakesStandalone>"
                  WORKING_DIRECTORY "${WhiteoutFlakes_SOURCE_DIR}")
-        # It starts on a computer without a Vulkan driver or Direct3D 12.
-        if(MSVC)
+        # It starts on Windows 7, and without a Vulkan driver or Direct3D 12:
+        # all of it in the releases' build, and in any other all but what the
+        # compiler brings. No release has WebGPU, whose DLL is not checked.
+        if(MSVC AND NOT WDX_ENABLE_WEBGPU)
+            set(_wdx_released "$<AND:$<BOOL:${WDX_TARGET_WINDOWS7}>,$<NOT:$<CONFIG:Debug>>>")
             add_test(NAME required_dlls
                      COMMAND "${Python3_EXECUTABLE}" "${WhiteoutFlakes_SOURCE_DIR}/scripts/required-dlls.py"
-                             "$<TARGET_FILE:WhiteoutFlakesStandalone>" --not vulkan-1.dll d3d12.dll)
+                             "$<TARGET_FILE:WhiteoutFlakesStandalone>"
+                             "$<IF:${_wdx_released},--windows7,--windows7-any-toolset>")
         endif()
     endif()
 endif()

@@ -72,6 +72,24 @@ endif()
 # harmless elsewhere, where the integration does not apply anyway.)
 set(CMAKE_VS_GLOBALS "VcpkgEnabled=false")
 
+# The releases' Windows build: programs that start on Windows 7 SP1. The C
+# runtime is linked in, as an old Windows has none for them. Visual Studio
+# 2022's toolset is the last that builds for one: 2026's std::filesystem calls
+# CreateFile2 and CopyFile2, which are Windows 8's, and a program that imports
+# a function Windows lacks does not start. Debug keeps the DLL runtime, the one
+# FrostFace's Debug library is built for.
+option(WDX_TARGET_WINDOWS7
+    "Build programs that start on Windows 7 SP1 (MSVC with the v143 toolset; links the C runtime in)"
+    OFF)
+if(WDX_TARGET_WINDOWS7)
+    if(NOT MSVC OR MSVC_VERSION GREATER_EQUAL 1950)
+        message(FATAL_ERROR "WDX_TARGET_WINDOWS7 needs Visual Studio 2022's toolset: configure with -T v143.")
+    endif()
+    # Also for the fetched libraries that ask for a CMake older than the policy.
+    set(CMAKE_POLICY_DEFAULT_CMP0091 NEW)
+    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:DebugDLL>")
+endif()
+
 # The Visual Studio generators run projects side by side but hand each
 # project's files to one cl.exe; /MP lets that one use every core. Per target
 # rather than directory-wide: the tests are hundreds of small projects that
@@ -1471,14 +1489,15 @@ if(WIN32)
     target_link_libraries(WhiteoutFlakesGfx PRIVATE d3d11.lib d3d12.lib dxgi.lib)
 endif()
 # vulkan-1.dll comes with a graphics driver, and an old Windows has no
-# d3d12.dll: loaded on first use, so that a program using this library starts
-# without them. gfx::BackendAvailable asks before that first use. Not in a
-# MinGW build, whose linker has no such option.
+# d3d12.dll, nor the CreateDXGIFactory2 the D3D12 device calls in its dxgi.dll:
+# loaded on first use, so that a program using this library starts without
+# them. gfx::BackendAvailable asks before that first use. Not in a MinGW build,
+# whose linker has no such option.
 if(MSVC)
     target_link_libraries(WhiteoutFlakesGfx PRIVATE delayimp.lib)
     # 4199: a test that links the library and calls neither.
     target_link_options(WhiteoutFlakesGfx INTERFACE
-        /DELAYLOAD:vulkan-1.dll /DELAYLOAD:d3d12.dll /IGNORE:4199)
+        /DELAYLOAD:vulkan-1.dll /DELAYLOAD:d3d12.dll /DELAYLOAD:dxgi.dll /IGNORE:4199)
 endif()
 
 # Tracy lives on WhiteoutFlakesGfx PUBLIC so consumers of the gfx
@@ -2315,12 +2334,13 @@ endif()
 # Faces (FACE_PLAYER_DESIGN.md): FrostFace, a prebuilt package, reads, writes
 # and plays the games' face files, and fits a FaceFX actor to an edited model
 # (FACEFX_WRITER_DESIGN.md §8). Linked into the viewer alone, through the small
-# library below. Native builds may fall back without it. Web builds require
-# a compatible package when facial animation is enabled.
+# library below. Native builds may fall back without it. Web builds and the
+# releases' Windows one require a compatible package when facial animation is
+# enabled.
 option(WDX_ENABLE_FACE "Facial animation in the viewer (desktop and web; links externals/FrostFaceLib)" ON)
 set(WDX_HAVE_FACE OFF)
 if(WDX_ENABLE_FACE)
-    if(EMSCRIPTEN)
+    if(EMSCRIPTEN OR WDX_TARGET_WINDOWS7)
         set(_wdx_frostface_mode REQUIRED)
     else()
         set(_wdx_frostface_mode QUIET)
@@ -3839,6 +3859,10 @@ endif()
 if(WIN32)
     list(APPEND WHITEOUTFLAKES_VIEWER_SOURCES tools/editor/resource.rc)
 endif()
+# Merged into the manifest the linker writes: the Windows versions it knows.
+if(MSVC)
+    list(APPEND WHITEOUTFLAKES_VIEWER_SOURCES tools/editor/app.manifest)
+endif()
 # macOS: ObjC++ shim that creates the CAMetalLayer + Vulkan surface in
 # the order MoltenVK expects (wantsLayer=YES before setLayer:). Replaces
 # glfwCreateWindowSurface, which trips VK_ERROR_INITIALIZATION_FAILED on
@@ -4374,6 +4398,9 @@ option(WDX_BUILD_MAX_PLUGIN
 if(WDX_BUILD_MAX_PLUGIN)
     if(NOT WIN32)
         message(FATAL_ERROR "WDX_BUILD_MAX_PLUGIN=ON requires Windows (3ds Max SDK is Windows-only).")
+    endif()
+    if(WDX_TARGET_WINDOWS7)
+        message(FATAL_ERROR "WDX_BUILD_MAX_PLUGIN needs the C runtime 3ds Max shares, and WDX_TARGET_WINDOWS7 links one in.")
     endif()
     add_subdirectory(tools/max_plugin)
 endif()

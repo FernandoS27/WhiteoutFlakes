@@ -1,6 +1,41 @@
 #include "mcp/http_transport.h"
 
+#if defined(_WIN32)
+// httplib maps files with three functions of Windows 8, and a program that
+// imports one does not start on Windows 7. The same calls there:
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <winsock2.h>
+#include <windows.h>
+
+static HANDLE WdxCreateFile2(LPCWSTR name, DWORD access, DWORD share, DWORD disposition,
+                             LPCREATEFILE2_EXTENDED_PARAMETERS) {
+    return ::CreateFileW(name, access, share, nullptr, disposition, FILE_ATTRIBUTE_NORMAL, nullptr);
+}
+
+static HANDLE WdxCreateFileMapping(HANDLE file, PSECURITY_ATTRIBUTES security, ULONG protection, ULONG64 size,
+                                   PCWSTR name) {
+    return ::CreateFileMappingW(file, security, protection, static_cast<DWORD>(size >> 32),
+                                static_cast<DWORD>(size), name);
+}
+
+static PVOID WdxMapViewOfFile(HANDLE mapping, ULONG access, ULONG64 offset, SIZE_T bytes) {
+    return ::MapViewOfFile(mapping, access, static_cast<DWORD>(offset >> 32), static_cast<DWORD>(offset), bytes);
+}
+
+#define CreateFile2 WdxCreateFile2
+#define CreateFileMappingFromApp WdxCreateFileMapping
+#define MapViewOfFileFromApp WdxMapViewOfFile
+#endif
+
 #include <httplib.h>
+
+#if defined(_WIN32)
+#undef CreateFile2
+#undef CreateFileMappingFromApp
+#undef MapViewOfFileFromApp
+#endif
 
 #include <cstdio>
 #include <deque>

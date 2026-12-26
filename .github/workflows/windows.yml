@@ -94,9 +94,14 @@ jobs:
       # Windows (D3D11 and Vulkan also available), so the shipped viewer needs no
       # external runtime. Skipping the Dawn FetchContent keeps CI lean. The
       # Package step still bundles webgpu_dawn.dll if a future build produces it.
+      #
+      # -T v143 is Visual Studio 2022's toolset, which the runner's Visual Studio
+      # 2026 installs beside its own: the last that builds for Windows 7
+      # (WDX_TARGET_WINDOWS7, which also links the C runtime in).
       - name: Configure
         run: >
-          cmake -S . -B build -A x64
+          cmake -S . -B build -A x64 -T v143
+          -DWDX_TARGET_WINDOWS7=ON
           -DWDX_BUILD_WC3_SHADERS=OFF
           -DWDX_USE_PREBUILT_SHADERS=ON
           -DWDX_BUILD_WC3_DEBUG_SHADERS=OFF
@@ -153,24 +158,10 @@ jobs:
           Copy-Item "$rt/cornsyrup.dll" $stage/
           Copy-Item "$rt/cfxlib" "$stage/cfxlib" -Recurse
 
-          # The Visual C++ runtime the exe imports (msvcp140*.dll,
-          # vcruntime140*.dll), beside it: Windows ships none, so without them
-          # the viewer does not start where no redistributable is installed,
-          # and can crash at start where an older one is. From the newest
-          # toolset's redist folder, which is the toolset CMake built with.
-          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
-          $vs = & $vswhere -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
-          $crt = Get-ChildItem "$vs\VC\Redist\MSVC" -Directory |
-            Where-Object { $_.Name -match '^\d+(\.\d+)+$' } |
-            Sort-Object { [version]$_.Name } |
-            ForEach-Object { Get-ChildItem "$($_.FullName)\x64" -Directory -Filter 'Microsoft.VC*.CRT' } |
-            Select-Object -Last 1
-          if (-not $crt) { throw "no VC++ runtime under $vs\VC\Redist\MSVC" }
-          Copy-Item "$($crt.FullName)\*.dll" $stage/
-          foreach ($dll in 'msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll') {
-            if (-not (Test-Path "$stage/$dll")) { throw "$dll missing from $($crt.FullName)" }
-          }
-          Write-Host "VC++ runtime from $($crt.FullName)"
+          # The package holds every DLL the exe needs that Windows 7 SP1 lacks,
+          # and neither calls a function that Windows does not have.
+          python scripts/required-dlls.py "$stage/WhiteoutFlakes.exe" --windows7
+          if ($LASTEXITCODE -ne 0) { throw 'the package does not start on Windows 7' }
 
           # Bundled docs: the licence, its AI notice and the third-party notices
           # go out with every package (CMakeLists' WDX_LICENSE_FILES for the

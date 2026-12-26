@@ -35,9 +35,17 @@ CI-equivalent viewer build flags (used by the workflows):
   in the exe is `git describe` over the `v*` tags, and the updater weighs a
   release against it. A shallow clone reads as a build on its way to the
   number, which a release of that number then counts as newer than.
-- **The Windows zip carries the Visual C++ runtime** beside the exe (the
-  Package step copies it from the toolset's redist folder): the exe imports
-  `msvcp140*.dll` and `vcruntime140*.dll`, and Windows ships neither.
+- **The Windows release is built for Windows 7 SP1** (`WDX_TARGET_WINDOWS7`):
+  with Visual Studio 2022's toolset (`-T v143`; 2026's own libraries need
+  Windows 8 or later) and the C runtime linked in, so the zip carries none.
+  Every library linked into it has to be built `/MT` too, FrostFace's included
+  (`frostface-mt.lib`).
+- **A function Windows 7 lacks, imported the plain way, stops the exe before
+  its first line** there, and on no computer it is built on.
+  `scripts/required-dlls.py --windows7`, which the `required_dlls` test and the
+  Package step run, fails on any that `scripts/windows7-imports.txt` does not
+  list. Add one there once its page gives Windows 7 or older as the minimum;
+  find a newer one with `GetProcAddress`, or delay-load its DLL.
 - The LunarG **Vulkan SDK is a build dependency on every OS**: it provides
   `slangc`, which compiles the small engine shaders (line/blit/gtao/…) to
   DXBC + SPIR-V at build time — this is *separate* from the prebuilt WC3 model
