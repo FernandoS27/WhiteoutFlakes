@@ -320,7 +320,7 @@ private:
 
     StorageViewPtr Sort() {
         const StorageList& list = game_.list;
-        DiabloView out(list, game_.words, /*diablo4=*/true);
+        DiabloView out(list, game_.words);
         std::unordered_map<std::string, std::vector<const ItemRow*>> uses;
         std::unordered_map<std::string_view, usize> typeSizes;
         const auto typeOf = [&](const ItemRow& item) {

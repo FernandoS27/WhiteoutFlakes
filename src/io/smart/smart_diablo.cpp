@@ -17,8 +17,9 @@ bool StartsWith(std::string_view s, std::string_view prefix) {
 
 /// The top folders, in their order.
 constexpr std::array kTops = {
-    SmartWord::Classes, SmartWord::Monsters, SmartWord::Characters,       SmartWord::Mounts,    SmartWord::Items,
-    SmartWord::Objects, SmartWord::Scenery,  SmartWord::SkillsAndEffects, SmartWord::Particles, SmartWord::Unplaced,
+    SmartWord::Classes,   SmartWord::Monsters,  SmartWord::Characters,       SmartWord::Mounts,
+    SmartWord::Items,     SmartWord::Cosmetics, SmartWord::Objects,          SmartWord::Scenery,
+    SmartWord::MapPieces, SmartWord::SkillsAndEffects, SmartWord::Particles, SmartWord::Unplaced,
 };
 
 } // namespace
@@ -34,18 +35,8 @@ std::string LowerText(std::string_view s) {
     return out;
 }
 
-SmartWord ObjectFolderWord(bool diablo4, i32 kind) {
+SmartWord ObjectFolderWord(i32 kind) {
     switch (kind) {
-    case 11: // Shrine; Town Portal
-        return diablo4 ? SmartWord::Shrines : SmartWord::Portals;
-    case 24: // Hidden Cache: the altars of Lilith
-        return diablo4 ? SmartWord::Shrines : SmartWord::OtherObjects;
-    case 60: // Destroy Self When Near: mines and bear traps; urns and webs
-        return diablo4 ? SmartWord::Traps : SmartWord::Breakables;
-    case 85: // Return Town Portal
-        return diablo4 ? SmartWord::Portals : SmartWord::OtherObjects;
-    case 86: // Graveyard
-        return diablo4 ? SmartWord::Headstones : SmartWord::OtherObjects;
     case 0:  // Door
     case 56: // Breakable Door
     case 59: // Gate
@@ -80,11 +71,14 @@ SmartWord ObjectFolderWord(bool diablo4, i32 kind) {
     case 69:  // Return Point Portal
     case 70:  // Dungeon Portal
     case 75:  // Return Portal
+    case 85:  // Return Town Portal
     case 108: // Party Member Portal
     case 112: // Event Select Portal
         return SmartWord::Portals;
     case 9:  // HealingWell
     case 10: // PowerUp
+    case 11: // Shrine
+    case 24: // Hidden Cache: the altars of Lilith
     case 79: // PoolOfReflection
         return SmartWord::Shrines;
     case 8:  // Sign
@@ -92,7 +86,10 @@ SmartWord ObjectFolderWord(bool diablo4, i32 kind) {
     case 71: // Identify All: the book of Cain
     case 98: // Sign
         return SmartWord::Signs;
+    case 60: // Destroy Self When Near: mines and bear traps
+        return SmartWord::Traps;
     case 18: // Headstone
+    case 86: // Graveyard
         return SmartWord::Headstones;
     case 25: // Shared Stash
         return SmartWord::Stash;
@@ -122,8 +119,7 @@ bool IsMarkerModel(std::string_view name) {
            StartsWith(name, "symbol_") || StartsWith(name, "start_location") || StartsWith(name, "axe bad data");
 }
 
-DiabloView::DiabloView(const StorageList& list, const SmartWords& words, bool diablo4)
-    : list_(list), out_(list, words), diablo4_(diablo4) {}
+DiabloView::DiabloView(const StorageList& list, const SmartWords& words) : list_(list), out_(list, words) {}
 
 u32 DiabloView::Top(SmartWord word) {
     const auto at = std::find(kTops.begin(), kTops.end(), word);
@@ -151,7 +147,7 @@ u32 DiabloView::FolderOf(const Actor& actor) {
     case ActorType::Critter:
         return In(SmartWord::Monsters, SmartWord::Animals);
     case ActorType::Gizmo: {
-        const SmartWord word = ObjectFolderWord(diablo4_, actor.object);
+        const SmartWord word = ObjectFolderWord(actor.object);
         return In(SmartWord::Objects, word,
                   word == SmartWord::OtherObjects ? SmartViewBuilder::kLast : SmartViewBuilder::kByName);
     }
@@ -201,6 +197,12 @@ void DiabloView::Add(const Actor& actor, u32 folder) {
     }
     entry.folder = hidden ? Placeholders() : folder;
     entries_.push_back(std::move(entry));
+}
+
+void DiabloView::AddRow(u32 folder, std::string_view title, std::span<const Look> looks) {
+    const u32 row = out_.Row(folder, title);
+    for (const Look& look : looks)
+        out_.Put(row, look.file, look.name);
 }
 
 void DiabloView::AddFile(u32 file, u32 folder, std::string_view region) {

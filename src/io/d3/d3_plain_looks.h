@@ -26,4 +26,8 @@ struct D3PlainLook {
 /// a class's own cut of a helm, the login screen's, a follower's.
 std::optional<D3PlainLook> D3PlainLookOf(std::string_view stem);
 
+/// The ItemType's name of the Actors called @p family, in small letters: "ChestArmor"
+/// of `chestarmor`. Empty for what is not worn or wielded.
+std::string_view D3TypeOfFamily(std::string_view family);
+
 } // namespace whiteout::flakes::io

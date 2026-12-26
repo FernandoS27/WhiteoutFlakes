@@ -2170,6 +2170,7 @@ if(NOT EMSCRIPTEN)
     target_sources(WhiteoutFlakesLib PRIVATE
         src/io/browse_type.cpp
         src/io/name_filter.cpp
+        src/io/smart/d3_names.cpp
         src/io/smart/name_folders.cpp
         src/io/smart/read_files.cpp
         src/io/smart/sc2_families.cpp

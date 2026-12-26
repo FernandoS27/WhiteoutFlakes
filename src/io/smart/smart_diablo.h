@@ -2,11 +2,13 @@
 
 // What Diablo III and Diablo IV have in common. Every model a game places is
 // drawn by an actor, and the actor says what kind of thing it is; so the actors
-// are the rows, those that draw one model are one row, and the kinds are the
-// folders. The numbers are the games' own, read from the tables in their programs.
+// are the rows, and those that draw one model are one row. In Diablo IV the kinds
+// are the folders; Diablo III's say less, and its names decide (d3_names.h). The
+// numbers are the games' own, read from the tables in their programs.
 
 #include "io/smart/smart_view_builder.h"
 
+#include <span>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -34,11 +36,8 @@ enum class ActorType : i32 {
     Mount,
 };
 
-/// @brief The folder for objects of @p kind: Diablo IV's eActorGizmoType, or the
-///        value Diablo III's actors have under kGizmoKindTag. The games agree on
-///        most of them.
-SmartWord ObjectFolderWord(bool diablo4, i32 kind);
-inline constexpr u32 kGizmoKindTag = 0x10301;
+/// @brief The folder for Diablo IV's objects of @p kind, an eActorGizmoType.
+SmartWord ObjectFolderWord(i32 kind);
 
 /// @brief Whether a name is a try-out's, or a file's that is still locked: one for
 ///        a season to come.
@@ -48,7 +47,7 @@ bool IsMarkerModel(std::string_view name);
 
 class DiabloView {
 public:
-    DiabloView(const StorageList& list, const SmartWords& words, bool diablo4);
+    DiabloView(const StorageList& list, const SmartWords& words);
 
     struct Actor {
         u32 file = 0;
@@ -72,17 +71,26 @@ public:
     u32 Textures() {
         return out_.Folder(0, SmartWord::Textures, SmartViewBuilder::kLast);
     }
+    /// @brief The folder of tests and marks, shown on demand.
+    u32 Placeholders();
 
     /// @brief The folder of the items of a type the game calls @p type and has
     ///        @p count of. Those of very few are among the others: the games have
     ///        a hundred such types.
     u32 ItemFolder(std::string_view type, usize count);
 
-    /// @brief The folder an actor's type gives it. Monsters and items have more to
-    ///        say, so these go to the folder of the others.
+    /// @brief The folder an actor's type gives it in Diablo IV. Monsters and items have
+    ///        more to say, so these go to the folder of the others.
     u32 FolderOf(const Actor& actor);
     /// @brief Put @p actor in @p folder, or with the placeholders if it is one.
     void Add(const Actor& actor, u32 folder);
+    /// One of the files of a row, and what it is called there.
+    struct Look {
+        u32 file = 0;
+        std::string_view name; ///< Empty for the file's own.
+    };
+    /// @brief A row that is sorted already. It opens the first of @p looks.
+    void AddRow(u32 folder, std::string_view title, std::span<const Look> looks);
     /// @brief A file no actor comes with.
     void AddFile(u32 file, u32 folder, std::string_view region = {});
     /// @brief One more copy of the model @p model, wherever that is shown.
@@ -103,12 +111,10 @@ private:
         u32 file = 0;
         std::string title;
     };
-    u32 Placeholders();
     void WriteRow(const Entry* first, const Entry* last);
 
     const StorageList& list_;
     SmartViewBuilder out_;
-    bool diablo4_ = false;
     std::vector<Entry> entries_;
     std::vector<std::string> models_{std::string()};  ///< By their number.
     std::unordered_map<std::string, u32> modelAt_;    ///< By name in lower case.

@@ -1,5 +1,6 @@
 #include "io/d3/d3_plain_looks.h"
 
+#include <algorithm>
 #include <array>
 #include <cctype>
 #include <cstdio>
@@ -116,6 +117,12 @@ std::optional<D3PlainLook> D3PlainLookOf(std::string_view stem) {
         return look;
     }
     return std::nullopt;
+}
+
+std::string_view D3TypeOfFamily(std::string_view family) {
+    const auto at = std::find_if(std::begin(kFamilies), std::end(kFamilies),
+                                 [&](const Family& f) { return f.file == family; });
+    return at == std::end(kFamilies) ? std::string_view() : at->type;
 }
 
 } // namespace whiteout::flakes::io
