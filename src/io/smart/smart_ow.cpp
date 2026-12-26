@@ -304,20 +304,35 @@ private:
         const std::string_view name = game_.list.Name(file);
         return path.size() > name.size() && path.ends_with(name) ? std::string_view() : StemOf(name);
     }
+    /// What that name says beyond the folders it is in, as words: "rifle cartridge"
+    /// of `heroes\ana\sakura\ana_sakura_rifle_cartridge`.
+    std::string GivenTitle(u32 file) const {
+        std::string_view name = GivenName(file);
+        const std::string path = name.empty() ? std::string() : game_.list.PathOf(file);
+        for (usize at = 0, end; (end = path.find('\\', at)) != std::string::npos; at = end + 1) {
+            const std::string_view folder = std::string_view(path).substr(at, end - at);
+            if (name.size() > folder.size() + 1 && name.starts_with(folder) && name[folder.size()] == '_')
+                name.remove_prefix(folder.size() + 1);
+        }
+        std::string title(name);
+        std::replace(title.begin(), title.end(), '_', ' ');
+        return title;
+    }
     /// One more place for @p model, once in each folder.
     void Place(u32 folder, Guid model, std::string_view title = {}, std::string_view note = {}) {
         const u32 file = models_.at(model);
         if (!inFolder_.emplace(folder, file).second)
             return;
         placed_.insert(model);
-        // Its listfile's name is its file name, and that is what it is called.
-        out_.Add(folder, file, GivenName(file).empty() ? title : std::string_view(), note);
+        out_.Add(folder, file, title, note);
     }
-    /// Several models of one thing: numbered, when there is more than one.
+    /// Several models of one thing. The game names the thing, not which of them each
+    /// is: that is for a listfile to say, and a number does without one.
     void PlaceNumbered(u32 folder, std::span<const Guid> models, std::string_view name) {
-        for (usize i = 0; i < models.size(); ++i)
-            Place(folder, models[i],
-                  models.size() == 1 ? std::string(name) : std::string(name) + ' ' + std::to_string(i + 1));
+        for (usize i = 0; i < models.size(); ++i) {
+            const std::string given = models.size() == 1 ? std::string(name) : GivenTitle(models_.at(models[i]));
+            Place(folder, models[i], given.empty() ? std::string(name) + ' ' + std::to_string(i + 1) : given);
+        }
     }
 
     void PlaceHeroes() {
@@ -379,8 +394,7 @@ private:
             AddSkin(out_.Folder(folder, SmartWord::Other, SmartViewBuilder::kLast), skin);
     }
     void AddSkin(u32 folder, Guid skin, std::string_view title = {}) {
-        const u32 file = skinFiles_.at(skin);
-        out_.Add(folder, file, GivenName(file).empty() ? title : std::string_view());
+        out_.Add(folder, skinFiles_.at(skin), title);
     }
     u32 OtherHeroes() {
         return out_.Folder(out_.Folder(0, SmartWord::Heroes, 0), SmartWord::OtherHeroes, SmartViewBuilder::kLast);
