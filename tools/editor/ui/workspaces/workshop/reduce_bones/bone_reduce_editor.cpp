@@ -10,6 +10,7 @@
 #include "edit/bone_reduce_tool.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
+#include "features/face_files.h"
 #include "io/load_task.h"
 #include "io/progress.h"
 #include "localization.h"
@@ -138,7 +139,8 @@ void BoneReduceEditor::StartRun(edit::EditSession& session) {
     job->model = session.ModelIndex();
     const edit::BoneReduceSettings& settings = session.State<edit::BoneReduceSettings>();
     job->options =
-        edit::BoneReduceOptionsOf(settings.quality, settings.capped ? static_cast<u32>(settings.keep) : 0u);
+        edit::BoneReduceOptionsOf(settings.quality, settings.capped ? static_cast<u32>(settings.keep) : 0u,
+                                  job->document.models[job->model].nodes, ActiveFaceBones(ctx_.app));
     job->run.session = session.Serial();
     job->run.revision = session.Revision();
     job->run.serial = state.serial;

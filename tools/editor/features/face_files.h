@@ -57,9 +57,9 @@ std::string FaceStemOf(const DocumentState& state);
 /// plays on it. None without one.
 std::optional<ModelFace> ActiveModelFace(ViewerApp& app);
 
-/// The bones of the model @p face was made for that it moves
-/// (`face::BonesMoved`): what an export must leave in.
-std::vector<std::string> FaceBonesOf(const ModelFace& face);
+/// The bones of the active model's face, by name (`face::BonesOfFace`): what
+/// reducing its bones must leave in. None without a face.
+std::vector<std::string> ActiveFaceBones(ViewerApp& app);
 
 /// @p face carried to the active model as it stands, and written into
 /// @p folder as `<stem>.wfd`. The outcome names the file; @p refitted says

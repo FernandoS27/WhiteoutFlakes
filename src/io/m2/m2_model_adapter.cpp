@@ -1848,7 +1848,8 @@ std::vector<renderer::effects::RibbonEmitterConfig> M2ModelAdapter::GetRibbonCon
         cfg.cols = (r.textureCols > 0) ? r.textureCols : 1;
         cfg.emission = r.edgesPerSecond;
         cfg.life = r.edgeLifetime;
-        cfg.gravity = r.gravity;
+        // 12.1 lifts an edge by 1.5 g t^2 (CRibbonEmitter_Update, 0x1419B5D70).
+        cfg.gravity = r.gravity * 1.5f;
         cfg.priorityPlane = r.priorityPlane;
         cfg.unshaded = layer.unshaded;
         cfg.twoSided = layer.twoSided;
@@ -1913,10 +1914,8 @@ void M2ModelAdapter::EvaluateRibbons(const M2Clocks& clocks, const Matrix44f& wo
         // (`0x1418D0720`, which the IDB misnames CM2Model_AnimateParticles); without it the index is
         // 0 on every corpus ribbon, and 0 would name a real combo.
         if (hasFlag(model_.globalFlags.value, ::whiteout::m2::GlobalFlag::RibbonTextureTransforms) &&
-            r.textureTransformIndex >= 0 &&
-            static_cast<usize>(r.textureTransformIndex) < model_.textureTransformCombos.size()) {
-            const u16 combo =
-                model_.textureTransformCombos[static_cast<usize>(r.textureTransformIndex)];
+            static_cast<u8>(r.textureTransformIndex) < model_.textureTransformCombos.size()) {
+            const u16 combo = model_.textureTransformCombos[static_cast<u8>(r.textureTransformIndex)];
             if (combo < fs.texAnimMatrices.size()) {
                 const auto& m = fs.texAnimMatrices[combo];
                 std::copy(std::begin(m.row0), std::end(m.row0), std::begin(st.texAnimRow0));

@@ -2524,6 +2524,7 @@ add_library(WhiteoutFlakesConvert STATIC
     tools/editor/export/card_atlas.cpp
     tools/editor/export/effect_card_bake.cpp
     tools/editor/export/multitex_particle_bake.cpp
+    tools/editor/export/ribbon_bake.cpp
     # "Export to MDX": a foreign model converted THROUGH WEM into Warcraft III.
     tools/editor/export/mdx_export.cpp
     # "Export to M3": the same crossing pointed at StarCraft II.

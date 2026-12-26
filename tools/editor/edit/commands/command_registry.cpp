@@ -63,6 +63,7 @@ void SetCommandObserver(CommandObserver observer) {
 
 namespace {
 TextureLookupFn g_textureLookup;
+FaceBonesFn g_faceBones;
 }
 
 void SetTextureLookup(TextureLookupFn lookup) {
@@ -71,6 +72,14 @@ void SetTextureLookup(TextureLookupFn lookup) {
 
 const TextureLookupFn& TextureLookupHook() {
     return g_textureLookup;
+}
+
+void SetFaceBones(FaceBonesFn bones) {
+    g_faceBones = std::move(bones);
+}
+
+const FaceBonesFn& FaceBonesHook() {
+    return g_faceBones;
 }
 
 CommandResult CommandRunner::operator()(CommandContext& context, const json::Value& args) const {

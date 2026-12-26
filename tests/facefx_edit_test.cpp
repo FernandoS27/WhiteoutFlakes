@@ -1471,8 +1471,14 @@ TEST_CASE("a face crosses the games from where the mesh is bound, not the bones'
     REQUIRE_FALSE(written->notes.empty());
     CHECK(written->notes[0].find("tongue, tip") != std::string::npos);
 
-    // What an export thinning the bones must leave in: every one it moves.
-    CHECK(face::BonesMoved(file, sc2) == std::vector<std::string>{"jaw", "tongue", "tip", "smoke"});
+    // What an export thinning the bones must leave in: every one it moves, and
+    // what hangs beside them.
+    CHECK(face::BonesOfFace(file, sc2) == std::vector<std::string>{"jaw", "tongue", "tip", "smoke"});
+    wfd::Document tip = document;
+    tip.rig->bones[0].name = "tongue";
+    face::FaceRigFile lower = file;
+    lower.document = std::make_shared<const wfd::Document>(tip);
+    CHECK(face::BonesOfFace(lower, sc2) == std::vector<std::string>{"tongue", "tip", "smoke"});
 
     const std::vector<M4> body = head.PlayedInSc2({}, "");
     for (const std::string control : {"", "open"}) {
@@ -1506,41 +1512,176 @@ TEST_CASE("a face crosses the games from where the mesh is bound, not the bones'
     }
 }
 
-TEST_CASE("an export that thins the bones leaves in the ones a face moves", "[facefx]") {
+TEST_CASE("an export that thins the bones leaves a face's in", "[facefx]") {
+    // Nothing the clips play moves the jaw, the lip or the tuft under the jaw.
     std::mt19937 random(79);
-    io::MdxModelAdapter adapter(MakeSpeaker("speaker.facefx", random));
+    whiteout::mdx::Model model = MakeSpeaker("speaker.facefx", random);
+    whiteout::mdx::Bone tuft = model.bones[3];
+    tuft.node.name = "tuft";
+    tuft.node.objectId = 5;
+    tuft.node.parentId = 3;
+    const face::BindFrame bind = RandomFrame(random, 30.0);
+    model.bones.push_back(tuft);
+    model.bindPoses.push_back(bind);
+    model.pivotPoints.push_back({bind[9], bind[10], bind[11]});
+    io::MdxModelAdapter adapter(std::move(model));
     const io::WemExportResult speaker = io::ExportModelToWem(adapter);
     REQUIRE(speaker.ok());
-    const std::vector<std::string> face{"jaw", "lip"};
-    const auto kept = [&](const auto& bones, const auto& nameOf) {
-        u32 count = 0;
-        for (const auto& bone : bones)
-            count += nameOf(bone) == "jaw" || nameOf(bone) == "lip" ? 1u : 0u;
-        return count;
-    };
-    const auto wc3Name = [](const whiteout::mdx::Bone& bone) { return bone.node.name; };
-    const auto sc2Name = [](const whiteout::m3::Bone& bone) { return bone.name.substr(0, bone.name.find('\0')); };
 
-    // Nothing the clips play moves them, so on their own they go.
     io::MdxExportOptions mdx;
     mdx.profile = wem::ProfileId::Wc3Reforged;
     mdx.reduceBones = 2;
     io::M3ExportOptions m3;
     m3.reduceBones = 2;
-    io::MdxExportResult toMdx = io::ConvertWemToMdx(*speaker.document, mdx);
-    io::M3ExportResult toM3 = io::ConvertWemToM3(*speaker.document, m3);
-    REQUIRE(toMdx.ok());
-    REQUIRE(toM3.ok());
-    CHECK(kept(toMdx.model->bones, wc3Name) == 0);
-    CHECK(kept(toM3.model->bones, sc2Name) == 0);
+    const auto left = [&] {
+        const io::MdxExportResult toMdx = io::ConvertWemToMdx(*speaker.document, mdx);
+        const io::M3ExportResult toM3 = io::ConvertWemToM3(*speaker.document, m3);
+        REQUIRE(toMdx.ok());
+        REQUIRE(toM3.ok());
+        std::set<std::string> wc3, sc2;
+        for (const whiteout::mdx::Bone& bone : toMdx.model->bones)
+            wc3.insert(bone.node.name);
+        for (const whiteout::m3::Bone& bone : toM3.model->bones)
+            sc2.insert(bone.name.substr(0, bone.name.find('\0')));
+        std::set<std::string> face;
+        for (const std::string name : {"jaw", "lip", "tuft"}) {
+            CHECK(wc3.count(name) == sc2.count(name));
+            if (wc3.count(name) != 0)
+                face.insert(name);
+        }
+        return face;
+    };
+    // A face's bones are known by their names, and any other by the face.
+    CHECK(left() == std::set<std::string>{"jaw", "lip"});
+    mdx.faceBones = m3.faceBones = {"tuft"};
+    CHECK(left() == std::set<std::string>{"jaw", "lip", "tuft"});
+}
 
-    mdx.keepBones = m3.keepBones = face;
-    toMdx = io::ConvertWemToMdx(*speaker.document, mdx);
-    toM3 = io::ConvertWemToM3(*speaker.document, m3);
-    REQUIRE(toMdx.ok());
-    REQUIRE(toM3.ok());
-    CHECK(kept(toMdx.model->bones, wc3Name) == 2);
-    CHECK(kept(toM3.model->bones, sc2Name) == 2);
+TEST_CASE("the helper that stretches a face's bone is written as a bone", "[facefx]") {
+    std::mt19937 random(83);
+    whiteout::mdx::Model model = MakeSpeaker("speaker.facefx", random);
+    for (const u32 bone : {3u, 4u}) {
+        whiteout::mdx::Helper stretch;
+        stretch.node.name = model.bones[bone].node.name + "_stretch";
+        stretch.node.objectId = bone + 2;
+        stretch.node.parentId = 2;
+        stretch.node.type = whiteout::mdx::Node::NodeType::Helper;
+        model.bones[bone].node.parentId = stretch.node.objectId;
+        model.helpers.push_back(stretch);
+        model.bindPoses.push_back(face::kIdentityFrame);
+        model.pivotPoints.push_back({});
+    }
+    io::MdxModelAdapter adapter(std::move(model));
+    const io::WemExportResult speaker = io::ExportModelToWem(adapter);
+    REQUIRE(speaker.ok());
+    io::MdxExportOptions options;
+    options.profile = wem::ProfileId::Wc3Reforged;
+    options.faceBones = {"jaw"};
+    const io::MdxExportResult written = io::ConvertWemToMdx(*speaker.document, options);
+    REQUIRE(written.ok());
+    std::map<std::string, u32> bones, helpers;
+    for (const whiteout::mdx::Bone& bone : written.model->bones)
+        bones[bone.node.name] = bone.node.objectId;
+    for (const whiteout::mdx::Helper& helper : written.model->helpers)
+        helpers[helper.node.name] = helper.node.objectId;
+    REQUIRE(bones.count("jaw_stretch") == 1);
+    CHECK(helpers.count("jaw_stretch") == 0);
+    CHECK(helpers.count("lip_stretch") == 1);
+    for (const whiteout::mdx::Bone& bone : written.model->bones)
+        if (bone.node.name == "jaw")
+            CHECK(bone.node.parentId == bones["jaw_stretch"]);
+}
+
+TEST_CASE("a face crossing to Warcraft III holds still the bone that stretches its own", "[facefx]") {
+    std::mt19937 random(89);
+    const TwoGameHead head(random);
+    wfd::Document document;
+    wfd::Rig& rig = document.rig.emplace();
+    rig.name = "head";
+    rig.playback = wfd::Playback::forGame(wfd::Game::StarCraft2);
+    rig.bones.push_back({"jaw", head.values[1]});
+    rig.controls.push_back({});
+    rig.controls.back().name = "open";
+    wfd::Pose open;
+    open.bones.push_back({0, {0.02f, -0.05f, 0.03f}, RandomTurn(random, 0.2f), {}});
+    rig.poses.push_back(open);
+    face::FaceRigFile file;
+    file.game = face::FaceGame::StarCraft2;
+    file.path = "head.fxa";
+    file.document = std::make_shared<const wfd::Document>(document);
+
+    // The head as an export writes it where the jaw shears: a bone between the
+    // two, keyed by the body and bound at nothing.
+    const auto stretched = [](TwoGameHead at, bool bone) {
+        namespace mdx = whiteout::mdx;
+        at.names.insert(at.names.begin() + 1, "jaw_stretch");
+        at.parents = {-1, 0, 1, 2, 3, 2};
+        at.values.insert(at.values.begin() + 1, wfd::Transform{});
+        at.binds3.insert(at.binds3.begin() + 1, Identity());
+        const u32 id = static_cast<u32>(at.wc3.bones.size() + at.wc3.helpers.size());
+        mdx::Node node;
+        node.name = "jaw_stretch";
+        node.objectId = id;
+        node.parentId = 0;
+        at.wc3.bones[1].node.parentId = id;
+        if (bone) {
+            mdx::Bone record;
+            record.node = node;
+            at.wc3.bones.push_back(record);
+        } else {
+            mdx::Helper record;
+            record.node = node;
+            at.wc3.helpers.push_back(record);
+        }
+        at.wc3.bindPoses.push_back(face::kIdentityFrame);
+        at.wc3.pivotPoints.push_back({});
+        return at;
+    };
+    const face::BindModel sc2 =
+        face::ModelSpaceOf(face::StarCraft2Frames(head.sc2), face::FrameGame::StarCraft2, 1.0f);
+    const auto write = [&](const TwoGameHead& to) {
+        std::string error;
+        std::optional<face::WrittenFace> written = face::WriteFace(
+            file, sc2, face::ModelSpaceOf(face::Warcraft3Frames(to.wc3), face::FrameGame::Warcraft3, 0.01f), false,
+            face::FaceTarget::Warcraft3, "head", &error);
+        INFO(error);
+        REQUIRE(written);
+        return *written;
+    };
+    const auto strays = [](const face::WrittenFace& written) {
+        return std::any_of(written.notes.begin(), written.notes.end(),
+                           [](const std::string& note) { return note.find("may stray") != std::string::npos; });
+    };
+
+    // No bone: nothing can hold it, which is said.
+    const face::WrittenFace loose = write(stretched(head, false));
+    CHECK(strays(loose));
+    CHECK(BonesNamed(*ReadActor("head.facefx", loose.files.at(0).bytes)->document->rig).count("jaw_stretch") == 0);
+
+    const face::WrittenFace written = write(stretched(head, true));
+    CHECK_FALSE(strays(written));
+    const auto actor = ReadActor("head.facefx", written.files.at(0).bytes);
+    const wfd::Rig& made = *actor->document->rig;
+    CHECK(BonesNamed(made) == std::set<std::string>{"jaw", "jaw_stretch", "tongue", "tip"});
+
+    // Under an animation that moves the head and stretches the jaw.
+    std::uniform_real_distribution<float> uniform(-1.0f, 1.0f);
+    TwoGameHead moved = head;
+    moved.values[0].position = {uniform(random), uniform(random), uniform(random)};
+    moved.values[0].rotation = RandomTurn(random, 0.6f);
+    std::vector<M4> body = moved.PlayedInSc2({}, "");
+    wfd::Transform keyed;
+    keyed.position = {40.0f, -25.0f, 60.0f};
+    keyed.rotation = RandomTurn(random, 0.8f);
+    body.insert(body.begin() + 1, LocalOf(keyed));
+    for (const std::string control : {"", "open"}) {
+        const std::vector<M4> was = moved.PlayedInSc2(rig, control);
+        const std::vector<M4> is = stretched(moved, true).PlayedInWc3(made, control, body);
+        for (const usize bone : {0u, 1u, 2u, 3u}) {
+            INFO("\"" << control << "\" on " << head.names[bone]);
+            CHECK(Distance(was[bone], is[bone == 0 ? 0 : bone + 1]) < 0.02);
+        }
+    }
 }
 
 TEST_CASE("a StarCraft II bone is framed by IREF, and by its values where it has none", "[facefx]") {

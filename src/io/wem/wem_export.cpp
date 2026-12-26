@@ -42,6 +42,7 @@
 #endif
 
 #include <whiteout/models/cross/m2_wc3_attachments.h>
+#include <whiteout/models/cross/m2_wc3_billboards.h>
 #include <whiteout/models/cross/m2_wc3_emitters.h>
 #include <whiteout/models/cross/m2_wc3_lights.h>
 #include <whiteout/models/cross/m2_wc3_sequences.h>
@@ -1048,15 +1049,15 @@ void CrossDiabloSequenceNames(wem::Document& document, wem::Diagnostics& out) {
 }
 
 /// Each model's bones of the written copy reduced at @p tier
-/// (BONE_REDUCTION_RESEARCH.md §7.3) but for those named in @p keep, and what
-/// went said in @p out.
-void ReduceExportBones(wem::Document& document, u32 tier, const std::vector<std::string>& keep,
+/// (BONE_REDUCTION_RESEARCH.md §7.3) but for the face's, named in @p face, and
+/// what went said in @p out.
+void ReduceExportBones(wem::Document& document, u32 tier, const std::vector<std::string>& face,
                        wem::Diagnostics& out) {
     for (u32 m = 0; m < document.models.size(); ++m) {
         wem::skinning::BoneReduceOptions reduce = wem::skinning::BoneReduceTier(tier);
         const std::vector<wem::Node>& nodes = document.models[m].nodes.nodes;
         for (u32 n = 0; n < nodes.size(); ++n)
-            if (std::find(keep.begin(), keep.end(), nodes[n].name) != keep.end())
+            if (std::find(face.begin(), face.end(), nodes[n].name) != face.end())
                 reduce.locked.push_back(n);
         const wem::skinning::BoneReducePlan plan = wem::skinning::PlanBoneReduction(document, m, reduce);
         if (!wem::skinning::ApplyBoneReduction(document, m, plan))
@@ -1066,6 +1067,25 @@ void ReduceExportBones(wem::Document& document, u32 tier, const std::vector<std:
                       static_cast<unsigned>(plan.dropped.size()), static_cast<unsigned>(plan.bonesBefore),
                       static_cast<double>(plan.rms), static_cast<double>(plan.worst));
         out.info(wem::DiagCode::Unspecified, line);
+    }
+}
+
+/// The `_stretch` helper a restated rig puts over a bone that shears made a
+/// bone where that is one of @p face: Warcraft III hangs a face's bone from its
+/// parent's animated frame, and binds a face to bones alone, so the face can
+/// hold this one still only as a bone (`face::WriteFace`).
+void StretchesToBones(wem::Document& document, const std::vector<std::string>& face) {
+    for (wem::Model& model : document.models) {
+        std::vector<wem::Node>& nodes = model.nodes.nodes;
+        for (const wem::Node& node : nodes) {
+            if (node.parent >= nodes.size() || std::find(face.begin(), face.end(), node.name) == face.end())
+                continue;
+            wem::Node& over = nodes[node.parent];
+            if (over.kind != wem::NodeKind::Helper || over.name != node.name + "_stretch")
+                continue;
+            over.kind = wem::NodeKind::Bone;
+            over.resetPayloadForKind();
+        }
     }
 }
 
@@ -1134,7 +1154,7 @@ MdxExportResult ConvertWemToMdx(const wem::Document& document, const MdxExportOp
     result.scale = staged.rescaled;
     result.keys = staged.keys;
 
-    // World of Warcraft's particle emitters, animation, attachment names and
+    // World of Warcraft's particle and ribbon emitters, animation, attachment names and
     // lights become Warcraft III's, and its events leave, in the staged
     // document, where every length is already Warcraft III's.
     const wem::Document* toWrite = staged.document;
@@ -1145,10 +1165,10 @@ MdxExportResult ConvertWemToMdx(const wem::Document& document, const MdxExportOp
         }
         return scratch;
     };
-    const auto carriesM2Emitters = [](const wem::Document& doc) {
+    const auto carriesKind = [](const wem::Document& doc, wem::NodeKind kind) {
         for (const wem::Model& model : doc.models)
             for (const wem::Node& node : model.nodes.nodes)
-                if (node.kind == wem::NodeKind::M2ParticleEmitter)
+                if (node.kind == kind)
                     return true;
         return false;
     };
@@ -1171,10 +1191,11 @@ MdxExportResult ConvertWemToMdx(const wem::Document& document, const MdxExportOp
     // helper. A Diablo III model's effects are nodes of nothing WEM holds, so
     // only the host can find them.
     if (options.crossParticles && version >= 1800 &&
-        (carriesM2Emitters(*toWrite) || diablo || carriesSc2Emitters(*toWrite))) {
+        (carriesKind(*toWrite, wem::NodeKind::M2ParticleEmitter) || diablo || carriesSc2Emitters(*toWrite))) {
         options.crossParticles(writable(), result.diagnostics);
     }
-    if (carriesM2Emitters(*toWrite)) {
+    if (carriesKind(*toWrite, wem::NodeKind::M2ParticleEmitter) ||
+        carriesKind(*toWrite, wem::NodeKind::M2RibbonEmitter)) {
         ::whiteout::models::cross::M2EmitterOptions emitterOptions;
         emitterOptions.textureMean = options.textureMean;
         const ::whiteout::models::cross::M2EmitterReport emitters =
@@ -1219,6 +1240,11 @@ MdxExportResult ConvertWemToMdx(const wem::Document& document, const MdxExportOp
     if (carriesWowLights(*toWrite)) {
         result.diagnostics.append(::whiteout::models::cross::CrossM2Lights(writable()).diagnostics);
     }
+    // After every crossing above, whose nodes hang from the bone it splits.
+    if (::whiteout::models::cross::CarriesM2AxisLocks(*toWrite)) {
+        result.diagnostics.append(
+            ::whiteout::models::cross::CrossM2Billboards(writable()).diagnostics);
+    }
     // MDX holds one model, so a WMO's doodads go into it, every crossing above
     // already made.
     const auto carriesDoodads = [](const wem::Document& doc) {
@@ -1257,10 +1283,12 @@ MdxExportResult ConvertWemToMdx(const wem::Document& document, const MdxExportOp
                                 {options.clothDetail, options.reduceKeys ? &*options.reduceKeys : nullptr});
         wem::DropClothForProfile(writable(), profile, result.diagnostics);
     }
+    if (!options.faceBones.empty())
+        StretchesToBones(writable(), options.faceBones);
     // After the cloth, whose made bones it may thin too.
     if (options.reduceBones) {
         ProgressOr(options.progress).Begin(ExportStage::Preparing);
-        ReduceExportBones(writable(), *options.reduceBones, options.keepBones, result.diagnostics);
+        ReduceExportBones(writable(), *options.reduceBones, options.faceBones, result.diagnostics);
     }
     // What editing leaves behind, before the file is numbered: an event object
     // whose animations were deleted, and the tracks that moved only in them.
@@ -1392,7 +1420,7 @@ M3ExportResult ConvertWemToM3(const wem::Document& document, const M3ExportOptio
         if (toWrite != &scratch)
             scratch = *toWrite;
         ProgressOr(options.progress).Begin(ExportStage::Preparing);
-        ReduceExportBones(scratch, *options.reduceBones, options.keepBones, result.diagnostics);
+        ReduceExportBones(scratch, *options.reduceBones, options.faceBones, result.diagnostics);
         toWrite = &scratch;
     }
     // A bone every vertex binds and an animation, which an authored model may

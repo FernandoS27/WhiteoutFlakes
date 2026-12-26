@@ -1009,6 +1009,10 @@ target_link_libraries(print_paint_test PRIVATE WhiteoutFlakesConvert)
 # vertex colour and the crossing's runs on the frames. Hand-built maps, G0.
 wdx_add_test(multitex_particle_bake_test multitex_particle_bake_test.cpp)
 target_link_libraries(multitex_particle_bake_test PRIVATE WhiteoutFlakesConvert)
+# WoW's ribbons as the picture RIBB plays: the three-texture product, the
+# premultiplied blend, a life under a quarter second. Hand-built maps, G0.
+wdx_add_test(ribbon_bake_test ribbon_bake_test.cpp)
+target_link_libraries(ribbon_bake_test PRIVATE WhiteoutFlakesConvert)
 # A Ragdoll stage naming a rig, built from the document's own bodies and joints
 # and baked for a game without physics (WEM_PHYSICS_DESIGN.md §7).
 if(TARGET snowball)

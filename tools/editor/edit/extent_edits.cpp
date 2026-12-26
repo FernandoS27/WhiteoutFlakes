@@ -247,6 +247,13 @@ std::vector<Emitter> GatherEmitters(const wem::Model& model, const ExtentOptions
             emitter.below = keyed(ribbon->heightBelow, P::HeightBelow);
             emitter.gravity.rest = ribbon->gravity;
             emitter.life.rest = ribbon->lifespan;
+        } else if (const auto* m2Ribbon = std::get_if<wem::M2RibbonEmitterPayload>(&node.payload)) {
+            using P = wem::M2RibbonProperty;
+            emitter.kind = Emitter::Kind::Ribbon;
+            emitter.above = keyed(m2Ribbon->heightAbove, P::HeightAbove);
+            emitter.below = keyed(m2Ribbon->heightBelow, P::HeightBelow);
+            emitter.gravity.rest = -1.5f * m2Ribbon->gravity;
+            emitter.life.rest = m2Ribbon->lifetime;
         } else if (!std::holds_alternative<wem::Wc3CornEmitterPayload>(node.payload) &&
                    !std::holds_alternative<wem::M2ParticleEmitterPayload>(node.payload) &&
                    !std::holds_alternative<wem::Sc2ParticleEmitterPayload>(node.payload) &&

@@ -1024,6 +1024,8 @@ ExportRun ModelExportService::PrepareMdx(const std::filesystem::path& outPath, c
     // asked for — the one on screen was built for the view.
     request.subject.document = HeldDocument();
     request.options = options;
+    if (faceBones_ && (options.reduceBones || !options.faceActor.empty()))
+        request.options.faceBones = faceBones_();
     return [request](const ExportHooks& hooks) { return FinishMdx(request, hooks); };
 }
 
@@ -1073,6 +1075,8 @@ ExportRun ModelExportService::PrepareM3(const std::filesystem::path& outPath, co
     // conversion of it that every edit leaves behind until the next rebuild.
     request.subject.document = HeldDocument();
     request.options = options;
+    if (faceBones_ && options.reduceBones)
+        request.options.faceBones = faceBones_();
     // The tileset the viewer resolves replaceables with is the one the export
     // resolves them with.
     request.tileset = GetCurrentTileset();

@@ -29,6 +29,7 @@ NodeKindGroup GroupOf(wem::NodeKind kind) {
     case wem::NodeKind::Sc2ParticleEmitter:
     case wem::NodeKind::Sc2RibbonEmitter:
     case wem::NodeKind::M2ParticleEmitter:
+    case wem::NodeKind::M2RibbonEmitter:
     // What a force field pushes and a warp bends are the emitters' particles,
     // and a projector casts an effect of its own.
     case wem::NodeKind::ForceField:

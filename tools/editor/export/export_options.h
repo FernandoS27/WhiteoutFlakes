@@ -151,8 +151,8 @@ struct MdxExportOptions {
     /// beside it (FACE_PLAYER_DESIGN.md §12). Empty keeps the model's. Not a
     /// setting.
     std::string faceActor;
-    /// The bones that face moves (`FaceBonesOf`), which `reduceBones` leaves
-    /// in. Not a setting.
+    /// The bones of the model's face (`ActiveFaceBones`), which the export
+    /// service fills in where the export needs them. Not a setting.
     std::vector<std::string> faceBones;
 
     template <class V>

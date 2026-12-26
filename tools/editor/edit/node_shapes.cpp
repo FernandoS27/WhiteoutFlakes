@@ -1357,6 +1357,7 @@ u32 NodeKindColorRgba(const wem::Node& node) {
     case wem::NodeKind::RibbonEmitter:
     case wem::NodeKind::Wc3RibbonEmitter:
     case wem::NodeKind::Sc2RibbonEmitter:
+    case wem::NodeKind::M2RibbonEmitter:
         return inks.ribbon;
     case wem::NodeKind::Event:
         return inks.event;
@@ -1825,7 +1826,8 @@ void BuildNodeShapes(const wem::NodeTree& tree, std::span<const NodeShapeFrame> 
             break;
         case wem::NodeKind::ParticleEmitter:
         case wem::NodeKind::RibbonEmitter:
-        case wem::NodeKind::M2ParticleEmitter: {
+        case wem::NodeKind::M2ParticleEmitter:
+        case wem::NodeKind::M2RibbonEmitter: {
             // A three-line fan up the node's +Z, the way the systems that have
             // an area fire: an emitter with none still says which way it faces.
             const Vector3f o = OriginOf(here.frame);

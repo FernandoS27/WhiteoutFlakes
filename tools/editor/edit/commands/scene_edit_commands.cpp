@@ -353,8 +353,11 @@ CommandResult SceneReduceBones(CommandContext& context, const json::Value& json)
         return CommandResult::Fail("keep is a bone count to stop at: 0 or more.");
     session.Settle();
     const u32 model = session.ModelIndex();
+    const FaceBonesFn& face = FaceBonesHook();
     const wem::skinning::BoneReducePlan plan = wem::skinning::PlanBoneReduction(
-        session.Document(), model, BoneReduceOptionsOf(quality, static_cast<u32>(keep)));
+        session.Document(), model,
+        BoneReduceOptionsOf(quality, static_cast<u32>(keep), session.Document().models[model].nodes,
+                            face ? face(session) : std::vector<std::string>{}));
     CommandResult out;
     out.data.set("before", Num(plan.bonesBefore));
     out.data.set("bones", Num(plan.bonesAfter));
@@ -1021,7 +1024,7 @@ void RegisterSceneEditCommands(CommandRegistry& r) {
     r.Add("scene_reduce_bones",
           "Take away the bones the model can do without: leaf bones whose vertices the bones left carry within the "
           "quality over every clip, cheapest first. The bones kept keep their animation; bones the game finds by "
-          "name, or that anything else uses, stay.",
+          "name, a face's bones, or any that something else uses, stay.",
           R"({"type":"object","properties":{"quality":{"type":"string","enum":["low","medium","high","ultra"],"default":"medium"},
             "keep":{"type":"integer","minimum":0,"description":"Also stop with this many bones left; 0: the quality alone."}},
             "additionalProperties":false})",

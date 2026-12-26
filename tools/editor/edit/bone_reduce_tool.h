@@ -16,6 +16,7 @@
 
 #include <memory>
 #include <string>
+#include <vector>
 
 namespace whiteout::flakes::edit {
 
@@ -51,7 +52,8 @@ bool CurrentRun(const BoneReduceRun& run, u64 session, u32 revision, u32 serial)
 
 /// The library's options for @p quality (0 Low to 3 Ultra: the vertices'
 /// errors as shares of the model's height, §7.4), stopping at @p keep bones
-/// as well unless 0.
-wem::skinning::BoneReduceOptions BoneReduceOptionsOf(i32 quality, u32 keep);
+/// as well unless 0. The nodes of @p tree named in @p face stay.
+wem::skinning::BoneReduceOptions BoneReduceOptionsOf(i32 quality, u32 keep, const wem::NodeTree& tree,
+                                                     const std::vector<std::string>& face);
 
 } // namespace whiteout::flakes::edit

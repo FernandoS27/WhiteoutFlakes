@@ -186,6 +186,9 @@ void MirrorAcrossY(m2n::Model& model) {
     flipAll(model.events);
     flipAll(model.lights);
     flipAll(model.ribbonEmitters);
+    // A ribbon widens along its bone's y, which the mirror turns round.
+    for (m2n::RibbonEmitter& ribbon : model.ribbonEmitters)
+        std::swap(ribbon.heightAbove, ribbon.heightBelow);
     flipAll(model.particleEmitters);
     for (m2n::ParticleEmitter& emitter : model.particleEmitters) {
         flip(emitter.windVector);

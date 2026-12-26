@@ -13,6 +13,7 @@
 #include "lod_simplify.h"
 #include "export_texture_set.h"
 #include "multitex_particle_bake.h"
+#include "ribbon_bake.h"
 #include "pbr_encode.h"
 #include "sc2_corn_build.h"
 #include "sc2_pbr_export.h"
@@ -610,6 +611,7 @@ MdxExportReport ExportModelAsMdx(const MdxExportRequest& request) {
         BakeEnvAdds(document, subject.provider, wowBakes, report.diagnostics);
         BakeEffectCards(document, subject.provider, options, wowBakes, report.diagnostics);
         BakeMultiTexParticles(document, subject.provider, options, wowBakes, report.diagnostics, corn);
+        BakeWowRibbons(document, subject.provider, options, wowBakes, report.diagnostics);
         // The dyes before the glow, which multiplies what they coloured.
         BakeD3Dyes(document, subject.provider, wowBakes, report.diagnostics);
         BakeD3Glow(document, subject.provider, wowBakes, report.diagnostics);
@@ -681,7 +683,7 @@ MdxExportReport ExportModelAsMdx(const MdxExportRequest& request) {
     mdxOptions.reduceKeys = ExportKeyReduction(options.reduceKeysPercent);
     mdxOptions.clothDetail = options.clothDetail;
     mdxOptions.reduceBones = options.reduceBones;
-    mdxOptions.keepBones = options.faceBones;
+    mdxOptions.faceBones = options.faceBones;
     // The ladder (EDIT_MODE_MODELLING_DESIGN.md §8.3): the dialog's setting,
     // else the flag over the model's own, else the model's own.
     mdxOptions.simplifyLod = MakeLodSimplifier();

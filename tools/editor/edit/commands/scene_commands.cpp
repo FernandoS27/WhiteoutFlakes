@@ -61,6 +61,7 @@ const char* NodeKindGroup(wem::NodeKind kind) {
     case wem::NodeKind::Sc2RibbonEmitter:
     case wem::NodeKind::Wc3CornEmitter:
     case wem::NodeKind::M2ParticleEmitter:
+    case wem::NodeKind::M2RibbonEmitter:
         return "emitter";
     case wem::NodeKind::Wc3FaceFx:
         return "facefx";

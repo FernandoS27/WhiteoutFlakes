@@ -110,19 +110,21 @@ struct WrittenFace {
     std::vector<std::string> notes;
 };
 
-/// @p rig, made for @p before, carried to @p after and written as @p target,
+/// @p rig, made for @p madeFor, carried to @p after and written as @p target,
 /// its files named after @p stem: `<stem>.wfd`, `<stem>.facefx` and
 /// `<stem>_<group>.animset`, or `<stem>.fxa`. The two models are in one space
-/// (`ModelSpaceOf`), with @p before's unit. @p own as `PlanFit`'s; a face
+/// (`ModelSpaceOf`), with @p madeFor's unit. @p own as `PlanFit`'s; a face
 /// that crosses to the other game's frames is always carried, and into
 /// Warcraft III names the bones under its own too, which that game would leave
-/// behind. Nothing, with @p error, when FrostFace refuses it.
-std::optional<WrittenFace> WriteFace(const FaceRigFile& rig, const BindModel& before, const BindModel& after,
+/// behind, and the `_stretch` bones an export put over them, which the body
+/// would move them by. Nothing, with @p error, when FrostFace refuses it.
+std::optional<WrittenFace> WriteFace(const FaceRigFile& rig, const BindModel& madeFor, const BindModel& after,
                                      bool own, FaceTarget target, std::string_view stem, std::string* error);
 
-/// The bones @p rig moves on @p model: those it names, and those that hang
-/// under them there.
-std::vector<std::string> BonesMoved(const FaceRigFile& rig, const BindModel& model);
+/// The bones @p rig's face is made of on @p model: those it names, and all
+/// that hang under them or beside them there. A rig names what speaks; the
+/// lids and brows next to it are the clips' to move.
+std::vector<std::string> BonesOfFace(const FaceRigFile& rig, const BindModel& model);
 
 /// Each rig bone at rest, by the node it binds to.
 std::vector<BoneRest> RestsOf(const FaceRigFile& rig);

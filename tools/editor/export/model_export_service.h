@@ -204,6 +204,12 @@ public:
     ModelExportService(renderer::RenderService& service, DocumentManager& documents,
                        PlaybackController& playback, const EditService& edit);
 
+    /// What names the bones of the face on screen (`ActiveFaceBones`): asked by
+    /// every export that reduces the bones or writes a face.
+    void SetFaceBones(std::function<std::vector<std::string>()> faceBones) {
+        faceBones_ = std::move(faceBones);
+    }
+
     ModelCapabilities Capabilities() const;
 
     /// The WEM document the active tab holds: the edit buffer, else the one a
@@ -366,6 +372,7 @@ private:
     DocumentManager& documents_;
     PlaybackController& playback_;
     const EditService& edit_;
+    std::function<std::vector<std::string>()> faceBones_;
     std::shared_ptr<HostCalls> host_ = std::make_shared<HostCalls>();
 };
 

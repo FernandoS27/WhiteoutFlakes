@@ -50,6 +50,7 @@ bool HasVisibility(wem::NodeKind kind, bool starcraft) {
     case wem::NodeKind::Sc2ParticleEmitter:
     case wem::NodeKind::Sc2RibbonEmitter:
     case wem::NodeKind::M2ParticleEmitter:
+    case wem::NodeKind::M2RibbonEmitter:
         return true;
     default:
         return false;

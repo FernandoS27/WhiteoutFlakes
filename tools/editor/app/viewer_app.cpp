@@ -16,6 +16,7 @@
 #include "edit/edit_document.h"
 #include "edit/viewport_profile.h"
 #include "export/model_export_service.h"
+#include "features/face_files.h"
 #include "features/game_features.h"
 #include "imgui_theme.h"
 #include "io/load_task.h"
@@ -142,6 +143,7 @@ ViewerApp::ViewerApp(RenderService& service) : service_(service), impl_(std::mak
         if (auto* wow = impl_->features.Wow(); wow && game == ProductId::Wow)
             wow->RestyleActiveModel();
     });
+    impl_->exports.SetFaceBones([this] { return ActiveFaceBones(*this); });
     // A `.wem` opens in Edit Mode when it can (EDIT_MODE_DESIGN.md §1.1).
     impl_->loader.SetOnInterchangeOpened([this] { return impl_->edit.EnterOpened(); });
     impl_->loader.SetOnOpenRefused([this](const std::filesystem::path& path, const std::string& why) {

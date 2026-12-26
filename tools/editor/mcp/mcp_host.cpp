@@ -6,6 +6,7 @@
 #include "edit/commands/command_registry.h"
 #include "edit/edit_document.h"
 #include "edit/edit_session.h"
+#include "features/face_files.h"
 #include "mcp/agent_render.h"
 #include "mcp/agent_scene.h"
 #include "mcp/http_transport.h"
@@ -290,6 +291,9 @@ bool McpHost::Start(const McpOptions& options, std::string& error) {
     edit::commands::SetTextureLookup([this](const edit::EditSession& session, u32 index) {
         return LookUpTexture(app_, session, index);
     });
+    edit::commands::SetFaceBones([this](const edit::EditSession& session) {
+        return &session == app_.Edit().Session() ? ActiveFaceBones(app_) : std::vector<std::string>{};
+    });
     if (!options_.hidden)
         queue_.SetAllowed(LoadMcpSettings().allowed);
 
@@ -352,6 +356,7 @@ void McpHost::Shutdown() {
         return;
     StopCalls();
     edit::commands::SetTextureLookup({});
+    edit::commands::SetFaceBones({});
     if (http_) {
         http_->Stop();
         http_.reset();

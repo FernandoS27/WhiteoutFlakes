@@ -244,8 +244,9 @@ std::optional<ModelFace> ActiveModelFace(ViewerApp& app) {
     return face;
 }
 
-std::vector<std::string> FaceBonesOf(const ModelFace& face) {
-    return face.rig ? face::BonesMoved(*face.rig, face.before) : std::vector<std::string>{};
+std::vector<std::string> ActiveFaceBones(ViewerApp& app) {
+    const std::optional<ModelFace> face = ActiveModelFace(app);
+    return face ? face::BonesOfFace(*face->rig, face->before) : std::vector<std::string>{};
 }
 
 ExportOutcome SaveFaceWfd(ViewerApp& app, const ModelFace& face, const std::filesystem::path& folder,
@@ -316,7 +317,7 @@ std::optional<ModelFace> ActiveModelFace(ViewerApp&) {
     return std::nullopt;
 }
 
-std::vector<std::string> FaceBonesOf(const ModelFace&) {
+std::vector<std::string> ActiveFaceBones(ViewerApp&) {
     return {};
 }
 

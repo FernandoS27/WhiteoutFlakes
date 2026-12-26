@@ -88,6 +88,12 @@ using TextureLookupFn = std::function<TextureLookup(const EditSession& session, 
 void SetTextureLookup(TextureLookupFn lookup);
 const TextureLookupFn& TextureLookupHook();
 
+/// The bones of the face the document plays, by name, which scene_reduce_bones
+/// leaves in. Set and cleared as the texture lookup is.
+using FaceBonesFn = std::function<std::vector<std::string>(const EditSession& session)>;
+void SetFaceBones(FaceBonesFn bones);
+const FaceBonesFn& FaceBonesHook();
+
 /// A command's function as the registry holds it: a call runs it and tells the observer.
 struct CommandRunner {
     CommandRun function = nullptr;
