@@ -24,11 +24,17 @@
 // the `.m2` by fileDataID, and every `CreatureDisplayInfo` row pointing at
 // that model is one skin the model can wear. The first is the default; the
 // rest are what a "skin" picker would offer.
+//
+// A display says more than its textures. 452 of the 9,694 models carry several
+// cuts of armour, heads or horns as geosets, and their CreatureModelData row
+// says that the display picks: CreatureDisplayInfoGeosetData has which.
 // ============================================================================
 
 #include "io/wow/replaceable_slots.h"
 #include "whiteout/flakes/types.h"
 
+#include <functional>
+#include <optional>
 #include <span>
 #include <string>
 #include <unordered_map>
@@ -67,7 +73,17 @@ struct MonsterSkin {
     /// path, and zero means "leave the model's own colours alone". See
     /// io/wow/particle_color_table.h.
     u32 particleColorId = 0;
+
+    /// The geosets this display picks, sorted, on a model that leaves it the
+    /// choice; none there is a bare body. Unset, everything draws.
+    /// @ref CreatureGeosets has what it comes to.
+    std::optional<std::vector<u16>> geosets;
 };
+
+/// Hand each geoset of CreatureDisplayInfoGeosetData to the list @p of gives
+/// for its display, null for one nobody asks about. False without the table.
+bool ReadDisplayGeosets(IContentProvider& provider,
+                        const std::function<std::vector<u16>*(u32 displayId)>& of);
 
 /// The two client tables, parsed and joined.
 ///

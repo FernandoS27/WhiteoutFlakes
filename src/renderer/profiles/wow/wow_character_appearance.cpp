@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <span>
+#include <string_view>
 #include <utility>
 
 namespace whiteout::flakes::renderer::profiles::wow {
@@ -55,11 +56,16 @@ void WowCharacterAppearance::SetContentProvider(io::IContentProvider* provider) 
 }
 
 u32 WowCharacterAppearance::ModelFileId(const ContentRef& ref) const {
-    if (ref.IsFileId())
-        return ref.fileId;
-    if (!provider_ || ref.path.empty())
-        return 0;
-    return provider_->FileIdForPath(ref.path);
+    if (!provider_)
+        return ref.IsFileId() ? ref.fileId : 0;
+    std::string path = ref.IsFileId() ? provider_->PathForFileId(ref.fileId) : ref.path;
+    constexpr std::string_view kCopy = "_sdr.m2";
+    if (path.ends_with(kCopy)) {
+        path.replace(path.size() - kCopy.size(), kCopy.size(), ".m2");
+        if (const u32 file = provider_->FileIdForPath(path); file != 0)
+            return file;
+    }
+    return ref.IsFileId() ? ref.fileId : ref.path.empty() ? 0 : provider_->FileIdForPath(ref.path);
 }
 
 void WowCharacterAppearance::Clear() {
@@ -188,10 +194,7 @@ std::optional<CharacterLook> WowCharacterAppearance::ResolveCreature(const io::M
     look.modificators = adapter.BlendModificators();
     look.geosets = wowio::DeclaredGeosets(adapter.SourceModel(), adapter.ProfileIndex());
     if (creature->picksGeosets)
-        std::erase_if(look.geosets, [&](u16 id) {
-            return id >= 1 && id <= 3299 &&
-                   std::find(creature->geosets.begin(), creature->geosets.end(), id) == creature->geosets.end();
-        });
+        look.geosets = wowio::CreatureGeosets(look.geosets, creature->geosets);
     look.skin.resize(wowio::kMaxReplaceableType + 1);
     for (usize i = 0; i < creature->textures.size(); ++i)
         if (creature->textures[i] != 0)
@@ -221,8 +224,13 @@ std::optional<CharacterLook> WowCharacterAppearance::Resolve(const io::M2ModelAd
     // down to one a group. That is the difference between a bald human and
     // twenty-six overlapping hairstyles, and it needs nothing but the model.
     const wowio::ChrModelInfo* info = nullptr;
-    if (provider_ && tables_.Load(*provider_))
-        info = tables_.ModelForFile(ModelFileId(modelRef));
+    const u32 file = ModelFileId(modelRef);
+    if (provider_ && tables_.Load(*provider_)) {
+        info = tables_.ModelForFile(file);
+        const wowio::ChrModelInfo* asked = tables_.Model(dress.body);
+        if (info && asked && tables_.ModelForFile(asked->modelFileId) == info)
+            info = asked;
+    }
     if (!info) {
         if (!wowio::IsCharacterModel(model))
             return std::nullopt;
@@ -236,7 +244,10 @@ std::optional<CharacterLook> WowCharacterAppearance::Resolve(const io::M2ModelAd
     const wowio::CharacterOutfit& outfit = dressed ? dress.outfit : kNothing;
 
     const std::vector<u32> shown = wowio::WornChoices(
-        *info, wowio::ShownChoices(*info, dress.choices, dress.classId, dress.raceBit), outfit.Slots());
+        *info,
+        wowio::ShownChoices(*info, wowio::ChoicesOnFile(tables_, *info, dress.choices, file), dress.classId,
+                            dress.raceBit),
+        outfit.Slots());
     const std::vector<const wowio::ChoiceElement*> chosen = wowio::ChosenElements(tables_, shown);
     wowio::DressedBody body;
     body.raceId = info->raceId;

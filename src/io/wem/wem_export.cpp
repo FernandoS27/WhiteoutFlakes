@@ -574,9 +574,29 @@ bool IsM2Event(const wem::Node& node) {
            node.native.find("eventData") != nullptr;
 }
 
-/// Warcraft III takes only an event object its own tables name, and a World of
-/// Warcraft event names a sound or effect of WoW's, so none is written.
-void DropM2Events(wem::Document& document, wem::Diagnostics& diagnostics) {
+/// A particle that bends the scene (`ParticleFlag::Refraction`).
+bool IsM2Distortion(const wem::Node& node) {
+    const auto* emitter = std::get_if<wem::M2ParticleEmitterPayload>(&node.payload);
+    return node.kind == wem::NodeKind::M2ParticleEmitter && !node.removed && emitter != nullptr &&
+           (emitter->flags & static_cast<u32>(::whiteout::m2::ParticleFlag::Refraction)) != 0;
+}
+
+/// An emitter that shows nothing (`NodeFlags::Hidden`).
+bool IsHiddenEmitter(const wem::Node& node) {
+    return node.kind == wem::NodeKind::M2ParticleEmitter && !node.removed &&
+           wem::hasFlag(node.flags, wem::NodeFlags::Hidden);
+}
+
+bool AnyNode(const wem::Document& document, bool (*is)(const wem::Node&)) {
+    return std::any_of(document.models.begin(), document.models.end(), [is](const wem::Model& model) {
+        return std::any_of(model.nodes.nodes.begin(), model.nodes.nodes.end(), is);
+    });
+}
+
+} // namespace
+
+u32 DropNodes(wem::Document& document, const std::function<bool(const wem::Node&)>& drop,
+              wem::Diagnostics& diagnostics) {
     u32 dropped = 0;
     for (u32 m = 0; m < document.models.size(); ++m) {
         wem::Model& model = document.models[m];
@@ -587,7 +607,7 @@ void DropM2Events(wem::Document& document, wem::Diagnostics& diagnostics) {
         referencers.physics = &model.physics;
         u32 removed = 0;
         for (u32 n = 0; n < model.nodes.size(); ++n) {
-            if (!IsM2Event(model.nodes.nodes[n]))
+            if (model.nodes.nodes[n].removed || !drop(model.nodes.nodes[n]))
                 continue;
             const wem::RemoveResult result =
                 wem::RemoveNode(model.nodes, n, wem::RemovePolicy::ReparentChildren,
@@ -611,13 +631,36 @@ void DropM2Events(wem::Document& document, wem::Diagnostics& diagnostics) {
         }
         dropped += removed;
     }
-    if (dropped != 0) {
+    return dropped;
+}
+
+void DropHiddenEmitters(wem::Document& document, wem::Diagnostics& diagnostics) {
+    if (const u32 dropped = DropNodes(document, IsHiddenEmitter, diagnostics); dropped != 0)
+        diagnostics.info(wem::DiagCode::LossyKindConversion,
+                         std::to_string(dropped) + " particle emitter(s) left out: they show nothing",
+                         wem::ElementRef(wem::ElementKind::Document, 0));
+}
+
+void DropDistortionEmitters(wem::Document& document, wem::Diagnostics& diagnostics) {
+    if (const u32 dropped = DropNodes(document, IsM2Distortion, diagnostics); dropped != 0)
+        diagnostics.warn(wem::DiagCode::LossyKindConversion,
+                         std::to_string(dropped) +
+                             " distortion particle emitter(s) left out: only a Reforged PopcornFX effect with its "
+                             "textures baked bends the scene",
+                         wem::ElementRef(wem::ElementKind::Document, 0));
+}
+
+namespace {
+
+/// Warcraft III takes only an event object its own tables name, and a World of
+/// Warcraft event names a sound or effect of WoW's, so none is written.
+void DropM2Events(wem::Document& document, wem::Diagnostics& diagnostics) {
+    if (const u32 dropped = DropNodes(document, IsM2Event, diagnostics); dropped != 0)
         diagnostics.warn(wem::DiagCode::NodeKindNotCarried,
                          std::to_string(dropped) +
                              " World of Warcraft events left out: Warcraft III takes only an "
                              "event object its own tables name",
                          wem::ElementRef(wem::ElementKind::Document, 0));
-    }
 }
 
 /// The tracks that only restate their rest (`wem::DropRestTracks`), which is
@@ -1343,6 +1386,8 @@ MdxExportResult ConvertWemToMdx(const wem::Document& document, const MdxExportOp
                     return true;
         return false;
     };
+    if (AnyNode(*toWrite, IsHiddenEmitter))
+        DropHiddenEmitters(writable(), result.diagnostics);
     // The host's crossing first (PopcornFX effects, Reforged only); what it
     // leaves an M2 emitter goes on to PRE2, and a StarCraft II one stays a
     // helper. A Diablo III model's effects are nodes of nothing WEM holds, so
@@ -1351,6 +1396,8 @@ MdxExportResult ConvertWemToMdx(const wem::Document& document, const MdxExportOp
         (carriesKind(*toWrite, wem::NodeKind::M2ParticleEmitter) || diablo || carriesSc2Emitters(*toWrite))) {
         options.crossParticles(writable(), result.diagnostics);
     }
+    if (AnyNode(*toWrite, IsM2Distortion))
+        DropDistortionEmitters(writable(), result.diagnostics);
     if (carriesKind(*toWrite, wem::NodeKind::M2ParticleEmitter) ||
         carriesKind(*toWrite, wem::NodeKind::M2RibbonEmitter)) {
         ::whiteout::models::cross::M2EmitterOptions emitterOptions;
@@ -1378,13 +1425,7 @@ MdxExportResult ConvertWemToMdx(const wem::Document& document, const MdxExportOp
         result.diagnostics.append(
             ::whiteout::models::cross::CrossM2Attachments(writable()).diagnostics);
     }
-    const auto carriesM2Events = [](const wem::Document& doc) {
-        for (const wem::Model& model : doc.models)
-            if (std::any_of(model.nodes.nodes.begin(), model.nodes.nodes.end(), IsM2Event))
-                return true;
-        return false;
-    };
-    if (carriesM2Events(*toWrite))
+    if (AnyNode(*toWrite, IsM2Event))
         DropM2Events(writable(), result.diagnostics);
     const auto carriesWowLights = [](const wem::Document& doc) {
         for (const wem::Model& model : doc.models)

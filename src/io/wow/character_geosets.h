@@ -126,9 +126,17 @@ std::vector<u16> VisibleGeosets(const DrawnGeosets& drawn, std::span<const u16> 
 /// facial hair, whose 1 is a beard on an old model.
 DrawnGeosets BareGeosets();
 
-/// Every distinct `skinSectionId` in @p model's skin profile @p profileIndex,
-/// sorted. What a host offering a geoset picker lists, and what VisibleGeosets
-/// filters against.
+/// Every distinct `skinSectionId` in @p model's skin profile @p profileIndex
+/// and every id one of its particle emitters is tied to (PGD1), sorted. What a
+/// host offering a geoset picker lists, and what VisibleGeosets filters against.
 std::vector<u16> DeclaredGeosets(const ::whiteout::m2::Model& model, usize profileIndex);
+
+/// The last id a creature's display speaks for. Those above are always drawn.
+inline constexpr u16 kCreatureGeosetLimit = 3299;
+
+/// What a creature draws of the @p declared ids when its CreatureModelData
+/// names a set of geosets: the client turns 1 to @ref kCreatureGeosetLimit off
+/// and then on again those its display @p picked (`sub_1402EEF50`).
+std::vector<u16> CreatureGeosets(std::span<const u16> declared, std::span<const u16> picked);
 
 } // namespace whiteout::flakes::io::wow

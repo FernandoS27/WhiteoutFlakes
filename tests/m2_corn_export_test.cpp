@@ -82,14 +82,14 @@ wem::M2ParticleEmitterPayload Plane(f32 speed) {
     return m;
 }
 
-/// Three emitters: `flame` and `smoke` the writer spells, `projected` it
-/// refuses (a projected particle: P4). `flame`'s rate is keyed in Stand, 5 to
-/// 15, and not in Attack, where the client reads 0.
+/// Three emitters: `flame` and `smoke` the writer spells, `bone` it refuses (a
+/// bone emitter). `flame`'s rate is keyed in Stand, 5 to 15, and not in Attack,
+/// where the client reads 0.
 struct Fixture {
     wem::Document document;
     u32 flame = 0;
     u32 smoke = 0;
-    u32 projected = 0;
+    u32 bone = 0;
 
     Fixture() {
         document.declare(wem::ProfileId::Wc3Reforged);
@@ -97,9 +97,9 @@ struct Fixture {
         document.models.emplace_back();
         flame = Add("flame", Plane(200.0f));
         smoke = Add("smoke", Plane(50.0f));
-        wem::M2ParticleEmitterPayload onGround = Plane(100.0f);
-        onGround.flags = static_cast<u32>(PF::ProjectParticle);
-        projected = Add("projected", onGround);
+        wem::M2ParticleEmitterPayload onBones = Plane(100.0f);
+        onBones.emitterType = 4;
+        bone = Add("bone", onBones);
 
         const u32 stand = AddClip("Stand", 1.0f);
         AddClip("Attack", 1.0f);
@@ -257,6 +257,36 @@ TEST_CASE("a Reforged export builds the emitters it can and leaves the rest PRE2
     CHECK_FALSE(fs::exists(temp.path / "g3_fx" / "src"));
 }
 
+TEST_CASE("an emitter the look hides, and a distortion that cannot be drawn, are left out", "[corn][g3]") {
+    // Neither may fall back to PRE2: the first draws nothing in the client, and
+    // the second's texture is a height map.
+    Fixture fixture;
+    fixture.document.models[0].nodes.nodes[fixture.bone].flags |= wem::NodeFlags::Hidden;
+    wem::M2ParticleEmitterPayload haze = Plane(10.0f);
+    haze.flags = static_cast<u32>(PF::Refraction) | static_cast<u32>(PF::HeadStyle);
+    fixture.Add("haze", haze);
+    for (const wem::ProfileId profile : {wem::ProfileId::Wc3Reforged, wem::ProfileId::Wc3Classic}) {
+        const bool classic = profile == wem::ProfileId::Wc3Classic;
+        const TempDir temp;
+        MdxExportRequest request;
+        request.subject.outPath = temp.path / "g3.mdx";
+        request.subject.modelName = "g3";
+        request.subject.document = &fixture.document;
+        request.options.profile = profile;
+        request.options.textures = false;
+        request.options.particles = classic ? MdxParticles::Pre2 : MdxParticles::PopcornFx;
+        const MdxExportReport report = ExportModelAsMdx(request);
+        const std::string said = Messages(report.diagnostics);
+        INFO(said);
+        REQUIRE(report.ok);
+        const mdx::Model model = ReadBack(request.subject.outPath);
+        CHECK(model.cornEmitters.size() == (classic ? 0u : 2u));
+        CHECK(model.particleEmitters2.size() == (classic ? 2u : 0u));
+        CHECK(said.find("1 particle emitter(s) left out: they show nothing") != std::string::npos);
+        CHECK(said.find("1 distortion particle emitter(s) left out") != std::string::npos);
+    }
+}
+
 TEST_CASE("kept effect sources rebuild with cornsyrup alone", "[corn][g3]") {
     const Fixture fixture;
     const TempDir temp;
@@ -316,5 +346,5 @@ TEST_CASE("a bundle that does not build sends only its own emitters to PRE2", "[
     const auto& nodes = fixture.document.models[0].nodes.nodes;
     CHECK(nodes[fixture.flame].kind == wem::NodeKind::M2ParticleEmitter);
     CHECK(nodes[fixture.smoke].kind == wem::NodeKind::Wc3CornEmitter);
-    CHECK(nodes[fixture.projected].kind == wem::NodeKind::M2ParticleEmitter);
+    CHECK(nodes[fixture.bone].kind == wem::NodeKind::M2ParticleEmitter);
 }

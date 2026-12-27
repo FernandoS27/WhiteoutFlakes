@@ -16,6 +16,8 @@
 #include "multitex_particle_bake.h"
 #include "pbr_encode.h"
 #include "premultiplied_bake.h"
+#include "refraction_particle_bake.h"
+#include "restated_particle_bake.h"
 #include "ribbon_bake.h"
 #include "sc2_corn_build.h"
 #include "sc2_passes.h"
@@ -563,6 +565,10 @@ MdxExportReport ExportModelAsMdx(const MdxExportRequest& request) {
     if (!exported)
         return report;
     wem::Document& document = *exported;
+    // Before a texture is baked for one. A recording names its nodes by their
+    // place, so with any the conversion drops them, once it has played them.
+    if (bakeRuns.empty())
+        io::DropHiddenEmitters(document, report.diagnostics);
     if (!options.faceActor.empty())
         NameFaceFxActor(document, options.faceActor);
     const io::ExportProgress& progress = io::ProgressOr(subject.progress);
@@ -605,6 +611,9 @@ MdxExportReport ExportModelAsMdx(const MdxExportRequest& request) {
                                 "Classic has no PopcornFX; every StarCraft II particle system and ribbon stays a "
                                 "helper");
     }
+    // Nor for a distortion that nothing here will draw.
+    if (!corn && bakeRuns.empty())
+        io::DropDistortionEmitters(document, report.diagnostics);
     SettleD3Looks(document);
     RestatePointsForWc3(document, report.diagnostics);
     RestateGroundDecals(document, options.profile, report.diagnostics);
@@ -616,6 +625,8 @@ MdxExportReport ExportModelAsMdx(const MdxExportRequest& request) {
         BakeEnvAdds(document, subject.provider, wowBakes, report.diagnostics);
         BakeEffectCards(document, subject.provider, options, wowBakes, report.diagnostics);
         BakeMultiTexParticles(document, subject.provider, options, wowBakes, report.diagnostics, corn);
+        if (corn)
+            BakeDistortionParticles(document, subject.provider, options, wowBakes, report.diagnostics);
         // PopcornFX has the blend, and an effect's particles keep it.
         BakePremultiplied(document, subject.provider, options, !corn, wowBakes, report.diagnostics);
         BakeWowRibbons(document, subject.provider, options, wowBakes, report.diagnostics);
@@ -633,6 +644,7 @@ MdxExportReport ExportModelAsMdx(const MdxExportRequest& request) {
             BakeD3FacingRim(document, subject.provider, wowBakes, report.diagnostics);
         if (corn) {
             BakeAlphaKeyParticles(document, subject.provider, wowBakes, report.diagnostics);
+            BakeRestatedParticles(document, subject.provider, wowBakes, report.diagnostics);
         }
     }
 

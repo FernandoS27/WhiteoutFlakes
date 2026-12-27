@@ -1,4 +1,5 @@
 #include "io/progress.h"
+#include "io/wow/client_table.h"
 #include "io/wow/creature_skin_table.h"
 
 #include "whiteout/flakes/content_provider.h"
@@ -44,12 +45,18 @@ constexpr u32 kDisplayInfoFileId = 1108759;
 // with the texture-variation array. Verified against WOWSTATIC_12_1_0_68914.
 constexpr u32 kModelDataGeoBox = 0;     // float[6]
 constexpr u32 kModelDataFileDataId = 2; // the `.m2` this row describes
+constexpr u32 kModelDataGeosets = 18;   // not 0: the display picks its geosets
 constexpr u32 kDisplayInfoModelId = 1;  // → CreatureModelData::ID
 // → ParticleColor::ID. The index the 11.x client itself reads (its
 // ReplaceMonsterSkin falls back to field 9 of this table), and the only column
 // whose every non-zero value resolves to a ParticleColor row — 2694 of them,
 // with no exception. Both checks agree, which is what makes it safe to hardcode.
 constexpr u32 kDisplayInfoParticleColorId = 9;
+
+// Its display is the relationship key.
+constexpr ClientTableRef kGeosetTable{"dbfilesclient/creaturedisplayinfogeosetdata.db2", 1720141, 1};
+constexpr u32 kGeosetGroup = 0; // less one
+constexpr u32 kGeosetValue = 1;
 
 bool ParseThrough(IContentProvider& provider, const char* path, u32 knownId, db::Parser& parser,
                   std::optional<db::Table>& out) {
@@ -80,6 +87,19 @@ bool ParseThrough(IContentProvider& provider, const char* path, u32 knownId, db:
 }
 
 } // namespace
+
+bool ReadDisplayGeosets(IContentProvider& provider,
+                        const std::function<std::vector<u16>*(u32 displayId)>& of) {
+    const auto table = ReadClientTable(provider, kGeosetTable);
+    for (usize i = 0; table && i < table->rowCount(); ++i) {
+        const db::Row row = table->row(i);
+        const auto display = row.isEncrypted() ? std::nullopt : row.relationId();
+        if (std::vector<u16>* const geosets = display ? of(*display) : nullptr)
+            geosets->push_back(
+                static_cast<u16>((row.getUInt(kGeosetGroup) + 1) * 100 + row.getUInt(kGeosetValue)));
+    }
+    return table.has_value();
+}
 
 void CreatureSkinTable::Clear() {
     loaded_ = false;
@@ -125,7 +145,12 @@ bool CreatureSkinTable::Load(IContentProvider& provider, ProgressMonitor* progre
 
     // CreatureModelData::ID → the `.m2` it names. Every display row is one
     // lookup into this.
-    std::unordered_map<u32, u32> fileByModelRow;
+    struct ModelRow {
+        u32 fileId = 0;
+        bool picksGeosets = false;
+    };
+    const bool knowsGeosets = modelFields.size() > kModelDataGeosets;
+    std::unordered_map<u32, ModelRow> fileByModelRow;
     fileByModelRow.reserve(models->rowCount());
     for (usize i = 0; i < models->rowCount(); ++i) {
         const db::Row row = models->row(i);
@@ -133,8 +158,13 @@ bool CreatureSkinTable::Load(IContentProvider& provider, ProgressMonitor* progre
             continue;
         const u32 fileId = static_cast<u32>(row.getUInt(kModelDataFileDataId));
         if (fileId != 0)
-            fileByModelRow.emplace(row.id(), fileId);
+            fileByModelRow.emplace(
+                row.id(), ModelRow{fileId, knowsGeosets && row.getUInt(kModelDataGeosets) != 0});
     }
+    std::unordered_map<u32, std::vector<u16>> geosetsByDisplay;
+    const bool hasGeosets =
+        knowsGeosets &&
+        ReadDisplayGeosets(provider, [&](u32 display) { return &geosetsByDisplay[display]; });
 
     // Paired rather than pushed straight into `skins_`: the runs have to be
     // contiguous per model, and the table lists displays by id, not by model.
@@ -155,13 +185,21 @@ bool CreatureSkinTable::Load(IContentProvider& provider, ProgressMonitor* progre
             skin.texture[slot] = static_cast<u32>(row.getUInt(variationField, slot));
             any = any || skin.texture[slot] != 0;
         }
+        if (hasGeosets && model->second.picksGeosets) {
+            skin.geosets.emplace();
+            if (const auto it = geosetsByDisplay.find(skin.displayId); it != geosetsByDisplay.end()) {
+                skin.geosets = std::move(it->second);
+                std::sort(skin.geosets->begin(), skin.geosets->end());
+                any = true;
+            }
+        }
         // A display that fills nothing replaces nothing — the client's loop
         // skips an empty variation rather than blanking the slot — so it is not
         // a variation a picker should be able to land on. A colour counts as
         // filling something: 155 shipped rows recolour an emitter and name no
         // texture at all, and dropping those would lose exactly those looks.
         if (any)
-            pairs.emplace_back(model->second, skin);
+            pairs.emplace_back(model->second.fileId, std::move(skin));
     }
 
     // By model, then by display id. The id order is what makes "variation 0"
@@ -180,7 +218,7 @@ bool CreatureSkinTable::Load(IContentProvider& provider, ProgressMonitor* progre
         const u32 begin = static_cast<u32>(skins_.size());
         u32 count = 0;
         for (; i < pairs.size() && pairs[i].first == file; ++i, ++count)
-            skins_.push_back(pairs[i].second);
+            skins_.push_back(std::move(pairs[i].second));
         byModelFile_.emplace(file, Range{begin, count});
     }
 

@@ -187,9 +187,16 @@ FileCensus CensusOf(const fs::path& file) {
             out.colorMult = e.colorMult != 1.0f;
             out.alphaMult = e.alphaMult != 1.0f;
 
-            out.refusal = whiteout::flakes::M2CornRefusal(e);
+            out.refusal = whiteout::flakes::M2CornRefusal(e, /*bends=*/true);
             if (out.refusal.empty() && lanes.overflow)
                 out.refusal = "more animated tracks than lanes";
+            // Written since the corpus was last read, which is gone: counted apart,
+            // so that every number below stays the one it was measured at.
+            const bool draws = e.emitterType >= 1 && e.emitterType <= 3;
+            if (draws && (e.flags & static_cast<u32>(PF::Refraction)) != 0)
+                out.refusal = "written since: a distortion particle, once its bend map is baked";
+            else if (draws && (e.flags & static_cast<u32>(PF::ProjectParticle)) != 0)
+                out.refusal = "written since: a projected particle";
             census.emitters.push_back(std::move(out));
         }
     }
@@ -406,15 +413,15 @@ TEST_CASE("the corpus's emitters the writer refuses, by reason", "[.corpus][m2][
     // 1,770, heads offset by spin 78) 8,336; and the spline emitters 170 of
     // their 196 — the rest are multi-texture (24) or projected (2), rows
     // that counted them under "spline" before. P3 takes the multi-texture
-    // row, P4 the projected and refraction ones; bone emitters stay PRE2. The
-    // multi-texture row is before the export's bake, which flattens most of
-    // them to one texture when the textures are written.
+    // row; bone emitters stay PRE2. The multi-texture row is before the
+    // export's bake, which flattens most of them to one texture when the
+    // textures are written, as the distortion row is before its own.
     CHECK(census->written == 27626u);
     const std::map<std::string, u64> refusals = {
         {"a bone emitter", 9},
         {"a multi-texture particle the bake did not flatten (not written yet: P3)", 23061},
-        {"a projected particle (not written yet: P4)", 1014},
-        {"a refraction particle (not written yet: P4)", 452},
+        {"written since: a projected particle", 1014},
+        {"written since: a distortion particle, once its bend map is baked", 452},
     };
     CHECK(census->refusals == refusals);
     // The client's pool leaves under one slot over the steady population, so

@@ -61,10 +61,9 @@ struct WowWardrobeState {
     /// The places of what is worn and the install has not got.
     std::vector<u8> missing;
 
-    /// One a step went away from, and whose body it was on.
+    /// One a step went away from, and which body it was on.
     struct Step {
-        u32 race = 0;
-        u32 sex = 0;
+        u32 body = 0;
         u32 form = 0;
         WowWorn worn;
     };
@@ -85,12 +84,14 @@ struct WowWardrobeState {
     /// Of a cell, by its place and its first version: the version worn last.
     std::vector<std::pair<u32, u32>> lastVersion;
 
+    /// The character's body, a ChrModel id, while the tab's model is the one at
+    /// @ref at: two races may share a file, and an animal's is of none.
+    u32 body = 0;
     /// The animal a druid is, a SpellShapeshiftForm id: the tab has that one's
-    /// model at @ref animal, and the outfit waits. 0 for a body of its own, a
-    /// Worgen's human one too.
+    /// model, and the outfit waits. 0 for a body of its own, a Worgen's human
+    /// one too.
     u32 form = 0;
-    u32 race = 0, sex = 0; ///< The druid's body.
-    std::filesystem::path animal;
+    std::filesystem::path at;
 };
 
 } // namespace whiteout::flakes

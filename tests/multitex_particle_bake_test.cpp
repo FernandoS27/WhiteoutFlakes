@@ -10,6 +10,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "export/multitex_particle_bake.h"
+#include "export/restated_particle_bake.h"
 #include "whiteout/flakes/content_provider.h"
 
 #include <whiteout/models/cross/m2_wc3_emitters.h>
@@ -762,4 +763,71 @@ TEST_CASE("multi-texture particles whose layers are flat share a still of their 
     CHECK(played[2].rows * played[2].columns > 1u);
     CHECK(played[3].texture == 0u);
     CHECK(played[3].colors[0].x == Catch::Approx(0.8f));
+}
+
+TEST_CASE("a premultiplied map divided by its alpha draws the same light", "[convert][particle]") {
+    // Solid, half clear, and glowing at up to twice its alpha.
+    const std::array<Rgba8, 4> cells = {Rgba8{255, 128, 0, 255}, Rgba8{64, 32, 0, 128}, Rgba8{128, 100, 20, 64},
+                                        Rgba8{0, 0, 0, 0}};
+    const tx::Texture source = Sheet(8, cells);
+    const StraightMap map = StraightAlphaMap(source);
+    // What glows past the alpha: 64 and 36 of the 727 the texels add up to.
+    CHECK(map.lost == Catch::Approx(100.0f / 727.0f).epsilon(0.01));
+    for (u32 k = 0; k < 4; ++k) {
+        const Rgba8 t = TexelOf(map.texture, k % 2 * 8 + 4, k / 2 * 8 + 4);
+        INFO("cell " << k);
+        CHECK(t[3] == cells[k][3]);
+        for (std::size_t c = 0; c < 3; ++c) {
+            const f32 drawn = static_cast<f32>(t[c]) * static_cast<f32>(t[3]) / 255.0f;
+            CHECK(std::fabs(drawn - std::min<f32>(cells[k][c], cells[k][3])) <= 1.0f);
+        }
+    }
+    // Pure glow has no alpha to be divided by.
+    CHECK(StraightAlphaMap(Solid(8, {200, 200, 200, 0})).lost > 0.9f);
+}
+
+TEST_CASE("a cut premultiplied particle turns straight, a multiplying one into what it leaves",
+          "[convert][particle]") {
+    wem::Document document;
+    document.declare(wem::ProfileId::Wc3Reforged);
+    Memory provider;
+    Serve(document, provider, "smoke.tga", Solid(16, {100, 100, 100, 200}));
+    Serve(document, provider, "glow.tga", Solid(16, {200, 200, 200, 0}));
+    document.models.emplace_back();
+    const auto add = [&](u32 texture, u32 blend, f32 cutoff) {
+        wem::Node node;
+        node.name = "p" + std::to_string(document.models[0].nodes.size());
+        node.kind = wem::NodeKind::M2ParticleEmitter;
+        node.resetPayloadForKind();
+        wem::M2ParticleEmitterPayload m;
+        m.texture = texture;
+        m.blend = blend;
+        m.alphaCutoffTimes = {0.0f, 1.0f};
+        m.alphaCutoffs = {0.0f, cutoff};
+        node.payload = m;
+        document.models[0].nodes.add(std::move(node));
+    };
+    add(0, 7, 0.5f);
+    add(0, 7, 0.0f); // never cut
+    add(1, 7, 0.5f); // nothing but glow
+    add(0, 5, 0.0f);
+    std::map<u32, BakedTexture> baked;
+    wem::Diagnostics diagnostics;
+    BakeRestatedParticles(document, &provider, baked, diagnostics);
+    REQUIRE(baked.size() == 2u);
+    const auto& nodes = document.models[0].nodes.nodes;
+    const auto payload = [&](std::size_t n) { return std::get<wem::M2ParticleEmitterPayload>(nodes[n].payload); };
+
+    CHECK(payload(0).blend == 2u);
+    CHECK(nodes[0].native.value(kM2CornStraightNative, 0) == 1);
+    CHECK(TexelOf(baked.at(payload(0).texture).texture, 8, 8)[0] == 128);
+    for (const std::size_t n : {1u, 2u}) {
+        INFO("particle " << n);
+        CHECK(payload(n).blend == 7u);
+        CHECK(payload(n).texture == n - 1);
+        CHECK(nodes[n].native.find(kM2CornStraightNative) == nullptr);
+    }
+    CHECK(payload(3).blend == 5u);
+    CHECK(nodes[3].native.value(kM2CornDarkensNative, 0) == 1);
+    CHECK(TexelOf(baked.at(payload(3).texture).texture, 8, 8)[3] == 100);
 }

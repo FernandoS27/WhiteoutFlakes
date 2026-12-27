@@ -168,6 +168,10 @@ struct EmitterDesc {
     // frame it moved outward, which is exactly what it is designed to do.
     bool implosionFilter = false;
     bool followPosition = false;
+
+    // M2 ProjectParticle: each particle is dropped onto the ground under its
+    // birth point (Emitter2::ProjectToGround). Never set in model space.
+    bool projectToGround = false;
     // Initial longitudinal sweep. Seeds SpawnParams::longitude at registration;
     // PE1 animates it per frame, PE2 never does.
     f32 longitude = kWowTwoPi;

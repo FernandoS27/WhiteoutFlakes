@@ -317,6 +317,9 @@ private:
     // What every birth adds after its position: the path offset and the
     // inherited emitter velocity.
     void FinishBirth(Particle2& p);
+    /// ProjectParticle: the newborn drops onto the ground under it, a flat quad
+    /// just above it and an upright one standing on it.
+    void ProjectToGround(Particle2& p) const;
 
     /// One birth, in the client's order: a free slot, the spawn draws, the
     /// extra texture layers' draws, then the hook.

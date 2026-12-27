@@ -270,6 +270,11 @@ void HideUndrawnSections(wem::Document& document, const M2ModelAdapter& adapter)
                 section.flags |= wem::SectionFlags::Hidden;
         }
     }
+    // The import appended the emitters' nodes in the emitters' order.
+    usize emitter = 0;
+    for (wem::Node& node : document.models.front().nodes.nodes)
+        if (node.kind == wem::NodeKind::M2ParticleEmitter && !adapter.EmitterVisible(emitter++))
+            node.flags |= wem::NodeFlags::Hidden;
 }
 
 /// A particle emitter whose colour index is 11..13 takes the creature

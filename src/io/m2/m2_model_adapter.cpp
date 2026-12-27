@@ -736,6 +736,13 @@ void M2ModelAdapter::SetVisibleGeosets(std::vector<u16> skinSectionIds) {
     RebuildGeosetVisibility();
 }
 
+bool M2ModelAdapter::EmitterVisible(usize emitter) const {
+    if (!hasVisibleSet_ || emitter >= model_.particleGeosets.size())
+        return true;
+    const u16 geoset = model_.particleGeosets[emitter].geoset;
+    return geoset == 0 || std::binary_search(visibleSections_.begin(), visibleSections_.end(), geoset);
+}
+
 void M2ModelAdapter::SetClosedHands(std::array<bool, 2> closed) {
     // `unk_1438D0968` and `unk_1438D0948`: the finger key bones of each hand.
     constexpr std::array<std::array<i32, 7>, 2> kFingers{{
@@ -2094,6 +2101,7 @@ std::vector<renderer::M2ParticleEmitterConfig> M2ModelAdapter::GetM2ParticleConf
         cfg.implosionFilter =
             cfg.generator == renderer::M2ParticleEmitterConfig::Generator::Sphere &&
             has(ParticleFlag::ImplosionFilter);
+        cfg.projectToGround = has(ParticleFlag::ProjectParticle);
         cfg.inheritVelocityScale = p.inheritVelocityScale;
 
         // Appearance. The file→runtime flag map is the loader's own
@@ -2403,6 +2411,9 @@ void M2ModelAdapter::EvaluateParticles(const M2Clocks& clocks, const Matrix44f& 
         // The requested LOD, unclamped: an emitter on a bone its tier masks stops
         // emitting and runs out what it has.
         if (p.boneId < model_.bones.size() && (model_.bones[p.boneId].flags & particleTier) != 0)
+            st.enabled = false;
+        // The same bit gates an emitter whose geoset is off.
+        if (!EmitterVisible(i))
             st.enabled = false;
         if (!st.enabled || st.emissionRate < 0.0f)
             st.emissionRate = 0.0f;

@@ -29,6 +29,7 @@
 #include <filesystem>
 #include <map>
 #include <optional>
+#include <string>
 #include <vector>
 
 using namespace whiteout::flakes::io::wow;
@@ -97,6 +98,120 @@ TEST_CASE("One submesh a group draws, and the body always", "[m2][character]") {
     drawn[32] = kGroupHidden;
     const std::vector<u16> dressed = VisibleGeosets(drawn, declared);
     CHECK(dressed == std::vector<u16>{0, 2, 102, 702, 1301, 5101, 5601});
+}
+
+TEST_CASE("A creature draws the geosets its display picks", "[m2][character]") {
+    const std::vector<u16> declared = {0, 1, 101, 102, 3299, 3300};
+    // The body always, and what is past the ids a display speaks for.
+    CHECK(CreatureGeosets(declared, std::vector<u16>{102, 205}) == std::vector<u16>{0, 102, 3300});
+    CHECK(CreatureGeosets(declared, std::vector<u16>{}) == std::vector<u16>{0, 3300});
+}
+
+TEST_CASE("The bodies of before Warlords of Draenor have options again", "[m2][character][install]") {
+    // They go by the names of their files, so an install is not enough.
+    const char* env = std::getenv("WDX_TEST_LISTFILE");
+    const std::filesystem::path names = env ? env : "C:/Projects/WhiteoutLib/Corpus/community-listfile.csv";
+    whiteout::flakes::io::FileContentProvider provider;
+    provider.SetGame(whiteout::flakes::ProductId::Wow);
+    if (provider.GamePath(whiteout::flakes::ProductId::Wow).empty() || !std::filesystem::exists(names))
+        SKIP("no World of Warcraft install, or no listfile");
+    provider.SetListfilePath(names);
+    ChrCustomizationTable tables;
+    REQUIRE(tables.Load(provider));
+
+    const auto body = [&](const std::string& race, const std::string& sex) {
+        const std::string path = "character/" + race + "/" + sex + "/" + race + sex + ".m2";
+        const ChrModelInfo* model = tables.ModelForFile(provider.FileIdForPath(path));
+        INFO(path);
+        REQUIRE(model);
+        CHECK(model->old);
+        // Its race wears today's.
+        CHECK(tables.ModelForRace(model->raceId, model->sex) != model);
+        return model;
+    };
+    // The number of the picture @p choice puts on @p target, before its colour.
+    const auto picture = [&](u32 choice, u32 target) {
+        for (const ChoiceElement& e : tables.Elements(choice))
+            if (e.materialTarget == target) {
+                const std::string path = provider.PathForFileId(e.textureFileId);
+                return path.size() > 9 ? path.substr(path.size() - 9, 2) : path;
+            }
+        return std::string();
+    };
+    constexpr u32 kFacialLower = 7, kHairPicture = 10, kScalpLower = 11, kScalpUpper = 12;
+    for (const char* race : {"human", "dwarf", "nightelf", "scourge", "gnome"})
+        for (const char* sex : {"male", "female"}) {
+            const ChrModelInfo* model = body(race, sex);
+            // Skin, face, hair colour, hair and what is on the face.
+            CHECK(model->options.size() == 5);
+            for (const CustomizationOption& option : model->options) {
+                INFO(race << ' ' << sex << ' ' << option.name);
+                CHECK_FALSE(option.name.empty());
+                CHECK(option.choices.size() > 1);
+            }
+        }
+
+    // Her markings come after the men's beards, and the last style has none.
+    const auto& markings = body("nightelf", "female")->options[4].choices;
+    REQUIRE(markings.size() == 10);
+    CHECK(picture(markings.front().id, kFacialLower) == "04");
+    CHECK(picture(markings.back().id, kFacialLower).empty());
+
+    // What the old game painted under each hair, which today's bodies do not say.
+    // In the first colour: a death knight's may have another scalp.
+    const auto scalps = [&](const char* race, const char* sex, u32 target) {
+        const ChrModelInfo* model = body(race, sex);
+        const u32 colour = model->options[2].choices.front().id;
+        std::string out;
+        for (const CustomizationChoice& style : model->options[3].choices) {
+            char digit = '-';
+            for (const ChoiceElement& e : tables.Elements(style.id))
+                if (e.materialTarget == target && e.relatedChoiceId == colour)
+                    if (const std::string path = provider.PathForFileId(e.textureFileId); path.size() > 8)
+                        digit = path[path.size() - 8]; // "..hair02_00.blp"
+            out += digit;
+        }
+        return out;
+    };
+    CHECK(scalps("gnome", "male", kScalpUpper) == "-123456--------");
+    CHECK(scalps("scourge", "male", kScalpUpper) == "--0--110-0010000");
+    CHECK(scalps("dwarf", "female", kScalpUpper) == std::string(21, '3'));
+    CHECK(scalps("troll", "male", kScalpUpper) == "-02121122----");
+    CHECK(scalps("troll", "male", kScalpLower) == "-0-1-11------");
+    // Some of the styles have the second picture of hair, the others the colour's.
+    CHECK(scalps("human", "female", kHairPicture) == "-1---1----11111-111-----");
+    // A death knight's colour has no scalp 03, so the first is under it.
+    const ChrModelInfo* dwarf = body("dwarf", "female");
+    const u32 pale = dwarf->options[2].choices.back().id;
+    u32 under = 0;
+    for (const ChoiceElement& e : tables.Elements(dwarf->options[3].choices[1].id))
+        if (e.materialTarget == kScalpUpper && e.relatedChoiceId == pale)
+            under = e.textureFileId;
+    CHECK(provider.PathForFileId(under) == "character/dwarf/scalpupperhair00_13.blp");
+
+    // His hair is gone from the file: what is left is painted on a closed head.
+    const auto& hair = body("human", "male")->options[3].choices;
+    REQUIRE(hair.size() == 3);
+    CHECK(picture(hair[0].id, kScalpUpper).empty());
+    CHECK(picture(hair[1].id, kScalpUpper) == "02");
+    CHECK(picture(hair[2].id, kScalpUpper) == "01");
+    for (const CustomizationChoice& style : hair)
+        CHECK(std::any_of(tables.Elements(style.id).begin(), tables.Elements(style.id).end(),
+                          [](const ChoiceElement& e) { return e.geoset == 1; }));
+}
+
+TEST_CASE("A particle emitter's geoset is switched though no submesh has it", "[m2][character]") {
+    // 12.1 compares the emitter's id alone (`sub_1418BED50`), and 131 shipped
+    // emitters name one no submesh of theirs has.
+    m2::Model model;
+    model.skinProfiles.resize(1);
+    for (const u16 id : {u16{0}, u16{402}}) {
+        auto& section = model.skinProfiles[0].submeshes.emplace_back();
+        section.skinSectionId = id;
+    }
+    for (const u16 id : {u16{0}, u16{104}, u16{402}})
+        model.particleGeosets.emplace_back().geoset = id;
+    CHECK(DeclaredGeosets(model, 0) == std::vector<u16>{0, 104, 402});
 }
 
 TEST_CASE("An option nobody chose shows what goes with the rest", "[m2][character]") {

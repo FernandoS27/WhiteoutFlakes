@@ -163,6 +163,66 @@ namespace wow {
         select(w_near > 0.0, w_far * exp2(0.6 * w_lg), 0.0)
     }
 
+    // A distortion's map says how far each texel bends the scene, for the
+    // particle it was baked for (refraction_particle_bake.h).
+
+    /// How far a point is from the camera's plane, in yards.
+    fn view_depth(p_pos: f32x3) -> f32 {
+        let w_e : f32x3 = view.position(0);
+        let w_f : f32x3 = camera_forward();
+        dot(p_pos - w_e, w_f)
+    }
+
+    /// What @p p_depth makes of 12.1's bend: it grows with it, as the quad
+    /// shrinks, and the height fades out over 100 yards, twice over where the
+    /// blend weighs it by the mask again (@p p_squared).
+    fn bend_reach(p_depth: f32, p_squared: f32) -> f32 {
+        let w_f : f32 = clamp(1.0 - p_depth * 0.01, 0.0, 1.0);
+        max(p_depth, 0.0) * select(p_squared > 0.5, w_f * w_f, w_f)
+    }
+
+    /// The colour that draws a bend map at @p p_strength of itself, its down
+    /// @p p_tall times as much again. Warcraft III multiplies the map by the
+    /// colour, the alpha and `sqrt(10 / depth)`, then blends it by the alpha
+    /// into eight bits: with the strength in the alpha the map keeps those, and
+    /// weak bends that overlap mix instead of replacing each other.
+    fn bend(p_strength: f32, p_depth: f32, p_tall: f32) -> f32x4 {
+        let w_a : f32 = clamp(p_strength, 0.0, 1.0);
+        let w_k : f32 = clamp(p_strength, 1.0, 4.0) * sqrt(max(p_depth, 0.1) * 0.1) / max(w_a, 0.001);
+        #f32x4(w_k, w_k * p_tall, 0.0, w_a)
+    }
+
+    /// The angle of a quad whose up is @p p_up, against the right and the up of
+    /// the plane it lies in.
+    fn turn_of(p_up: f32x3, p_right: f32x3, p_top: f32x3) -> f32 {
+        let w_s : f32 = 0.0 - dot(p_up, p_right);
+        let w_c : f32 = dot(p_up, p_top);
+        radians.atan2(w_s, w_c)
+    }
+
+    /// Which of a map's @p p_count variants, spread over a full turn, stands
+    /// nearest to @p p_angle.
+    fn turn_index(p_angle: f32, p_count: f32) -> f32 {
+        let w_n : f32 = floor(p_angle * p_count * 0.15915494 + 0.5);
+        w_n - floor(w_n / p_count) * p_count
+    }
+
+    /// @p p_normal, or its opposite where that is the side the camera sees.
+    fn seen_side(p_normal: f32x3) -> f32x3 {
+        let w_f : f32x3 = camera_forward();
+        let w_s : f32 = select(dot(p_normal, w_f) > 0.0, -1.0, 1.0);
+        p_normal * w_s.xxx
+    }
+
+    /// The way in the plane of @p p_normal that runs right across the screen.
+    fn plane_right(p_normal: f32x3) -> f32x3 {
+        let w_f : f32x3 = camera_forward();
+        let w_u : f32x3 = camera_up();
+        let w_r : f32x3 = cross(w_f, w_u);
+        let w_d : f32 = dot(w_r, p_normal);
+        unit(w_r - p_normal * w_d.xxx)
+    }
+
     /// A model particle's tumble after @p p_age seconds at the body-frame
     /// angular velocity @p p_omega, as a quaternion (x, y, z, w): the client's
     /// `q *= dq` each step, in closed form.

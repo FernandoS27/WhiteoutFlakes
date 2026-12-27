@@ -56,6 +56,7 @@
 #include "whiteout/flakes/content_ref.h"
 #include "whiteout/flakes/types.h"
 
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -84,6 +85,10 @@ struct SkinVariation {
     /// Always 0 on the sibling fallback — a `.blp` beside the model cannot say
     /// what colour anything is.
     u32 particleColorId = 0;
+
+    /// The geosets this look picks, on a model that carries the armour, heads
+    /// and horns of all its displays. Unset, all draw.
+    std::optional<std::vector<u16>> geosets;
 };
 
 class WowReplaceableTextures {
@@ -110,7 +115,7 @@ public:
     /// Returns how many of its textures now have a file behind them.
     ///
     /// Does nothing — and reads nothing — for a model with no replaceable
-    /// slot, which is most of them.
+    /// slot, emitter or geoset, which is most of them.
     usize Apply(io::M2ModelAdapter& adapter, const ContentRef& modelRef);
 
     /// The skins @p modelRef can wear, in pick order, for a host offering a
@@ -192,9 +197,11 @@ private:
     /// @p recolourable says the model carries an emitter the skin can tint even
     /// if it declares no replaceable texture at all — 139 of the 464 shipped
     /// carriers are exactly that, and without it they would never reach the
-    /// creature tables.
+    /// creature tables. @p pieces says it carries geosets a display may pick
+    /// from: 78 of the 452 models that leave it that name all their textures.
     std::vector<SkinVariation> FindVariations(const ContentRef& modelRef,
-                                              const std::vector<u32>& slots, bool recolourable);
+                                              const std::vector<u32>& slots, bool recolourable,
+                                              bool pieces);
 
     io::IContentProvider* provider_ = nullptr;
     io::InstallRef install_; ///< What the tables were read from.

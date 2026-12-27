@@ -222,6 +222,21 @@ bool CarriesExportClipNames(const wem::Document& document);
 /// (EDIT_MODE_SC2_RIG_REBUILD_PLAN.md Q7). Returns how many channels moved.
 u32 RenumberRelinkedChannels(wem::Document& document);
 
+/// Removes every node @p drop answers true for, its children going to its
+/// parent, with the clip rows that name it. Returns how many went.
+u32 DropNodes(wem::Document& document, const std::function<bool(const wem::Node&)>& drop,
+              wem::Diagnostics& diagnostics);
+
+/// Removes the World of Warcraft particle emitters that show nothing
+/// (`NodeFlags::Hidden`): their geoset is off in this look, and no other
+/// format's emitter has such a switch, or a bake found nothing in them.
+void DropHiddenEmitters(wem::Document& document, wem::Diagnostics& diagnostics);
+
+/// Removes the World of Warcraft particle emitters that bend the scene
+/// (`ParticleFlag::Refraction`): only a PopcornFX effect does that, and PRE2
+/// would draw their height map as a picture.
+void DropDistortionEmitters(wem::Document& document, wem::Diagnostics& diagnostics);
+
 struct MdxExportOptions {
     /// Which Warcraft III generation is written. The two are one file format at
     /// two versions and one document at two material sets, so this picks both.

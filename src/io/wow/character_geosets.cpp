@@ -20,9 +20,14 @@ std::vector<u16> DeclaredGeosets(const ::whiteout::m2::Model& model, usize profi
     if (profileIndex >= model.skinProfiles.size())
         return out;
     const auto& skin = model.skinProfiles[profileIndex];
-    out.reserve(skin.submeshes.size());
+    out.reserve(skin.submeshes.size() + model.particleGeosets.size());
     for (const auto& sec : skin.submeshes)
         out.push_back(sec.skinSectionId);
+    // The client compares an emitter's id alone (`sub_1418BED50`), so one no
+    // submesh has is switched all the same.
+    for (const auto& emitter : model.particleGeosets)
+        if (emitter.geoset != 0)
+            out.push_back(emitter.geoset);
     std::sort(out.begin(), out.end());
     out.erase(std::unique(out.begin(), out.end()), out.end());
     return out;
@@ -44,6 +49,15 @@ std::vector<u16> VisibleGeosets(const DrawnGeosets& drawn, std::span<const u16> 
     }
     std::sort(out.begin(), out.end());
     out.erase(std::unique(out.begin(), out.end()), out.end());
+    return out;
+}
+
+std::vector<u16> CreatureGeosets(std::span<const u16> declared, std::span<const u16> picked) {
+    std::vector<u16> out;
+    for (const u16 id : declared)
+        if (id == 0 || id > kCreatureGeosetLimit ||
+            std::find(picked.begin(), picked.end(), id) != picked.end())
+            out.push_back(id);
     return out;
 }
 

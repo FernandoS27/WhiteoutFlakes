@@ -348,6 +348,7 @@ std::shared_ptr<const EmitterDesc> DescFromM2Config(const M2ParticleEmitterConfi
     desc->randomEmissionSpacing = cfg.randomEmissionSpacing;
     desc->lodIgnoreDistance = cfg.lodIgnoreDistance;
     desc->implosionFilter = cfg.implosionFilter;
+    desc->projectToGround = cfg.projectToGround && !cfg.modelSpace;
     desc->followPosition = cfg.followPosition;
     desc->inheritVelocity = cfg.inheritVelocity;
     desc->inheritVelocityScale = cfg.inheritVelocity ? cfg.inheritVelocityScale : 0.0f;

@@ -25,6 +25,8 @@
 //   TextureFileData         (by resources)  → the `.blp` fileDataID
 //   ChrCustomizationDisplayInfo             → (SpellShapeshiftForm, creature),
 //                                             a look of a druid's animal
+//   ChrCustomizationCondModel               → CreatureModelData, another `.m2`
+//                                             for the same body: an Orc upright
 //
 // and, for where those textures go:
 //
@@ -184,6 +186,7 @@ struct ChoiceElement {
     i8 geosetWhenOff = -1;
     u32 materialTarget = 0; ///< ChrModelTextureTargetID, or 0.
     u32 materialResourcesId = 0;
+    u32 textureFileId = 0; ///< The picture itself, on an old body, or 0.
     /// A *second model* this choice puts on the character, from
     /// ChrCustomizationSkinnedModel: the `.m2` and which of its geosets.
     ///
@@ -205,6 +208,8 @@ struct ChoiceElement {
     /// SpellShapeshiftForm it is a look of.
     u32 displayId = 0;
     u32 form = 0;
+    /// The `.m2` the body has with this choice instead of its own, or 0.
+    u32 bodyFileId = 0;
 };
 
 /// A creature display, as far as a druid's animal needs one.
@@ -213,8 +218,8 @@ struct CreatureLook {
     u32 modelFileId = 0;
     std::array<u32, 4> textures{}; ///< For @ref kMonsterSkinTypes, 0 for none.
     u32 particleColor = 0;         ///< A ParticleColor row, or 0.
-    /// CreatureModelData names a set of geosets: the client turns 1 to 3299 off
-    /// and @ref geosets on (`sub_1402EEF50`). Clear, everything draws.
+    /// CreatureModelData names a set of geosets, of which this display picks
+    /// @ref geosets (@ref CreatureGeosets). Clear, everything draws.
     bool picksGeosets = false;
     std::vector<u16> geosets;
 };
@@ -228,6 +233,9 @@ struct ChrModelInfo {
     u32 layoutId = 0;
     u32 displayId = 0;
     u32 modelFileId = 0; ///< The `.m2` this model is.
+    /// One of before Warlords of Draenor, which its race no longer wears; it
+    /// comes from old_body.h, not from a ChrModel row.
+    bool old = false;
     u32 skeletonFileId = 0;
     /// A bit per WornSlot it can show something on, 0 for all: a Mechagnome has
     /// no boots, a Dracthyr nothing but shoulders, belt and tabard.
@@ -260,7 +268,8 @@ public:
 
     /// The character model whose `.m2` is @p modelFileId, or null — which is
     /// the answer for every creature, doodad and item, and for a character
-    /// model opened from a storage the tables did not come from.
+    /// model opened from a storage the tables did not come from. Of several that
+    /// share it, the first a race claims; a body's other `.m2` is that body's too.
     const ChrModelInfo* ModelForFile(u32 modelFileId) const;
 
     /// The model @p raceId wears as body @p sex, or null. Two races can share

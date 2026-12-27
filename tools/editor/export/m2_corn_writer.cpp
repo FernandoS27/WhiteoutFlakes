@@ -1,6 +1,9 @@
 #include "m2_corn_writer.h"
 
 #include "multitex_particle_bake.h"
+#include "refraction_particle_bake.h"
+#include "restated_particle_bake.h"
+#include "sc2_corn_reads.h"
 
 #include <whiteout/models/m2/structures/base.h>
 #include <whiteout/models/wem/nodes/emitters.h>
@@ -252,18 +255,15 @@ f32 Sc2AlphaLutCursor(f32 test) {
     return (std::round(std::clamp(test, 0.0f, 1.0f) * 255.0f) + 0.5f) / 256.0f;
 }
 
-std::string M2CornRefusal(const wem::M2ParticleEmitterPayload& e) {
+std::string M2CornRefusal(const wem::M2ParticleEmitterPayload& e, bool bends) {
     if (e.emitterType == 4) {
         return "a bone emitter";
     }
     if (e.emitterType < 1 || e.emitterType > 3) {
         return "an emitter of unknown type " + std::to_string(e.emitterType);
     }
-    if (Has(e.flags, PF::Refraction)) {
-        return "a refraction particle (not written yet: P4)";
-    }
-    if (Has(e.flags, PF::ProjectParticle)) {
-        return "a projected particle (not written yet: P4)";
+    if (Has(e.flags, PF::Refraction) && !bends) {
+        return "a distortion particle without a baked bend map";
     }
     if (Has(e.flags, PF::MultiTexture)) {
         return "a multi-texture particle the bake did not flatten (not written yet: P3)";
@@ -370,6 +370,11 @@ public:
         if (found != options.foreign.end()) {
             foreign_ = &found->second;
             particleModel_ = found->second.particleModelPath;
+        }
+        if (const auto* bend = native_->find(kM2CornBendNative); bend != nullptr && particleModel_.empty()) {
+            distorts_ = true;
+            bendGain_ = std::bit_cast<f32>(static_cast<u32>(bend->value));
+            stance_ = M2BendStance(e_);
         }
     }
 
@@ -949,7 +954,11 @@ private:
             // Stamped into the world at birth, from where the emitter was at
             // the particle's moment in the frame.
             in.Let("w_off", "f32x3", "wow.birth_dir_to_world(w_local)");
-            in.Store("w_pos", "w_origin + w_off * w_scale.xxx");
+            if (Has(e_.flags, PF::ProjectParticle) && !Has(e_.flags, PF::WorldSpace)) {
+                WriteProjection(in, "w_origin + w_off * w_scale.xxx");
+            } else {
+                in.Store("w_pos", "w_origin + w_off * w_scale.xxx");
+            }
             in.Let("w_vb", "f32x3", "wow.birth_dir_to_world(w_dir * (w_speed * w_scale).xxx)");
         }
         if (inheritVelocity_) {
@@ -991,14 +1000,20 @@ private:
             in.Let("w_d" + std::to_string(d), "f32", "rand(-1.0, 1.0)");
             in.Store("w_r" + std::to_string(d), "w_d" + std::to_string(d));
         }
-        if (varies) {
+        const bool turnsAtBirth = varies && distorts_ && stance_.turn == BendTurn::AtBirth;
+        const bool turnsLive = varies && distorts_ && stance_.turn == BendTurn::Live;
+        if (turnsLive) {
+            in.Store("w_base", "w_basecell");
+        } else if (varies && !turnsAtBirth) {
             const std::string count = CfxFloat(static_cast<f32>(variants));
             in.Let("w_vd", "f32", "rand(0.0, 1.0)");
             in.Store("w_base", "w_basecell + min(floor(w_vd * " + count + "), " +
                                    CfxFloat(static_cast<f32>(variants - 1)) + ") * " +
                                    CfxFloat(static_cast<f32>(stride)));
-            notes_.push_back("its baked layers are drawn in " + std::to_string(variants) + " variants");
-        } else if (needBase) {
+            if (!distorts_) {
+                notes_.push_back("its baked layers are drawn in " + std::to_string(variants) + " variants");
+            }
+        } else if (needBase && !turnsAtBirth) {
             in.Store("w_base", "w_basecell");
         }
         if (randomCell) {
@@ -1011,6 +1026,15 @@ private:
         const std::string lifeAtBirth = Read(L, in, M2CornTrack::Lifespan);
         in.lines.push_back("self.invLife = rcp(wow.life(" + std::string(LifeVaries() ? "w_q" : "0.0") + ", " +
                            CfxFloat(e_.lifespanVariation) + ", " + lifeAtBirth + "));");
+        if (turnsAtBirth) {
+            // The variant turned as the particle will be halfway through its life.
+            const auto [base, rate] = SpinReads("w_d");
+            in.Let("w_bang", "f32", "wow.spin(0.5 * wow.life(" + std::string(LifeVaries() ? "w_q" : "0.0") + ", " +
+                                        CfxFloat(e_.lifespanVariation) + ", " + lifeAtBirth + "), " + base + ", " +
+                                        rate + ", " + (negate ? "select(w_n < 0.5, 1.0, 0.0)" : "0.0") + ")");
+            in.Store("w_base", "w_basecell + wow.turn_index(w_bang, " + CfxFloat(static_cast<f32>(variants)) + ") * " +
+                                   CfxFloat(static_cast<f32>(stride)));
+        }
         in.Store("Enabled", "true");
 
         // --- evolve: one WoW step, then what the particle looks like.
@@ -1203,15 +1227,7 @@ private:
         // Spin: the base and rate draws come off the seed's own stream, from
         // its start — the base spin's shares the size jitter's draw.
         if (spins) {
-            u32 d = 0;
-            std::string base = CfxFloat(e_.baseSpin);
-            std::string rate = CfxFloat(e_.spin);
-            if (e_.baseSpinVariation != 0.0f) {
-                base = "(w_x" + std::to_string(d++) + " * " + CfxFloat(e_.baseSpinVariation) + " + " + base + ")";
-            }
-            if (e_.spinVariation != 0.0f) {
-                rate = "(w_x" + std::to_string(d++) + " * " + CfxFloat(e_.spinVariation) + " + " + rate + ")";
-            }
+            const auto [base, rate] = SpinReads("w_x");
             ev.Let("w_ang", "f32", "wow.spin(w_age1, " + base + ", " + rate + ", " +
                                        (negate ? std::string("w_neg") : std::string("0.0")) + ")");
             if (negate) {
@@ -1220,7 +1236,9 @@ private:
         }
 
         // Cells: the head's, and the tail's from its own track.
-        if (keyedCell) {
+        if (turnsLive) {
+            // After the quad, which says how the particle is turned.
+        } else if (keyedCell) {
             WriteCells(L, ev, head, "w_cell", "", cells);
         } else if (randomCell) {
             ev.Let("w_rc", "f32", "w_rcell");
@@ -1239,6 +1257,48 @@ private:
         }
 
         WriteDraw(ev, modelSpace, spins, heads, tails);
+        if (turnsLive) {
+            WriteCells(L, ev, head, "w_cell", "", cells,
+                       " + wow.turn_index(w_turn, " + CfxFloat(static_cast<f32>(variants)) + ") * " +
+                           CfxFloat(static_cast<f32>(stride)));
+        }
+    }
+
+    /// The spin's angle at birth and its rate, off the particle's draws, which
+    /// are the locals @p draw and a number.
+    std::pair<std::string, std::string> SpinReads(const std::string& draw) const {
+        u32 d = 0;
+        std::string base = CfxFloat(e_.baseSpin);
+        std::string rate = CfxFloat(e_.spin);
+        if (e_.baseSpinVariation != 0.0f) {
+            base = "(" + draw + std::to_string(d++) + " * " + CfxFloat(e_.baseSpinVariation) + " + " + base + ")";
+        }
+        if (e_.spinVariation != 0.0f) {
+            rate = "(" + draw + std::to_string(d++) + " * " + CfxFloat(e_.spinVariation) + " + " + rate + ")";
+        }
+        return {base, rate};
+    }
+
+    /// ProjectParticle (`CreateParticle` 0x141962630): the newborn at @p born
+    /// drops onto the ground up to 20 yards below, a flat quad 0.05 above it
+    /// and an upright one by its first size, so that it stands on it. Neither
+    /// takes the node's scale, as no size here does. The client's ray starts at
+    /// the particle; this one a little higher, since an emitter at a unit's
+    /// feet starts on the ground itself. Warcraft III traces the ground one
+    /// length of the ray's direction, which therefore carries the reach.
+    void WriteProjection(Program& in, const std::string& born) {
+        constexpr f32 kReach = 20.0f;
+        constexpr f32 kRaise = 0.25f;
+        f32 lift = 0.05f;
+        if (!Has(e_.flags, PF::XYQuad)) {
+            lift = e_.scales.empty() ? 0.0f : std::max(e_.scales[0].x, e_.scales[0].y) / kSimUnit;
+        }
+        in.Let("w_bp", "f32x3", born);
+        const std::string reach = CfxFloat(kReach + kRaise);
+        in.Let("w_gh", "f32x4",
+               "scene.intersect(w_bp + #f32x3(0.0, 0.0, " + CfxFloat(kRaise) + "), #f32x3(0.0, 0.0, " + CfxFloat(-kReach - kRaise) +
+                   "), 2.0, true, 0)");
+        in.Store("w_pos", "wow.on_ground(w_bp, w_gh, " + reach + ", " + CfxFloat(kRaise) + ", " + CfxFloat(lift) + ")");
     }
 
     /// A spline emitter's birth point `w_local` and its segment's tangent
@@ -1288,10 +1348,10 @@ private:
         in.Let("w_tan", "f32x3", "w_tangent.sample(w_st)");
     }
 
-    /// A cell track through its curve into @p field: the value, the base cell,
-    /// masked into the sheet.
+    /// A cell track through its curve into @p field: the value, the base cell
+    /// and what @p variant adds to it, masked into the sheet.
     void WriteCells(Layer& L, Program& ev, const cross::M2CellReader& reader, const std::string& field,
-                    const std::string& tag, u32 cells) {
+                    const std::string& tag, u32 cells, const std::string& variant = {}) {
         const std::string curve = Handle("w_" + tag + "cellCurve");
         const std::string sampler = "w_" + tag + "cells";
         samplers_->Blank();
@@ -1303,7 +1363,7 @@ private:
         const std::string b = "w_" + tag + "b";
         const std::string ct = "w_" + tag + "ct";
         const std::string cv = "w_" + tag + "cv";
-        ev.Let(b, "f32", "w_base");
+        ev.Let(b, "f32", "w_base" + variant);
         ev.Let(ct, "f32", "wow.cell_time(w_t, " + std::string(reader.simple() ? "1.0" : "0.0") + ")");
         ev.Let(cv, "f32", sampler + ".sample(" + ct + ")");
         ev.Store(field, "wow.cell_index(" + cv + ", " + b + " as i32, " + std::to_string(cells - 1) + ")");
@@ -1349,6 +1409,13 @@ private:
             centre = "w_c";
         }
         ev.Store("Position", centre);
+        if (distorts_) {
+            WriteBentQuad(ev, centre, modelSpace, velocity, xy, spins);
+            if (tails) {
+                notes_.push_back("its tails bend nothing: only its heads do");
+            }
+            return;
+        }
         WriteColour(ev, centre);
         if (xy) {
             WriteXyPlane(ev, modelSpace, velocity, spins);
@@ -1474,6 +1541,57 @@ private:
         }
     }
 
+    /// A distortion's quad (refraction_particle_bake.h): its map says which way
+    /// the scene bends on the screen, so it stands as the screen does, or as the
+    /// screen runs over its plane, and `w_turn` is how the client has it turned.
+    void WriteBentQuad(Program& ev, const std::string& centre, bool modelSpace, bool velocity, bool xy, bool spins) {
+        const bool square = stance_.turned() || !size2d_;
+        ev.Let("w_bh", "f32", !size2d_ ? HalfX() : square ? "max(w_hx, w_hy)" : "sqrt(w_hx * w_hy)");
+        Renderer r{"w_head", "ScreenAligned", !square, {}};
+        r.binds.emplace_back("Position", "Position");
+        const std::string size = square ? "Size" : "w_size2";
+        StoreSize(ev, size, Shown(ev, "", "true"),
+                  square ? std::vector<std::string>{"w_bh"} : std::vector<std::string>{"w_hx", "w_hy"});
+        r.binds.emplace_back(size, square ? "SizeScale" : "SizeScale2");
+        r.binds.emplace_back("Color", "Color");
+        std::string turn = spins ? "w_ang" : "0.0";
+        std::string tall = "1.0";
+        if (xy) {
+            const std::string up = XyUp(ev, modelSpace, velocity, spins);
+            ev.Need("w_xyaxis", "f32x3");
+            ev.Need("w_xynormal", "f32x3");
+            ev.Let("w_bn", "f32x3", "wow.seen_side(w_qn)");
+            ev.Let("w_br", "f32x3", "wow.plane_right(w_bn)");
+            ev.Let("w_bu", "f32x3", "cross(w_bn, w_br)");
+            ev.Store("w_xyaxis", "w_bu");
+            ev.Store("w_xynormal", "w_bn");
+            turn = "wow.turn_of(" + up + ", w_br, w_bu)";
+            // As the camera sees it, lying down, a height rises faster.
+            tall = "1.0 / max(abs(dot(w_bn, wow.camera_forward())), 0.25)";
+            r.mode = "PlaneAligned";
+            r.binds.emplace_back("w_xyaxis", "Axis0");
+            r.binds.emplace_back("w_xynormal", "Axis1");
+        } else if (velocity) {
+            ev.Let("w_bu", "f32x3", "wow.camera_up()");
+            ev.Let("w_br", "f32x3", "cross(wow.camera_forward(), w_bu)");
+            turn = "select(w_moving, wow.turn_of(wow.velocity_up(w_vw), w_br, w_bu), " + turn + ")";
+        }
+        if (stance_.turn == BendTurn::Live) {
+            ev.Let("w_turn", "f32", turn);
+        }
+        const bool squares = M2BendSquares(e_.blend);
+        ev.Let("w_bz", "f32", "wow.view_depth(" + centre + ")");
+        ev.Let("w_bs", "f32", CfxFloat(bendGain_) + " * w_rgb.x" + (squares ? " * w_al" : "") +
+                                  " * wow.bend_reach(w_bz, " + (squares ? "1.0" : "0.0") + ") / max(w_bh, 0.0001)");
+        ev.Store("Color", "wow.bend(w_bs, w_bz, " + tall + ")");
+        if (atlas_) {
+            r.binds.emplace_back("w_cell", "TextureID");
+        }
+        r.binds.emplace_back("Enabled", "Enabled");
+        renderers_.push_back(std::move(r));
+        notes_.push_back("it bends the scene behind it, which Warcraft III does in HD alone");
+    }
+
     /// The gate of a quad shown where @p when holds, and the twinkle shows it:
     /// @p when itself without a twinkle, else a local @p name.
     std::string Shown(Program& ev, const std::string& name, const std::string& when) {
@@ -1521,6 +1639,16 @@ private:
     /// Under a cutoff, AlphaRemap's cursor is the cutoff times that alpha, so
     /// its map compares the texture's alpha alone.
     void WriteColour(Program& ev, const std::string& centre) {
+        if (Darkens()) {
+            // `particle_mod` fades a multiplying quad by nothing, its alpha
+            // neither: black covers what its brightness does not leave.
+            ev.Let("w_leaves", "f32", "dot(w_rgb, #f32x3(" + CfxFloat(kLeaves[0]) + ", " + CfxFloat(kLeaves[1]) + ", " +
+                                          CfxFloat(kLeaves[2]) + "))");
+            ev.Store("Color", "#f32x4(0.0, 0.0, 0.0, min(w_leaves, 1.0))");
+            ev.Need("w_cursor", "f32");
+            ev.Store("w_cursor", "0.5");
+            return;
+        }
         std::string alpha = "1.0";
         std::string rgb = "w_rgb";
         if (!keyedOpaque_) {
@@ -1531,6 +1659,11 @@ private:
                 ev.Let("w_rgbf", "f32x3", "w_rgb * w_cf.xxx");
                 rgb = "w_rgbf";
             }
+        }
+        if (Native(kM2CornStraightNative, 0) != 0) {
+            // The client's colour takes no alpha, which this blend gives it.
+            ev.Let("w_rgbs", "f32x3", "w_rgb * (1.0 / max(w_al, 0.01)).xxx");
+            rgb = "w_rgbs";
         }
         ev.Store("Color", "#f32x4(" + rgb + ".x, " + rgb + ".y, " + rgb + ".z, " + alpha + ")");
         if (cutoff_) {
@@ -1550,6 +1683,19 @@ private:
     /// velocity's XY there and shortens by how little of the velocity lies in
     /// the plane, and a velocity along the normal leaves no quad.
     void WriteXyPlane(Program& ev, bool modelSpace, bool velocity, bool spins) {
+        const std::string up = XyUp(ev, modelSpace, velocity, spins);
+        if (velocity) {
+            StoreSize(ev, "w_xysize", Shown(ev, "", "true"), {HalfX() + " * w_qk", HalfY() + " * w_qkeep"});
+        }
+        ev.Need("w_xyaxis", "f32x3");
+        ev.Need("w_xynormal", "f32x3");
+        ev.Store("w_xyaxis", up);
+        ev.Store("w_xynormal", "w_qn");
+    }
+
+    /// The up of an XY quad in its plane, whose normal is `w_qn`; under
+    /// VelocityOrient `w_qk` and `w_qkeep` are what is left of its two sides.
+    static std::string XyUp(Program& ev, bool modelSpace, bool velocity, bool spins) {
         if (modelSpace) {
             ev.Let("w_qx0", "f32x3", "wow.now_dir_to_world(#f32x3(1.0, 0.0, 0.0))");
             ev.Let("w_qy0", "f32x3", "wow.now_dir_to_world(#f32x3(0.0, 1.0, 0.0))");
@@ -1578,14 +1724,10 @@ private:
             ev.Let("w_qin1", "f32", "select(w_qin, 1.0, 0.0)");
             ev.Let("w_qkeep", "f32", "select(w_qturn, w_qin1, 1.0)");
             ev.Let("w_qk", "f32", "select(w_qturn, w_qin1 * sqrt(w_qab2 / max(w_qv2, 0.000000000001)), 1.0)");
-            StoreSize(ev, "w_xysize", Shown(ev, "", "true"), {HalfX() + " * w_qk", HalfY() + " * w_qkeep"});
             ex = "w_ex";
             ey = "w_ey";
         }
-        ev.Need("w_xyaxis", "f32x3");
-        ev.Need("w_xynormal", "f32x3");
-        ev.Store("w_xyaxis", "wow.xy_up(" + ex + ", " + ey + ", " + std::string(spins ? "w_ang" : "0.0") + ")");
-        ev.Store("w_xynormal", "w_qn");
+        return "wow.xy_up(" + ex + ", " + ey + ", " + std::string(spins ? "w_ang" : "0.0") + ")";
     }
 
     /// A model particle (`RenderParticle(CModelParticle&)` 0x1016a35d0; our
@@ -1723,6 +1865,17 @@ private:
         return Native(kM2CornAlphaKeyedNative, 0) != 0;
     }
 
+    /// Whether its texture's alpha says how much of the scene it leaves
+    /// (`BakeRestatedParticles`).
+    bool Darkens() const {
+        return Native(kM2CornDarkensNative, 0) != 0;
+    }
+
+    /// Whether AlphaRemap draws it, through the map a cutoff or a multiply takes.
+    bool Remaps() const {
+        return cutoff_ || Darkens();
+    }
+
     /// The head's half-extents, as locals of the evolve.
     static std::string HalfX() {
         return "w_hx";
@@ -1734,7 +1887,7 @@ private:
     std::vector<std::vector<f32>> ColourValues() const {
         std::vector<std::vector<f32>> out;
         for (const Vector3f& c : e_.colors) {
-            if (options_.colourSpace == CornColourSpace::Linear) {
+            if (options_.colourSpace == CornColourSpace::Linear && !distorts_) {
                 out.push_back({Degamma(c.x), Degamma(c.y), Degamma(c.z)});
             } else {
                 out.push_back({c.x, c.y, c.z});
@@ -1839,6 +1992,9 @@ private:
     }
 
     std::string BlendType() {
+        if (distorts_) {
+            return "AlphaBlend"; // Its record's blend is baked.
+        }
         switch (e_.blend) {
         case 4:
             return {}; // Additive, the default
@@ -1847,6 +2003,13 @@ private:
         case 7:
             return "PremultipliedAlpha";
         case 2:
+            return "AlphaBlend";
+        case 5:
+        case 6:
+            if (Darkens()) {
+                return "AlphaBlend";
+            }
+            notes_.push_back("it multiplies the scene, which draws as alpha blending: its texture was not read");
             return "AlphaBlend";
         case 1:
             // Keyed in its texture's alpha, and drawn at full alpha: the
@@ -1887,9 +2050,13 @@ private:
         // Warcraft III's own lighting, which reads the game's flat normal and
         // neutral ORM.
         const bool lit = LitByWow(e_);
-        const bool soft = Soft();
-        const f32 softness = soft ? SoftnessDistance(e_, kSimUnit) : 0.0f;
-        const std::string lut = cutoff_ ? Generated(CornGeneratedTexture::CutoffLut) : std::string();
+        const bool soft = Soft() && !Darkens();
+        // 12.1 fades a distortion over a yard, whatever its size.
+        const f32 softness = !soft ? 0.0f : distorts_ ? 1.0f : SoftnessDistance(e_, kSimUnit);
+        const std::string lut = Darkens() ? Generated(e_.blend == 6 ? CornGeneratedTexture::Sc2MultiplyLut2x
+                                                                   : CornGeneratedTexture::Sc2MultiplyLut)
+                                : cutoff_ ? Generated(CornGeneratedTexture::CutoffLut)
+                                          : std::string();
         for (const Renderer& r : renderers_) {
             if (!first) {
                 w.Blank();
@@ -1903,8 +2070,11 @@ private:
                 continue;
             }
             w.Open("renderer " + prefix_ + r.name + " : Billboard");
+            if (distorts_) {
+                w.Line(cfx::Sc2DistortionMaterial("Billboard"));
+            }
             w.Line("Transparent = true;");
-            w.Line("Diffuse = true;");
+            w.Line(distorts_ ? "Distortion = true;" : "Diffuse = true;");
             w.Line("EnableRendering = true;");
             if (atlas_) {
                 w.Line("Atlas = true;");
@@ -1918,7 +2088,7 @@ private:
             if (soft) {
                 w.Line("SoftParticles = true;");
             }
-            if (cutoff_) {
+            if (Remaps()) {
                 w.Line("AlphaRemap = true;");
             }
             w.Line("BillboardingMode = " + r.mode + ";");
@@ -1926,7 +2096,7 @@ private:
                 w.Line("Transparent.Type = " + blend + ";");
             }
             if (!path.empty()) {
-                w.Line("Diffuse.DiffuseMap = \"" + path + "\";");
+                w.Line((distorts_ ? "Distortion.DistortionMap = \"" : "Diffuse.DiffuseMap = \"") + path + "\";");
             }
             if (atlas_) {
                 w.Line("Atlas.Source = 1;");
@@ -1940,7 +2110,7 @@ private:
             if (soft) {
                 w.Line("SoftParticles.SoftnessDistance = " + CfxFloat(softness) + ";");
             }
-            if (cutoff_) {
+            if (Remaps()) {
                 w.Line("AlphaRemap.AlphaMap = \"" + lut + "\";");
             }
             if (drawOrder_ != 0) {
@@ -2022,7 +2192,7 @@ private:
             for (const auto& [field, pin] : r.binds) {
                 bind += "    \"" + field + "\" -> " + pin + ";\n";
             }
-            if (cutoff_ && r.geometry != "Mesh") {
+            if (Remaps() && r.geometry != "Mesh") {
                 bind += "    \"w_cursor\" -> Cursor;\n";
             }
             bind += "}\n";
@@ -2112,6 +2282,10 @@ private:
     bool size2d_ = false;
     bool atlas_ = false;
     bool twinkles_ = false;
+    /// It bends the scene (`kM2CornBendNative`), by this gain and turned so.
+    bool distorts_ = false;
+    f32 bendGain_ = 0.0f;
+    BendStance stance_;
     /// Blend 1 over a keyed map: unblended, at full alpha.
     bool keyedOpaque_ = false;
     /// It has an EXP2 cutoff, drawn by AlphaRemap.

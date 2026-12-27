@@ -159,13 +159,17 @@ public:
                 return;
             }
             const CharacterDress has = characters.Dress(f->ref), dress = DressOf(f->At(), state.worn);
-            const wow::ChrModelInfo& of = f->Picks();
+            const wow::ChrModelInfo* own = characters.BodyOf(f->ref);
+            const auto bodyOf = [&](const CharacterDress& d) { return d.body != 0 || !own ? d.body : own->id; };
+            const auto shownOf = [&, file = FileOf(f->At(), state.worn)](const CharacterDress& d) {
+                const wow::ChrModelInfo& of = f->Picks();
+                return wow::ShownChoices(of, wow::ChoicesOnFile(Tables(), of, d.choices, file), d.classId, d.raceBit);
+            };
             state.on = f->adapter;
             // What it was spawned in may be this already.
             if (has.creature == dress.creature && has.outfit == dress.outfit &&
                 (dress.outfit.Empty() || has.classId == dress.classId) &&
-                wow::ShownChoices(of, has.choices, has.classId, has.raceBit) ==
-                    wow::ShownChoices(of, dress.choices, dress.classId, dress.raceBit)) {
+                (f->animal || bodyOf(has) == bodyOf(dress)) && shownOf(has) == shownOf(dress)) {
                 state.shown = state.worn;
                 Ready(*f);
             } else {
@@ -273,7 +277,7 @@ public:
         const WowBodyOf who = WhoseBody(*f);
         // The other form goes along where the body alone changes.
         const bool second = who.second && who.race && static_cast<i32>(who.race->id) == race;
-        const wow::ChrModelInfo* body = BodyFor(static_cast<u32>(race), body2 ? 1 : 0, second);
+        const wow::ChrModelInfo* body = BodyFor(*f, static_cast<u32>(race), body2 ? 1 : 0, second);
         f->state->body2 = body2;
         if (body && body->id != f->body->id)
             Apply(*f, WowCarriedOver(f->state->worn, *f->body, *body, RaceBitOf(*body)), {body, f->At().form});
@@ -298,7 +302,7 @@ public:
         WowWho who = WhoOf(*f);
         who.form = std::string(word);
         // Each body keeps its own choices: they are of other numbers.
-        if (const auto to = StandOf(who); to && !(*to == f->At()))
+        if (const auto to = StandOf(*f, who); to && !(*to == f->At()))
             Apply(*f, f->state->worn, *to);
     }
 
@@ -379,7 +383,7 @@ public:
     void OnProfileApplying() override {
         ++install_;
         asked_ = false;
-        bodyKnown_ = false;
+        nobody_.reset();
         catalog_.reset();
         icons_.reset();
     }
@@ -813,7 +817,7 @@ private:
         return service_.Loader().WowCharacters().Tables();
     }
 
-    // Asked several times a frame: which body it is, is looked up once.
+    // Asked several times a frame: which body a model is, is looked up once.
     std::optional<Focus> Current() const {
         if (!documents_.Active())
             return std::nullopt;
@@ -826,22 +830,23 @@ private:
         f.ref = RefOf(state.modelPath);
         f.state = state.wowWardrobe.get();
         f.actor = state.focusActor;
-        if (f.state->form != 0 && f.state->animal == state.modelPath) {
-            f.animal = Tables().ModelForForm(f.state->form);
-            f.body = Tables().ModelForRace(f.state->race, f.state->sex);
-            return f.animal && f.body ? std::optional(std::move(f)) : std::nullopt;
+        if (f.state->body == 0 || f.state->at != state.modelPath) {
+            if (!Tables().Loaded() || nobody_.lock() == f.adapter)
+                return std::nullopt;
+            const auto& characters = service_.Loader().WowCharacters();
+            const wow::ChrModelInfo* body = characters.BodyOf(f.ref);
+            if (!body || body->raceId == 0) {
+                nobody_ = f.adapter;
+                return std::nullopt;
+            }
+            Be(*f.state, {body}, state.modelPath);
+            std::vector<u32>& choices = f.state->worn.choices;
+            choices = wow::ChoicesOnFile(Tables(), *body, choices, characters.ModelFileId(f.ref));
+            std::sort(choices.begin(), choices.end());
         }
-        if (askedOf_.lock() != f.adapter || !bodyKnown_) {
-            askedOf_ = f.adapter;
-            // No body is an answer once there are tables to ask.
-            bodyKnown_ = Tables().Loaded();
-            const wow::ChrModelInfo* body = service_.Loader().WowCharacters().BodyOf(f.ref);
-            bodyId_ = body && body->raceId != 0 ? body->id : 0;
-        }
-        f.body = bodyId_ != 0 ? Tables().Model(bodyId_) : nullptr;
-        if (!f.body)
-            return std::nullopt;
-        return f;
+        f.body = Tables().Model(f.state->body);
+        f.animal = f.state->form != 0 ? Tables().ModelForForm(f.state->form) : nullptr;
+        return f.body && (f.animal || f.state->form == 0) ? std::optional(std::move(f)) : std::nullopt;
     }
 
     static ContentRef RefOf(const fs::path& path) {
@@ -862,6 +867,11 @@ private:
     const wow::ChrModelInfo* BodyFor(u32 race, u32 sex, bool second) const {
         return WowBodyFor(catalog_->Roster(), Tables(), race, sex, second);
     }
+    /// The same for the tab's character, who keeps an old body until another is asked for.
+    const wow::ChrModelInfo* BodyFor(const Focus& f, u32 race, u32 sex, bool second) const {
+        const bool stays = f.body->old && !second && f.body->raceId == race && f.body->sex == sex;
+        return stays ? f.body : BodyFor(race, sex, second);
+    }
 
     WowWho WhoOf(const Focus& f) const {
         WowWho who;
@@ -876,14 +886,14 @@ private:
     }
 
     /// Empty where that race has no such form.
-    std::optional<Stand> StandOf(const WowWho& who) const {
+    std::optional<Stand> StandOf(const Focus& f, const WowWho& who) const {
         const wow::RosterRace* race = catalog_->Roster().Race(who.race);
         const u32 form = WowFormOf(who.form);
         const bool second = !who.form.empty() && form == 0;
         if (!race || (form != 0 && !Tables().ModelForForm(form)) ||
             (second && WowOtherForm(*catalog_, *race, who.sex).word != who.form))
             return std::nullopt;
-        const wow::ChrModelInfo* body = BodyFor(who.race, who.sex, second);
+        const wow::ChrModelInfo* body = BodyFor(f, who.race, who.sex, second);
         return body ? std::optional(Stand{body, form}) : std::nullopt;
     }
 
@@ -901,8 +911,11 @@ private:
     }
 
     u32 FileOf(const Stand& at, const WowWorn& worn) const {
+        if (at.form == 0)
+            return wow::BodyFileOf(Tables(), *at.body,
+                                   wow::ShownChoices(*at.body, worn.choices, worn.classId, RaceBitOf(*at.body)));
         const wow::CreatureLook* creature = CreatureOf(at, worn);
-        const wow::ChrModelInfo* own = at.form != 0 ? Tables().ModelForForm(at.form) : at.body;
+        const wow::ChrModelInfo* own = Tables().ModelForForm(at.form);
         return creature ? creature->modelFileId : own ? own->modelFileId : 0;
     }
 
@@ -1052,7 +1065,7 @@ private:
     void Wear(const Focus& f, std::string_view words, std::vector<std::string>& issues, const WowWorn& from,
               const WowWho& was) {
         const WowWho who = WowWhoOf(*catalog_, words, &issues, was);
-        std::optional<Stand> to = StandOf(who);
+        std::optional<Stand> to = StandOf(f, who);
         if (!to) {
             issues.push_back("that race has no form '" + who.form + "'");
             to = f.At();
@@ -1079,11 +1092,11 @@ private:
     }
 
     static WowWardrobeState::Step StepOf(const Focus& f) {
-        return {f.body->raceId, f.body->sex, f.At().form, f.state->worn};
+        return {f.body->id, f.At().form, f.state->worn};
     }
 
     void Step(const Focus& f, std::vector<WowWardrobeState::Step>& from, std::vector<WowWardrobeState::Step>& to) {
-        const wow::ChrModelInfo* body = !from.empty() ? Tables().ModelForRace(from.back().race, from.back().sex) : nullptr;
+        const wow::ChrModelInfo* body = !from.empty() ? Tables().Model(from.back().body) : nullptr;
         if (!body)
             return;
         WowWardrobeState::Step step = std::move(from.back());
@@ -1094,14 +1107,12 @@ private:
 
     // The tab is @p to from now on, in @p worn.
     void Go(const Focus& f, WowWorn worn, const Stand& to) {
-        const bool stays = to.form != 0 ? FileOf(to, worn) == FileOf(f.At(), f.state->worn)
-                                        : !f.animal && to.body->id == f.body->id;
-        if (!stays) {
+        if (FileOf(to, worn) != FileOf(f.At(), f.state->worn)) {
             Reopen(f, std::move(worn), to);
             return;
         }
         f.state->worn = std::move(worn);
-        Be(*f.state, to, f.state->animal);
+        Be(*f.state, to, f.state->at);
         const auto now = Current();
         if (!now || !Put(*now))
             loader_.ReloadActiveModel();
@@ -1109,10 +1120,9 @@ private:
 
     /// @p state's character is @p at, whose model is at @p path.
     static void Be(WowWardrobeState& state, const Stand& at, const fs::path& path) {
+        state.body = at.body->id;
         state.form = at.form;
-        state.race = at.form != 0 ? at.body->raceId : 0;
-        state.sex = at.form != 0 ? at.body->sex : 0;
-        state.animal = at.form != 0 ? path : fs::path{};
+        state.at = path;
     }
 
     CharacterDress DressOf(const Stand& at, const WowWorn& worn) const {
@@ -1125,6 +1135,7 @@ private:
             dress.creature = creature ? creature->displayId : 0;
             return dress;
         }
+        dress.body = at.body->id;
         if (catalog_)
             dress.outfit = WowOutfitOf(*catalog_, worn, BarredOf(*at.body));
         return dress;
@@ -1351,9 +1362,7 @@ private:
     PlaybackController& playback_;
     DocumentLoader& loader_;
 
-    mutable std::weak_ptr<const io::M2ModelAdapter> askedOf_;
-    mutable bool bodyKnown_ = false;
-    mutable u32 bodyId_ = 0; ///< A ChrModel id; 0 for no character.
+    mutable std::weak_ptr<const io::M2ModelAdapter> nobody_; ///< The one last found to be no character.
     /// Whose the last frame was, to tell another tab by; never read through.
     const void* shown_ = nullptr;
     /// The creature's model a druid of ours has, whose spawns it dresses.

@@ -813,11 +813,11 @@ TEST_CASE("only an emitter whose rate or enabled track is keyed takes update 1's
 TEST_CASE("an emitter the writer cannot spell yet stays an M2 emitter", "[corn][writer]") {
     wem::M2ParticleEmitterPayload bone = PlaneEmitter();
     bone.emitterType = 4;
-    wem::M2ParticleEmitterPayload projected = PlaneEmitter();
-    projected.flags = Flag(PF::ProjectParticle);
+    wem::M2ParticleEmitterPayload three = PlaneEmitter();
+    three.flags = Flag(PF::MultiTexture);
     Doc doc;
     const u32 b = doc.AddEmitter("bone", bone);
-    const u32 t = doc.AddEmitter("projected", projected);
+    const u32 t = doc.AddEmitter("three", three);
     const u32 ok = doc.AddEmitter("plain", PlaneEmitter());
     const M2CornPlan plan = PlanM2CornEmitters(doc.document, Options());
     CHECK(plan.refused == 2u);
@@ -838,6 +838,59 @@ TEST_CASE("an emitter the writer cannot spell yet stays an M2 emitter", "[corn][
     const M2CornPlan plan2 = PlanM2CornEmitters(failed.document, Options());
     ApplyM2CornEmitters(failed.document, plan2, std::vector<std::optional<CornEffectUse>>(1));
     CHECK(failed.document.models[0].nodes.nodes[0].kind == wem::NodeKind::M2ParticleEmitter);
+}
+
+TEST_CASE("a projected particle is dropped at birth, unless it rides its emitter", "[corn][writer]") {
+    const auto codeOf = [](u32 flags) {
+        wem::M2ParticleEmitterPayload e = PlaneEmitter();
+        e.flags = flags | Flag(PF::ProjectParticle);
+        Doc doc;
+        doc.AddEmitter("ground", e);
+        const M2CornPlan plan = PlanM2CornEmitters(doc.document, Options());
+        CHECK(plan.refused == 0u);
+        return FileOf(OnlyBundle(plan), "code.cfx");
+    };
+    // An upright quad stands on the ground, by its first size: 30 units.
+    CHECK(codeOf(0).find("w_pos = wow.on_ground(w_bp, w_gh, 20.25, 0.25, 0.3);") != std::string::npos);
+    CHECK(codeOf(Flag(PF::XYQuad)).find("w_pos = wow.on_ground(w_bp, w_gh, 20.25, 0.25, 0.05);") != std::string::npos);
+    CHECK(codeOf(Flag(PF::WorldSpace)).find("scene.intersect") == std::string::npos);
+}
+
+TEST_CASE("a distortion particle draws with the game's distortion, once its bend map is baked", "[corn][writer]") {
+    wem::M2ParticleEmitterPayload e = PlaneEmitter();
+    e.flags = Flag(PF::Refraction) | Flag(PF::HeadStyle);
+    Doc doc;
+    const u32 haze = doc.AddEmitter("haze", e);
+    // Without one it is neither written nor called a PRE2: the export leaves it out.
+    const M2CornPlan none = PlanM2CornEmitters(doc.document, Options());
+    CHECK(none.nodes.empty());
+    CHECK(none.refused == 0u);
+
+    doc.document.models[0].nodes.nodes[haze].native.set("m2CornBend", std::bit_cast<u32>(0.5f));
+    const M2CornPlan plan = PlanM2CornEmitters(doc.document, Options());
+    CHECK(plan.refused == 0u);
+    const std::string renderers = FileOf(OnlyBundle(plan), "renderers.cfx");
+    CHECK(renderers.find("Distortion = true;") != std::string::npos);
+    CHECK(renderers.find("Distortion.DistortionMap = \"test_fx/texture0.dds\";") != std::string::npos);
+    CHECK(renderers.find("Transparent.Type = AlphaBlend;") != std::string::npos);
+    CHECK(renderers.find("Diffuse") == std::string::npos);
+    CHECK(FileOf(OnlyBundle(plan), "code.cfx").find("Color = wow.bend(w_bs, w_bz, 1.0);") != std::string::npos);
+}
+
+TEST_CASE("a multiplying particle draws black through the multiply map, once its texture is read",
+          "[corn][writer]") {
+    wem::M2ParticleEmitterPayload e = PlaneEmitter();
+    e.blend = 5;
+    Doc doc;
+    const u32 node = doc.AddEmitter("shade", e);
+    const std::string plain = FileOf(OnlyBundle(PlanM2CornEmitters(doc.document, Options())), "renderers.cfx");
+    CHECK(plain.find("AlphaRemap") == std::string::npos);
+    doc.document.models[0].nodes.nodes[node].native.set("m2CornDarkens", 1);
+    const M2CornPlan plan = PlanM2CornEmitters(doc.document, Options());
+    const std::string renderers = FileOf(OnlyBundle(plan), "renderers.cfx");
+    CHECK(renderers.find(std::string("AlphaRemap.AlphaMap = \"textures/") + CornGeneratedName(CornGeneratedTexture::Sc2MultiplyLut) +
+                         "\";") != std::string::npos);
+    CHECK(renderers.find("Transparent.Type = AlphaBlend;") != std::string::npos);
 }
 
 TEST_CASE("what the effect cannot carry is said, once, and only where it matters",

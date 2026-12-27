@@ -2,6 +2,7 @@
 #include "io/wow/chr_customization_table.h"
 #include "io/wow/client_table.h"
 #include "io/wow/creature_skin_table.h"
+#include "io/wow/old_body.h"
 
 #include "whiteout/flakes/content_provider.h"
 
@@ -47,7 +48,7 @@ constexpr u32 kChoName = 0, kChoOption = 2, kChoReq = 3, kChoVisReq = 4, kChoOrd
               kChoUiOrder = 6, kChoSwatch = 10;
 // ChrCustomizationElement
 constexpr u32 kElemChoice = 0, kElemRelated = 1, kElemGeoset = 2, kElemSkinned = 3,
-              kElemMaterial = 4, kElemDisplay = 7, kElemGeoModify = 8;
+              kElemMaterial = 4, kElemCondModel = 6, kElemDisplay = 7, kElemGeoModify = 8;
 // ChrCustomizationGeoset
 constexpr u32 kGeoType = 0, kGeoId = 1, kGeoWhenOff = 2;
 // ChrCustomizationSkinnedModel — same (type, id) spelling as the geoset table,
@@ -68,8 +69,7 @@ constexpr ClientTableRef kModifyTable{"dbfilesclient/chrcustitemgeomodify.db2", 
 constexpr u32 kModGroup = 0, kModFrom = 1, kModTo = 2;
 constexpr ClientTableRef kDisplayTable{"dbfilesclient/chrcustomizationdisplayinfo.db2", 3593032, 1};
 constexpr u32 kDisForm = 0, kDisCreature = 1;
-constexpr ClientTableRef kCreatureGeosetTable{"dbfilesclient/creaturedisplayinfogeosetdata.db2", 1720141, 1};
-constexpr u32 kCgsGroup = 0, kCgsValue = 1;
+constexpr ClientTableRef kCondModelTable{"dbfilesclient/chrcustomizationcondmodel.db2", 3460182, 0};
 // TextureFileData — the row id *is* the fileDataID.
 constexpr u32 kTfdUsage = 1, kTfdResources = 2;
 
@@ -343,10 +343,6 @@ bool ChrCustomizationTable::Load(IContentProvider& provider, ProgressMonitor* pr
             it->second.shownSlots = WornSlotBits(static_cast<u32>(row.getUInt(kRxmSlots)));
         }
     }
-    for (const auto& [id, info] : models_)
-        if (info.modelFileId != 0)
-            modelByFile_.emplace(info.modelFileId, id);
-
     // ---- Composites, layers and sections, per layout ------------------------
     std::unordered_map<u32, std::vector<CompositeTarget>> compositesByLayout;
     for (usize i = 0; i < materials->rowCount(); ++i) {
@@ -393,7 +389,7 @@ bool ChrCustomizationTable::Load(IContentProvider& provider, ProgressMonitor* pr
         sectionsByLayout[static_cast<u32>(row.getUInt(kSecLayout))].push_back(s);
     }
 
-    for (auto& [id, info] : models_) {
+    const auto layOut = [&](ChrModelInfo& info) {
         if (const auto it = compositesByLayout.find(info.layoutId); it != compositesByLayout.end())
             info.composites = it->second;
         if (const auto it = sectionsByLayout.find(info.layoutId); it != sectionsByLayout.end())
@@ -407,7 +403,9 @@ bool ChrCustomizationTable::Load(IContentProvider& provider, ProgressMonitor* pr
                           return a.layer < b.layer;
                       });
         }
-    }
+    };
+    for (auto& [id, info] : models_)
+        layOut(info);
 
     // ---- Options and their choices ------------------------------------------
     const std::unordered_map<u32, ChoiceRequirement> requirements = ReadRequirements(provider);
@@ -590,6 +588,14 @@ bool ChrCustomizationTable::Load(IContentProvider& provider, ProgressMonitor* pr
                 displayByRow.emplace(row.id(), DisplayRow{static_cast<u32>(row.getUInt(kDisForm)),
                                                           static_cast<u32>(row.getUInt(kDisCreature))});
 
+    std::unordered_map<u32, u32> bodyByRow; // ChrCustomizationCondModel → the `.m2`
+    if (const auto table = ReadClientTable(provider, kCondModelTable))
+        for (usize i = 0; i < table->rowCount(); ++i)
+            if (const db::Row row = table->row(i); !row.isEncrypted())
+                if (const auto it = fileByModelRow.find(static_cast<u32>(row.getUInt(0)));
+                    it != fileByModelRow.end())
+                    bodyByRow.emplace(row.id(), it->second);
+
     std::vector<std::pair<u32, ChoiceElement>> pairs;
     pairs.reserve(elements->rowCount());
     for (usize i = 0; i < elements->rowCount(); ++i) {
@@ -633,15 +639,20 @@ bool ChrCustomizationTable::Load(IContentProvider& provider, ProgressMonitor* pr
             e.displayId = it->second.creature;
             creatures_[e.displayId].modelFileId = fileByDisplay[e.displayId];
         }
-        // An element that resolved none of the five is one this renderer does
+        if (const auto it = bodyByRow.find(static_cast<u32>(row.getUInt(kElemCondModel))); it != bodyByRow.end())
+            e.bodyFileId = it->second;
+        // An element that resolved none of the six is one this renderer does
         // not act on — a bone set, a voice, an anim kit. Dropping it keeps the
         // runs below to the elements that matter.
         if (e.geoset >= 0 || e.materialResourcesId != 0 || e.skinnedModelFileId != 0 ||
-            e.modifyGroup >= 0 || e.displayId != 0)
+            e.modifyGroup >= 0 || e.displayId != 0 || e.bodyFileId != 0)
             pairs.emplace_back(static_cast<u32>(row.getUInt(kElemChoice)), e);
     }
-    std::stable_sort(pairs.begin(), pairs.end(),
-                     [](const auto& a, const auto& b) { return a.first < b.first; });
+    using ElementsByChoice = std::vector<std::pair<u32, ChoiceElement>>;
+    const auto sortByChoice = [](ElementsByChoice& of) {
+        std::stable_sort(of.begin(), of.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+    };
+    sortByChoice(pairs);
     for (const auto& [choice, e] : pairs) {
         if (e.displayId == 0)
             continue;
@@ -653,15 +664,39 @@ bool ChrCustomizationTable::Load(IContentProvider& provider, ProgressMonitor* pr
         }
     }
     ReadCreatures(provider, *displays, *modelData);
-    elements_.reserve(pairs.size());
-    for (usize i = 0; i < pairs.size();) {
-        const u32 choice = pairs[i].first;
-        const u32 begin = static_cast<u32>(elements_.size());
-        u32 count = 0;
-        for (; i < pairs.size() && pairs[i].first == choice; ++i, ++count)
-            elements_.push_back(pairs[i].second);
-        elementsByChoice_.emplace(choice, Range{begin, count});
-    }
+
+    // Two bodies may have one file, so in an order that always gives the same:
+    // a race's before one no race has, the lower id first, and a body's own
+    // file before what one of its choices swaps it for.
+    std::vector<const ChrModelInfo*> bodies;
+    for (const auto& [id, info] : models_)
+        bodies.push_back(&info);
+    std::sort(bodies.begin(), bodies.end(), [](const ChrModelInfo* a, const ChrModelInfo* b) {
+        return std::pair(a->raceId == 0, a->id) < std::pair(b->raceId == 0, b->id);
+    });
+    for (const ChrModelInfo* body : bodies)
+        if (body->modelFileId != 0)
+            modelByFile_.emplace(body->modelFileId, body->id);
+    std::vector<std::pair<u32, u32>> others; // (body, its other file)
+    for (const auto& [choice, e] : pairs)
+        if (const auto option = optionOfChoice.find(choice); e.bodyFileId != 0 && option != optionOfChoice.end())
+            others.emplace_back(optionOwner.at(option->second).first, e.bodyFileId);
+    std::sort(others.begin(), others.end());
+    for (const auto& [body, file] : others)
+        modelByFile_.emplace(file, body);
+
+    const auto addElements = [this](const ElementsByChoice& of) {
+        elements_.reserve(elements_.size() + of.size());
+        for (usize i = 0; i < of.size();) {
+            const u32 choice = of[i].first;
+            const u32 begin = static_cast<u32>(elements_.size());
+            u32 count = 0;
+            for (; i < of.size() && of[i].first == choice; ++i, ++count)
+                elements_.push_back(of[i].second);
+            elementsByChoice_.emplace(choice, Range{begin, count});
+        }
+    };
+    addElements(pairs);
 
     // ---- MaterialResources → the `.blp` ------------------------------------
     //
@@ -684,6 +719,15 @@ bool ChrCustomizationTable::Load(IContentProvider& provider, ProgressMonitor* pr
             continue;
         if (const u32 resources = static_cast<u32>(row.getUInt(kTfdResources)); resources != 0)
             textureByResources_.try_emplace(resources, row.id());
+    }
+
+    for (OldBody& old :
+         ReadOldBodies(provider, *this, [&](u32 file) { return texFiles->findById(file).has_value(); })) {
+        layOut(old.info);
+        sortByChoice(old.elements);
+        addElements(old.elements);
+        modelByFile_.emplace(old.info.modelFileId, old.info.id);
+        models_.emplace(old.info.id, std::move(old.info));
     }
 
     loaded_ = true;
@@ -717,15 +761,12 @@ void ChrCustomizationTable::ReadCreatures(IContentProvider& provider, const db::
             for (const u32 display : it->second)
                 creatures_[display].picksGeosets = row.getUInt(kCmdGeosets) != 0;
     }
-    if (const auto table = creatures_.empty() ? std::nullopt : ReadClientTable(provider, kCreatureGeosetTable))
-        for (usize i = 0; i < table->rowCount(); ++i) {
-            const db::Row row = table->row(i);
-            const auto display = row.isEncrypted() ? std::nullopt : row.relationId();
-            const auto it = display ? creatures_.find(*display) : creatures_.end();
-            if (it != creatures_.end())
-                it->second.geosets.push_back(static_cast<u16>((row.getUInt(kCgsGroup) + 1) * 100 +
-                                                              row.getUInt(kCgsValue)));
-        }
+    if (!creatures_.empty() && !ReadDisplayGeosets(provider, [&](u32 display) {
+            const auto it = creatures_.find(display);
+            return it != creatures_.end() ? &it->second.geosets : nullptr;
+        }))
+        for (auto& [display, look] : creatures_)
+            look.picksGeosets = false;
 }
 
 } // namespace whiteout::flakes::io::wow

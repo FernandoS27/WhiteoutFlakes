@@ -1,5 +1,6 @@
 #include "sc2_corn_sheet.h"
 
+#include "corn_bend_map.h"
 #include "sc2_sheet_layer.h"
 #include "texture_bakes.h"
 
@@ -323,11 +324,7 @@ SplitSheets FinishSheets(Shades& px, u32 width, u32 height, Sc2CornSheet& s, boo
 // in halves of the projection; Warcraft III keeps it in eight bits, 0.01375 of
 // the screen at most, and lets it fall with the root of the distance instead
 // (`sqrt(1000 / z)`). They are matched at Warcraft III's default camera.
-constexpr f32 kCameraFar = 1650.0f;
-constexpr f32 kCameraTilt = 0.559f; ///< The cosine of its 56 degrees down.
-constexpr f32 kPullOfStrength = 0.1f * 0.5f * 2.38f / (kCameraFar / 100.0f) / 0.01375f;
-/// The same shift is a smaller part of the screen across it than down it.
-constexpr f32 kPullAcross = 9.0f / 16.0f;
+constexpr f32 kPullOfStrength = 0.1f * 0.5f * 2.38f / (kDefaultCameraFar / 100.0f) / kBendOfScreen;
 /// How much of its shifts a map has in common past which they have a shape.
 constexpr f32 kPullShape = 0.2f;
 
@@ -339,7 +336,7 @@ tx::Texture FinishPull(const Shades& px, u32 width, u32 height, const Sc2SheetPl
     s.distorts = true;
     s.alphaInColour = true;
     s.transparentType = "AlphaBlend";
-    const f32 tilt = plan.sky * kCameraTilt;
+    const f32 tilt = plan.sky * kDefaultCameraTilt;
     const f32 lies = std::sqrt(1.0f - tilt * tilt);
     const u32 cw = width / s.columns;
     const u32 ch = height / s.rows;
@@ -357,10 +354,10 @@ tx::Texture FinishPull(const Shades& px, u32 width, u32 height, const Sc2SheetPl
             nx = -std::exchange(ny, -nx);
         const f32 reach = plan.strength * kPullOfStrength * px.alpha[i];
         const f32 v[2] = {nx * reach, (ny * lies + nz * tilt) * reach};
-        const f32 length = std::hypot(v[0] * kPullAcross, v[1]);
-        const f32 held = length <= 0.5f ? length : 1.0f - 0.5f * std::exp(1.0f - 2.0f * length);
+        const f32 length = std::hypot(v[0] * kBendAcross, v[1]);
+        const f32 held = HeldBend(length);
         const f32 keep = length > 0.0f ? held / length : 0.0f;
-        pull[i] = {v[0] * kPullAcross * keep, v[1] * keep};
+        pull[i] = {v[0] * kBendAcross * keep, v[1] * keep};
         peak = std::max({peak, std::fabs(pull[i].x), std::fabs(pull[i].y)});
         whole += length;
         lost += length - held;
@@ -373,7 +370,7 @@ tx::Texture FinishPull(const Shades& px, u32 width, u32 height, const Sc2SheetPl
                 shape[a][b] += v[a] * r[b] / far;
         }
     }
-    if (peak < 1.0f / 255.0f) {
+    if (peak < kLeastBend) {
         s.refusal = "it bends the scene by nothing";
         return {};
     }
@@ -385,16 +382,12 @@ tx::Texture FinishPull(const Shades& px, u32 width, u32 height, const Sc2SheetPl
     if (lost > 0.1f * whole)
         s.notes.push_back("its distortion is stronger than Warcraft III's gets; it is held to that");
     s.notes.push_back("it bends the scene behind it, which Warcraft III does in HD alone");
-    s.gain = peak * std::sqrt(kCameraFar / 1000.0f);
+    s.gain = peak * std::sqrt(kDefaultCameraFar / 1000.0f);
     tx::Texture sheet = tx::Texture::create2D(tx::PixelFormat::RGBA8, width, height, 1);
     const std::span<u8> out = sheet.data();
-    // The game takes 128 for none.
-    const auto byte = [&](f32 x) {
-        return static_cast<u8>(std::lround(std::clamp(128.0f + 127.5f * x / peak, 0.0f, 255.0f)));
-    };
     for (std::size_t i = 0; i < pull.size(); ++i) {
-        out[i * 4] = byte(pull[i].x);
-        out[i * 4 + 1] = byte(pull[i].y);
+        out[i * 4] = BendByte(pull[i].x, peak);
+        out[i * 4 + 1] = BendByte(pull[i].y, peak);
         out[i * 4 + 2] = out[i * 4 + 3] = 255;
     }
     sheet.setSrgb(false);

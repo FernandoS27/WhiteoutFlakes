@@ -261,12 +261,27 @@ void Emitter2::FinishBirth(Particle2& p) {
         p.position.y += wow_.motion.spawnOffset.y;
         p.position.z += wow_.motion.spawnOffset.z;
     }
+    if (desc_->projectToGround)
+        ProjectToGround(p);
     if (behavior_.inheritEmitterVelocity) {
         const f32 scale = CRandom::reals_(randSeed_) * desc_->inheritVelocityScale + 1.0f;
         p.velocity.x += wow_.motion.emitterVelocity.x * scale;
         p.velocity.y += wow_.motion.emitterVelocity.y * scale;
         p.velocity.z += wow_.motion.emitterVelocity.z * scale;
     }
+}
+
+void Emitter2::ProjectToGround(Particle2& p) const {
+    // 12.1's `CreateParticle` 0x141962630: one ray from the particle straight
+    // down (`sub_141A6C910`), and a miss leaves it where it was born.
+    constexpr f32 kReach = 20.0f;
+    constexpr f32 kFlatLift = 0.05f;
+    f32 ground = 0.0f;
+    if (!surface_.groundQuery ||
+        !surface_.groundQuery(p.position, 0.0f, kReach * placement_.unitScale, ground))
+        return;
+    const Vector2f half = desc_->curves.size.Evaluate(0.0f);
+    p.position.z = ground + (desc_->xyQuads ? kFlatLift : std::max(half.x, half.y)) * placement_.unitScale;
 }
 
 void Emitter2::BirthOne(f32 elapsed) {

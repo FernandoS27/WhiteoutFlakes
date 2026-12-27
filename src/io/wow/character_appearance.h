@@ -76,6 +76,14 @@ std::vector<u32> WornChoices(const ChrModelInfo& model, std::vector<u32> shown, 
 /// it is the body's own model.
 const CreatureLook* CreatureLookOf(const ChrCustomizationTable& tables, std::span<const u32> shown);
 
+/// The `.m2` the body @p model has with the choices @p shown.
+u32 BodyFileOf(const ChrCustomizationTable& tables, const ChrModelInfo& model, std::span<const u32> shown);
+
+/// @p made as the `.m2` @p file has it, one of @p model's: a hunched body is
+/// hunched whatever was chosen, and an upright one upright.
+std::vector<u32> ChoicesOnFile(const ChrCustomizationTable& tables, const ChrModelInfo& model,
+                               std::span<const u32> made, u32 file);
+
 /// What the choices @p shown do, geosets before materials before second models.
 ///
 /// An element carrying `relatedChoiceId` applies only when that other choice is

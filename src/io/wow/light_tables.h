@@ -9,6 +9,9 @@
 // over the day. Layouts from the client's metas (Light 0x143BC7190, LightParams
 // 0x143BC75F0, LightData 0x143BC79C0, SSAOSettings 0x143BC42D0). Only what the
 // model light, its fog and the AO read is kept. See M2_FLAGS_RE.md §5.1e, §5.1f.
+//
+// The field numbers here are 12.1.0's. 12.1.7 moved those of LightData, of Map
+// and of AreaTable; the reader takes either.
 // ============================================================================
 
 #include "whiteout/flakes/types.h"

@@ -21,6 +21,7 @@ constexpr ClientTableRef kLookTable{"dbfilesclient/itemappearance.db2", 982462, 
 constexpr ClientTableRef kWearerTable{"dbfilesclient/itemmodifiedappearance.db2", 982457, 6};
 constexpr ClientTableRef kExtraTable{"dbfilesclient/itemmodifiedappearanceextra.db2", 1278399, 4};
 constexpr ClientTableRef kItemTable{"dbfilesclient/item.db2", 841626, 6};
+constexpr u32 kItemFields = 16; ///< Since 12.1.7, which put one before the icon.
 constexpr ClientTableRef kSparseTable{"dbfilesclient/itemsparse.db2", 1572924, 66};
 constexpr u32 kIsName = 4, kIsExpansion = 5, kIsDescription = 35, kIsClasses = 51, kIsQuality = 66;
 constexpr ClientTableRef kDescriptionTable{"dbfilesclient/itemnamedescription.db2", 1332559, 1};
@@ -30,6 +31,7 @@ constexpr ClientTableRef kSetGroupTable{"dbfilesclient/transmogsetgroup.db2", 15
 constexpr ClientTableRef kSetItemTable{"dbfilesclient/transmogsetitem.db2", 1376212, 2};
 constexpr ClientTableRef kIllusionTable{"dbfilesclient/transmogillusion.db2", 3580450, 4};
 constexpr ClientTableRef kEnchantmentTable{"dbfilesclient/spellitemenchantment.db2", 1362771, 12};
+constexpr u32 kEnchantmentFields = 24; ///< Since 12.1.7, in another order.
 constexpr ClientTableRef kDropTable{"dbfilesclient/journalencounteritem.db2", 1344467, 2};
 constexpr ClientTableRef kEncounterTable{"dbfilesclient/journalencounter.db2", 1240336, 4};
 constexpr ClientTableRef kInstanceTable{"dbfilesclient/journalinstance.db2", 1237438, 0};
@@ -179,6 +181,7 @@ bool ItemCatalogue::Load(IContentProvider& provider, ProgressMonitor* progress) 
         wearers.push_back(w);
     });
     std::vector<u32> itemIcon(items.size());
+    const u32 iconField = itemRows->fields().size() >= kItemFields ? 7 : 6;
     EachRow(*itemRows, [&](const db::Row& row) {
         const auto it = itemAt.find(row.id());
         if (it == itemAt.end())
@@ -188,7 +191,7 @@ bool ItemCatalogue::Load(IContentProvider& provider, ProgressMonitor* progress) 
         item.subclass = static_cast<u8>(U(row, 1));
         item.inventoryType = static_cast<u8>(U(row, 3));
         item.sheathe = static_cast<u8>(U(row, 4));
-        itemIcon[it->second] = U(row, 6);
+        itemIcon[it->second] = U(row, iconField);
     });
     // A look without an icon of its own has its item's.
     for (const LookWearer& w : wearers)
@@ -293,13 +296,15 @@ bool ItemCatalogue::Load(IContentProvider& provider, ProgressMonitor* progress) 
             e.flags = U(row, 4);
             enchants.push_back(std::move(e));
         });
-    if (const auto table = read(kEnchantmentTable))
+    if (const auto table = read(kEnchantmentTable)) {
+        const bool moved = table->fields().size() >= kEnchantmentFields;
         for (EnchantLook& e : enchants)
             if (const auto row = table->findById(e.enchantment); row && !row->isEncrypted()) {
                 e.name = std::string(row->getString(0));
-                e.icon = U(*row, 6);
-                e.visual = U(*row, 12);
+                e.icon = U(*row, moved ? 16 : 6);
+                e.visual = U(*row, moved ? 22 : 12);
             }
+    }
 
     // ---- Who drops what ----------------------------------------------------------
     if (const auto encounterRows = read(kEncounterTable)) {

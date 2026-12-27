@@ -1912,6 +1912,7 @@ if(WDX_ENABLE_M2)
         src/io/wow/item_appearance_table.cpp
         src/io/wow/item_catalogue.cpp
         src/io/wow/light_tables.cpp
+        src/io/wow/old_body.cpp
         src/io/wow/particle_color_table.cpp
         src/io/wow/wind_settings_table.cpp
         src/io/wow/wmo_model_adapter.cpp
@@ -2599,7 +2600,12 @@ add_library(WhiteoutFlakesConvert STATIC
     tools/editor/export/attachment_points.cpp
     tools/editor/export/card_atlas.cpp
     tools/editor/export/effect_card_bake.cpp
+    tools/editor/export/multitex_layers.cpp
     tools/editor/export/multitex_particle_bake.cpp
+    # World of Warcraft's distortion particles, as the map PopcornFX bends the scene by.
+    tools/editor/export/corn_bend_map.cpp
+    tools/editor/export/refraction_particle_bake.cpp
+    tools/editor/export/restated_particle_bake.cpp
     tools/editor/export/premultiplied_bake.cpp
     tools/editor/export/ground_decal.cpp
     tools/editor/export/ribbon_bake.cpp

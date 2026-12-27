@@ -1011,6 +1011,10 @@ target_link_libraries(print_paint_test PRIVATE WhiteoutFlakesConvert)
 # vertex colour and the crossing's runs on the frames. Hand-built maps, G0.
 wdx_add_test(multitex_particle_bake_test multitex_particle_bake_test.cpp)
 target_link_libraries(multitex_particle_bake_test PRIVATE WhiteoutFlakesConvert)
+# WoW's distortion particles as the map a PopcornFX distortion bends by: its way,
+# its size against the client's, its turned variants. Hand-built maps, G0.
+wdx_add_test(refraction_particle_bake_test refraction_particle_bake_test.cpp)
+target_link_libraries(refraction_particle_bake_test PRIVATE WhiteoutFlakesConvert)
 # WoW's ribbons as the picture RIBB plays: the three-texture product, the
 # premultiplied blend, a life under a quarter second. Hand-built maps, G0.
 wdx_add_test(ribbon_bake_test ribbon_bake_test.cpp)
@@ -1167,10 +1171,10 @@ target_include_directories(viewer_convert_test PRIVATE
                            "${WhiteoutFlakes_SOURCE_DIR}/tools/editor"
                            "${WhiteoutFlakes_SOURCE_DIR}/tools/common")
 set(WDX_CONVERT_HEADERS
-    archive_commit.h baked_texture.h cfx_program.h cfx_text.h color_math.h corn_effect_build.h corn_lanes.h
+    archive_commit.h baked_texture.h cfx_program.h cfx_text.h color_math.h corn_bend_map.h corn_effect_build.h corn_lanes.h
     export_common.h export_options.h
     export_text.h export_texture_set.h gltf_export.h interchange_export.h fbx_export.h obj_export.h lod_simplify.h m2_corn_emitters.h
-    m2_corn_lanes.h m2_corn_writer.h m3_export.h mdx_export.h sc2_corn_build.h sc2_corn_lanes.h
+    m2_corn_lanes.h m2_corn_writer.h m3_export.h mdx_export.h multitex_layers.h refraction_particle_bake.h restated_particle_bake.h sc2_corn_build.h sc2_corn_lanes.h
     sc2_corn_gains.h sc2_corn_reads.h sc2_corn_sheet.h sc2_corn_writer.h sc2_passes.h sc2_pbr_export.h
     sc2_corn_surface.h sc2_ribbon_writer.h sc2_sheet_layer.h
     texture_codec.h texture_io.h wc3_attachment_names.h wc3_to_sc2_export.h)

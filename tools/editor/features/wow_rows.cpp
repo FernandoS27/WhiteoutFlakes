@@ -308,6 +308,8 @@ WowBodyOf WowRaceOfBody(const wow::CharacterRoster& roster, const wow::ChrCustom
             const u32 id = second ? race.otherForm : race.id;
             if (!race.playable || id == 0)
                 continue;
+            if (body.old && body.raceId == id)
+                return {&race, second};
             for (const u32 sex : {0u, 1u})
                 if (const wow::ChrModelInfo* model = tables.ModelForRace(id, sex); model && model->id == body.id)
                     return {&race, second};

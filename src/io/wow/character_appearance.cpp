@@ -101,6 +101,37 @@ const CreatureLook* CreatureLookOf(const ChrCustomizationTable& tables, std::spa
     return nullptr;
 }
 
+u32 BodyFileOf(const ChrCustomizationTable& tables, const ChrModelInfo& model, std::span<const u32> shown) {
+    for (const u32 choice : shown)
+        for (const ChoiceElement& e : tables.Elements(choice))
+            if (e.bodyFileId != 0)
+                return e.bodyFileId;
+    return model.modelFileId;
+}
+
+std::vector<u32> ChoicesOnFile(const ChrCustomizationTable& tables, const ChrModelInfo& model,
+                               std::span<const u32> made, u32 file) {
+    std::vector<u32> out(made.begin(), made.end());
+    for (const CustomizationOption& option : model.options) {
+        const std::vector<CustomizationChoice>& choices = option.choices;
+        const auto fits = [&](const CustomizationChoice& c) {
+            return BodyFileOf(tables, model, std::span(&c.id, 1)) == file;
+        };
+        const auto fit = std::find_if(choices.begin(), choices.end(), fits);
+        if (fit == choices.end() || std::all_of(choices.begin(), choices.end(), fits))
+            continue;
+        bool said = fit == choices.begin(); // The first shows unasked.
+        for (const CustomizationChoice& c : choices)
+            if (!fits(c))
+                std::erase(out, c.id);
+            else
+                said = said || Holds(out, c.id);
+        if (!said)
+            out.push_back(fit->id);
+    }
+    return out;
+}
+
 std::vector<const ChoiceElement*> ChosenElements(const ChrCustomizationTable& tables,
                                                  std::span<const u32> shown) {
     /// What an element is, and what it fills; the last kind fills nothing.
@@ -108,7 +139,7 @@ std::vector<const ChoiceElement*> ChosenElements(const ChrCustomizationTable& ta
     const auto fills = [](const ChoiceElement& e) {
         if (e.geoset >= 0)
             return std::pair(0, static_cast<u32>(e.geoset) / 100);
-        if (e.materialResourcesId != 0)
+        if (e.materialResourcesId != 0 || e.textureFileId != 0)
             return std::pair(1, e.materialTarget);
         if (e.skinnedGeoset >= 0)
             return std::pair(2, static_cast<u32>(e.skinnedGeoset) / 100);
@@ -145,7 +176,9 @@ std::vector<CompositePaste> PastesOf(const ChrCustomizationTable& tables, const 
                                      std::span<const ChoiceElement* const> chosen) {
     std::vector<CompositePaste> out;
     for (const ChoiceElement* e : chosen) {
-        const u32 file = e->materialResourcesId != 0 ? tables.TextureFileFor(e->materialResourcesId) : 0;
+        const u32 file = e->textureFileId != 0         ? e->textureFileId
+                         : e->materialResourcesId != 0 ? tables.TextureFileFor(e->materialResourcesId)
+                                                       : 0;
         if (file == 0)
             continue;
         for (const CompositeLayer& layer : model.layers)

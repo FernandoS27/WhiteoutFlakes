@@ -269,6 +269,9 @@ public:
     const std::vector<u16>* VisibleGeosets() const noexcept {
         return hasVisibleSet_ ? &visibleSections_ : nullptr;
     }
+    /// Whether particle emitter @p emitter plays under that set: one tied to a
+    /// geoset (PGD1) is switched with it (`sub_1418BED50`).
+    bool EmitterVisible(usize emitter) const;
 
     /// @brief Close the right or the left hand, whatever the body plays.
     ///

@@ -21,23 +21,29 @@ struct TableFile {
     const char* path;
     u32 fileId;
     u32 fields;
+    u32 before = 0; ///< How many it had in 12.1.0, for one that 12.1.7 changed.
 };
 constexpr TableFile kLight{"dbfilesclient/light.db2", 1375579, 5};
-constexpr TableFile kLightParams{"dbfilesclient/lightparams.db2", 1334669, 32};
-constexpr TableFile kLightData{"dbfilesclient/lightdata.db2", 1375580, 47};
+constexpr TableFile kLightParams{"dbfilesclient/lightparams.db2", 1334669, 39, 32};
+constexpr TableFile kLightData{"dbfilesclient/lightdata.db2", 1375580, 63, 47};
 constexpr TableFile kSsaoSettings{"dbfilesclient/ssaosettings.db2", 2056369, 8};
 constexpr TableFile kZoneLight{"dbfilesclient/zonelight.db2", 1310253, 8};
 constexpr TableFile kZoneLightPoint{"dbfilesclient/zonelightpoint.db2", 1310256, 2};
-constexpr TableFile kMap{"dbfilesclient/map.db2", 1349477, 25};
+constexpr TableFile kMap{"dbfilesclient/map.db2", 1349477, 26, 25};
 constexpr TableFile kLiquidType{"dbfilesclient/liquidtype.db2", 1371380, 21};
 constexpr TableFile kLiquidMaterial{"dbfilesclient/liquidmaterial.db2", 1132538, 2};
 constexpr TableFile kLiquidTypeXTexture{"dbfilesclient/liquidtypextexture.db2", 2261065, 3};
-constexpr TableFile kAreaTable{"dbfilesclient/areatable.db2", 1353545, 23};
+constexpr TableFile kAreaTable{"dbfilesclient/areatable.db2", 1353545, 24, 23};
 constexpr TableFile kWorldShadow{"dbfilesclient/worldshadow.db2", 4680120, 4};
 constexpr TableFile kLightWorldShadow{"dbfilesclient/lightworldshadow.db2", 4680119, 2};
 constexpr TableFile kGroundEffectDoodad{"dbfilesclient/groundeffectdoodad.db2", 1308057, 9};
 constexpr TableFile kColorGradingRamp{"dbfilesclient/terraincolorgradingramp.db2", 3501705, 4};
 constexpr TableFile kWmoMaxScale{"dbfilesclient/wmomaxscale.db2", 7836461, 1};
+
+/// @p table is as 12.1.0 had it.
+bool IsBefore(const db::Table& table, const TableFile& file) {
+    return file.before != 0 && table.fields().size() == file.before;
+}
 
 std::optional<db::Table> Open(IContentProvider& provider, const TableFile& file) {
     auto bytes = provider.ReadFile(file.path);
@@ -51,7 +57,7 @@ std::optional<db::Table> Open(IContentProvider& provider, const TableFile& file)
     }
     db::Parser parser;
     std::optional<db::Table> table = parser.parse(std::move(*bytes));
-    if (!table || table->fields().size() != file.fields) {
+    if (!table || (table->fields().size() != file.fields && !IsBefore(*table, file))) {
         std::fprintf(stderr, "[wow] light: '%s' has an unexpected layout\n", file.path);
         return std::nullopt;
     }
@@ -182,13 +188,14 @@ bool LightTables::Load(IContentProvider& provider) {
     groupedZoneMaps_.clear();
     singleUnderwaterFogMaps_.clear();
     if (std::optional<db::Table> maps = Open(provider, kMap)) {
+        const u32 flags = IsBefore(*maps, kMap) ? 24 : 25;
         for (usize i = 0; i < maps->rowCount(); ++i) {
             const db::Row row = maps->row(i);
             if (row.isEncrypted())
                 continue;
-            if ((row.getUInt(24, 1) & (1u << 27)) == 0)
+            if ((row.getUInt(flags, 1) & (1u << 27)) == 0)
                 groupedZoneMaps_.insert(static_cast<i32>(row.id()));
-            if ((row.getUInt(24, 2) & 0x2u) != 0)
+            if ((row.getUInt(flags, 2) & 0x2u) != 0)
                 singleUnderwaterFogMaps_.insert(static_cast<i32>(row.id()));
         }
     }
@@ -327,6 +334,8 @@ bool LightTables::Load(IContentProvider& provider) {
 
     areas_.clear();
     if (std::optional<db::Table> areas = Open(provider, kAreaTable)) {
+        const u32 multiplier = IsBefore(*areas, kAreaTable) ? 14 : 15;
+        const u32 flags = IsBefore(*areas, kAreaTable) ? 21 : 22;
         for (usize i = 0; i < areas->rowCount(); ++i) {
             const db::Row row = areas->row(i);
             if (row.isEncrypted())
@@ -334,50 +343,54 @@ bool LightTables::Load(IContentProvider& provider) {
             AreaRow r;
             r.id = row.id();
             r.parentAreaId = static_cast<u16>(row.getUInt(3));
-            r.ambientMultiplier = row.getFloat(14);
-            r.flags = static_cast<u32>(row.getUInt(21, 0));
+            r.ambientMultiplier = row.getFloat(multiplier);
+            r.flags = static_cast<u32>(row.getUInt(flags, 0));
             areas_.emplace(r.id, r);
         }
     }
 
     keys_.clear();
+    // 12.1.7 put the row's id before these, and 15 fields with one value in nearly
+    // every row, which nothing here reads, before the three curves.
+    const u32 f = IsBefore(*data, kLightData) ? 0 : 1;
+    const u32 curves = IsBefore(*data, kLightData) ? 44 : 60;
     for (usize i = 0; i < data->rowCount(); ++i) {
         const db::Row row = data->row(i);
         if (row.isEncrypted())
             continue;
         LightDataRow r;
         r.id = row.id();
-        r.paramsId = static_cast<u16>(row.getUInt(0));
-        r.time = static_cast<u16>(row.getUInt(1));
-        r.direct = Color(row, 2);
-        r.ambient = Color(row, 3);
-        r.skyFog = Color(row, 9);
-        r.sun = Color(row, 10);
-        r.fogEnd = row.getFloat(20);
-        r.fogScaler = row.getFloat(21);
-        r.fogDensity = row.getFloat(22);
-        r.fogHeight = row.getFloat(23);
-        r.fogHeightScaler = row.getFloat(24);
-        r.fogHeightDensity = row.getFloat(25);
-        r.fogZScalar = row.getFloat(26);
-        r.mainFogStartDist = row.getFloat(27);
-        r.mainFogEndDist = row.getFloat(28);
-        r.sunFogAngle = row.getFloat(29);
-        r.horizon = Color(row, 33);
-        r.ground = Color(row, 34);
+        r.paramsId = static_cast<u16>(row.getUInt(f + 0));
+        r.time = static_cast<u16>(row.getUInt(f + 1));
+        r.direct = Color(row, f + 2);
+        r.ambient = Color(row, f + 3);
+        r.skyFog = Color(row, f + 9);
+        r.sun = Color(row, f + 10);
+        r.fogEnd = row.getFloat(f + 20);
+        r.fogScaler = row.getFloat(f + 21);
+        r.fogDensity = row.getFloat(f + 22);
+        r.fogHeight = row.getFloat(f + 23);
+        r.fogHeightScaler = row.getFloat(f + 24);
+        r.fogHeightDensity = row.getFloat(f + 25);
+        r.fogZScalar = row.getFloat(f + 26);
+        r.mainFogStartDist = row.getFloat(f + 27);
+        r.mainFogEndDist = row.getFloat(f + 28);
+        r.sunFogAngle = row.getFloat(f + 29);
+        r.horizon = Color(row, f + 33);
+        r.ground = Color(row, f + 34);
         for (u32 k = 0; k < 4; ++k)
-            r.water[k] = Color(row, 15 + k);
-        r.endFogColor = Color(row, 35);
-        r.endFogColorDistance = row.getFloat(36);
-        r.fogStartOffset = row.getFloat(37);
-        r.sunFogColor = Color(row, 38);
-        r.sunFogStrength = row.getFloat(39);
-        r.fogHeightColor = Color(row, 40);
-        r.endFogHeightColor = Color(row, 41);
-        r.field43 = row.getFloat(43);
-        r.fogHeightCoefficients = Vec4(row, 44);
-        r.mainFogCoefficients = Vec4(row, 45);
-        r.heightDensityFogCoefficients = Vec4(row, 46);
+            r.water[k] = Color(row, f + 15 + k);
+        r.endFogColor = Color(row, f + 35);
+        r.endFogColorDistance = row.getFloat(f + 36);
+        r.fogStartOffset = row.getFloat(f + 37);
+        r.sunFogColor = Color(row, f + 38);
+        r.sunFogStrength = row.getFloat(f + 39);
+        r.fogHeightColor = Color(row, f + 40);
+        r.endFogHeightColor = Color(row, f + 41);
+        r.field43 = row.getFloat(f + 43);
+        r.fogHeightCoefficients = Vec4(row, curves);
+        r.mainFogCoefficients = Vec4(row, curves + 1);
+        r.heightDensityFogCoefficients = Vec4(row, curves + 2);
         keys_.push_back(r);
     }
     // The parent index orders a params id's keys by time (`LightData` meta +0x98);

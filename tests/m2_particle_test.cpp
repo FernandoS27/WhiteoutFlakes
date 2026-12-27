@@ -119,6 +119,14 @@ TEST_CASE("an m2 config translates into a usable emitter desc", "[m2][particle]"
     CHECK(desc->curves.alpha.Evaluate(1.0f) == Approx(0.0f));
 }
 
+TEST_CASE("only a particle placed in the world is dropped onto the ground", "[m2][particle]") {
+    M2ParticleEmitterConfig cfg;
+    cfg.projectToGround = true;
+    CHECK(DescFromM2Config(cfg, false)->projectToGround);
+    cfg.modelSpace = true;
+    CHECK_FALSE(DescFromM2Config(cfg, false)->projectToGround);
+}
+
 TEST_CASE("an m2 particle blends by the M2 material table", "[m2][particle]") {
     // A particle's blendingType reaches `s_gxBlend` as a geoset's blend does:
     // 3 is One/One and 7 (BlendAdd, 13,730 shipped emitters) premultiplied.

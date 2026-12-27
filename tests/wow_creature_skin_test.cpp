@@ -33,6 +33,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <filesystem>
+#include <set>
 #include <string>
 #include <unordered_map>
 
@@ -606,6 +607,33 @@ TEST_CASE("the creature tables load from a bare CASC root", "[m2][wow][db2]") {
     // satisfy a bare `Loaded()` and still leave every creature white.
     CHECK(table.ModelCount() > 1000);
     CHECK(table.DisplayCount() > table.ModelCount());
+}
+
+TEST_CASE("a creature's displays pick their geosets", "[m2][wow][db2]") {
+    io::FileContentProvider provider;
+    provider.SetGame(whiteout::flakes::ProductId::Wow);
+    if (provider.GamePath(whiteout::flakes::ProductId::Wow).empty() || !provider.HasCasc())
+        SKIP("no World of Warcraft CASC install found");
+    io::wow::CreatureSkinTable table;
+    REQUIRE(table.Load(provider));
+
+    // hozumonkey, deepjinyucaster, deepjinyumelee, tb_ogre, mantid, mogu,
+    // vampire_male and vampire_female.
+    for (const whiteout::u32 file : {536927u, 2617507u, 2617509u, 6211933u, 605482u, 576676u, 2834279u, 3049899u}) {
+        INFO("model " << file);
+        std::set<std::vector<whiteout::u16>> cuts;
+        for (const io::wow::MonsterSkin& skin : table.ForModel(file)) {
+            REQUIRE(skin.geosets);
+            CHECK(std::is_sorted(skin.geosets->begin(), skin.geosets->end()));
+            cuts.insert(*skin.geosets);
+        }
+        CHECK(cuts.size() > 1);
+    }
+    // A bear's record leaves its displays no choice, so it draws whole.
+    constexpr whiteout::u32 kBear = 123040;
+    REQUIRE_FALSE(table.ForModel(kBear).empty());
+    for (const io::wow::MonsterSkin& skin : table.ForModel(kBear))
+        CHECK_FALSE(skin.geosets);
 }
 
 TEST_CASE("a creature skins itself from a bare CASC root", "[m2][wow][db2]") {

@@ -123,8 +123,8 @@ struct M2CornBundleText {
 };
 
 /// Why this emitter cannot be written as CORN yet (it crosses to PRE2), or
-/// empty when it can.
-std::string M2CornRefusal(const ::whiteout::models::wem::M2ParticleEmitterPayload& emitter);
+/// empty when it can. @p bends: `BakeDistortionParticles` made its bend map.
+std::string M2CornRefusal(const ::whiteout::models::wem::M2ParticleEmitterPayload& emitter, bool bends = false);
 
 /// The most slots the Emitter layer's ring of death times holds (two f32x4
 /// fields): a larger client pool is written unbounded (§6.3).

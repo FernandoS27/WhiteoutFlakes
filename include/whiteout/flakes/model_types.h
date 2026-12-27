@@ -161,6 +161,9 @@ struct M2ParticleEmitterConfig {
     /// 0x1000000, CBoneGeneratorBone) rather than at its joint.
     bool boneSegments = false;
     bool implosionFilter = false;
+    /// ProjectParticle: a particle placed in the world drops onto the ground
+    /// below it as it is born.
+    bool projectToGround = false;
     bool followPosition = false;
     bool randomEmissionSpacing = false; ///< InheritPosition.
     bool inheritVelocity = false;

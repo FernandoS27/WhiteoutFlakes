@@ -1,6 +1,7 @@
 #include "m2_corn_emitters.h"
 
 #include "export_clips.h"
+#include "refraction_particle_bake.h"
 
 #include "wow_birth_cfx.h"
 #include "wow_emitter_cfx.h"
@@ -8,6 +9,7 @@
 #include "wow_motion_cfx.h"
 #include "wow_root_cfx.h"
 
+#include <whiteout/models/m2/structures/base.h>
 #include <whiteout/models/wem/nodes/emitters.h>
 
 #include <array>
@@ -69,7 +71,11 @@ M2CornPlan PlanM2CornEmitters(const wem::Document& staged, const M2CornOptions& 
             const auto& emitter = std::get<wem::M2ParticleEmitterPayload>(node.payload);
             const wem::ElementRef where(wem::ElementKind::Node, n);
             const std::string label = "particle emitter '" + node.name + "'";
-            const std::string refusal = M2CornRefusal(emitter);
+            const bool bends = node.native.find(kM2CornBendNative) != nullptr;
+            if (!bends && (emitter.flags & static_cast<u32>(::whiteout::m2::ParticleFlag::Refraction)) != 0) {
+                continue; // Left out of the file (`io::DropDistortionEmitters`).
+            }
+            const std::string refusal = M2CornRefusal(emitter, bends);
             if (!refusal.empty()) {
                 ++plan.refused;
                 plan.diagnostics.info(wem::DiagCode::LossyKindConversion,

@@ -1,6 +1,6 @@
 #include "multitex_particle_bake.h"
 
-#include "cfx_text.h"
+#include "multitex_layers.h"
 #include "premultiplied_bake.h"
 #include "texture_bakes.h"
 
@@ -11,7 +11,6 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
-#include <cstring>
 #include <limits>
 #include <map>
 #include <optional>
@@ -31,6 +30,7 @@ namespace m2 = ::whiteout::m2;
 using wem::kInvalidIndex;
 using Rgba = TexelLight;
 using Flag = m2::ParticleFlag;
+using namespace layers;
 
 /// A flipbook steps through the life at about this rate (at
 /// `FlipbookRate::Medium`), in a power of two of frames between the settings'
@@ -38,13 +38,8 @@ using Flag = m2::ParticleFlag;
 constexpr f32 kFramesPerSecond = 12.0f;
 constexpr u32 kMinFrames = 4;
 constexpr u32 kMaxFrames = 32;
-/// ...or as many as the particle's own cells take, up to this: a 64-cell sheet
-/// keeps every cell.
-constexpr u32 kMaxSheetFrames = 64;
-/// A frame's side: the finest detail its maps put across the quad, a power of
-/// two between these, and never finer than a few samples a texel average.
-constexpr u32 kMinFrameSide = 16;
-constexpr u32 kMaxFrameSide = 256;
+/// ...or as many as its own cells take (`kMaxSheetFrames`). A texel averages
+/// this many samples across at most.
 constexpr u32 kMaxSupersample = 4;
 /// Every multi-texture particle of one model shares about this many texels,
 /// though none gets fewer than the first or more than the second. Particles
@@ -55,12 +50,6 @@ constexpr u64 kMaxParticleTexels = 1u << 20;
 /// Layers that move less than this over half the life (RMS of the product)
 /// are held still.
 constexpr f64 kStillDifference = 0.004;
-/// The origin pairs a representative is chosen from.
-constexpr u32 kCandidates = 32;
-/// The smallest frame side a variant may take (its budget is the sheet's), and
-/// the most variants a PopcornFX effect's sheet holds.
-constexpr u32 kMinVariantSide = 32;
-constexpr u32 kMaxCornVariants = 8;
 /// The share of a sheet's lit texels a texel may not exceed before the vertex
 /// colour takes the excess (`colorScale`).
 constexpr f32 kHeadroomQuantile = 0.995f;
@@ -79,30 +68,6 @@ constexpr f32 kLit = 1.0f / 255.0f;
 
 bool Has(u32 flags, Flag bit) {
     return (flags & static_cast<u32>(bit)) != 0;
-}
-
-u32 Pow2Ceil(f32 v) {
-    u32 p = 1;
-    while (static_cast<f32>(p) < v && p < (1u << 16)) {
-        p <<= 1;
-    }
-    return p;
-}
-
-/// The power of two nearest @p frames, in ratio.
-u32 NearestPow2(f32 frames) {
-    return 1u << static_cast<u32>(std::max(0.0f, std::round(std::log2(std::max(frames, 1.0f)))));
-}
-
-f32 RateFactor(FlipbookRate rate) {
-    switch (rate) {
-    case FlipbookRate::Low:
-        return 0.5f;
-    case FlipbookRate::High:
-        return 2.0f;
-    default:
-        return 1.0f;
-    }
 }
 
 /// What draws a texel does with it: blend it over, add its colour times its
@@ -129,30 +94,6 @@ Target TargetOf(u32 blend, bool ownBlends) {
     }
 }
 
-/// The cell of the first map a run shows over the life.
-struct CellCurve {
-    ::whiteout::models::cross::M2CellReader cells;
-    /// No curve and a random cell per particle: the whole sheet over the life,
-    /// which is how the crossing plays one (PRE2 has no per-particle draw).
-    bool sweep = false;
-    u32 count = 1;
-
-    u32 at(f32 t) const {
-        if (sweep) {
-            return std::min(static_cast<u32>(std::max(t, 0.0f) * static_cast<f32>(count)),
-                            count - 1);
-        }
-        if (cells.empty()) {
-            return 0;
-        }
-        // Through the reader the client picks for the emitter: rounded between
-        // keys on the general path, so `0 4 12 30 63` sweeps a whole 8x8 sheet
-        // rather than holding five cells; truncated on the simple one.
-        const u32 cell = static_cast<u32>(cells.at(t));
-        return (count & (count - 1)) == 0 ? cell & (count - 1) : cell % count;
-    }
-};
-
 bool SameCells(const CellCurve& a, const CellCurve& b) {
     constexpr u32 kSteps = 256;
     for (u32 k = 0; k <= kSteps; ++k) {
@@ -162,43 +103,6 @@ bool SameCells(const CellCurve& a, const CellCurve& b) {
         }
     }
     return true;
-}
-
-u32 CellsVisited(const CellCurve& curve) {
-    constexpr u32 kSteps = 256;
-    std::set<u32> seen;
-    for (u32 k = 0; k < kSteps; ++k) {
-        seen.insert(curve.at((static_cast<f32>(k) + 0.5f) / kSteps));
-    }
-    return static_cast<u32>(seen.size());
-}
-
-/// A run's frames over the life: as many over the crossing's first segment as
-/// its share of the life, the rest over the second, each evenly. PRE2 spreads
-/// a segment's cells evenly, so a frame never straddles the two.
-struct Frame {
-    f32 start = 0.0f;
-    f32 at = 0.0f; ///< Where it is sampled: its middle.
-};
-
-std::vector<Frame> Schedule(u32 frames, f32 middle) {
-    if (frames <= 1) {
-        return {Frame{0.0f, middle}};
-    }
-    const u32 first = std::clamp(static_cast<u32>(std::lround(middle * static_cast<f32>(frames))),
-                                 1u, frames - 1);
-    const u32 second = frames - first;
-    std::vector<Frame> out;
-    for (u32 i = 0; i < first; ++i) {
-        const f32 k = static_cast<f32>(i);
-        out.push_back({middle * k / first, middle * (k + 0.5f) / first});
-    }
-    for (u32 j = 0; j < second; ++j) {
-        const f32 k = static_cast<f32>(j);
-        out.push_back({middle + (1.0f - middle) * k / second,
-                       middle + (1.0f - middle) * (k + 0.5f) / second});
-    }
-    return out;
 }
 
 struct Layer {
@@ -222,42 +126,14 @@ struct Particle {
     f32 colorMult = 1.0f;
 };
 
-/// The EXP2 alpha cutoff at life fraction @p t, keyed as the client's key
-/// finder reads a lifetime track (`CfxLifetimeKeys`); 0 without a track.
-struct Cutoff {
-    std::vector<CfxCurveKey> keys;
-
-    explicit Cutoff(const wem::M2ParticleEmitterPayload& m) {
-        std::vector<std::vector<f32>> values;
-        for (const f32 v : m.alphaCutoffs) {
-            values.push_back({v});
-        }
-        if (!values.empty()) {
-            keys = CfxLifetimeKeys(m.alphaCutoffTimes, values);
-        }
+/// The EXP2 alpha cutoff over the life; 0 without a track.
+LifetimeTrack CutoffOf(const wem::M2ParticleEmitterPayload& m) {
+    std::vector<std::vector<f32>> values;
+    for (const f32 v : m.alphaCutoffs) {
+        values.push_back({v});
     }
-    f32 at(f32 t) const {
-        if (keys.empty()) {
-            return 0.0f;
-        }
-        if (t <= keys.front().time) {
-            return keys.front().values[0];
-        }
-        for (std::size_t k = 1; k < keys.size(); ++k) {
-            if (t <= keys[k].time) {
-                const f32 span = keys[k].time - keys[k - 1].time;
-                const f32 f = span > 0.0f ? (t - keys[k - 1].time) / span : 1.0f;
-                return keys[k - 1].values[0] + (keys[k].values[0] - keys[k - 1].values[0]) * f;
-            }
-        }
-        return keys.back().values[0];
-    }
-    /// Whether it changes over the life, so that frames must follow it.
-    bool varies() const {
-        return std::any_of(keys.begin(), keys.end(),
-                           [&](const CfxCurveKey& k) { return k.values[0] != keys[0].values[0]; });
-    }
-};
+    return LifetimeTrack(m.alphaCutoffTimes, values);
+}
 
 /// Where the two scrolling layers start.
 struct Origins {
@@ -278,14 +154,6 @@ Rgba MeanOf(const tx::Texture& image) {
         mean[c] = texels > 0 ? static_cast<f32>(sum[c] / (255.0 * static_cast<f64>(texels))) : 0.0f;
     }
     return mean;
-}
-
-/// A layer's scroll for the representative: the middle of its range, or,
-/// where the range outreaches the middle (a scroll either way), halfway out
-/// along it — the speed a random draw averages to.
-Vector2f RepresentativeRate(Vector2f mid, Vector2f range) {
-    const f32 r = std::hypot(range.x, range.y) > std::hypot(mid.x, mid.y) ? 0.5f : 0.0f;
-    return {mid.x + r * range.x, mid.y + r * range.y};
 }
 
 Particle ParticleOf(const wem::M2ParticleEmitterPayload& m,
@@ -310,12 +178,6 @@ Particle ParticleOf(const wem::M2ParticleEmitterPayload& m,
         p.layers[l].rate = rates[l];
     }
     return p;
-}
-
-CellCurve HeadCells(const wem::M2ParticleEmitterPayload& m) {
-    const u32 count = std::max<u32>(m.columns, 1) * std::max<u32>(m.rows, 1);
-    return {::whiteout::models::cross::M2CellReader::Head(m),
-            m.headCells.empty() && count > 1 && Has(m.flags, Flag::ChooseRandomTexture), count};
 }
 
 CellCurve TailCells(const wem::M2ParticleEmitterPayload& m) {
@@ -421,17 +283,6 @@ f64 LayerMotion(const Particle& p, u32 cell, const Origins& origins) {
     return std::sqrt(sum / (kProbe * kProbe * 4.0));
 }
 
-f32 Halton(u32 index, u32 base) {
-    f32 f = 1.0f;
-    f32 r = 0.0f;
-    while (index > 0) {
-        f /= static_cast<f32>(base);
-        r += f * static_cast<f32>(index % base);
-        index /= base;
-    }
-    return r;
-}
-
 /// The value @p quantile of the way up @p values; 0 when there are none.
 f32 Quantile(std::vector<f32> values, f32 quantile) {
     if (values.empty()) {
@@ -488,7 +339,7 @@ std::optional<MultiTexParticleSheet> BakeMultiTexParticle(
 
     const Target target = TargetOf(m.blend, settings.ownBlends);
     const Particle p = ParticleOf(m, maps, target);
-    const Cutoff cutoff(m);
+    const LifetimeTrack cutoff = CutoffOf(m);
     const CellCurve head = HeadCells(m);
     const CellCurve tail = TailCells(m);
     const bool tailRun = Has(m.flags, Flag::TailStyle) && !SameCells(head, tail);
@@ -589,17 +440,7 @@ std::optional<MultiTexParticleSheet> BakeMultiTexParticle(
     const u32 ssY = std::clamp(static_cast<u32>(std::ceil(detailH / static_cast<f32>(height))), 1u,
                                kMaxSupersample);
 
-    // The squarest grid of powers of two.
-    u32 columns = 1;
-    for (u32 c = 1; c <= total; c *= 2) {
-        const u64 across = static_cast<u64>(c) * width;
-        const u64 down = static_cast<u64>(total / c) * height;
-        const u64 bestAcross = static_cast<u64>(columns) * width;
-        const u64 bestDown = static_cast<u64>(total / columns) * height;
-        if (std::max(across, down) < std::max(bestAcross, bestDown)) {
-            columns = c;
-        }
-    }
+    const u32 columns = SquarestColumns(total, width, height);
     const u32 rows = total / columns;
 
     // The product, unclamped, frames in their grid: the colour's mean over the
@@ -810,6 +651,14 @@ std::optional<MultiTexParticleSheet> BakeMultiTexParticle(
 
 namespace {
 
+/// The flags @p e's own three textures set. One with the distortion flag as
+/// well draws them, and bends nothing (`M2ModelAdapter`).
+u32 MultiTexFlags(const wem::M2ParticleEmitterPayload& e) {
+    return static_cast<u32>(Flag::MultiTexture) | static_cast<u32>(Flag::MultitexUseModx4) |
+           static_cast<u32>(Flag::MultitexUse3Colors) |
+           (Has(e.flags, Flag::MultiTexture) ? static_cast<u32>(Flag::Refraction) : 0u);
+}
+
 /// @p e without its two layers: what they read is in the texels or the curves
 /// by now (and the single-texture shader reads none of it).
 void DropLayers(wem::M2ParticleEmitterPayload& e) {
@@ -928,10 +777,7 @@ std::optional<FlatLayers> FlatMultiTexLayers(
 }
 
 void PlayFirstMap(wem::M2ParticleEmitterPayload& e, const std::array<f32, 4>& gain) {
-    const u32 cleared = static_cast<u32>(Flag::MultiTexture) |
-                        static_cast<u32>(Flag::MultitexUseModx4) |
-                        static_cast<u32>(Flag::MultitexUse3Colors);
-    e.flags = (e.flags & ~cleared) | static_cast<u32>(Flag::Unlit);
+    e.flags = (e.flags & ~MultiTexFlags(e)) | static_cast<u32>(Flag::Unlit);
     for (Vector3f& c : e.colors) {
         c = {c.x * gain[0], c.y * gain[1], c.z * gain[2]};
     }
@@ -945,10 +791,8 @@ void PlayMultiTexSheet(wem::M2ParticleEmitterPayload& e, const MultiTexParticleS
                        u32 texture) {
     e.texture = texture;
     // One map, its cells walked by the curve; the forced unlit stays.
-    const u32 cleared =
-        static_cast<u32>(Flag::MultiTexture) | static_cast<u32>(Flag::MultitexUseModx4) |
-        static_cast<u32>(Flag::MultitexUse3Colors) | static_cast<u32>(Flag::ChooseRandomTexture) |
-        static_cast<u32>(Flag::RandFlipbookStart);
+    const u32 cleared = MultiTexFlags(e) | static_cast<u32>(Flag::ChooseRandomTexture) |
+                        static_cast<u32>(Flag::RandFlipbookStart);
     e.flags = (e.flags & ~cleared) | static_cast<u32>(Flag::Unlit);
     e.rows = sheet.rows;
     e.columns = sheet.columns;
@@ -991,49 +835,36 @@ namespace {
 
 /// Everything a bake reads, so emitters that would bake the same sheet share one.
 std::string BakeKey(const wem::M2ParticleEmitterPayload& m) {
-    std::string key;
-    const auto put = [&](f32 v) {
-        u32 bits = 0;
-        std::memcpy(&bits, &v, sizeof(bits));
-        key += std::to_string(bits) + ',';
-    };
-    const auto putU = [&](u32 v) { key += std::to_string(v) + ','; };
+    BakeKeyText key;
     const u32 read =
         static_cast<u32>(Flag::MultitexUseModx4) | static_cast<u32>(Flag::MultitexUse3Colors) |
         static_cast<u32>(Flag::ChooseRandomTexture) | static_cast<u32>(Flag::TailStyle);
     for (const u32 v :
          {m.texture, m.texture2, m.texture3, m.flags & read, m.blend, m.rows, m.columns}) {
-        putU(v);
+        key.Put(v);
     }
     for (const f32 v : {m.lifespan, m.texture2Scale, m.texture3Scale, m.texture2ScrollMid.x,
                         m.texture2ScrollMid.y, m.texture3ScrollMid.x, m.texture3ScrollMid.y,
                         m.texture2ScrollRange.x, m.texture2ScrollRange.y, m.texture3ScrollRange.x,
                         m.texture3ScrollRange.y, ::whiteout::models::cross::M2EmitterMiddleTime(m),
                         CurveMax(m.alphas), m.colorMult}) {
-        put(v);
+        key.Put(v);
     }
     for (const f32 v : CurveMax(m.colors)) {
-        put(v);
+        key.Put(v);
     }
     if (m.blend == 7) {
         for (const f32 v : MeanVertexColour(m)) {
-            put(v);
+            key.Put(v);
         }
     }
     for (const std::vector<f32>* times : {&m.headCellTimes, &m.tailCellTimes, &m.alphaCutoffTimes,
                                           &m.alphaCutoffs}) {
-        key += '|';
-        for (const f32 t : *times) {
-            put(t);
-        }
+        key.Put(*times);
     }
-    for (const std::vector<u32>* cells : {&m.headCells, &m.tailCells}) {
-        key += '|';
-        for (const u32 c : *cells) {
-            putU(c);
-        }
-    }
-    return key;
+    key.Put(m.headCells);
+    key.Put(m.tailCells);
+    return key.Text();
 }
 
 /// The key of a still that particles with flat layers share: whatever their
@@ -1278,7 +1109,7 @@ void BakeAlphaKeyParticles(wem::Document& document, io::IContentProvider* provid
                 continue;
             }
             auto& emitter = std::get<wem::M2ParticleEmitterPayload>(node.payload);
-            if (emitter.blend != 1 || Has(emitter.flags, Flag::MultiTexture) ||
+            if (emitter.blend != 1 || Has(emitter.flags, Flag::MultiTexture) || Has(emitter.flags, Flag::Refraction) ||
                 emitter.texture >= document.textures.size()) {
                 continue;
             }

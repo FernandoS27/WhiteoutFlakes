@@ -53,6 +53,8 @@ struct CharacterDress {
     /// game does not allow here, shows what the character creator opens on
     /// (io::wow::ShownChoices).
     std::vector<u32> choices;
+    /// The ChrModel, for a file two races share; 0 for the file's first.
+    u32 body = 0;
     /// ChrClasses, 0 for any: it has choices of its own, and files of some
     /// armour.
     u32 classId = 0;
@@ -127,6 +129,11 @@ public:
     void SetDress(const ContentRef& modelRef, CharacterDress dress);
     CharacterDress Dress(const ContentRef& modelRef) const;
 
+    /// The fileDataID naming @p ref — the key every table joins on. Zero when
+    /// nothing can say, which is a loose extraction with no listfile behind it.
+    /// A model's `_sdr` copy, which no table names, is the model here.
+    u32 ModelFileId(const ContentRef& ref) const;
+
     /// The body @p modelRef is, or null: no character, or no tables.
     const io::wow::ChrModelInfo* BodyOf(const ContentRef& modelRef) const;
 
@@ -184,10 +191,6 @@ private:
         bool oneBitAlpha = false;
         u64 used = 0;
     };
-
-    /// The fileDataID naming @p ref — the key every table joins on. Zero when
-    /// nothing can say, which is a loose extraction with no listfile behind it.
-    u32 ModelFileId(const ContentRef& ref) const;
 
     /// The look of a creature, on the model it was parsed from.
     std::optional<CharacterLook> ResolveCreature(const io::M2ModelAdapter& adapter, const ContentRef& modelRef,

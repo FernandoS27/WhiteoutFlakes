@@ -26,6 +26,7 @@
 #include <whiteout/models/wem/document.h>
 
 #include <algorithm>
+#include <bit>
 #include <charconv>
 #include <cmath>
 #include <cstdint>
@@ -1340,6 +1341,68 @@ TEST_CASE("G1: a particle inherits the emitter's sampled travel", "[corn][g1]") 
     CHECK(std::fabs(sum / n - 0.05) <= 0.006);
 }
 
+TEST_CASE("G1: a projected particle is born on the ground, as the renderer's is", "[corn][g1]") {
+    // 12.1's `CreateParticle`: straight down, 20 yards at most, then a flat quad
+    // 0.05 above what it met and an upright one by its first size, whatever the
+    // node's scale.
+    struct Case {
+        u32 flags;
+        std::optional<f32> ground;
+        f32 z;
+    };
+    constexpr f32 kBorn = 8.0f;
+    const u32 xy = static_cast<u32>(PF::XYQuad);
+    const u32 rides = static_cast<u32>(PF::WorldSpace);
+    for (const Case& c : {Case{xy, 3.0f, 3.05f}, Case{0, 3.0f, 3.4f}, Case{0, std::nullopt, kBorn},
+                          Case{0, kBorn - 21.0f, kBorn}, Case{0, kBorn, kBorn + 0.4f}, Case{rides, 3.0f, kBorn}}) {
+        INFO("flags " << c.flags << ", ground " << (c.ground ? *c.ground : -1e9f));
+        wem::M2ParticleEmitterPayload e = G1Emitter();
+        e.flags = c.flags | static_cast<u32>(PF::ProjectParticle);
+        e.scales = {{40.0f, 20.0f}};
+        for (const f32 scale : {1.0f, 2.0f}) {
+            auto effect = BuildEmitter(e);
+            effect->SetAttribute("Game.Scale", {scale, 0, 0, 0});
+            if (c.ground)
+                effect->SetGround(*c.ground);
+            effect->SetEmitterPosition(5.0f, 0.0f, kBorn);
+            effect->Run(4, 1.0f / 30.0f);
+            const auto pos = effect->Field(*ParticlesOf(*effect), "Position");
+            REQUIRE_FALSE(pos.empty());
+            for (const Lanes& p : pos)
+                CHECK(std::fabs(p[2] - c.z) <= 1e-3f);
+        }
+
+        if (c.flags == rides)
+            continue; // `DescFromM2Config` never asks for it there.
+        auto desc = std::make_shared<rp::EmitterDesc>();
+        desc->shape = std::make_shared<rp::WowPlaneShape>();
+        desc->lifeSpan = 10.0f;
+        desc->sheet.Set(1, 1);
+        desc->projectToGround = true;
+        desc->xyQuads = c.flags == xy;
+        desc->curves.size.AddKey(0.0f, Vector2f{0.4f, 0.2f});
+        rp::Emitter2 em;
+        em.SetDesc(desc);
+        em.SetBehavior(renderer::core::ParticleBehavior::Wow());
+        em.SetSeed(1234u);
+        em.SetEmissionRate(300.0f);
+        em.SetLifeSpan(10.0f);
+        em.SetModelToWorld(Matrix44f::translation({5.0f, 0.0f, kBorn}));
+        em.SetWorldPosition({5.0f, 0.0f, kBorn});
+        em.SetGroundQuery([&c](const Vector3f& p, f32 up, f32 down, f32& outZ) {
+            if (!c.ground || *c.ground > p.z + up || *c.ground < p.z - down)
+                return false;
+            outZ = *c.ground;
+            return true;
+        });
+        em.SetVisible(true);
+        em.Update(1.0f / 30.0f, 1.0f);
+        REQUIRE(em.Pool().AliveCount() > 0u);
+        for (usize k = 0; k < em.Pool().AliveCount(); ++k)
+            CHECK(std::fabs(em.Pool()[em.Pool().AliveAt(k)].position.z - c.z) <= 1e-3f);
+    }
+}
+
 TEST_CASE("G1: a tight pool thins the population as the renderer's does", "[corn][g1]") {
     // The netherdrake's spheres: 6 a second for a second is a pool of
     // `(int)(6 * 1.15 * 1)` = 6, and spawns come before deaths, so a slot
@@ -1799,6 +1862,197 @@ TEST_CASE("G1: a particle fades in toward the camera as 12.1's camera fade does"
             INFO("eye " << eye << " particle " << k);
             CHECK(std::fabs(colour[k][3] - CameraFade(eye - pos[k][2])) <= 1e-4f);
             CHECK(colour[k][0] == 1.0f);
+        }
+    }
+}
+
+namespace {
+
+/// @p e as the distortion bake leaves it: eight turns of one picture, drawn at
+/// @p gain.
+std::unique_ptr<Effect> BuildBend(wem::M2ParticleEmitterPayload e, f32 gain) {
+    e.flags |= static_cast<u32>(PF::Refraction);
+    e.rows = 2;
+    e.columns = 4;
+    e.headCellTimes = {0.0f};
+    e.headCells = {0};
+    wem::Document doc = EmitterDoc(e);
+    wem::Node& node = doc.models[0].nodes.nodes[0];
+    node.native.set("m2CornBend", std::bit_cast<u32>(gain));
+    node.native.set("m2CornVariants", 8);
+    node.native.set("m2CornVariantStride", 1);
+    return BuildDoc(doc);
+}
+
+} // namespace
+
+TEST_CASE("G1: a straight premultiplied particle keeps the client's light at every age", "[corn][g1]") {
+    // The client's colour takes no alpha, so the light is `texture · colour ·
+    // fade`; blended, it is the texture over its alpha, times both alphas.
+    wem::M2ParticleEmitterPayload e = G1Emitter();
+    e.flags = static_cast<u32>(PF::LodIgnoreDistance);
+    e.blend = 2;
+    e.lifespan = 1.0f;
+    e.emissionRate = 60.0f;
+    e.colorTimes = {0.0f, 1.0f};
+    e.colors = {{1.0f, 0.5f, 0.25f}, {0.5f, 0.5f, 0.5f}};
+    e.alphaTimes = {0.0f, 1.0f};
+    e.alphas = {1.0f, 0.1f};
+    e.alphaCutoffTimes = {0.0f, 1.0f};
+    e.alphaCutoffs = {0.0f, 0.8f};
+    wem::Document doc = EmitterDoc(e);
+    doc.models[0].nodes.nodes[0].native.set("m2CornStraight", 1);
+    auto effect = BuildDoc(doc);
+    effect->SetEye(0.0f, 0.0f, 10.0f);
+    effect->Run(40, 1.0f / 30.0f);
+    const std::size_t layer = *ParticlesOf(*effect);
+    const auto age = effect->Field(layer, "w_age");
+    const auto colour = effect->Field(layer, "Color");
+    const auto cursor = effect->Field(layer, "w_cursor");
+    REQUIRE(age.size() > 20u);
+    REQUIRE(colour.size() == age.size());
+    REQUIRE(cursor.size() == age.size());
+    for (std::size_t k = 0; k < age.size(); ++k) {
+        const f32 t = age[k][0];
+        const f32 fade = CameraFade(10.0f);
+        const f32 alpha = 1.0f - 0.9f * t;
+        const f32 light[3] = {1.0f - 0.5f * t, 0.5f, 0.25f + 0.25f * t};
+        INFO("particle " << k << " at " << t);
+        CHECK(std::fabs(colour[k][3] - alpha * fade) <= 2e-3f);
+        for (int c = 0; c < 3; ++c)
+            CHECK(std::fabs(colour[k][c] * colour[k][3] - light[c] * fade) <= 2.0f / 255.0f);
+        CHECK(std::fabs(cursor[k][0] - 0.8f * t * alpha * fade) <= 2e-3f);
+    }
+}
+
+TEST_CASE("G1: a multiplying particle covers with black what it does not leave", "[corn][g1]") {
+    // 12.1 fades it by nothing: neither its alpha nor the camera's distance.
+    wem::M2ParticleEmitterPayload e = G1Emitter();
+    e.flags = static_cast<u32>(PF::LodIgnoreDistance);
+    e.blend = 5;
+    e.emissionRate = 30.0f;
+    e.colors = {{0.8f, 0.4f, 0.2f}};
+    e.alphas = {0.3f};
+    wem::Document doc = EmitterDoc(e);
+    doc.models[0].nodes.nodes[0].native.set("m2CornDarkens", 1);
+    auto effect = BuildDoc(doc);
+    effect->SetEye(0.0f, 0.0f, 3.0f);
+    effect->Run(4, 1.0f / 30.0f);
+    const auto colour = effect->Field(*ParticlesOf(*effect), "Color");
+    REQUIRE_FALSE(colour.empty());
+    CHECK(colour[0][0] == 0.0f);
+    CHECK(std::fabs(colour[0][3] - (0.3f * 0.8f + 0.59f * 0.4f + 0.11f * 0.2f)) <= 1e-5f);
+}
+
+TEST_CASE("G1: a distortion shows the variant turned as the renderer's quad is", "[corn][g1]") {
+    struct Case {
+        const char* what;
+        u32 flags;
+        f32 spin;
+        f32 baseSpin;
+    };
+    const Case cases[] = {{"spinning", 0, 3.0f, 0.4f},
+                          {"along its velocity", static_cast<u32>(PF::VelocityOrient) | static_cast<u32>(PF::HeadStyle),
+                           0.0f, 0.0f},
+                          {"flat and spinning", static_cast<u32>(PF::XYQuad), 1.5f, 0.4f}};
+    for (const Case& c : cases) {
+        INFO(c.what);
+        wem::M2ParticleEmitterPayload e = DrawEmitter(c.flags);
+        e.spin = c.spin;
+        e.baseSpin = c.baseSpin;
+        auto effect = BuildBend(e, 0.01f);
+        effect->SetEye(0.0f, 0.0f, kEyeZ);
+        effect->Run(30, 1.0f / 30.0f);
+        const std::size_t layer = *ParticlesOf(*effect);
+        const auto pos = effect->Field(layer, "w_pos");
+        const auto vel = effect->Field(layer, "w_vel");
+        const auto age = effect->Field(layer, "w_age");
+        const auto cell = effect->Field(layer, "w_cell");
+        REQUIRE(pos.size() > 10u);
+        REQUIRE(cell.size() == pos.size());
+        const bool flat = (c.flags & static_cast<u32>(PF::XYQuad)) != 0;
+        const auto rs = effect->Renderers(layer);
+        REQUIRE(rs.size() == 1u);
+        CHECK(rs[0].billboardingMode == (flat ? 5u : 0u));
+
+        auto desc = DrawDesc(e);
+        desc->velocityOrient = (c.flags & static_cast<u32>(PF::VelocityOrient)) != 0;
+        desc->xyQuads = flat;
+        desc->spinSpeed = c.spin;
+        desc->baseSpin = c.baseSpin;
+        const std::vector<Quad> want = WowQuads(desc, pos, vel, age);
+        REQUIRE(want.size() == pos.size());
+        for (std::size_t k = 0; k < pos.size(); ++k) {
+            // The picture's up, from the corner of its last row to its first's.
+            const auto at = [&](f32 u, f32 v) {
+                for (const Corner& corner : want[k])
+                    if (std::fabs(corner.u - u) < 1e-5f && std::fabs(corner.v - v) < 1e-5f)
+                        return corner;
+                FAIL("no corner at the uv");
+                return Corner{};
+            };
+            const Corner top = at(0.0f, 0.0f);
+            const Corner bottom = at(0.0f, 1.0f);
+            const f32 turn = std::atan2(bottom.x - top.x, top.y - bottom.y) / (2.0f * 3.14159265f) * 8.0f;
+            INFO("particle " << k << " turned by " << turn << " eighths shows " << cell[k][0]);
+            CHECK(std::fabs(std::remainder(cell[k][0] - turn, 8.0f)) <= 0.51f);
+        }
+        if (flat) {
+            // Lying flat, the picture stands as the screen does.
+            const auto axis = effect->Field(layer, "w_xyaxis");
+            const auto normal = effect->Field(layer, "w_xynormal");
+            REQUIRE(axis.size() == pos.size());
+            CHECK(std::fabs(axis[0][1] - 1.0f) <= 1e-5f);
+            CHECK(std::fabs(normal[0][2] - 1.0f) <= 1e-5f);
+        }
+    }
+}
+
+TEST_CASE("G1: a distortion turned at birth keeps its variant", "[corn][g1]") {
+    // A quarter turn, one way or the other.
+    wem::M2ParticleEmitterPayload e = DrawEmitter(static_cast<u32>(PF::NegateSpinRandom));
+    e.baseSpin = 1.5707963f;
+    e.spin = 0.01f;
+    auto effect = BuildBend(e, 0.01f);
+    effect->SetEye(0.0f, 0.0f, kEyeZ);
+    effect->Run(45, 1.0f / 30.0f);
+    const auto cell = effect->Field(*ParticlesOf(*effect), "w_cell");
+    REQUIRE(cell.size() > 20u);
+    const auto shown = [&](f32 which) {
+        return std::count_if(cell.begin(), cell.end(), [&](const Lanes& l) { return l[0] == which; });
+    };
+    CHECK(shown(2.0f) > 0);
+    CHECK(shown(6.0f) > 0);
+    CHECK(shown(2.0f) + shown(6.0f) == static_cast<std::ptrdiff_t>(cell.size()));
+}
+
+TEST_CASE("G1: a distortion's strength is the client's at its distance", "[corn][g1]") {
+    // Its blend decides whether the alpha weighs the height, and the fade twice.
+    for (const u32 blend : {7u, 4u}) {
+        for (const f32 eye : {4.0f, 30.0f}) {
+            wem::M2ParticleEmitterPayload e = DrawEmitter(0);
+            e.blend = blend;
+            e.alphas = {0.5f};
+            constexpr f32 kGain = 0.02f;
+            auto effect = BuildBend(e, kGain);
+            effect->SetEye(0.0f, 0.0f, eye);
+            effect->Run(10, 1.0f / 30.0f);
+            const std::size_t layer = *ParticlesOf(*effect);
+            const auto pos = effect->Field(layer, "Position");
+            const auto colour = effect->Field(layer, "Color");
+            REQUIRE_FALSE(pos.empty());
+            REQUIRE(colour.size() == pos.size());
+            for (std::size_t k = 0; k < pos.size(); ++k) {
+                const f32 z = eye - pos[k][2];
+                const f32 fade = 1.0f - z / 100.0f;
+                const f32 strength = kGain * z / 0.2f * (blend == 4 ? 0.5f * fade * fade : fade);
+                const f32 alpha = std::clamp(strength, 0.0f, 1.0f);
+                const f32 red = std::clamp(strength, 1.0f, 4.0f) * std::sqrt(z / 10.0f) / alpha;
+                INFO("blend " << blend << " eye " << eye << " particle " << k << " strength " << strength);
+                CHECK(std::fabs(colour[k][3] - alpha) <= 1e-3f);
+                CHECK(std::fabs(colour[k][0] - red) <= 1e-2f * red);
+                CHECK(colour[k][1] == colour[k][0]);
+            }
         }
     }
 }

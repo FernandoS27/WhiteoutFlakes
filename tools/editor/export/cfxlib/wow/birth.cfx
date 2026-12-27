@@ -108,6 +108,17 @@ namespace wow {
         w_d
     }
 
+    /// A point dropped onto the ground a ray @p p_reach long, straight down
+    /// from @p p_raise above it, met (`scene.intersect`: how much of the ray in
+    /// w, infinite for a miss, which leaves it where it is), and lifted by
+    /// @p p_lift.
+    fn on_ground(p_pos: f32x3, p_hit: f32x4, p_reach: f32, p_raise: f32, p_lift: f32) -> f32x3 {
+        let w_far : f32 = p_hit.w;
+        let w_d : f32 = min(w_far, 1000000.0) * p_reach;
+        let w_z : f32 = p_pos.z + p_raise - w_d + p_lift;
+        select(w_far < 1000000.0, #f32x3(p_pos.x, p_pos.y, w_z), p_pos)
+    }
+
     /// A point in the emitter's frame, placed by its CURRENT transform: from
     /// `w2l` alone (`w2l(v) = R^T (v - t)`, so `R p + t = R (p - w2l(0))` with
     /// `R`'s rows `w2l(e_x)`, `w2l(e_y)`, `w2l(e_z)`), which every direction of

@@ -2,11 +2,14 @@
 #include "renderer/profiles/wow/wow_replaceable_textures.h"
 
 #include "io/m2/m2_model_adapter.h"
+#include "io/wow/character_geosets.h"
 #include "whiteout/flakes/content_provider.h"
 
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <optional>
+#include <set>
 #include <span>
 #include <string>
 #include <string_view>
@@ -59,19 +62,21 @@ std::vector<SkinVariation> DistinctLooks(std::span<const Row> rows) {
     // The particle colour is part of the key, not just of the result: rows that
     // name the same textures and different colours are genuinely different
     // looks, and collapsing them would hide every skin whose only difference is
-    // the colour of its fire. Only a creature row has one — an item row does
-    // not carry the column, hence the `requires`.
-    std::vector<std::array<u32, kReplaceableSlots + 1>> seen;
+    // the colour of its fire. So are the geosets: a mantid's 349 displays wear
+    // 61 paints in 287 cuts. Only a creature row has either — an item row does
+    // not carry the columns, hence the `requires`.
+    std::set<std::pair<std::array<u32, kReplaceableSlots + 1>, std::optional<std::vector<u16>>>> seen;
     for (const Row& row : rows) {
         std::array<u32, kReplaceableSlots + 1> look{};
         for (usize slot = 0; slot < std::size(row.texture); ++slot)
             look[slot] = row.texture[slot];
         if constexpr (requires { row.particleColorId; })
             look[kReplaceableSlots] = row.particleColorId;
-        if (std::find(seen.begin(), seen.end(), look) != seen.end())
-            continue;
-        seen.push_back(look);
         SkinVariation v;
+        if constexpr (requires { row.geosets; })
+            v.geosets = row.geosets;
+        if (!seen.emplace(look, v.geosets).second)
+            continue;
         v.label = "display " + std::to_string(row.displayId);
         for (u32 slot = 0; slot < kReplaceableSlots; ++slot)
             if (look[slot] != 0)
@@ -303,7 +308,7 @@ void WowReplaceableTextures::Adopt(Prepared&& prepared) {
 
 std::vector<SkinVariation> WowReplaceableTextures::FindVariations(const ContentRef& modelRef,
                                                                   const std::vector<u32>& slots,
-                                                                  bool recolourable) {
+                                                                  bool recolourable, bool pieces) {
     std::vector<SkinVariation> variations;
 
     // The client's own answer, when the storage can name the model. Ordered by
@@ -319,9 +324,10 @@ std::vector<SkinVariation> WowReplaceableTextures::FindVariations(const ContentR
         // A recolourable emitter makes a model a creature on its own. 139 of
         // the 464 shipped carriers declare no replaceable texture at all, and
         // their whole skin is the colour of what they are breathing.
-        const bool creature =
-            recolourable || std::any_of(slots.begin(), slots.end(), IsMonsterSkin);
+        // So do geosets, but on an item, whose wearer picks them.
         const bool item = std::any_of(slots.begin(), slots.end(), IsItemSkin);
+        const bool creature = recolourable || (pieces && !item) ||
+                              std::any_of(slots.begin(), slots.end(), IsMonsterSkin);
         if (creature && table_.Load(*provider_))
             variations = DistinctLooks<io::wow::MonsterSkin>(table_.ForModel(modelFile));
         if (variations.empty() && item && items_.Load(*provider_))
@@ -417,14 +423,21 @@ usize WowReplaceableTextures::Apply(io::M2ModelAdapter& adapter, const ContentRe
                     [](const auto& e) {
                         return renderer::M2ParticleColorOverride::SlotOf(e.particleColorIndex) >= 0;
                     });
-    if (!provider_ || (slots.empty() && !recolourable))
+    // And the geosets, of which a creature's display picks some. A character's
+    // are its choices' (WowCharacterAppearance).
+    const std::vector<u16> declared = io::wow::DeclaredGeosets(model, adapter.ProfileIndex());
+    const bool pieces =
+        !io::wow::IsCharacterModel(model) &&
+        std::any_of(declared.begin(), declared.end(),
+                    [](u16 id) { return id != 0 && id <= io::wow::kCreatureGeosetLimit; });
+    if (!provider_ || (slots.empty() && !recolourable && !pieces))
         return 0;
     std::sort(slots.begin(), slots.end());
 
     // Re-found on every spawn rather than cached-and-reused: the entry exists so
     // a host can ask later, not to make the second spawn cheaper.
     auto& variations = byModel_[modelRef.Describe()];
-    variations = FindVariations(modelRef, slots, recolourable);
+    variations = FindVariations(modelRef, slots, recolourable, pieces);
     if (variations.empty())
         return 0;
     const SkinVariation& skin = variations[variation_ % variations.size()];
@@ -443,6 +456,12 @@ usize WowReplaceableTextures::Apply(io::M2ModelAdapter& adapter, const ContentRe
         adapter.SetParticleColorOverride(colors);
     else
         adapter.ClearParticleColorOverride();
+
+    // Both ways, as the colours: a few models have displays of either kind.
+    if (std::any_of(variations.begin(), variations.end(),
+                    [](const SkinVariation& v) { return v.geosets.has_value(); }))
+        adapter.SetVisibleGeosets(skin.geosets ? io::wow::CreatureGeosets(declared, *skin.geosets)
+                                               : declared);
 
     // Slots filled, not variations named: one texture can serve several slots,
     // and a model can declare a type this skin leaves empty.

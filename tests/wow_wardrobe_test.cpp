@@ -244,6 +244,10 @@ TEST_CASE("the install's lists hold what they should", "[wow][wardrobe][install]
     }
     CHECK(catalog.Sets(0, -1, true, "").size() > 1000);
     CHECK(catalog.Enchants().size() >= 50);
+    // An icon is a picture's file, not the number of another field.
+    const auto noFile = [](const auto& row) { return row.icon != 0 && row.icon < 100000; };
+    CHECK(std::none_of(catalog.All().looks.begin(), catalog.All().looks.end(), noFile));
+    CHECK(std::none_of(catalog.All().enchants.begin(), catalog.All().enchants.end(), noFile));
     CHECK(catalog.Roster().classes.size() == 13);
     usize empty = 0;
     for (const wow::ItemSet& set : catalog.All().sets) {
@@ -362,6 +366,41 @@ TEST_CASE("a druid's animals", "[wow][wardrobe][install]") {
     const wow::ChrModelInfo* troll = in->bodies.ModelForRace(8, 0);
     REQUIRE(troll);
     CHECK(WowCarriedOver(bear, *body, *troll, -1).choices == bear.choices);
+}
+
+TEST_CASE("an upright Orc is another model", "[wow][wardrobe][install]") {
+    Install* in = Open();
+    if (!in)
+        return;
+    const wow::ChrCustomizationTable& bodies = in->bodies;
+    // An Orc and a Mag'har, who share both files.
+    std::set<u32> files;
+    for (const u32 raceId : {2u, 36u}) {
+        INFO("race " << raceId);
+        const wow::ChrModelInfo* body = bodies.ModelForRace(raceId, 0);
+        REQUIRE(body);
+        const auto posture = std::find_if(body->options.begin(), body->options.end(), [&](const auto& option) {
+            return std::any_of(option.choices.begin(), option.choices.end(), [&](const auto& c) {
+                return wow::BodyFileOf(bodies, *body, std::vector<u32>{c.id}) != body->modelFileId;
+            });
+        });
+        REQUIRE(posture != body->options.end());
+        REQUIRE(posture->choices.size() == 2);
+        for (const auto& c : posture->choices) {
+            const u32 file = wow::BodyFileOf(bodies, *body, std::vector<u32>{c.id});
+            files.insert(file);
+            REQUIRE(bodies.ModelForFile(file));
+            CHECK(bodies.ModelForFile(file)->sex == 0);
+            // Whatever was chosen, the model in the tab says how it stands.
+            for (const auto& made : posture->choices) {
+                const auto now = wow::ChoicesOnFile(bodies, *body, std::vector<u32>{made.id}, file);
+                const auto shown = wow::ShownChoices(*body, now, kWarrior, -1);
+                CHECK(std::find(shown.begin(), shown.end(), c.id) != shown.end());
+                CHECK(wow::BodyFileOf(bodies, *body, shown) == file);
+            }
+        }
+    }
+    CHECK(files.size() == 2);
 }
 
 TEST_CASE("the panel offers what the game allows", "[wow][wardrobe][install]") {
