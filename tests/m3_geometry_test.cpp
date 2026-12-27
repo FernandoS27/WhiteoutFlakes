@@ -27,6 +27,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -300,6 +301,183 @@ TEST_CASE("A composite material emits one geoset per section, in section order",
     CHECK(meshes[0].materialId == 0);
     CHECK(meshes[1].materialId == 1);
     CHECK(meshes[0].positions.size() == meshes[1].positions.size());
+}
+
+TEST_CASE("A vertex with custom data after its tangent is described whole", "[m3]") {
+    // slayn_elementalex3.m3 and 257 more: four bytes past the tangent. Read
+    // without them, every vertex but the first came from the wrong place.
+    constexpr std::size_t kStride = 40;
+    m3fix::ModelBuilder mb;
+    mb.StaticBone("root", -1);
+    m3::Model model = mb.Build();
+    model.standardMaterials.resize(1);
+    model.materialMaps = {Map(m3::MaterialType::Standard, 0)};
+    AddRegion(model, 4, 0);
+
+    model.vertices.flags = static_cast<m3::VertexFormatFlag>(0x41860061u);
+    model.vertices.data.assign(4 * kStride, 0);
+    for (std::size_t v = 0; v < 4; ++v) {
+        const float position[3] = {static_cast<float>(v), 2.0f, 3.0f};
+        whiteout::u8* const out = model.vertices.data.data() + v * kStride;
+        std::memcpy(out, position, sizeof(position));
+        std::memset(out + 36, 0xFF, 4);
+    }
+    model.vertices.initialize();
+
+    io::M3ModelAdapter adapter(std::move(model));
+    const auto meshes = adapter.GetMeshes();
+    REQUIRE(meshes.size() == 1);
+    CHECK(meshes[0].baked.stride == kStride);
+    REQUIRE(meshes[0].positions.size() == 4);
+    for (std::size_t v = 0; v < 4; ++v) {
+        CHECK(meshes[0].positions[v].x == static_cast<float>(v));
+        CHECK(meshes[0].positions[v].z == 3.0f);
+    }
+    std::vector<std::size_t> uvs;
+    std::size_t tangent = 0;
+    for (const auto& attribute : meshes[0].baked.attributes) {
+        if (attribute.semantic == whiteout::flakes::VertexSemantic::TexCoord)
+            uvs.push_back(attribute.offset);
+        if (attribute.semantic == whiteout::flakes::VertexSemantic::Tangent)
+            tangent = attribute.offset;
+    }
+    CHECK(uvs == std::vector<std::size_t>{24, 28});
+    CHECK(tangent == 32);
+}
+
+namespace {
+
+/// An effect with no mesh as the games ship it: one bone two units up, two
+/// sequences, and a `MODL` box that is a rounded zero.
+m3::Model MeshlessFixture(m3::SubTrackContainer second = m3fix::StcBuilder("Second").Build()) {
+    m3fix::ModelBuilder mb;
+    mb.StaticBone("root", -1, {0.0f, 0.0f, 2.0f});
+    const whiteout::u32 a = mb.AddStc(m3fix::StcBuilder("First").Build());
+    const whiteout::u32 b = mb.AddStc(std::move(second));
+    mb.Sequence("First", 0, 1000, {a}).Sequence("Second", 0, 1000, {b});
+    m3::Model model = mb.Build();
+    model.bounds.max = {9.53674e-07f, 9.53674e-07f, 9.53674e-07f};
+    model.standardMaterials.resize(1);
+    model.materialMaps = {Map(m3::MaterialType::Standard, 0)};
+    return model;
+}
+
+/// Launched straight up at four units a second for a second, half a unit in size.
+m3::ParticleEmitter Fountain(m3::AnimRef<float> rate) {
+    m3::ParticleEmitter par;
+    par.emissionRate = rate;
+    par.maxParticles = 20;
+    par.initialSpeed = m3fix::ConstRef(4.0f);
+    par.lifetime = m3fix::ConstRef(1.0f);
+    par.sizeAnimation = m3fix::ConstRef(whiteout::Vector3f{0.5f, 0.5f, 0.5f});
+    par.mass = 1.0f;
+    return par;
+}
+
+} // namespace
+
+TEST_CASE("A model with no mesh is framed by what its particles cover", "[m3][framing]") {
+    m3::Model model = MeshlessFixture();
+    model.particleEmitters = {Fountain(m3fix::ConstRef(10.0f))};
+    io::M3ModelAdapter adapter(std::move(model));
+    // Taken as a box, the rounded zero put the camera on the origin.
+    CHECK_FALSE(adapter.GetBounds().valid);
+
+    const auto box = adapter.GetFramingBounds(0);
+    REQUIRE(box.valid);
+    CHECK(box.min.z < 2.0f);
+    CHECK(box.min.z > 1.0f);
+    CHECK(box.max.z > 4.5f);
+    CHECK(box.max.z < 6.5f);
+    CHECK(box.max.x > 0.1f);
+    CHECK(box.max.x < 1.0f);
+    CHECK(box.min.x > -1.0f);
+}
+
+TEST_CASE("A model that only emits in another sequence is framed by that one", "[m3][framing]") {
+    constexpr whiteout::u32 kRate = 77;
+    m3::Model model = MeshlessFixture(
+        m3fix::StcBuilder("Second").Float(kRate, m3fix::Block<float>({0, 1000}, {10.0f, 10.0f})).Build());
+    model.particleEmitters = {Fountain(m3fix::Ref(kRate, 0.0f))};
+    io::M3ModelAdapter adapter(std::move(model));
+    const auto playing = adapter.GetFramingBounds(1), silent = adapter.GetFramingBounds(0);
+    REQUIRE(playing.valid);
+    REQUIRE(silent.valid);
+    CHECK(silent.max.z == playing.max.z);
+}
+
+TEST_CASE("A model with nothing to draw has no box, so the camera takes its default", "[m3][framing]") {
+    m3::Model model = MeshlessFixture();
+    SECTION("no emitters") {}
+    SECTION("an emitter that never emits") {
+        model.particleEmitters = {Fountain(m3fix::ConstRef(0.0f))};
+    }
+    SECTION("a trail standing still") {
+        m3::RibbonEmitter rib;
+        rib.active = m3fix::ConstRef<whiteout::u32>(1);
+        rib.lifetime = m3fix::ConstRef(1.0f);
+        rib.sizeAnimation = m3fix::ConstRef(whiteout::Vector3f{0.5f, 0.5f, 0.5f});
+        rib.mass = 1.0f;
+        model.ribbonEmitters = {rib};
+    }
+    io::M3ModelAdapter adapter(std::move(model));
+    CHECK_FALSE(adapter.GetFramingBounds(0).valid);
+    CHECK_FALSE(adapter.GetFramingBounds(-1).valid);
+}
+
+TEST_CASE("A trail that launches its segments frames its run", "[m3][framing]") {
+    m3::Model model = MeshlessFixture();
+    m3::RibbonEmitter rib;
+    rib.active = m3fix::ConstRef<whiteout::u32>(1);
+    rib.initialSpeed = m3fix::ConstRef(3.0f);
+    rib.lifetime = m3fix::ConstRef(1.0f);
+    rib.sizeAnimation = m3fix::ConstRef(whiteout::Vector3f{0.5f, 0.5f, 0.5f});
+    rib.mass = 1.0f;
+    model.ribbonEmitters = {rib};
+    io::M3ModelAdapter adapter(std::move(model));
+    const auto box = adapter.GetFramingBounds(0);
+    REQUIRE(box.valid);
+    CHECK((box.max - box.min).length() > 2.0f);
+    CHECK((box.max - box.min).length() < 5.0f);
+}
+
+TEST_CASE("Particles held toward the camera are framed at the bone that turns them", "[m3][framing]") {
+    // storm_fx_auriel_demonic_weapon_impact: the emitters hang 1.5 units off a
+    // bone that faces the eye, so an orbit keeps that bone's point centred.
+    m3::Model model = MeshlessFixture();
+    m3::Bone arm = model.bones[0];
+    arm.parentIndex = 0;
+    arm.position = m3fix::ConstRef(whiteout::Vector3f{0.0f, -3.0f, 0.0f});
+    model.bones.push_back(arm);
+    model.initialReference.push_back(model.initialReference[0]);
+    m3::BillboardBehavior aim;
+    aim.billboardType = 6;
+    aim.up = aim.forward = {0.0f, 0.0f, 0.0f, 1.0f};
+    model.billboardBehaviors = {aim};
+    model.particleEmitters = {Fountain(m3fix::ConstRef(10.0f))};
+    model.particleEmitters[0].initialSpeed = m3fix::ConstRef(0.0f);
+    model.particleEmitters[0].boneIndex = 1;
+    io::M3ModelAdapter adapter(std::move(model));
+    const auto box = adapter.GetFramingBounds(0);
+    REQUIRE(box.valid);
+    const whiteout::Vector3f centre = (box.min + box.max) * 0.5f;
+    CHECK((centre - whiteout::Vector3f{0.0f, 0.0f, 2.0f}).length() < 0.05f);
+    // Wider than the particle, as it looks from three units nearer the eye.
+    CHECK(box.max.x - centre.x > 1.0f);
+    CHECK(box.max.x - centre.x < 2.5f);
+}
+
+TEST_CASE("Emitters never widen the frame of a model with a mesh", "[m3][framing]") {
+    m3::Model bare = MeshlessFixture();
+    AddRegion(bare, 4, 0);
+    m3::Model lit = bare;
+    lit.particleEmitters = {Fountain(m3fix::ConstRef(10.0f))};
+    io::M3ModelAdapter a(std::move(bare)), b(std::move(lit));
+    const auto plain = a.GetFramingBounds(0), withEmitter = b.GetFramingBounds(0);
+    REQUIRE(plain.valid);
+    REQUIRE(withEmitter.valid);
+    CHECK((withEmitter.max - plain.max).length() == 0.0f);
+    CHECK((withEmitter.min - plain.min).length() == 0.0f);
 }
 
 TEST_CASE("A cloth's simulation cage never draws, simulated or not", "[m3]") {

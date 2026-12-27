@@ -118,8 +118,7 @@ SpawnPosInputs ShapeInputs(const EmitterDesc& d, const Frame& s) {
     return in;
 }
 
-SpawnVelInputs VelocityInputs(const EmitterDesc& d, const Frame& s,
-                                 const EmitClock& clock) {
+SpawnVelInputs VelocityInputs(const EmitterDesc& d, const Frame& s, const Variation& variation) {
     SpawnVelInputs in;
     in.velocityType = d.emit.velocityType;
     in.spawnYaw = s.yawDeg;
@@ -130,7 +129,7 @@ SpawnVelInputs VelocityInputs(const EmitterDesc& d, const Frame& s,
     in.speedRandom = s.speedRandom;
     in.speedIsEndpoint = d.Has(ParticleAdditionalFlag::EmitSpeedRandomize);
     in.flattenXY = d.Has(RotationBit::FlattenVelocityXY);
-    in.variation = {clock.variationTime, s.overlayPhase};
+    in.variation = variation;
     in.yawOverlay = OverlayFor(d, s, renderer::sc2::OverlayGroup::Yaw);
     in.pitchOverlay = OverlayFor(d, s, renderer::sc2::OverlayGroup::Pitch);
     in.speedOverlay = OverlayFor(d, s, renderer::sc2::OverlayGroup::Speed);
@@ -406,61 +405,18 @@ void ArmEventsSc2(FrameCtx& c) {
 /// of the events is the same inputs each event built for itself.
 InitInputs SpawnInputsFor(FrameCtx& c) {
     const Runtime& rt = c.rt;
-    const EmitterDesc& d = c.d;
     const TickFrame& f = c.f;
-    const Frame& s = c.s;
 
     // One overlay clock for every sampler the spawn calls.
-    const Variation variation{rt.clock.variationTime, s.overlayPhase};
-
-    InitInputs in;
-    in.shape = ShapeInputs(d, s);
+    InitInputs in = SpawnInputsOf(c.d, c.s, {rt.clock.variationTime, c.s.overlayPhase});
     in.shape.mesh = c.haveMesh ? &c.meshIn : nullptr;
-    in.velocity = VelocityInputs(d, s, rt.clock);
-    in.color.keys = {s.colorBGRA[0], s.colorBGRA[1], s.colorBGRA[2]};
-    in.color.randomKeys = {s.colorRandomBGRA[0], s.colorRandomBGRA[1], s.colorRandomBGRA[2]};
-    in.color.randomEnable = d.emit.colorRandom;
-    in.color.colorMidTime = d.look.midTime[renderer::sc2::MidChannel::Color];
-    in.color.alphaMidTime = d.look.midTime[renderer::sc2::MidChannel::Alpha];
-    in.color.alphaOverlay = OverlayFor(d, s, renderer::sc2::OverlayGroup::Alpha);
-    in.color.variation = variation;
-
-    in.size.keys = {s.size3.x, s.size3.y, s.size3.z};
-    in.size.randomKeys = {s.sizeRandom3.x, s.sizeRandom3.y, s.sizeRandom3.z};
-    in.size.randomEnable = d.emit.sizeRandom;
-    in.size.sizeOverlay = OverlayFor(d, s, renderer::sc2::OverlayGroup::Size);
-    in.size.instanceType = d.look.instanceType;
-    in.size.instanceDistance = d.look.instanceDistance;
-    in.size.variation = variation;
-
-    in.rotation.keys = {s.rotation3.x, s.rotation3.y, s.rotation3.z};
-    in.rotation.randomKeys = {s.rotationRandom3.x, s.rotationRandom3.y, s.rotationRandom3.z};
-    in.rotation.randomEnable = d.emit.rotationRandom;
-    in.rotation.relative = d.Has(RotationBit::Relative);
-    in.rotation.rotationMidTime = d.look.midTime[renderer::sc2::MidChannel::Rotation];
-    in.rotation.rotationOverlay = OverlayFor(d, s, renderer::sc2::OverlayGroup::Rotation);
-    in.rotation.variation = variation;
-
-    in.parFlags = static_cast<u32>(d.flags);
-    in.additionalFlags = static_cast<u32>(d.additionalFlags);
-    in.rotationFlags = static_cast<u32>(d.rotationFlags);
-    in.instanceType = d.look.instanceType;
     in.emitFlagsWord = rt.emitFlagsWord;
     in.stateFlags = rt.clock.stateFlags;
-    in.noiseCoherence = d.motion.noiseCoherence;
-    in.mass = d.motion.mass;
-    in.massRandom = d.motion.massRandom;
-    in.lifetime = s.lifetime;
-    in.lifetimeRandom = s.lifetimeRandom;
-    in.trailChance = d.children.trailChance;
-    in.flipbookColumns = d.look.flipbookColumns;
-    in.flipbookRows = d.look.flipbookRows;
-    in.hasChildEmitter1 = d.children.trailLinkIndex >= 0;
     in.worldMatrix = f.worldMatrix;
     in.spawnPosStep = c.posStep;
     in.spawnTimeStep = c.sched.spawnTimeStep;
     in.smoothedPos = rt.parentVelocity.velocity;
-    in.inheritVelocityScale = s.parentVelocityScale;
+    in.inheritVelocityScale = c.s.parentVelocityScale;
     in.nowMs = static_cast<u32>(f.nowMs);
     in.shape.elemScale = {f.elemScaleX, f.elemScaleX, f.elemScaleX};
     return in;
@@ -700,6 +656,51 @@ void NoteActiveSequence(Runtime& rt, const EmitterDesc& d, i32 sequence) {
         return;
     rt.activeSequence = sequence;
     rt.preRollPending = true;
+}
+
+InitInputs SpawnInputsOf(const EmitterDesc& d, const model::FrameState::ParticleFrameState::Sc2ParticleFrame& s,
+                         const Variation& variation) {
+    InitInputs in;
+    in.shape = ShapeInputs(d, s);
+    in.velocity = VelocityInputs(d, s, variation);
+    in.color.keys = {s.colorBGRA[0], s.colorBGRA[1], s.colorBGRA[2]};
+    in.color.randomKeys = {s.colorRandomBGRA[0], s.colorRandomBGRA[1], s.colorRandomBGRA[2]};
+    in.color.randomEnable = d.emit.colorRandom;
+    in.color.colorMidTime = d.look.midTime[renderer::sc2::MidChannel::Color];
+    in.color.alphaMidTime = d.look.midTime[renderer::sc2::MidChannel::Alpha];
+    in.color.alphaOverlay = OverlayFor(d, s, renderer::sc2::OverlayGroup::Alpha);
+    in.color.variation = variation;
+
+    in.size.keys = {s.size3.x, s.size3.y, s.size3.z};
+    in.size.randomKeys = {s.sizeRandom3.x, s.sizeRandom3.y, s.sizeRandom3.z};
+    in.size.randomEnable = d.emit.sizeRandom;
+    in.size.sizeOverlay = OverlayFor(d, s, renderer::sc2::OverlayGroup::Size);
+    in.size.instanceType = d.look.instanceType;
+    in.size.instanceDistance = d.look.instanceDistance;
+    in.size.variation = variation;
+
+    in.rotation.keys = {s.rotation3.x, s.rotation3.y, s.rotation3.z};
+    in.rotation.randomKeys = {s.rotationRandom3.x, s.rotationRandom3.y, s.rotationRandom3.z};
+    in.rotation.randomEnable = d.emit.rotationRandom;
+    in.rotation.relative = d.Has(RotationBit::Relative);
+    in.rotation.rotationMidTime = d.look.midTime[renderer::sc2::MidChannel::Rotation];
+    in.rotation.rotationOverlay = OverlayFor(d, s, renderer::sc2::OverlayGroup::Rotation);
+    in.rotation.variation = variation;
+
+    in.parFlags = static_cast<u32>(d.flags);
+    in.additionalFlags = static_cast<u32>(d.additionalFlags);
+    in.rotationFlags = static_cast<u32>(d.rotationFlags);
+    in.instanceType = d.look.instanceType;
+    in.noiseCoherence = d.motion.noiseCoherence;
+    in.mass = d.motion.mass;
+    in.massRandom = d.motion.massRandom;
+    in.lifetime = s.lifetime;
+    in.lifetimeRandom = s.lifetimeRandom;
+    in.trailChance = d.children.trailChance;
+    in.flipbookColumns = d.look.flipbookColumns;
+    in.flipbookRows = d.look.flipbookRows;
+    in.hasChildEmitter1 = d.children.trailLinkIndex >= 0;
+    return in;
 }
 
 f32 PreRollPeakFor(const EmitterDesc& d, i32 sequence) {

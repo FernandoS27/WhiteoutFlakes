@@ -1962,6 +1962,7 @@ endif()
 if(WDX_ENABLE_M3)
     target_sources(WhiteoutFlakesLib PRIVATE
         src/io/m3/m3_model_adapter.cpp
+        src/io/m3/m3_effect_bounds.cpp
         src/io/m3/m3_animation.cpp
         src/io/m3/m3_billboard.cpp
         src/io/m3/m3_pose_solvers.cpp

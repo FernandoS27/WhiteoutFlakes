@@ -243,6 +243,7 @@ TEST_CASE("m3 baked buffers describe their own bytes", "[m3][meshbuffer]") {
             // or stride, this fires instead of the model rendering subtly wrong.
             const auto& vb = adapter->SourceModel().vertices;
             const auto parserNormals = vb.getNormals();
+            const auto parserTangents = vb.getTangents();
 
             const auto meshes = adapter->GetMeshes();
             if (meshes.empty())
@@ -281,8 +282,6 @@ TEST_CASE("m3 baked buffers describe their own bytes", "[m3][meshbuffer]") {
                 REQUIRE(tan != nullptr);
                 CHECK(nrm->format == gfx::Format::R8G8B8A8_UNORM);
                 CHECK(tan->format == gfx::Format::R8G8B8A8_UNORM);
-                // Always the last four bytes of the record.
-                CHECK(tan->offset + 4 == b.stride);
 
                 for (std::size_t v = 0; v < b.VertexCount(); ++v) {
                     const auto got = ReadPosition(b, v, pos->offset);
@@ -308,6 +307,11 @@ TEST_CASE("m3 baked buffers describe their own bytes", "[m3][meshbuffer]") {
                     REQUIRE(NearlyEqual(ny, want.y, 1e-5f));
                     REQUIRE(NearlyEqual(nz, want.z, 1e-5f));
                     const float len = std::sqrt(nx * nx + ny * ny + nz * nz);
+                    const whiteout::u8* tanRec = b.data.data() + v * b.stride + tan->offset;
+                    const auto& wantTan = parserTangents[base + v];
+                    REQUIRE(NearlyEqual(static_cast<float>(tanRec[0]) / 255.0f * 2.0f - 1.0f, wantTan.x, 1e-5f));
+                    REQUIRE(NearlyEqual(static_cast<float>(tanRec[1]) / 255.0f * 2.0f - 1.0f, wantTan.y, 1e-5f));
+                    REQUIRE(NearlyEqual(static_cast<float>(tanRec[2]) / 255.0f * 2.0f - 1.0f, wantTan.z, 1e-5f));
                     // Degenerate normals exist in the corpus; with UNORM the
                     // zero vector encodes as (127|128)^3, ~0.01 long.
                     REQUIRE((NearlyEqual(len, 1.0f, 0.02f) || len < 0.02f));

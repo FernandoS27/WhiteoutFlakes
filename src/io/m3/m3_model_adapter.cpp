@@ -1,6 +1,7 @@
 #include "io/m3/m3_model_adapter.h"
 
 #include "io/m3/m3_billboard.h"
+#include "io/m3/m3_effect_bounds.h"
 #include "io/m3/m3_pose_solvers.h"
 #include "io/sc2/sc2_event_options.h"
 #if WDX_HAS_PHYSICS
@@ -12,6 +13,7 @@
 #endif
 
 #include <whiteout/models/m3/engine_compat.h>
+#include <whiteout/models/m3/vertex_layout.h>
 
 #include <algorithm>
 #include <array>
@@ -36,51 +38,52 @@ using renderer::model::VertexSemantic;
 
 namespace {
 
-// The `.m3` vertex record, described rather than decoded. Offsets mirror
-// VertexBuffer::initialize() exactly — see whiteout/models/m3/types.cpp:
+// The `.m3` vertex record, described rather than decoded. The offsets are the
+// parser's own (`vertex_layout.h`); in every shipped model they come to:
 //
 //   0  position      f32 x3
 //   12 boneWeights   u8  x4  (/255)
 //   16 boneIndices   u8  x4
 //   20 normal        u8  x4  UNORM (v/255*2-1); .w is the bitangent handedness
 //   24 colour        u8  x4  BGRA, only when the VertexColor flag is set
-//   .. uv0..uv4      i16 x2  each, one per UV flag
-//   -4 tangent       u8  x4  UNORM, always the last four bytes; .w unused (255)
+//   .. uv0..uv3      i16 x2  each, one per UV flag
+//   .. tangent       u8  x4  UNORM; .w unused (255)
+//   .. custom data   u8  x4  only when the CustomData flag is set; not drawn
 //
 // UNORM, not SNORM: retail declares both basis vectors `ubyte4n` and decodes
 // them `2 * v - 1` (vsmodelvertexformat.fx TranslateVert). Read as i8/127 the
 // same bytes are 0.73..1.41 long and point the wrong way — that was the
 // "inverted .m3 normals" the shader used to negate.
 //
-// Deriving this a second time here rather than asking the parser is the one
-// genuinely risky thing in the M3 path, which is why mesh_buffer_test asserts
-// the description agrees with getPositions()/getNormals() byte for byte.
+// mesh_buffer_test asserts the description agrees with getPositions(),
+// getNormals() and getTangents() value for value.
 //
 // The encodings say how a live write packs a record (`vertex_encoding.h`); the
 // UVs' is the stock region pair's, so a region read through another is never
 // kept for one (`GetMeshes`).
 std::vector<VertexAttribute> DescribeM3Vertex(const ::whiteout::m3::VertexBuffer& vb) {
-    const u16 stride = static_cast<u16>(vb.vertexSize());
-    const u16 uvBase = vb.hasVertexColors() ? 28 : 24;
+    const ::whiteout::m3::VertexLayout layout = ::whiteout::m3::VertexLayoutOf(vb.flags);
+    const auto at = [](std::size_t offset) { return static_cast<u16>(offset); };
     using renderer::model::VertexEncoding;
 
     std::vector<VertexAttribute> attrs;
     attrs.push_back({VertexSemantic::Position, 0, gfx::Format::R32G32B32_FLOAT, 0});
-    attrs.push_back({VertexSemantic::BoneWeights, 0, gfx::Format::R8G8B8A8_UNORM, 12});
-    attrs.push_back({VertexSemantic::BoneIndices, 0, gfx::Format::R8G8B8A8_UINT, 16});
-    attrs.push_back({VertexSemantic::Normal, 0, gfx::Format::R8G8B8A8_UNORM, 20, VertexEncoding::M3Unit});
-    if (vb.hasVertexColors())
-        attrs.push_back({VertexSemantic::Color, 0, gfx::Format::R8G8B8A8_UNORM, 24});
-    for (u8 i = 0; i < static_cast<u8>(vb.UVsNum()); ++i) {
+    attrs.push_back({VertexSemantic::BoneWeights, 0, gfx::Format::R8G8B8A8_UNORM, at(layout.boneWeights)});
+    attrs.push_back({VertexSemantic::BoneIndices, 0, gfx::Format::R8G8B8A8_UINT, at(layout.boneIndices)});
+    attrs.push_back(
+        {VertexSemantic::Normal, 0, gfx::Format::R8G8B8A8_UNORM, at(layout.normal), VertexEncoding::M3Unit});
+    if (layout.hasColor)
+        attrs.push_back({VertexSemantic::Color, 0, gfx::Format::R8G8B8A8_UNORM, at(layout.color)});
+    for (u8 i = 0; i < static_cast<u8>(layout.uvCount); ++i) {
         // Declared, but nothing consumes it yet: `.m3` UVs are i16/2048, and
         // SNORM decodes /32767. The scale — plus REGN v5+'s per-region
         // uvMultiply/uvOffset — is material work, so the honest description
         // here is the storage layout, not a usable texture coordinate.
-        attrs.push_back({VertexSemantic::TexCoord, i, gfx::Format::R16G16_SNORM,
-                         static_cast<u16>(uvBase + i * 4), VertexEncoding::M3Uv});
+        attrs.push_back(
+            {VertexSemantic::TexCoord, i, gfx::Format::R16G16_SNORM, at(layout.uvs[i]), VertexEncoding::M3Uv});
     }
-    attrs.push_back({VertexSemantic::Tangent, 0, gfx::Format::R8G8B8A8_UNORM, static_cast<u16>(stride - 4),
-                     VertexEncoding::M3Unit});
+    attrs.push_back(
+        {VertexSemantic::Tangent, 0, gfx::Format::R8G8B8A8_UNORM, at(layout.tangent), VertexEncoding::M3Unit});
     return attrs;
 }
 
@@ -1296,7 +1299,10 @@ void M3ModelAdapter::RewriteClothSkin([[maybe_unused]] std::size_t geoset,
 ::whiteout::flakes::ModelBounds M3ModelAdapter::GetBounds() {
     ::whiteout::flakes::ModelBounds b;
     const auto& e = model_.bounds;
-    const bool degenerate = e.max.x <= e.min.x && e.max.y <= e.min.y && e.max.z <= e.min.z;
+    // An effect with no mesh stores a rounded zero: (0, 0, 0) to 2^-20.
+    constexpr f32 kPoint = 1e-4f;
+    const bool degenerate =
+        e.max.x - e.min.x <= kPoint && e.max.y - e.min.y <= kPoint && e.max.z - e.min.z <= kPoint;
     if (!degenerate) {
         b.min = {e.min.x, e.min.y, e.min.z};
         b.max = {e.max.x, e.max.y, e.max.z};
@@ -1310,7 +1316,6 @@ void M3ModelAdapter::RewriteClothSkin([[maybe_unused]] std::size_t geoset,
 }
 
 ::whiteout::flakes::ModelBounds M3ModelAdapter::GetFramingBounds(i32 sequence) {
-    (void)sequence;
     ::whiteout::flakes::ModelBounds b;
     if (divisionIndex_ < model_.divisions.size()) {
         const auto& div = model_.divisions[divisionIndex_];
@@ -1331,6 +1336,8 @@ void M3ModelAdapter::RewriteClothSkin([[maybe_unused]] std::size_t geoset,
             }
         }
     }
+    if (!b.valid)
+        b = M3EffectBounds(*this, sequence);
     return b.valid ? b : GetBounds();
 }
 

@@ -20,9 +20,9 @@
 // ---------------------------------------------------------------------------
 // The vertex stride, which the plan called this phase's real work
 //
-// It is not, any more. `MODL.vertexFlags` drives a per-vertex stride of
-// `24 + (hasColor ? 4 : 0) + numUVs * 4 + 4`, and getting it wrong unpacks
-// nothing — but WhiteoutLib's `m3::VertexBuffer` already computes it in
+// It is not, any more. `MODL.vertexFlags` drives a per-vertex stride, and
+// getting it wrong unpacks nothing — but WhiteoutLib owns that rule
+// (`m3/vertex_layout.h`), and its `m3::VertexBuffer` already applies it in
 // `initialize()` (called by the parse visitor) and exposes typed accessors.
 // `getPositions()` is the whole of what this phase consumes. The work that
 // remains is the index indirection below, which the parser does *not* do.
@@ -411,8 +411,9 @@ public:
 
     /// @brief The vertices the model draws, at the bind. `MODL.bounds` is the
     ///        union of every sequence's box, 1.9 times the body at the 90th
-    ///        percentile and centred above a marine's head; it is the fallback,
-    ///        for a model with no geometry.
+    ///        percentile and centred above a marine's head. A model with no
+    ///        geometry is framed by what its emitters cover while @p sequence
+    ///        plays (`M3EffectBounds`), and by that box when nothing emits.
     ::whiteout::flakes::ModelBounds GetFramingBounds(i32 sequence) override;
 
     /// @brief Each `CAM_` at its bone's bind, looking down the bone's −Z with

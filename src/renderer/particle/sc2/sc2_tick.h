@@ -8,6 +8,7 @@
 // ============================================================================
 
 #include "renderer/particle/sc2/sc2_emitter_desc.h"
+#include "renderer/particle/sc2/sc2_kernels_spawn.h"
 #include "renderer/particle/sc2/sc2_runtime.h"
 #include "renderer/sc2/sc2_rng.h"
 #include "types.h"
@@ -95,6 +96,12 @@ struct TickResult {
 /// inbox — and draws from @p rt.rng.
 TickResult TickEmitter(Runtime& rt, const EmitterDesc& d,
                              const TickFrame& f);
+
+/// What the record and one frame's samples @p s say of a spawn, on the overlay
+/// clock @p variation. The tick adds its own: the transforms, the batch's
+/// steps, the runtime words, the mesh surface and the emission scale.
+InitInputs SpawnInputsOf(const EmitterDesc& d, const model::FrameState::ParticleFrameState::Sc2ParticleFrame& s,
+                         const Variation& variation);
 
 /// `UpdateEmitterState`'s last act (RE §16.31, §16.33): under `SimulateInit`,
 /// remember @p sequence and raise the pre-roll ask when it differs from the
