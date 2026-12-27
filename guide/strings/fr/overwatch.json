@@ -17,7 +17,7 @@
   "open.model.name": "Modèles",
   "open.model": "Un seul modèle : une arme, un véhicule, un accessoire ou un morceau de carte. Le corps d'un héros ou d'une apparence s'ouvre avec les armes qui vont avec.",
   "open.texture.name": "Textures",
-  "open.p3": "Le jeu installé ne contient de noms que pour ses héros et leurs apparences. {{UI:storage.look.smart}} classe ses modèles selon le héros, le modèle de héros ou la carte qui les utilise, et un listfile peut donner un nom à n'importe quel fichier. <a href=\"storage-explorer.html#names\">L'Explorateur de stockage</a> explique comment.",
+  "open.p3": "Le jeu installé ne contient de noms que pour ses héros et leurs apparences. Les autres viennent d'un listfile fourni avec le programme, et {{UI:storage.look.smart}} les classe par héros, par carte et selon ce qu'ils sont. <a href=\"storage-explorer.html#names\">L'Explorateur de stockage</a> explique comment ajouter vos propres noms.",
   "anim.p1": "Un modèle qui a des animations s'ouvre en jouant son clip de repos. Les clips n'ont pas de nom non plus : {{UI:toolbar.animation}} liste chacun par son numéro et sa durée.",
   "anim.p2": "Un clip listé sous {{UI:toolbar.ow_clips.partial}} ne bouge qu'une partie du corps. Un clip listé sous {{UI:toolbar.ow_clips.additive}} est un mouvement ajouté à une pose. Les deux se jouent par-dessus le clip de repos.",
   "anim.p3": "Ce qu'un héros porte se joue avec le clip du héros. Un objet que seuls certains clips utilisent, comme l'accessoire d'une emote, n'apparaît que dans ces clips. Les manteaux, les capes et les autres tissus se balancent avec le mouvement.",

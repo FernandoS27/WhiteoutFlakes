@@ -25,6 +25,6 @@
   "h.names": "为 Overwatch 的文件取名",
   "names.p1": "Overwatch 存储文件时不带名称，所以除非游戏说明了模型的用途，否则模型只按编号列出。<strong>listfile</strong> 可以给它一个名称。它是一个文本文件，每个文件占一行：文件的 id、一个分号和一个路径。",
   "names.p2": "右键单击文件时可以选择{{UI:storage.menu.copy_listfile}}。把这一行粘贴到 listfile 里，再写上你想要的路径：路径中的文件夹会成为列表中的文件夹，最后一部分成为文件的名称。保存 listfile 之后，存储浏览器很快就会随之更新。",
-  "names.p3": "{{UI:menu.settings}}决定读取哪个 listfile：在它的游戏列表中选择 Overwatch，然后找到{{UI:settings.tab.io}}选项卡中的{{UI:settings.io.listfile}}。如果没有设置，程序会先在游戏文件夹中寻找 <code>listfile.csv</code> 或 <code>overwatch-listfile.csv</code>，再在程序旁边寻找 <code>overwatch-listfile.csv</code>。别人制作的 listfile 同样可以使用。",
+  "names.p3": "{{UI:menu.settings}}决定读取哪个 listfile：在它的游戏列表中选择 Overwatch，然后找到{{UI:settings.tab.io}}选项卡中的{{UI:settings.io.listfile}}。如果没有设置，程序会先在游戏文件夹中寻找 <code>listfile.csv</code> 或 <code>overwatch-listfile.csv</code>，再在程序旁边寻找 <code>overwatch-listfile.csv</code>。如果都没有，就读取程序自带的 <code>listfiles/overwatch.csv</code>，其中几乎每个模型都有名称。要添加自己的名称，请设置该文件的一个副本。别人制作的 listfile 同样可以使用。",
   "names.p4": "World of Warcraft 的文件也没有名称，没有 listfile 时，存储浏览器列不出该游戏的任何文件。社区制作的 listfile 填在同一个设置里，只是游戏要选择 World of Warcraft。"
 }

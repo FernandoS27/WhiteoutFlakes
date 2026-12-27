@@ -25,6 +25,6 @@
   "h.names": "Overwatch のファイルに名前を付ける",
   "names.p1": "Overwatch はファイルを名前なしで保存しているため、何に使うモデルかをゲームが示していないかぎり、モデルは番号で並びます。<strong>リストファイル</strong>を使うと名前を付けられます。1つのファイルを1行で表すテキストファイルで、各行はファイルの id、セミコロン、パスからなります。",
   "names.p2": "ファイルを右クリックすると、{{UI:storage.menu.copy_listfile}}を選べます。その行をリストファイルに貼り付け、好きなパスを書きます。パスのフォルダーは一覧のフォルダーになり、最後の部分がファイルの名前になります。リストファイルを保存すると、エクスプローラーもまもなく更新されます。",
-  "names.p3": "どのリストファイルを読むかは{{UI:menu.settings}}で指定します。ゲームの一覧で Overwatch を選び、{{UI:settings.tab.io}}タブの{{UI:settings.io.listfile}}で指定します。指定がなければ、プログラムはゲームのフォルダーで <code>listfile.csv</code> または <code>overwatch-listfile.csv</code> を探し、次にプログラムと同じ場所で <code>overwatch-listfile.csv</code> を探します。ほかの人が作ったリストファイルも使えます。",
+  "names.p3": "どのリストファイルを読むかは{{UI:menu.settings}}で指定します。ゲームの一覧で Overwatch を選び、{{UI:settings.tab.io}}タブの{{UI:settings.io.listfile}}で指定します。指定がなければ、プログラムはゲームのフォルダーで <code>listfile.csv</code> または <code>overwatch-listfile.csv</code> を探し、次にプログラムと同じ場所で <code>overwatch-listfile.csv</code> を探します。どれもなければ、プログラムに付属の <code>listfiles/overwatch.csv</code> を読みます。これにはほぼすべてのモデルの名前が入っています。自分で名前を加えるには、このファイルのコピーを指定してください。ほかの人が作ったリストファイルも使えます。",
   "names.p4": "World of Warcraft のファイルにも名前がなく、リストファイルがないと、エクスプローラーはこのゲームのファイルを何も表示できません。コミュニティのリストファイルは、ゲームとして World of Warcraft を選んで、同じ設定で指定します。"
 }

@@ -244,6 +244,11 @@ void StorageBrowser::SetPath(std::string_view path) {
     SplitSegments(path, breadcrumb_);
     currentPath_ = JoinSegments(breadcrumb_);
     current_ = FolderAt(currentPath_);
+    // Found whatever its case: Smart and Raw may spell one folder differently.
+    if (current_ != kNoIndex) {
+        currentPath_ = View().PathOf(current_);
+        SplitSegments(currentPath_, breadcrumb_);
+    }
     Changed();
 }
 

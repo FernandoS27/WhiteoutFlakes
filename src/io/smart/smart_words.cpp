@@ -1,6 +1,7 @@
 #include "io/smart/smart_words.h"
 
 #include "io/smart/d4/d4_name_rows.h"
+#include "io/smart/ow/ow_name_rows.h"
 #include "io/smart/wow/wow_names.h"
 #include "io/storage_list.h" // HashBytes
 
@@ -69,7 +70,6 @@ constexpr SmartWordRow kRows[] = {
     {SmartWord::Heroes, "storage.smart.heroes", "Heroes"},
     {SmartWord::OtherHeroes, "storage.smart.other_heroes", "Other heroes"},
     {SmartWord::InTheMatch, "storage.smart.in_the_match", "As in the match"},
-    {SmartWord::SkinModels, "storage.smart.skin_models", "Models of the skins"},
     {SmartWord::Maps, "storage.smart.maps", "Maps"},
     {SmartWord::Souvenirs, "storage.smart.souvenirs", "Souvenirs"},
     {SmartWord::Charms, "storage.smart.charms", "Weapon charms"},
@@ -94,6 +94,9 @@ std::span<const SmartNameRow> SmartNameRows() {
 #endif
 #if WDX_ENABLE_D4
         add(d4::smart::OwnNameRows());
+#endif
+#if WDX_ENABLE_OVERWATCH
+        add(overwatch::OwnNameRows());
 #endif
         return all;
     }();

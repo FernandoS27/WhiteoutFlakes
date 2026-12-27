@@ -17,7 +17,7 @@
   "open.model.name": "模型",
   "open.model": "单个模型：武器、载具、道具或地图的一部分。英雄或皮肤的身体会连同与之相配的武器一起打开。",
   "open.texture.name": "贴图",
-  "open.p3": "已安装的游戏只保存了英雄及其皮肤的名称。{{UI:storage.look.smart}}按使用模型的英雄、皮肤或地图来排列模型，listfile 则可以给任何文件取名。具体做法见<a href=\"storage-explorer.html#names\">存储浏览器</a>。",
+  "open.p3": "已安装的游戏只保存了英雄及其皮肤的名称。其余名称来自程序自带的 listfile，{{UI:storage.look.smart}}会按英雄、地图和种类来排列它们。如何添加自己的名称，见<a href=\"storage-explorer.html#names\">存储浏览器</a>。",
   "anim.p1": "有动画的模型打开时会播放它的静止姿势片段。片段同样没有名称：{{UI:toolbar.animation}}按编号和时长列出每个片段。",
   "anim.p2": "列在{{UI:toolbar.ow_clips.partial}}下的片段只移动身体的一部分。列在{{UI:toolbar.ow_clips.additive}}下的片段是叠加到姿势上的动作。两者都在静止姿势片段之上播放。",
   "anim.p3": "英雄携带的物品会随英雄的片段一起播放。只有某些片段才用到的物品，例如表情动作的道具，只在那些片段中显示。大衣、披风和其他布料会随动作摆动。",

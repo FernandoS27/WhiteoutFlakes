@@ -17,7 +17,7 @@
   "open.model.name": "Modelle",
   "open.model": "Ein einzelnes Modell: eine Waffe, ein Fahrzeug, ein Requisit oder ein Teil einer Karte. Der Körper eines Helden oder eines Skins öffnet sich mit den Waffen, die dazugehören.",
   "open.texture.name": "Texturen",
-  "open.p3": "Das installierte Spiel enthält nur für seine Helden und deren Skins Namen. {{UI:storage.look.smart}} ordnet die Modelle nach dem Helden, dem Skin oder der Karte, die sie verwendet, und eine Listfile kann jeder Datei einen Namen geben. <a href=\"storage-explorer.html#names\">Der Speicher-Explorer</a> erklärt, wie das geht.",
+  "open.p3": "Das installierte Spiel enthält nur für seine Helden und deren Skins Namen. Die übrigen stammen aus einer mitgelieferten Listfile, und {{UI:storage.look.smart}} ordnet alles nach Held, nach Karte und danach, was es ist. <a href=\"storage-explorer.html#names\">Der Speicher-Explorer</a> erklärt, wie du eigene Namen ergänzt.",
   "anim.p1": "Ein Modell mit Animationen spielt beim Öffnen seinen Ruheclip ab. Auch die Clips haben keine Namen: {{UI:toolbar.animation}} führt jeden mit seiner Nummer und seiner Länge auf.",
   "anim.p2": "Ein Clip, der unter {{UI:toolbar.ow_clips.partial}} steht, bewegt nur einen Teil des Körpers. Ein Clip, der unter {{UI:toolbar.ow_clips.additive}} steht, ist eine Bewegung, die zu einer Pose addiert wird. Beide laufen über dem Ruheclip.",
   "anim.p3": "Was ein Held trägt, spielt mit dem Clip des Helden mit. Ein Gegenstand, den nur manche Clips verwenden, etwa das Requisit eines Emotes, erscheint nur in diesen Clips. Mäntel, Umhänge und anderer Stoff schwingen mit der Bewegung.",

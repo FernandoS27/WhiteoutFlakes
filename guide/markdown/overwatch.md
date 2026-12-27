@@ -28,7 +28,7 @@ The first time the install opens, the program reads which textures and animation
 | Models | A single model: a weapon, a vehicle, a prop or a piece of a map. The body of a hero or of a skin opens with the weapons that go with it. |
 | Textures | A texture. It shows in the texture viewer. |
 
-The installed game holds names for its heroes and their skins only. *Smart* sorts its models by the hero, skin or map that uses them, and a listfile can give any file a name. [The Storage Explorer](storage-explorer.md#names) says how.
+The installed game holds names for its heroes and their skins only. The rest have theirs from a listfile that comes with the program, and *Smart* sorts them by hero, by map and by what they are. [The Storage Explorer](storage-explorer.md#names) says how to add names of your own.
 
 <a id="parts"></a>
 ## Parts

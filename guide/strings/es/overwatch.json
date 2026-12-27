@@ -17,7 +17,7 @@
   "open.model.name": "Modelos",
   "open.model": "Un solo modelo: un arma, un vehículo, un objeto de atrezo o una pieza de un mapa. El cuerpo de un héroe o de un aspecto se abre con las armas que le corresponden.",
   "open.texture.name": "Texturas",
-  "open.p3": "El juego instalado solo guarda nombres para sus héroes y los aspectos de estos. {{UI:storage.look.smart}} ordena sus modelos por el héroe, el aspecto o el mapa que los usa, y un listfile puede dar nombre a cualquier archivo. <a href=\"storage-explorer.html#names\">El Explorador de almacenamiento</a> explica cómo.",
+  "open.p3": "El juego instalado solo guarda nombres para sus héroes y los aspectos de estos. Los demás salen de un listfile que trae el programa, y {{UI:storage.look.smart}} los ordena por héroe, por mapa y por lo que son. <a href=\"storage-explorer.html#names\">El Explorador de almacenamiento</a> explica cómo añadir nombres propios.",
   "anim.p1": "Un modelo que tiene animaciones se abre reproduciendo su clip de reposo. Los clips tampoco tienen nombre: {{UI:toolbar.animation}} lista cada uno por su número y su duración.",
   "anim.p2": "Un clip listado como {{UI:toolbar.ow_clips.partial}} mueve solo una parte del cuerpo. Un clip listado como {{UI:toolbar.ow_clips.additive}} es un movimiento que se suma a una pose. Ambos se reproducen encima del clip de reposo.",
   "anim.p3": "Lo que lleva un héroe se reproduce junto con el clip del héroe. Un objeto que solo usan algunos clips, como el accesorio de un gesto, aparece solo en esos clips. Los abrigos, las capas y otras telas se balancean con el movimiento.",

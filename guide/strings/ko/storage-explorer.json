@@ -25,6 +25,6 @@
   "h.names": "Overwatch 파일에 이름 붙이기",
   "names.p1": "Overwatch는 파일을 이름 없이 저장하므로, 게임이 무엇에 쓰는 모델인지 알려 주지 않으면 모델은 번호로 나옵니다. <strong>리스트파일</strong>로 이름을 붙일 수 있습니다. 파일마다 한 줄씩 있는 텍스트 파일이며, 각 줄은 파일의 id, 세미콜론, 경로로 이루어집니다.",
   "names.p2": "파일을 마우스 오른쪽 버튼으로 클릭하면 {{UI:storage.menu.copy_listfile}}를 고를 수 있습니다. 그 줄을 리스트파일에 붙여 넣고 원하는 경로를 적습니다. 경로의 폴더는 목록의 폴더가 되고, 마지막 부분은 파일의 이름이 됩니다. 리스트파일을 저장하면 탐색기에도 곧 반영됩니다.",
-  "names.p3": "어떤 리스트파일을 읽을지는 {{UI:menu.settings}}에서 정합니다. 게임 목록에서 Overwatch를 고른 뒤, {{UI:settings.tab.io}} 탭의 {{UI:settings.io.listfile}}에서 정합니다. 정해 두지 않으면 프로그램은 게임 폴더에서 <code>listfile.csv</code>나 <code>overwatch-listfile.csv</code>를 찾고, 그다음 프로그램 옆에서 <code>overwatch-listfile.csv</code>를 찾습니다. 다른 사람이 만든 리스트파일도 쓸 수 있습니다.",
+  "names.p3": "어떤 리스트파일을 읽을지는 {{UI:menu.settings}}에서 정합니다. 게임 목록에서 Overwatch를 고른 뒤, {{UI:settings.tab.io}} 탭의 {{UI:settings.io.listfile}}에서 정합니다. 정해 두지 않으면 프로그램은 게임 폴더에서 <code>listfile.csv</code>나 <code>overwatch-listfile.csv</code>를 찾고, 그다음 프로그램 옆에서 <code>overwatch-listfile.csv</code>를 찾습니다. 아무것도 없으면 프로그램에 들어 있는 <code>listfiles/overwatch.csv</code>를 읽으며, 여기에는 거의 모든 모델의 이름이 있습니다. 이름을 직접 더하려면 그 파일의 사본을 지정하세요. 다른 사람이 만든 리스트파일도 쓸 수 있습니다.",
   "names.p4": "World of Warcraft의 파일에도 이름이 없어서, 리스트파일이 없으면 탐색기에 이 게임의 파일이 하나도 나오지 않습니다. 커뮤니티의 리스트파일은 게임으로 World of Warcraft를 고르고 같은 설정에서 정합니다."
 }

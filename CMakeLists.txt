@@ -2221,6 +2221,18 @@ if(NOT EMSCRIPTEN)
             src/io/smart/d4/world_words.cpp
         )
     endif()
+    if(WDX_ENABLE_OVERWATCH)
+        target_sources(WhiteoutFlakesLib PRIVATE
+            src/io/smart/ow/ow_facts.cpp
+            src/io/smart/ow/ow_heroes.cpp
+            src/io/smart/ow/ow_kinds.cpp
+            src/io/smart/ow/ow_listed.cpp
+            src/io/smart/ow/ow_name_rows.cpp
+            src/io/smart/ow/ow_part.cpp
+            src/io/smart/ow/ow_textures.cpp
+            src/io/smart/ow/ow_world.cpp
+        )
+    endif()
     # World of Warcraft's folders are made out of its client databases, which
     # only the `.m2` path reads.
     if(WDX_ENABLE_M2)
@@ -4283,6 +4295,14 @@ add_custom_command(TARGET WhiteoutFlakesStandalone POST_BUILD
         "${CMAKE_CURRENT_SOURCE_DIR}/resources/templates"
         "${WDX_ASSET_STAGE_DIR}/templates"
     VERBATIM)
+# The names of Overwatch's files (io/ow/ow_names.h), which the game has none for.
+if(WDX_ENABLE_OVERWATCH)
+    add_custom_command(TARGET WhiteoutFlakesStandalone POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+            "${CMAKE_CURRENT_SOURCE_DIR}/resources/listfiles"
+            "${WDX_ASSET_STAGE_DIR}/listfiles"
+        VERBATIM)
+endif()
 
 # CornSyrup's library beside the exe, and its `cfxlib` where the library looks
 # for it: beside the exe, or in a bundle's Contents/Resources (code alone in
@@ -4611,6 +4631,10 @@ if(UNIX AND NOT APPLE AND NOT EMSCRIPTEN)
             DESTINATION ${CMAKE_INSTALL_BINDIR}/samples)
     install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/resources/templates/"
             DESTINATION ${CMAKE_INSTALL_BINDIR}/templates)
+    if(WDX_ENABLE_OVERWATCH)
+        install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/resources/listfiles/"
+                DESTINATION ${CMAKE_INSTALL_BINDIR}/listfiles)
+    endif()
     if(WDX_ENABLE_MCP)
         install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/resources/mcp/"
                 DESTINATION ${CMAKE_INSTALL_BINDIR}/mcp)
@@ -4717,6 +4741,10 @@ if(APPLE)
             DESTINATION WhiteoutFlakes.app/Contents/Resources/samples)
     install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/resources/templates/"
             DESTINATION WhiteoutFlakes.app/Contents/Resources/templates)
+    if(WDX_ENABLE_OVERWATCH)
+        install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/resources/listfiles/"
+                DESTINATION WhiteoutFlakes.app/Contents/Resources/listfiles)
+    endif()
     if(WDX_ENABLE_MCP)
         install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/resources/mcp/"
                 DESTINATION WhiteoutFlakes.app/Contents/Resources/mcp)

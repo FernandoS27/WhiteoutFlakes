@@ -80,7 +80,6 @@ enum class SmartWord : u32 {
     Heroes,
     OtherHeroes,
     InTheMatch,
-    SkinModels,
     Maps,
     Souvenirs,
     Charms,
@@ -97,8 +96,9 @@ struct SmartWordRow {
 std::span<const SmartWordRow> SmartWordRows();
 
 /// The names of folders a game has hundreds of, told by their English rather than
-/// by a SmartWord: World of Warcraft's (wow/wow_names.cpp) and Diablo IV's
-/// (d4/d4_name_rows.cpp), which may share a key.
+/// by a SmartWord: World of Warcraft's (wow/wow_names.cpp), Diablo IV's
+/// (d4/d4_name_rows.cpp) and Overwatch's (ow/ow_name_rows.cpp), which may share a
+/// key.
 struct SmartNameRow {
     const char* key;     ///< In a host's catalog.
     const char* english; ///< The same there in English, and the name's identity.

@@ -171,7 +171,8 @@ std::string ResolveOwListfile(const std::string& root, const std::string& config
     const fs::path folder = FsPathFromUtf8(install);
     std::error_code ec;
     for (const fs::path& file : {folder / "listfile.csv", folder / "overwatch-listfile.csv",
-                                 ExecutableDirectory() / "overwatch-listfile.csv"})
+                                 ExecutableDirectory() / "overwatch-listfile.csv",
+                                 ExecutableDirectory() / "listfiles" / "overwatch.csv"})
         if (fs::is_regular_file(file, ec))
             return PathToUtf8(file);
     return {};

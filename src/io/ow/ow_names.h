@@ -67,8 +67,9 @@ std::string OwInstallRoot(const std::string& root);
 
 /// @brief The listfile to read for the install at @p root: @p configured when a
 ///        host picked one, else `listfile.csv` or `overwatch-listfile.csv` in the
-///        install, else `overwatch-listfile.csv` beside the program. Beside the
-///        program, `listfile.csv` is World of Warcraft's. Empty for none.
+///        install, else `overwatch-listfile.csv` beside the program (where
+///        `listfile.csv` is World of Warcraft's), else the one that comes with it,
+///        `listfiles/overwatch.csv`. Empty for none.
 std::string ResolveOwListfile(const std::string& root, const std::string& configured);
 
 /// @brief The names in the listfile at @p path, read again only when the file

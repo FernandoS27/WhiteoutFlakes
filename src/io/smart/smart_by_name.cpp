@@ -260,7 +260,7 @@ StorageViewPtr SmartViewByName(const StorageList& list, const SmartWords& words)
 }
 
 std::string SmartViewStamp(const SmartWords& words) {
-    constexpr u32 kRules = 8; // One up when views are made otherwise.
+    constexpr u32 kRules = 9; // One up when views are made otherwise.
     return std::to_string(kRules) + ' ' + std::to_string(words.Hash());
 }
 

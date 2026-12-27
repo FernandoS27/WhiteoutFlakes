@@ -142,6 +142,9 @@ jobs:
           Copy-Item "$rt/samples"   "$stage/samples"   -Recurse
           Copy-Item "$rt/templates" "$stage/templates" -Recurse
 
+          # The names of Overwatch's files (WDX_ENABLE_OVERWATCH).
+          Copy-Item "$rt/listfiles" "$stage/listfiles" -Recurse
+
           # The MCP server's instructions, manual and Lua prelude (WDX_ENABLE_MCP).
           Copy-Item "$rt/mcp" "$stage/mcp" -Recurse
 

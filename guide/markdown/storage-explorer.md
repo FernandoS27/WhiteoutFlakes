@@ -50,6 +50,6 @@ Overwatch stores its files without names, so a model is listed by its number unl
 
 A right click on a file offers *Copy line for the listfile*. Paste the line into the listfile and write the path you want: its folders become folders in the list, and its last part becomes the file's name. The explorer follows a moment after the listfile is saved.
 
-*Settings* says which listfile to read: pick Overwatch in its list of games, then *Listfile (id;path CSV)* on the *IO* tab. With none set, the program looks for `listfile.csv` or `overwatch-listfile.csv` in the game's folder, then for `overwatch-listfile.csv` beside the program. A listfile made by somebody else works as well.
+*Settings* says which listfile to read: pick Overwatch in its list of games, then *Listfile (id;path CSV)* on the *IO* tab. With none set, the program looks for `listfile.csv` or `overwatch-listfile.csv` in the game's folder, then for `overwatch-listfile.csv` beside the program. Without any of these it reads the one it comes with, `listfiles/overwatch.csv`, which names nearly every model. To add names of your own, set a copy of that file. A listfile made by somebody else works as well.
 
 World of Warcraft's files have no names either, and without a listfile the explorer has nothing to list for that game. The community's listfile for it goes into the same setting, with World of Warcraft picked as the game.

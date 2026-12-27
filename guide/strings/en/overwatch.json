@@ -17,7 +17,7 @@
   "open.model.name": "Models",
   "open.model": "A single model: a weapon, a vehicle, a prop or a piece of a map. The body of a hero or of a skin opens with the weapons that go with it.",
   "open.texture.name": "Textures",
-  "open.p3": "The installed game holds names for its heroes and their skins only. {{UI:storage.look.smart}} sorts its models by the hero, skin or map that uses them, and a listfile can give any file a name. <a href=\"storage-explorer.html#names\">The Storage Explorer</a> says how.",
+  "open.p3": "The installed game holds names for its heroes and their skins only. The rest have theirs from a listfile that comes with the program, and {{UI:storage.look.smart}} sorts them by hero, by map and by what they are. <a href=\"storage-explorer.html#names\">The Storage Explorer</a> says how to add names of your own.",
   "anim.p1": "A model that has animations opens playing its rest clip. The clips have no names either: {{UI:toolbar.animation}} lists each one by its number and its length.",
   "anim.p2": "A clip listed under {{UI:toolbar.ow_clips.partial}} moves only a part of the body. A clip listed under {{UI:toolbar.ow_clips.additive}} is a movement added to a pose. Both play on top of the rest clip.",
   "anim.p3": "What a hero carries plays along with the hero's clip. An object that only some clips use, such as an emote's prop, shows in those clips alone. Coats, capes and other cloth swing with the movement.",
