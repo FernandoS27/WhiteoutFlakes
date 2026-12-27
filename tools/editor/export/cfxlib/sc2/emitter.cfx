@@ -34,4 +34,11 @@ namespace sc2 {
         }
         max(p_rate * scene.dt + p_burst, 0.0)
     }
+
+    /// How many of four batches still live at @p p_now: the @p p_n of each die
+    /// evenly over the @p p_w seconds before its @p p_end.
+    fn pool_left(p_n: f32x4, p_end: f32x4, p_now: f32, p_w: f32) -> f32 {
+        let w_l : f32x4 = p_n * saturate((p_end - p_now.xxxx) / p_w.xxxx);
+        w_l.x + w_l.y + w_l.z + w_l.w
+    }
 }

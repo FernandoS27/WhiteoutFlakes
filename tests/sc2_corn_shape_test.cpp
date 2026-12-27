@@ -154,6 +154,59 @@ TEST_CASE("SC2 CORN: a launch off a moving bone keeps the model's up", "[corn][s
     }
 }
 
+TEST_CASE("SC2 CORN: a bone that grows does not grow what is born on it", "[corn][sc2corn][shape]") {
+    // The effect stands at the model's origin and is told of the bone: three
+    // units up, turned a quarter about z, and longer one way than another.
+    constexpr Vector3f kX{0, 3, 0}, kY{-2, 0, 0}, kZ{0, 0, 0.5f}, kAt{0, 0, 3};
+    const auto held = [&](const Vector3f& v) { return kX * v.x + kY * v.y + kZ * v.z; };
+    for (const bool world : {true, false}) {
+        Made made = MeshMade();
+        if (!world)
+            made.config.additionalFlags = 0;
+        made.Set(P::SizeAnimation, {0.25f, 0.25f, 0.25f});
+        Sc2CornEmitter e = made.Emitter();
+        const Sc2CornSurface rest = ThreeFaces();
+        e.surface = rest;
+        e.surface->modelOrigin = {1.0f, 0.0f, 0.0f};
+        // One that stands still is laid out from the model's origin instead.
+        StandInModel(*e.surface);
+        CHECK(!e.surface->told);
+        CHECK((e.surface->triangles[1].corner - Vector3f{4.0f, 0.0f, 0.0f}).length() < 1e-6f);
+        e.surface = rest;
+        e.surface->modelOrigin = {1.0f, 0.0f, 0.0f};
+        e.surface->still = false;
+        StandInModel(*e.surface);
+        REQUIRE(e.surface->told);
+        CHECK(e.surface->modelOrigin.length() == 0.0f);
+        u32 r = 0;
+        for (const Vector3f& row : {kX, kY, kZ, kAt}) {
+            Sc2CornRead read;
+            read.components = 3;
+            read.value = {row.x, row.y, row.z, 0.0f};
+            e.lanes.reads[Sc2CornMadeProperty(kSc2CornSurfaceMade + r++)] = read;
+        }
+        Sc2CornSurface want = rest;
+        for (Sc2SurfaceTriangle& t : want.triangles)
+            t = {held(t.corner) + kAt, held(t.edge1), held(t.edge2)};
+        auto effect = Build(e, world ? "told" : "told local");
+        effect->Run(60, kFrame);
+        RequireClean(*effect);
+        const auto born = effect->Field(kPart, "w_qp0");
+        const auto flies = effect->Field(kPart, "w_qv0");
+        const auto size = effect->Field(kPart, "w_size2");
+        REQUIRE(born.size() > 400);
+        for (std::size_t k = 0; k < born.size(); ++k) {
+            const int t = TriangleOf(want, V(born[k]));
+            INFO("born at " << born[k][0] << " " << born[k][1] << " " << born[k][2]);
+            REQUIRE(t >= 0);
+            const Sc2SurfaceTriangle& face = want.triangles[static_cast<std::size_t>(t)];
+            const Vector3f n = cross(face.edge1, face.edge2);
+            CHECK((V(flies[k]) - n * (2.0f / n.length())).length() < 1e-3f);
+            CHECK_THAT(size[k][0], WithinAbs(0.125f, 1e-3f)); // half its width
+        }
+    }
+}
+
 TEST_CASE("SC2 CORN: a spline emitter covers its curve", "[corn][sc2corn][shape]") {
     const std::vector<Vector3f> points = {{0, 0, 0}, {1, 0, 1}, {2, 1, 1}, {3, 1, 0},
                                           {3, 1, 0}, {3, 1, 1}, {3, 1, 2}, {3, 1, 3}};
@@ -263,7 +316,10 @@ namespace {
 
 /// Ten triangles on each of @p bones, staged units, bone k's about (0, 100k, 0)
 /// and all but the root children of it.
-wem::Document Figure(u32 bones, bool moving, const std::vector<u8>& red = {}) {
+/// @p moves is what the clip keys of all but the root, from no change to
+/// 30 of it.
+wem::Document Figure(u32 bones, bool moving, const std::vector<u8>& red = {},
+                     wem::Channel moves = wem::Channel::Translation) {
     wem::Document document;
     document.declare(wem::ProfileId::Wc3Reforged);
     document.defaultProfile = wem::ProfileId::Wc3Reforged;
@@ -300,13 +356,14 @@ wem::Document Figure(u32 bones, bool moving, const std::vector<u8>& red = {}) {
             wem::AnimChannel channel;
             channel.id = model.animChannels.nextFreeId();
             channel.target.node = k;
-            channel.target.channel = wem::Channel::Translation;
+            channel.target.channel = moves;
             channel.valueType = geom::AttrType::F32x3;
             model.animChannels.add(channel);
             wem::SubTrack& track = clip.containers[0].subTracks.emplace_back();
             track.channel = channel.id;
             track.times = {0.0f, 1.0f};
-            const std::array<f32, 6> values{0, 0, 0, 0, 0, 30.0f};
+            const f32 still = moves == wem::Channel::Scale ? 1.0f : 0.0f;
+            const std::array<f32, 6> values{still, still, still, still, still, 30.0f};
             track.values.resize(sizeof(values));
             std::memcpy(track.values.data(), values.data(), sizeof(values));
         }
@@ -363,6 +420,23 @@ TEST_CASE("SC2 surface: each moving bone takes its share, eight at most", "[sc2c
         }
         CHECK_THAT(total, WithinAbs(1.0f, 1e-4f));
         CHECK(triangles == 120);
+    }
+    // A bone that grows says so, and one a global loop moves or the camera turns.
+    for (const bool grows : {true, false}) {
+        wem::Document document = Figure(2, true, {}, grows ? wem::Channel::Scale : wem::Channel::Translation);
+        const auto parts = Sc2SurfaceParts(document, 0, {&section, 1}, 0);
+        REQUIRE(parts.size() == 2);
+        for (const Sc2SurfacePart& p : parts) {
+            CHECK(p.scales == (grows && p.node == 1));
+            CHECK(!p.untold);
+        }
+        document.clips[0].flags = wem::ClipFlags::AutoPlay | wem::ClipFlags::WorldClocked;
+        for (const Sc2SurfacePart& p : Sc2SurfaceParts(document, 0, {&section, 1}, 0))
+            CHECK(p.untold == (p.node == 1));
+        document.clips[0].flags = wem::ClipFlags::None;
+        document.models[0].nodes.nodes[1].sc2Billboards.push_back({});
+        for (const Sc2SurfacePart& p : Sc2SurfaceParts(document, 0, {&section, 1}, 0))
+            CHECK(p.untold == (p.node == 1));
     }
     // Nothing to emit from: the model's origin, on the emitter's own node.
     const auto none = Sc2SurfaceParts(Figure(3, true), 0, {}, 2);

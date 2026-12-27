@@ -29,6 +29,7 @@ u8 componentsForSlot(RenderSlot slot, RendererClass cls) noexcept {
     case RenderSlot::TextureID:
     case RenderSlot::TextureU:
     case RenderSlot::Cursor:
+    case RenderSlot::SortKey:
         return 1;
     default:
         return 0;
@@ -194,6 +195,7 @@ RenderInputMap buildRenderInputMapFromAsset(const LayerRenderer& renderer,
             }
             break;
         case 2: setSlot(RenderSlot::Enabled, in.indexInStorage); break;
+        case 3: setSlot(RenderSlot::SortKey, in.indexInStorage); break;
         case 4: setSlot(RenderSlot::Axis0, in.indexInStorage); break;
         case 5: setSlot(RenderSlot::Axis1, in.indexInStorage); break;
         case 6: setSlot(RenderSlot::Rotation, in.indexInStorage); break;

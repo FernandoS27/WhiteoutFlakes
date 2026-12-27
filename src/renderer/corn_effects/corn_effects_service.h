@@ -59,6 +59,8 @@ struct CornDrawUnit {
     // The lowest `DrawOrder` its renderers draw with, which places it among the
     // effects at its depth.
     i32 drawOrder = 0;
+    // Some of it draws into the distortion buffer (DrawCornDistortion).
+    bool distorts = false;
 };
 
 class CornEffectsService {
@@ -174,6 +176,9 @@ public:
     // Bind the shared corn resources and draw one prepared slice. Safe to call
     // interleaved with other producers (re-binds its own VB/IB/CBs each call).
     void DrawCornSlice(u32 slice);
+    // Draw the distortion renderers of a prepared slice, which DrawCornSlice
+    // leaves out, into the bound buffer of format @p bufferFormat.
+    void DrawCornDistortion(u32 slice, gfx::Format bufferFormat);
     // What a prepared slice draws, for the draw trace. The kind histogram
     // counts corn draws but a slice is one whole emitter, so without these a
     // trace cannot tell a full cloud from a single quad — and "corn=N" alone
@@ -240,9 +245,10 @@ public:
     /// Empty when the emitter is missing or its effect has not loaded.
     std::vector<AssetStatus> AssetReport(ActorId model, i32 emitterId);
 
-    /// Whether a live effect fades against the scene's depth (`SoftParticles`),
-    /// which a frame that keeps no copy of it then makes one for.
-    bool WantsSceneDepth() const;
+    /// Whether a live effect reads the scene's depth (`SoftParticles`, and
+    /// `Distortion` in a frame that @p distorts), which a frame that keeps no
+    /// copy of it then makes one for.
+    bool WantsSceneDepth(bool distorts) const;
 
     /// A Mesh renderer's particles become child models (`pkMeshPolicy` makes
     /// one per particle): their births, moves and deaths since the last
@@ -296,9 +302,10 @@ private:
     // Returns false if there is nothing to draw. Caller holds mutex_.
     bool ConsolidatePending();
     void CollectD2rLightsLocked(std::vector<D2rEffectLight>& out) const;
-    // Draw one prepared slice (binds the shared resources first). Caller holds
-    // mutex_.
-    void DrawPreparedSlice(const PreparedSlice& s);
+    // Draw one prepared slice (binds the shared resources first): what it puts
+    // in the scene, or, given the buffer's format, in the distortion buffer.
+    // Caller holds mutex_.
+    void DrawPreparedSlice(const PreparedSlice& s, gfx::Format distortionFormat = gfx::Format::Unknown);
     // After a tick: the Mesh particles each backend reported, against the
     // children they had. Caller holds mutex_.
     void UpdateMeshChildren();

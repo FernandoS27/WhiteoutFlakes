@@ -117,6 +117,19 @@ struct Made {
 /// there: a check that still passes with it checks nothing.
 using Broken = std::pair<std::string, std::string>;
 
+/// An event carries 16 elements; the runtime drops the ones past them without
+/// a word, and what a newborn then reads there is zero.
+inline void RequireEventsFit(const std::string& code) {
+    for (std::size_t at = code.find("event "); at != std::string::npos; at = code.find("event ", at + 1)) {
+        const std::size_t open = code.find('{', at);
+        const std::size_t close = code.find('}', at);
+        if (open == std::string::npos || close == std::string::npos || code.find('\n', at) < open)
+            continue;
+        INFO(code.substr(at, close - at));
+        REQUIRE(std::count(code.begin() + open, code.begin() + close, ';') <= 16);
+    }
+}
+
 inline std::unique_ptr<Effect> Build(const Sc2CornEmitter& emitter, const std::string& name, const Broken& broken = {}) {
     const Sc2CornBundleText text = WriteSc2CornBundle(emitter);
     std::vector<BundleFile> files;
@@ -124,6 +137,8 @@ inline std::unique_ptr<Effect> Build(const Sc2CornEmitter& emitter, const std::s
         files.emplace_back("cfxlib/" + std::string(lib.path), std::string(lib.text));
     for (const auto& [file, body] : text.files) {
         files.emplace_back(name + ".cfxb/" + file, body);
+        if (file == "code.cfx")
+            RequireEventsFit(body);
         if (file == "code.cfx" && !broken.first.empty()) {
             const std::size_t at = body.find(broken.first);
             INFO(body);

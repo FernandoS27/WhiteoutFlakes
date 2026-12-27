@@ -55,11 +55,8 @@ struct Sc2CornChild {
     std::string name;
 };
 
-/// One `PAR_` as the effect draws it.
-struct Sc2CornEmitter {
-    /// `Family::Sc2`, from the payload through `DescFromSc2ParticleConfig`.
-    std::shared_ptr<const renderer::particle::EmitterDesc> desc;
-    Sc2CornLanePlan lanes;
+/// What one standard material draws of an emitter's particles.
+struct Sc2CornLook {
     Sc2CornSheet sheet;
     /// The sheet's file as the `.pkb` names it (archive-relative, forward
     /// slashes); empty draws white, and in no team colour.
@@ -75,8 +72,20 @@ struct Sc2CornEmitter {
     std::string normalPath;
     /// What of the material moves.
     Sc2CornGains gains;
+};
+
+/// One `PAR_` as the effect draws it.
+struct Sc2CornEmitter : Sc2CornLook {
+    /// `Family::Sc2`, from the payload through `DescFromSc2ParticleConfig`.
+    std::shared_ptr<const renderer::particle::EmitterDesc> desc;
+    Sc2CornLanePlan lanes;
+    /// A composite's further sections, drawn over the first in this order.
+    std::vector<Sc2CornLook> over;
     /// The force fields that push it, in the order they do.
     std::vector<Sc2CornField> fields;
+    /// Its particles are models: the `.mdx` of each, as the `.pkb` names it. A
+    /// particle is one of them, drawn at its birth, and has no look.
+    std::vector<std::string> models;
     /// Its own particles never show; what they leave does.
     bool unseen = false;
     /// A `Mesh` shape's: what of the surface this effect emits from.
@@ -90,7 +99,12 @@ struct Sc2CornEmitter {
     /// `SimulateInit`'s budget, seconds: the largest lifetime peak over the
     /// model's sequences (§5.1). 0 for none.
     f32 preRoll = 0.0f;
-    /// Its renderer's `DrawOrder` (§8); what is added over it draws at the next.
+    /// The particles it may have at once (`maxParticles`), for one that would
+    /// have more, and the longest that one of them lives. 0 never fills.
+    f32 pool = 0.0f;
+    f32 poolLife = 0.0f;
+    /// Its renderer's `DrawOrder` (§8); what is added over it draws at the next,
+    /// and each look of `over` at the two after.
     u32 drawOrder = 0;
 };
 

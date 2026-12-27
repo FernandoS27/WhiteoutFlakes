@@ -144,11 +144,11 @@ void CornEffectsService::DrainChildModelEvents(std::vector<particle::ChildModelE
     childEvents_.clear();
 }
 
-bool CornEffectsService::WantsSceneDepth() const {
+bool CornEffectsService::WantsSceneDepth(bool distorts) const {
     std::lock_guard<std::mutex> lock(mutex_);
     bool wants = false;
     for (const auto& [k, e] : emitters_)
-        e->ForEachBackend([&](CornEffectsGfxBackend& b) { wants = wants || b.WantsSceneDepth(); });
+        e->ForEachBackend([&](CornEffectsGfxBackend& b) { wants = wants || b.WantsSceneDepth(distorts); });
     return wants;
 }
 
@@ -525,6 +525,7 @@ void CornEffectsService::PrepareInterleavedDraws(std::vector<CornDrawUnit>& out)
             unit.drawOrder = std::min_element(draws.begin(), draws.end(), [](const auto& a, const auto& b) {
                                  return a.drawOrder < b.drawOrder;
                              })->drawOrder;
+        unit.distorts = std::any_of(draws.begin(), draws.end(), [](const auto& d) { return d.distortion; });
         out.push_back(unit);
     }
 }
@@ -533,6 +534,13 @@ void CornEffectsService::DrawCornSlice(u32 slice) {
     std::lock_guard<std::mutex> lock(mutex_);
     if (slice < preparedSlices_.size())
         DrawPreparedSlice(preparedSlices_[slice]);
+}
+
+void CornEffectsService::DrawCornDistortion(u32 slice, gfx::Format bufferFormat) {
+    std::lock_guard<std::mutex> lock(mutex_);
+    // Its program draws nothing behind the scene, by the scene's depth.
+    if (slice < preparedSlices_.size() && frameInputs_.sceneDepth != gfx::TextureHandle::Invalid)
+        DrawPreparedSlice(preparedSlices_[slice], bufferFormat);
 }
 
 CornEffectsService::SliceCounts CornEffectsService::CountsOfSlice(u32 slice) const {
@@ -766,13 +774,14 @@ bool CornEffectsService::ConsolidatePending() {
     return true;
 }
 
-void CornEffectsService::DrawPreparedSlice(const PreparedSlice& s) {
+void CornEffectsService::DrawPreparedSlice(const PreparedSlice& s, gfx::Format distortionFormat) {
     auto* cmd = frameInputs_.cmd;
     if (!cmd)
         return;
+    const bool distortion = distortionFormat != gfx::Format::Unknown;
     const QuadBlock& block = blocks_[s.block];
     if (s.backend->IsD2r()) {
-        if (s.backend->Pending().d2r.size() == s.backend->Pending().verts.size())
+        if (!distortion && s.backend->Pending().d2r.size() == s.backend->Pending().verts.size())
             d2rDraw_.Draw(*s.backend, {block.vb, block.d2rVb, block.ib, s.baseVertex, s.baseIndex}, frameInputs_,
                           *backendInit_, meshProvider_);
         return;
@@ -795,6 +804,8 @@ void CornEffectsService::DrawPreparedSlice(const PreparedSlice& s) {
     const CornLighting& light = frameInputs_.lighting;
     const auto& p = s.backend->Pending();
     for (const auto& d : p.draws) {
+        if (d.distortion != distortion)
+            continue;
         // A lit or soft renderer draws so only where the frame has what it
         // reads: Warcraft III's lighting, the scene's depth.
         const CornEffectsGfxBackend::DrawExtras* x = s.backend->Extras(d.layerIdx, d.rendererIdx);
@@ -816,9 +827,9 @@ void CornEffectsService::DrawPreparedSlice(const PreparedSlice& s) {
 
         auto req =
             bls::MakePsoRequest(backendInit_->program, bls::VertexLayoutKind::CornFx, mp, perm);
-        req.rtvFormat = frameInputs_.rtvFormat;
-        req.extraRtvCount = frameInputs_.extraRtvCount;
-        for (u32 i = 0; i < frameInputs_.extraRtvCount &&
+        req.rtvFormat = distortion ? distortionFormat : frameInputs_.rtvFormat;
+        req.extraRtvCount = distortion ? 0 : frameInputs_.extraRtvCount;
+        for (u32 i = 0; i < req.extraRtvCount &&
                         i < gfx::GraphicsPipelineDesc::kMaxExtraColorAttachments;
              ++i) {
             req.extraRtvFormats[i] = frameInputs_.extraRtvFormats[i];
@@ -834,6 +845,9 @@ void CornEffectsService::DrawPreparedSlice(const PreparedSlice& s) {
                                                               : gfx::TextureHandle::Invalid;
         if (tex == gfx::TextureHandle::Invalid && tex_mgr)
             tex = tex_mgr->GetDefaults().White;
+        // The white that stands in for a map not here yet pulls as far as one can.
+        if (distortion && tex_mgr && tex == tex_mgr->GetDefaults().White)
+            continue;
         if (tex != gfx::TextureHandle::Invalid)
             cmd->BindShaderResource(gfx::ShaderStage::Pixel, 0, tex);
 
@@ -875,7 +889,7 @@ void CornEffectsService::DrawPreparedSlice(const PreparedSlice& s) {
             }
             cmd->BindConstantBuffer(gfx::ShaderStage::Pixel, 2, drawPsCb_);
         }
-        if (soft) {
+        if (soft || distortion) {
             cmd->BindShaderResource(gfx::ShaderStage::Pixel, 4, frameInputs_.sceneDepth);
             if (backendInit_->samplers)
                 cmd->BindSampler(gfx::ShaderStage::Pixel, 4,
@@ -968,6 +982,7 @@ EffectAssetPaths CornEffectsService::ExtractAssetPaths(
     for (const auto& lp : plan->layers) {
         for (const auto& rr : lp.renderers) {
             add(out.textures, rr.diffuseTexturePath);
+            add(out.textures, rr.distortionMapPath);
             add(out.textures, rr.alphaRemapMapPath);
             add(out.textures, rr.litNormalMapPath);
             add(out.textures, rr.litSpecularMapPath);

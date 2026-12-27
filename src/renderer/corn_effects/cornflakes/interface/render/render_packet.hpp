@@ -53,7 +53,8 @@ enum class RenderSlot : u32 {
     TextureU = 11,
     Cursor = 12,
     Size2 = 13,
-    Count = 14,
+    SortKey = 14,
+    Count = 15,
 };
 
 inline constexpr std::size_t kRenderSlotCount = static_cast<std::size_t>(RenderSlot::Count);

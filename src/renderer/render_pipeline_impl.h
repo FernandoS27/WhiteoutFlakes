@@ -418,6 +418,9 @@ struct RenderPipeline::Impl {
     // This frame's StarCraft II DIS_ strips, held back likewise, and their frame.
     std::vector<RibbonDrawUnit> distortionRibbons_;
     bls::FrameInputs distortionRibbonFrame_{};
+    // The corn slices with a distortion renderer, in the order the transparent
+    // queue drew them, which their other renderers draw into.
+    std::vector<u32> distortionCorn_;
     // The scene pass's attachments as the transparent scene opens, for a pass
     // that leaves it and resumes it (StarCraft II's screen-space particles).
     struct ScenePassTargets {
@@ -495,6 +498,7 @@ struct RenderPipeline::Impl {
     // ---- Tonemap GPU resources (exposure lives in settings_) ----
     bls::BlsShader* blsSpriteVs_ = nullptr;
     bls::BlsShader* blsTonemapPs_ = nullptr;
+    bls::BlsShader* blsDistortionPs_ = nullptr;
     gfx::BufferHandle tonemapVB_ = gfx::BufferHandle::Invalid;
     gfx::BufferHandle tonemapPsCb_ = gfx::BufferHandle::Invalid;
     // A profile's own tonemap program (sc2_tonemap.slang, d2r_tonemap.slang,

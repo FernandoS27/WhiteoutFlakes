@@ -21,6 +21,9 @@
 # tools/particle_diff/baselines) a carrier whose err grew by more than
 # -Tolerance is WORSE and fails the run; -Save writes them.
 #
+# The team colour is a blue the two games share: StarCraft II's palette darkens
+# most of Warcraft III's, its red to a quarter where it glows.
+#
 # The strips (native above export, the ten windows) land in
 # -OutDir\<carrier>.png, to be looked at: the numbers say where to look.
 #
@@ -175,7 +178,7 @@ function Invoke-Draw($model, $entry, $native, $frames, $raw, [switch]$Empty) {
               '--draw-trace-background', $entry.bg, '--draw-trace-camera-pitch', $entry.pitch,
               '--draw-trace-camera-yaw', '0.7', '--draw-trace-camera-distance', $entry.dist,
               '--draw-trace-camera-target-z', $entry.z, '--draw-trace-frames-out', $raw,
-              '--draw-trace-allow-late-assets')
+              '--draw-trace-allow-late-assets', '--draw-trace-team', '0,66,255')
     if ($native) {
         $argv += @('--draw-trace-game', $(if ($entry.path -match 'stormmod') { 'heroes' } else { 'sc2' }))
         if ($entry.anim) { $argv += @('--draw-trace-anim', $entry.anim) }

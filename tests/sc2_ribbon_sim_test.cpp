@@ -448,6 +448,67 @@ TEST_CASE("sc2 a scaled emitter widens its trail, in world space and local (R7)"
     }
 }
 
+TEST_CASE("sc2 a scaled emitter widens its spline and its wobble", "[ribbon][sc2_ribbon]") {
+    // The shader lays both in the emitter's space and places them by its matrix
+    // (`Ribbon.fx:590`), whatever scale the matrix has them from.
+    const auto curve = [](f32 scale) {
+        RibbonDesc d = Sc2SplineDesc();
+        d.sc2.noiseAmplitude = 0.25f;
+        d.sc2.noiseFrequency = 3.0f;
+        d.sc2.noiseCoherence = 0.5f;
+        RibbonEmitter e;
+        e.SetDesc(d);
+        RibbonState st = Sc2SplineFrame();
+        for (int a = 0; a < 3; ++a)
+            st.transform.data[a][a] = scale;
+        e.SetState(st);
+        e.Update(1.0f / 60.0f);
+        Sc2SplineCurve out;
+        REQUIRE(e.SplineCurveSc2(out));
+        return out;
+    };
+    const Sc2SplineCurve one = curve(1.0f), two = curve(2.0f);
+    REQUIRE(one.halfWidths.size() == two.halfWidths.size());
+    f32 wobble = 0.0f;
+    for (std::size_t i = 0; i < one.halfWidths.size(); ++i) {
+        CHECK(one.halfWidths[i] > 0.0f);
+        CHECK(two.halfWidths[i] == Catch::Approx(2.0f * one.halfWidths[i]).epsilon(1e-3));
+        CHECK((two.noise[i] - one.noise[i] * 2.0f).length() < 1e-4f);
+        wobble = (std::max)(wobble, one.noise[i].length());
+    }
+    CHECK(wobble > 0.01f);
+}
+
+TEST_CASE("sc2 a turned emitter turns its spline's wobble", "[ribbon][sc2_ribbon]") {
+    const auto curve = [](bool turned) {
+        RibbonDesc d = Sc2SplineDesc();
+        d.sc2.noiseAmplitude = 0.25f;
+        d.sc2.noiseFrequency = 3.0f;
+        d.sc2.noiseCoherence = 0.5f;
+        RibbonEmitter e;
+        e.SetDesc(d);
+        RibbonState st = Sc2SplineFrame();
+        if (turned) { // a quarter turn about Z
+            st.transform.data[0][0] = st.transform.data[1][1] = 0.0f;
+            st.transform.data[0][1] = 1.0f;
+            st.transform.data[1][0] = -1.0f;
+        }
+        e.SetState(st);
+        e.Update(1.0f / 60.0f);
+        Sc2SplineCurve out;
+        REQUIRE(e.SplineCurveSc2(out));
+        return out;
+    };
+    const Sc2SplineCurve still = curve(false), turned = curve(true);
+    f32 across = 0.0f;
+    for (std::size_t i = 0; i < still.noise.size(); ++i) {
+        const whiteout::Vector3f n = still.noise[i];
+        CHECK((turned.noise[i] - whiteout::Vector3f{-n.y, n.x, n.z}).length() < 1e-5f);
+        across = (std::max)(across, std::fabs(n.x) + std::fabs(n.y));
+    }
+    CHECK(across > 0.01f);
+}
+
 TEST_CASE("sc2 a planar spline's section is cross(T, up), not up", "[ribbon][sc2_ribbon]") {
     // R1 / O12b: every spline takes Ribbon.fx's flattened branch. The test
     // hull lies in the XZ plane, so the spline up (the hull's mean normal,

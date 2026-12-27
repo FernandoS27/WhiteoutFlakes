@@ -2099,142 +2099,141 @@ Vector2f M3NeutralTiling(Vector2f tiling, bool driven) {
     return {tiling.x != 0.0f ? tiling.x : 1.0f, tiling.y != 0.0f ? tiling.y : 1.0f};
 }
 
+/// Visits every layer a frame samples a transform, a map alpha or a colour of,
+/// with its @ref M3UvTransformId: the standard materials', then the distortions'.
+template <class Visit>
+void ForEachSampledLayer(const ::whiteout::m3::Model& model, Visit&& visit) {
+    for (std::size_t m = 0; m < model.standardMaterials.size(); ++m)
+        for (u32 slot = 0; slot < static_cast<u32>(M3LayerSlot::Count); ++slot)
+            if (const auto* layer = M3LayerForSlot(model.standardMaterials[m], static_cast<M3LayerSlot>(slot)))
+                visit(*layer, M3UvTransformId(static_cast<u32>(m), static_cast<M3LayerSlot>(slot)));
+    for (std::size_t d = 0; d < model.displacementMaterials.size(); ++d) {
+        const auto& dis = model.displacementMaterials[d];
+        const u32 m = M3DisplacementLayerIndex(model, static_cast<u32>(d));
+        if (dis.normalMap)
+            visit(*dis.normalMap, M3UvTransformId(m, M3LayerSlot::Normal));
+        if (dis.strengthMap)
+            visit(*dis.strengthMap, M3UvTransformId(m, M3LayerSlot::AlphaMask));
+    }
+}
+
 void M3ModelAdapter::EvaluateMaterialUvTransforms(std::span<const M3Layer> layers,
                                                   renderer::model::FrameState& fs) const {
-    for (std::size_t m = 0; m < model_.standardMaterials.size(); ++m) {
-        const auto& mat = model_.standardMaterials[m];
-        for (u32 slot = 0; slot < static_cast<u32>(M3LayerSlot::Count); ++slot) {
-            const ::whiteout::m3::TextureLayer* layer =
-                M3LayerForSlot(mat, static_cast<M3LayerSlot>(slot));
-            // The game never binds a transform to a flipbook-mapped layer
-            // (sub_1028BF350 returns on mapping 6): the cell is the whole UV,
-            // and a rotated or tiled cell would sample its neighbours.
-            if (!layer || layer->uvMapping == ::whiteout::m3::UVMappingMode::ParticleFlipbook)
-                continue;
-            // A triplanar layer's slot carries p_vTriPlanarOffset and ...Scale
-            // instead, verbatim and animated (sub_1028BF6B0/7B0). Always
-            // emitted: the palette fills a gap with the UV identity, which is
-            // not their nulls (0 and 1). Its UV transform would collapse the
-            // projection in GetUVEmitter; shipped layers leave it identity.
-            if (layer->uvMapping >= ::whiteout::m3::UVMappingMode::TriPlanarLocal) {
-                // Before LAYR v23 the record has neither (-1 is a layer built in
-                // memory, which states both).
-                const bool authored = layer->getVersion() < 0 || layer->getVersion() >= 23;
-                const Vector3f o = authored ? SampleRef(layer->triplanarOffset, layers) : Vector3f{0.0f, 0.0f, 0.0f};
-                const Vector3f s = authored ? SampleRef(layer->triplanarScale, layers) : Vector3f{1.0f, 1.0f, 1.0f};
-                renderer::model::FrameState::TexAnimMatrix out{};
-                out.textureAnimId = M3UvTransformId(static_cast<u32>(m), static_cast<M3LayerSlot>(slot));
-                out.row0[0] = o.x;
-                out.row0[1] = o.y;
-                out.row0[2] = o.z;
-                out.row1[0] = s.x;
-                out.row1[1] = s.y;
-                out.row1[2] = s.z;
-                fs.texAnimMatrices.push_back(out);
-                continue;
-            }
-            // A LAYR flipbook (sub_1028ABC80 type 3, sub_1028AC3C0): the frame's
-            // cell, row-major from the UV origin, scales and shifts the UV, and
-            // REPLACES the offset/angle/tiling transform. The frame is not
-            // wrapped; only its column is. Without columns the layer gets no
-            // transform at all; without rows the game divides by zero, and
-            // here that layer is left untransformed too.
-            const bool frameDriven = tables_.RowOf(layer->currentFrame.animId) >= 0;
-            if (frameDriven || layer->currentFrame.initValue != layer->currentFrame.nullValue ||
-                (layer->flipbookRows != 0 && layer->flipbookColumns != 0)) {
-                const u32 rows = layer->flipbookRows & 0xFFu;
-                const u32 cols = layer->flipbookColumns & 0xFFu;
-                if (cols == 0 || rows == 0)
-                    continue;
-                const u32 frame = SampleRef(layer->currentFrame, layers);
-                renderer::model::FrameState::TexAnimMatrix out{};
-                out.textureAnimId = M3UvTransformId(static_cast<u32>(m), static_cast<M3LayerSlot>(slot));
-                const f32 su = 1.0f / static_cast<f32>(cols);
-                const f32 sv = 1.0f / static_cast<f32>(rows);
-                out.row0[0] = su;
-                out.row0[3] = static_cast<f32>(frame % cols) * su;
-                out.row1[1] = sv;
-                out.row1[3] = static_cast<f32>(frame / cols) * sv;
-                fs.texAnimMatrices.push_back(out);
-                continue;
-            }
-            // A driven track, or a bind pose that is not the identity. Every
-            // shipped AnimRef carries a non-zero animId whether or not anything
-            // drives it, so "is it animated" has to ask the tables — reading
-            // the id alone answers yes for all 2862196 layers in the corpus.
-            const bool tilingDriven = tables_.RowOf(layer->uvTiling.animId) >= 0;
-            const bool driven = tables_.RowOf(layer->uvOffset.animId) >= 0 ||
-                                tables_.RowOf(layer->uvAngle.animId) >= 0 || tilingDriven;
-            const Vector2f& o = layer->uvOffset.initValue;
-            const Vector3f& a = layer->uvAngle.initValue;
-            const Vector2f t = M3NeutralTiling(layer->uvTiling.initValue, tilingDriven);
-            const bool moved = o.x != 0.0f || o.y != 0.0f || a.x != 0.0f || a.y != 0.0f ||
-                               a.z != 0.0f || t.x != 1.0f || t.y != 1.0f;
-            if (!driven && !moved)
-                continue;
-
+    ForEachSampledLayer(model_, [&](const ::whiteout::m3::TextureLayer& layer, ::whiteout::i32 id) {
+        // The game never binds a transform to a flipbook-mapped layer
+        // (sub_1028BF350 returns on mapping 6): the cell is the whole UV,
+        // and a rotated or tiled cell would sample its neighbours.
+        if (layer.uvMapping == ::whiteout::m3::UVMappingMode::ParticleFlipbook)
+            return;
+        // A triplanar layer's slot carries p_vTriPlanarOffset and ...Scale
+        // instead, verbatim and animated (sub_1028BF6B0/7B0). Always
+        // emitted: the palette fills a gap with the UV identity, which is
+        // not their nulls (0 and 1). Its UV transform would collapse the
+        // projection in GetUVEmitter; shipped layers leave it identity.
+        if (layer.uvMapping >= ::whiteout::m3::UVMappingMode::TriPlanarLocal) {
+            // Before LAYR v23 the record has neither (-1 is a layer built in
+            // memory, which states both).
+            const bool authored = layer.getVersion() < 0 || layer.getVersion() >= 23;
+            const Vector3f o = authored ? SampleRef(layer.triplanarOffset, layers) : Vector3f{0.0f, 0.0f, 0.0f};
+            const Vector3f s = authored ? SampleRef(layer.triplanarScale, layers) : Vector3f{1.0f, 1.0f, 1.0f};
             renderer::model::FrameState::TexAnimMatrix out{};
-            out.textureAnimId = M3UvTransformId(static_cast<u32>(m), static_cast<M3LayerSlot>(slot));
-            M3ComposeUvTransform(SampleRef(layer->uvOffset, layers),
-                                 SampleRef(layer->uvAngle, layers),
-                                 M3NeutralTiling(SampleRef(layer->uvTiling, layers), tilingDriven),
-                                 out.row0, out.row1);
+            out.textureAnimId = id;
+            out.row0[0] = o.x;
+            out.row0[1] = o.y;
+            out.row0[2] = o.z;
+            out.row1[0] = s.x;
+            out.row1[1] = s.y;
+            out.row1[2] = s.z;
             fs.texAnimMatrices.push_back(out);
+            return;
         }
-    }
+        // A LAYR flipbook (sub_1028ABC80 type 3, sub_1028AC3C0): the frame's
+        // cell, row-major from the UV origin, scales and shifts the UV, and
+        // REPLACES the offset/angle/tiling transform. The frame is not
+        // wrapped; only its column is. Without columns the layer gets no
+        // transform at all; without rows the game divides by zero, and
+        // here that layer is left untransformed too.
+        const bool frameDriven = tables_.RowOf(layer.currentFrame.animId) >= 0;
+        if (frameDriven || layer.currentFrame.initValue != layer.currentFrame.nullValue ||
+            (layer.flipbookRows != 0 && layer.flipbookColumns != 0)) {
+            const u32 rows = layer.flipbookRows & 0xFFu;
+            const u32 cols = layer.flipbookColumns & 0xFFu;
+            if (cols == 0 || rows == 0)
+                return;
+            const u32 frame = SampleRef(layer.currentFrame, layers);
+            renderer::model::FrameState::TexAnimMatrix out{};
+            out.textureAnimId = id;
+            const f32 su = 1.0f / static_cast<f32>(cols);
+            const f32 sv = 1.0f / static_cast<f32>(rows);
+            out.row0[0] = su;
+            out.row0[3] = static_cast<f32>(frame % cols) * su;
+            out.row1[1] = sv;
+            out.row1[3] = static_cast<f32>(frame / cols) * sv;
+            fs.texAnimMatrices.push_back(out);
+            return;
+        }
+        // A driven track, or a bind pose that is not the identity. Every
+        // shipped AnimRef carries a non-zero animId whether or not anything
+        // drives it, so "is it animated" has to ask the tables — reading
+        // the id alone answers yes for all 2862196 layers in the corpus.
+        const bool tilingDriven = tables_.RowOf(layer.uvTiling.animId) >= 0;
+        const bool driven = tables_.RowOf(layer.uvOffset.animId) >= 0 ||
+                            tables_.RowOf(layer.uvAngle.animId) >= 0 || tilingDriven;
+        const Vector2f& o = layer.uvOffset.initValue;
+        const Vector3f& a = layer.uvAngle.initValue;
+        const Vector2f t = M3NeutralTiling(layer.uvTiling.initValue, tilingDriven);
+        const bool moved = o.x != 0.0f || o.y != 0.0f || a.x != 0.0f || a.y != 0.0f ||
+                           a.z != 0.0f || t.x != 1.0f || t.y != 1.0f;
+        if (!driven && !moved)
+            return;
+
+        renderer::model::FrameState::TexAnimMatrix out{};
+        out.textureAnimId = id;
+        M3ComposeUvTransform(SampleRef(layer.uvOffset, layers),
+                             SampleRef(layer.uvAngle, layers),
+                             M3NeutralTiling(SampleRef(layer.uvTiling, layers), tilingDriven),
+                             out.row0, out.row1);
+        fs.texAnimMatrices.push_back(out);
+    });
 }
 
 void M3ModelAdapter::EvaluateMaterialMapAlphas(std::span<const M3Layer> layers,
                                                renderer::model::FrameState& fs) const {
-    for (std::size_t m = 0; m < model_.standardMaterials.size(); ++m) {
-        const auto& mat = model_.standardMaterials[m];
-        for (u32 slot = 0; slot < static_cast<u32>(M3LayerSlot::Count); ++slot) {
-            const ::whiteout::m3::TextureLayer* layer =
-                M3LayerForSlot(mat, static_cast<M3LayerSlot>(slot));
-            // Driven means a container names the id -- every shipped AnimRef
-            // carries one, driven or not. A geoset fade converted from
-            // Warcraft III is the case that needs it: alpha 0 through every
-            // Stand on a carrier whose rest is 1.
-            if (!layer || tables_.RowOf(layer->mapAlpha.animId) < 0)
-                continue;
-            fs.layerMapAlphas.push_back(
-                {M3UvTransformId(static_cast<u32>(m), static_cast<M3LayerSlot>(slot)),
-                 std::clamp(SampleRef(layer->mapAlpha, layers), 0.0f, 1.0f)});
-        }
-    }
+    ForEachSampledLayer(model_, [&](const ::whiteout::m3::TextureLayer& layer, ::whiteout::i32 id) {
+        // Driven means a container names the id -- every shipped AnimRef
+        // carries one, driven or not. A geoset fade converted from
+        // Warcraft III is the case that needs it: alpha 0 through every
+        // Stand on a carrier whose rest is 1.
+        if (tables_.RowOf(layer.mapAlpha.animId) < 0)
+            return;
+        fs.layerMapAlphas.push_back({id, std::clamp(SampleRef(layer.mapAlpha, layers), 0.0f, 1.0f)});
+    });
 }
 
 void M3ModelAdapter::EvaluateMaterialLayerColors(std::span<const M3Layer> layers,
                                                  renderer::model::FrameState& fs) const {
-    for (std::size_t m = 0; m < model_.standardMaterials.size(); ++m) {
-        const auto& mat = model_.standardMaterials[m];
-        for (u32 slot = 0; slot < static_cast<u32>(M3LayerSlot::Count); ++slot) {
-            const ::whiteout::m3::TextureLayer* layer =
-                M3LayerForSlot(mat, static_cast<M3LayerSlot>(slot));
-            if (!layer)
-                continue;
-            const bool colorDriven = tables_.RowOf(layer->color.animId) >= 0;
-            const bool mulDriven = tables_.RowOf(layer->rgbMultiply.animId) >= 0;
-            const bool addDriven = tables_.RowOf(layer->rgbAdd.animId) >= 0;
-            if (!colorDriven && !mulDriven && !addDriven)
-                continue;
-            renderer::model::FrameState::LayerColor out{};
-            out.layerId = M3UvTransformId(static_cast<u32>(m), static_cast<M3LayerSlot>(slot));
-            // A driven track at face value; a still one at its rest, with the
-            // surface table's two unauthored-sentinel guards (LayerTint).
-            const auto c = SampleRef(layer->color, layers);
-            const bool unauthored = !colorDriven && c.r == 0 && c.g == 0 && c.b == 0 && c.a == 0;
-            out.color[0] = unauthored ? 1.0f : c.r / 255.0f;
-            out.color[1] = unauthored ? 1.0f : c.g / 255.0f;
-            out.color[2] = unauthored ? 1.0f : c.b / 255.0f;
-            out.color[3] = unauthored ? 1.0f : c.a / 255.0f;
-            out.multiply = SampleRef(layer->rgbMultiply, layers);
-            if (!mulDriven && out.multiply <= 0.0f)
-                out.multiply = 1.0f;
-            out.add = SampleRef(layer->rgbAdd, layers);
-            fs.layerColors.push_back(out);
-        }
-    }
+    ForEachSampledLayer(model_, [&](const ::whiteout::m3::TextureLayer& layer, ::whiteout::i32 id) {
+        const bool colorDriven = tables_.RowOf(layer.color.animId) >= 0;
+        const bool mulDriven = tables_.RowOf(layer.rgbMultiply.animId) >= 0;
+        const bool addDriven = tables_.RowOf(layer.rgbAdd.animId) >= 0;
+        if (!colorDriven && !mulDriven && !addDriven)
+            return;
+        renderer::model::FrameState::LayerColor out{};
+        out.layerId = id;
+        // A driven track at face value; a still one at its rest, with the
+        // surface table's two unauthored-sentinel guards (LayerTint).
+        const auto c = SampleRef(layer.color, layers);
+        const bool unauthored = !colorDriven && c.r == 0 && c.g == 0 && c.b == 0 && c.a == 0;
+        out.color[0] = unauthored ? 1.0f : c.r / 255.0f;
+        out.color[1] = unauthored ? 1.0f : c.g / 255.0f;
+        out.color[2] = unauthored ? 1.0f : c.b / 255.0f;
+        out.color[3] = unauthored ? 1.0f : c.a / 255.0f;
+        out.multiply = SampleRef(layer.rgbMultiply, layers);
+        if (!mulDriven && out.multiply <= 0.0f)
+            out.multiply = 1.0f;
+        out.add = SampleRef(layer.rgbAdd, layers);
+        fs.layerColors.push_back(out);
+    });
 }
 
 void M3ModelAdapter::EvaluatePhysics(std::span<const M3Layer> layers,

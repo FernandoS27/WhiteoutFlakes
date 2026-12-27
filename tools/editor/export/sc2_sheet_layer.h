@@ -36,6 +36,21 @@ u32 Bits(auto e) {
 
 std::string CleanPath(const std::string& raw);
 
+/// The note of a layer whose fresnel is baked facing the camera, but for what
+/// the material's normal map tilts.
+inline constexpr const char* kFresnelFacing = "its fresnel layer is baked at a facing view";
+
+/// `M3ComposeUvTransform` (m3_model_adapter.cpp): about the centre, the
+/// offset in source space ahead of the rotation; only angle.z reaches 2D. A
+/// tiling of 0 is none.
+Sc2UvRows UvRows(const Vector2f& offset, const Vector3f& angle, const Vector2f& tiling);
+
+/// The rows of a layer that shows one frame of a flip-book of its own (`LAYR`'s
+/// grid, not the particle's): the cell of @p frame, which takes the place of its
+/// offset, angle and tiling (`EvaluateMaterialUvTransforms`). Nothing where it
+/// has no grid.
+std::optional<Sc2UvRows> CellRows(const nat::M3TextureLayer& layer, u32 frame);
+
 /// One resolved layer.
 struct Layer {
     const nat::M3TextureLayer* src = nullptr;
@@ -63,14 +78,33 @@ struct Layer {
     /// The rest UV transform, `u' = r0·(u, v, 1)`; identity when none.
     std::array<f32, 3> r0{1, 0, 0};
     std::array<f32, 3> r1{0, 1, 0};
-    /// The fresnel term at a facing view, which scales the whole value.
+    /// The fresnel term, which scales the whole value (@ref Face), and the eye
+    /// it looks from, across the quad and out of it: straight ahead, unless the
+    /// layer leans it.
     f32 fresnel = 1.0f;
+    Vector2f eye{0.0f, 1.0f};
+    /// It masks the material's environment, whose value this is, its share in
+    /// the alpha (@ref EnvironmentShades); and it is laid over the colour rather
+    /// than added to it or multiplied into it.
+    std::optional<Rgba> environment;
+    bool covers = false;
 };
 
-/// @p m's layer in slot @p which.
+/// The mappings that read a quad's own UV.
+bool ReadsQuad(const Layer& layer);
+
+/// @p m's environment layer shades it. It is one colour through its mask, on
+/// what the emissives left, and so stands in the second one's slot, which no
+/// shipped material uses beside it.
+bool EnvironmentShades(const nat::M3Standard& m);
+
+/// @p m's layer in slot @p which: for the environment, its mask.
 const std::optional<nat::M3TextureLayer>& LayerIn(const nat::M3Standard& m, Sc2SheetLayer which);
 
-/// That layer at @p pose.
+/// The op of the first or the second emissive slot.
+u32 EmissiveOp(const nat::M3Standard& m, Sc2SheetLayer which);
+
+/// That layer at @p pose, its fresnel the mean over the material's normal map.
 Layer Resolve(const nat::M3Standard& m, Sc2SheetLayer which, const Sc2LayerPose& pose,
               const Sc2CornTextureFetch& fetch, std::vector<std::string>& notes);
 
@@ -79,6 +113,16 @@ Layer ResolveNormal(const nat::M3Standard& m, const Sc2CornTextureFetch& fetch);
 
 /// Puts @p layer's keyed values at @p pose.
 void Pose(Layer& layer, const Sc2LayerPose& pose);
+
+/// Turns @p layer to a surface whose normal is at @p facing to the camera, the
+/// cosine of the two: 1 facing it, as a quad does, and under 0 facing away.
+void Face(Layer& layer, f32 facing);
+
+/// Whether that says anything to @p layer.
+bool Turns(const Layer& layer);
+
+/// How the normal a normal map's texel stands for faces a quad's own way.
+f32 FacingOf(const Rgba& normal);
 
 /// The mean texel of an RGBA8 image.
 Rgba MeanTexel(const tx::Texture& image);
@@ -94,7 +138,8 @@ void ApplyOp(std::array<f32, 3>& base, const Rgba& layer, u32 op, const Vector3f
 bool ModFamily(u32 op);
 
 /// The colour layers that make up the colour, and those added to it: a Mod
-/// emissive after an added one folds into the added sum.
+/// emissive after an added one folds into the added sum, an environment that is
+/// not added takes the whole colour into one.
 struct ColourTerms {
     std::array<bool, 4> base{};
     std::array<bool, 4> add{};
@@ -111,7 +156,8 @@ struct TeamSplit {
 /// The colour from the colour layers' texels (diffuse, decal, emissive 1,
 /// emissive 2) that @p on takes: the albedo, the decal over it by its alpha,
 /// then the emissives, Mod-family into the colour and the Add family
-/// accumulated and scaled (psmaterial.fx:240-276).
+/// accumulated and scaled (psmaterial.fx:240-276), then the environment
+/// (281-338).
 TeamSplit Compose(const nat::M3Standard& m, const Layer* const (&layers)[4], const Rgba (&texels)[4],
                   const std::array<bool, 4>& on);
 

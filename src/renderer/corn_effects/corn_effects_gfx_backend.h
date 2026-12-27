@@ -142,6 +142,8 @@ public:
             u32 vsPerm = 0;
             u32 psPerm = 0;
             i32 drawOrder = 0;
+            // Draws into the distortion buffer, never into the scene.
+            bool distortion = false;
         };
         // One particle of a Mesh renderer, which the game draws as a model of
         // its own (`pkMeshPolicy`): the service turns these into child actors.
@@ -250,8 +252,9 @@ public:
         u32 psPerm[2][2] = {};
     };
     const DrawExtras* Extras(u32 layerIdx, u32 rendererIdx) const;
-    // Whether any renderer fades against the scene's depth.
-    bool WantsSceneDepth() const;
+    // Whether any renderer reads the scene's depth: a soft one to fade, a
+    // distortion one, in a frame that @p distorts, to draw nothing behind it.
+    bool WantsSceneDepth(bool distorts) const;
     // A Mesh renderer's model, archive-relative; empty for any other.
     std::string_view MeshPath(u32 layerIdx, u32 rendererIdx) const;
 
@@ -295,6 +298,7 @@ private:
         // When the slot's payload hasn't arrived yet the resolution
         // returns the shared white placeholder — no per-frame retry
         // needed, no missing-list spam.
+        // A distortion renderer's map takes its place.
         assets::AssetClaim diffuse;
         // AlphaRemap LUT, sampled at (postVcAlpha, random.x) in the PS. None
         // when this renderer has no remap curve.
@@ -316,6 +320,8 @@ private:
         // honoured — applying it needs the per-vertex uvFactors the BasicUV
         // perm has nowhere to carry.
         bool customTextureU = false;
+        // Transparent.SortMode: its SortKey orders its particles, not their depth.
+        bool keySorted = false;
         bool correctDeformation = false;
         // How far a lit ribbon's normals bend toward its edges (`NormalBend`).
         f32 normalBend = 0.0f;

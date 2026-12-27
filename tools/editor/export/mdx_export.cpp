@@ -24,6 +24,7 @@
 #include "texture_codec.h"
 #include "texture_io.h"
 
+#include "io/m3/m3_model_adapter.h"
 #include "io/ow/ow_wem_maps.h"
 #include "io/wem/wem_export.h"
 #include "io/wem/wem_profiles.h"
@@ -725,9 +726,11 @@ MdxExportReport ExportModelAsMdx(const MdxExportRequest& request) {
 
     TextureExporter textures(request, document.textures, pbr.baked,
                              AssetFolderFor(document), report);
-    // The actors a Diablo III model's effects spawn, written after it.
+    // The actors a Diablo III model's effects spawn, and the models a StarCraft
+    // II emitter's particles are, written after it.
     constexpr u32 kMaxChildActorDepth = 2;
     std::vector<D3ChildActor> childActors;
+    std::vector<Sc2ChildModel> childModels;
     // World of Warcraft emitters as PopcornFX effects (M2_CORN_EMITTER_DESIGN.md
     // §2), built beside the model; the conversion calls this only for a
     // Reforged file that has some.
@@ -766,7 +769,8 @@ MdxExportReport ExportModelAsMdx(const MdxExportRequest& request) {
                                      diagnostics);
             }
             if (starcraft)
-                CrossSc2EmittersToCorn(staged, document, context, subject.provider, diagnostics);
+                CrossSc2EmittersToCorn(staged, document, context, subject.provider, diagnostics,
+                                       options.childActorDepth < kMaxChildActorDepth ? &childModels : nullptr);
         };
     }
 
@@ -829,35 +833,46 @@ MdxExportReport ExportModelAsMdx(const MdxExportRequest& request) {
     if (!report.error.empty())
         return report;
 
-    // Each actor its effects spawn, beside it, an export of its own one level
-    // deeper; its attachment names it (D3_CORN_EXPORT_DESIGN.md §13).
+    // What its effects draw a model of, beside it, an export of its own one
+    // level deeper.
+    const auto writeChild = [&](renderer::model::IModelSource& source, const std::string& file, bool facesCamera,
+                                const std::string& what) {
+        MdxExportRequest childRequest;
+        childRequest.subject.source = &source;
+        childRequest.subject.provider = subject.provider;
+        childRequest.subject.outPath = subject.outPath.parent_path() / io::FsPathFromUtf8(file);
+        childRequest.subject.modelName = io::PathToUtf8(io::FsPathFromUtf8(file).stem());
+        childRequest.subject.onHost = subject.onHost;
+        childRequest.options = options;
+        childRequest.options.childActorDepth = options.childActorDepth + 1;
+        childRequest.options.childFacesCamera = facesCamera;
+        childRequest.options.clips.clear();
+        childRequest.options.bakeRuns.clear();
+        childRequest.options.lods.reset();
+        const MdxExportReport written = ExportModelAsMdx(childRequest);
+        if (written.ok)
+            report.diagnostics.info(wem::DiagCode::LossyKindConversion, what + " is written as '" + file + "'");
+        else
+            report.diagnostics.warn(wem::DiagCode::LossyKindConversion, what + " was not written: " + written.error);
+    };
+    // Each actor a Diablo III effect spawns; its attachment names it
+    // (D3_CORN_EXPORT_DESIGN.md §13).
     if (!childActors.empty() && subject.provider != nullptr) {
         ForEachD3ChildActor(
             *subject.provider, childActors,
             [&](const D3ChildActor& child, renderer::model::IModelSource& source) {
-                MdxExportRequest childRequest;
-                childRequest.subject.source = &source;
-                childRequest.subject.provider = subject.provider;
-                childRequest.subject.outPath = subject.outPath.parent_path() / io::FsPathFromUtf8(child.file);
-                childRequest.subject.modelName = io::PathToUtf8(io::FsPathFromUtf8(child.file).stem());
-                childRequest.subject.onHost = subject.onHost;
-                childRequest.options = options;
-                childRequest.options.childActorDepth = options.childActorDepth + 1;
-                childRequest.options.childFacesCamera = child.facesCamera;
-                childRequest.options.clips.clear();
-                childRequest.options.bakeRuns.clear();
-                childRequest.options.lods.reset();
-                const MdxExportReport written = ExportModelAsMdx(childRequest);
-                if (written.ok)
-                    report.diagnostics.info(wem::DiagCode::LossyKindConversion,
-                                            "the actor '" + child.name + "' its effects spawn is written as '" +
-                                                child.file + "'");
-                else
-                    report.diagnostics.warn(wem::DiagCode::LossyKindConversion,
-                                            "the actor '" + child.name + "' its effects spawn was not written: " +
-                                                written.error);
+                writeChild(source, child.file, child.facesCamera, "the actor '" + child.name + "' its effects spawn");
             },
             report.diagnostics);
+    }
+    // Each model a StarCraft II emitter's particles are; the `.pkb` names it
+    // (SC2_CORN_EXPORT_DESIGN.md §5.5).
+    for (const Sc2ChildModel& child : childModels) {
+        const std::string what = "the particle model '" + child.path + "'";
+        if (const auto source = io::M3ModelAdapter::Load(ContentRef::FromPath(child.path), child.bytes))
+            writeChild(*source, child.file, false, what);
+        else
+            report.diagnostics.warn(wem::DiagCode::LossyKindConversion, what + " was not written: nothing in it draws");
     }
 
     report.ok = true;

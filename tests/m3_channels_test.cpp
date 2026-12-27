@@ -441,6 +441,27 @@ TEST_CASE("A flipbook-mapped layer never takes a UV transform", "[m3chan]") {
     CHECK(fs.texAnimMatrices[0].textureAnimId == M3UvTransformId(0, M3LayerSlot::Emissive2));
 }
 
+// A DIS_'s maps tile and slide as a standard material's do.
+TEST_CASE("A distortion's maps carry their UV transforms", "[m3chan]") {
+    m3fix::ModelBuilder mb;
+    mb.StaticBone("root", -1);
+    m3::Model model = mb.Build();
+    model.standardMaterials.resize(1);
+    m3::DisplacementMaterial haze;
+    haze.normalMap.emplace();
+    haze.normalMap->texturePath = "haze.dds";
+    haze.normalMap->uvTiling.initValue = {0.5f, 0.5f};
+    haze.strengthMap = haze.normalMap;
+    haze.strengthMap->uvTiling.initValue = {1.0f, 1.0f};
+    model.displacementMaterials = {haze};
+
+    M3ModelAdapter a(std::move(model));
+    const auto fs = EvalAt(a, {});
+    REQUIRE(fs.texAnimMatrices.size() == 1);
+    CHECK(fs.texAnimMatrices[0].textureAnimId == M3UvTransformId(1, M3LayerSlot::Normal));
+    CHECK(fs.texAnimMatrices[0].row0[0] == Approx(0.5f));
+}
+
 // sub_1028AC3C0: a mesh layer's flipbook cell, row-major from the UV origin,
 // in place of its offset/angle/tiling (which the game then never applies).
 TEST_CASE("A LAYR flipbook picks its frame's cell instead of the UV transform", "[m3chan]") {

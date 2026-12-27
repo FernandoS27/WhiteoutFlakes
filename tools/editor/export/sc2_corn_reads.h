@@ -9,6 +9,7 @@
 
 #include "cfx_program.h"
 #include "cfx_text.h"
+#include "m2_corn_writer.h"
 #include "sc2_corn_lanes.h"
 #include "sc2_corn_sheet.h"
 
@@ -30,6 +31,36 @@ inline std::string Sc2Shown(const std::string& rgb, f32 level) {
         return "sc2.shown(" + rgb + ")";
     return "sc2.shown((" + rgb + ") * " + CfxFloat(level) + ".xxx) * " + CfxFloat(std::pow(level, -kSc2SheetPower)) +
            ".xxx";
+}
+
+/// What a renderer that draws @p s calls its texture. The game bends the scene
+/// by a renderer with a distortion map and none for its colour.
+inline std::string Sc2MapOf(const Sc2CornSheet& s) {
+    return s.distorts ? "Distortion.DistortionMap" : "Diffuse.DiffuseMap";
+}
+
+/// The material line of a @p geometry that bends the scene, "Billboard" or
+/// "Ribbon". A geometry's default material always names a colour map, and the
+/// game draws the renderer by that one.
+inline std::string Sc2DistortionMaterial(const std::string& geometry) {
+    return "material = \"Popcorn/Library/PopcornFXCore/Materials/Distortion_" + geometry + ".pkma\";";
+}
+
+/// How much of the scene a blend that multiplies it leaves under @p rgb.
+inline std::string Sc2Leaves(const std::string& rgb) {
+    const auto& w = kSc2MultiplyWeights;
+    return "dot(" + rgb + ", #f32x3(" + CfxFloat(w[0]) + ", " + CfxFloat(w[1]) + ", " + CfxFloat(w[2]) + "))";
+}
+
+/// The renderer of @p s reads its alpha through a map: for what its masks have
+/// past 1, for its alpha test, or because it multiplies the scene.
+inline bool Sc2Remaps(const Sc2CornSheet& s) {
+    return (s.alphaTest > 0.0f || s.alphaSteps != 0 || s.multiplies()) && s.transparentType != "AdditiveNoAlpha";
+}
+inline CornGeneratedTexture Sc2AlphaMap(const Sc2CornSheet& s) {
+    if (s.multiplies())
+        return s.blend == 5 ? CornGeneratedTexture::Sc2MultiplyLut2x : CornGeneratedTexture::Sc2MultiplyLut;
+    return Sc2AlphaLutFor(s.alphaSteps, s.alphaTest > 0.0f);
 }
 
 class Sc2Reads {

@@ -3,6 +3,7 @@
 #include "sc2_corn_lanes.h"
 
 #include <whiteout/models/wem/anim/channel.h>
+#include <whiteout/models/wem/anim/track_read.h>
 #include <whiteout/models/wem/geometry/render_view.h>
 #include <whiteout/models/wem/nodes/emitters.h>
 
@@ -28,12 +29,6 @@ constexpr f32 kSmallPart = 0.02f;
 constexpr f32 kMaskSpread = 1.0f / 8.0f;
 constexpr u32 kMaskCuts = 4;
 
-/// The document's axes back to StarCraft II's, which the effect's are: the game
-/// places an effect a quarter turn off its node (cfxlib/sc2/space.cfx).
-Vector3f EffectAxes(const Vector3f& v) {
-    return {v.y, -v.x, v.z};
-}
-
 /// One place a particle can land: a triangle, or a piece of one.
 struct Spot {
     std::array<Vector3f, 3> corners;
@@ -45,14 +40,31 @@ struct Spot {
     }
 };
 
-/// Whether any track turns, shifts or scales each node of @p model from its
-/// rest, which for a staged rig is no transform at all.
-std::vector<bool> MovingNodes(const wem::Document& staged, u32 model) {
+/// What the tracks do to each node of a model, its ancestors' left out.
+struct Moves {
+    /// Turned, shifted or scaled from its rest, which for a staged rig is no
+    /// transform at all; scaled by more than shows; and by a global loop or
+    /// towards the camera.
+    std::vector<bool> any;
+    std::vector<bool> scales;
+    std::vector<bool> untold;
+};
+
+Moves MovesOf(const wem::Document& staged, u32 model) {
     constexpr f32 kEps = 1e-3f;
+    constexpr f32 kScaleShows = 0.02f;
     const wem::Model& m = staged.models[model];
-    std::vector<bool> moving(m.nodes.size(), false);
+    Moves moves;
+    moves.any.assign(m.nodes.size(), false);
+    moves.scales = moves.any;
+    moves.untold = moves.any;
+    for (u32 n = 0; n < m.nodes.size(); ++n) {
+        const auto& billboards = m.nodes.nodes[n].sc2Billboards;
+        if (!billboards.empty() && billboards.front().type != 4) // read, never applied
+            moves.any[n] = moves.untold[n] = true;
+    }
     std::map<u32, const wem::AnimChannel*> channels;
-    const auto departs = [&](const wem::AnimChannel& channel, const u8* bytes) {
+    const auto departs = [&](const wem::AnimChannel& channel, const u8* bytes, f32 scaled) {
         std::array<f32, 4> v{0.0f, 0.0f, 0.0f, 0.0f};
         std::memcpy(v.data(), bytes, std::min<std::size_t>(sizeof(v), geom::AttrTypeSize(channel.valueType)));
         switch (channel.target.channel) {
@@ -61,14 +73,14 @@ std::vector<bool> MovingNodes(const wem::Document& staged, u32 model) {
         case wem::Channel::Rotation:
             return std::abs(v[0]) + std::abs(v[1]) + std::abs(v[2]) > kEps;
         default:
-            return std::abs(v[0] - 1.0f) + std::abs(v[1] - 1.0f) + std::abs(v[2] - 1.0f) > kEps;
+            return std::abs(v[0] - 1.0f) + std::abs(v[1] - 1.0f) + std::abs(v[2] - 1.0f) > scaled;
         }
     };
     for (const wem::AnimChannel& channel : m.animChannels.channels) {
         const bool placed = channel.target.channel == wem::Channel::Translation ||
                             channel.target.channel == wem::Channel::Rotation ||
                             channel.target.channel == wem::Channel::Scale;
-        if (!placed || channel.target.kind != wem::TrackTarget::Kind::Node || channel.target.node >= moving.size())
+        if (!placed || channel.target.kind != wem::TrackTarget::Kind::Node || channel.target.node >= m.nodes.size())
             continue;
         channels.emplace(channel.id, &channel);
     }
@@ -78,19 +90,34 @@ std::vector<bool> MovingNodes(const wem::Document& staged, u32 model) {
         for (const wem::SubTrackContainer& container : clip.containers) {
             for (const wem::SubTrack& track : container.subTracks) {
                 const auto found = channels.find(track.channel);
-                if (found == channels.end() || moving[found->second->target.node] ||
-                    !track.wellSized(found->second->valueType))
+                if (found == channels.end() || !track.wellSized(found->second->valueType))
                     continue;
+                const wem::AnimChannel& channel = *found->second;
+                const u32 node = channel.target.node;
                 const std::size_t stride = track.keyCount() != 0 ? track.values.size() / track.keyCount() : 0;
-                for (std::size_t k = 0; k < track.keyCount(); ++k)
-                    if (departs(*found->second, track.values.data() + k * stride)) {
-                        moving[found->second->target.node] = true;
+                for (std::size_t k = 0; k < track.keyCount(); ++k) {
+                    const u8* const key = track.values.data() + k * stride;
+                    if (!departs(channel, key, kEps))
+                        continue;
+                    moves.any[node] = true;
+                    moves.untold[node] = moves.untold[node] || wem::IsGlobalLoop(clip);
+                    if (channel.target.channel != wem::Channel::Scale || departs(channel, key, kScaleShows)) {
+                        moves.scales[node] = moves.scales[node] || channel.target.channel == wem::Channel::Scale;
                         break;
                     }
+                }
             }
         }
     }
-    return moving;
+    return moves;
+}
+
+/// Whether @p of holds for @p n or a node it hangs from.
+bool AlongChain(const wem::NodeTree& tree, const std::vector<bool>& of, u32 n) {
+    for (u32 depth = 0; n < tree.size() && depth < 256; n = tree.nodes[n].parent, ++depth)
+        if (of[n])
+            return true;
+    return false;
 }
 
 /// The node @p n moves with: itself or the nearest ancestor a track moves, and
@@ -233,7 +260,8 @@ std::vector<Sc2SurfacePart> Sc2SurfaceParts(const wem::Document& staged, u32 mod
                                             u32 fallback) {
     const wem::Model& m = staged.models[model];
     const wem::NodeTree& tree = m.nodes;
-    const std::vector<bool> moving = MovingNodes(staged, model);
+    const Moves moves = MovesOf(staged, model);
+    const std::vector<bool>& moving = moves.any;
     std::vector<Spot> spots = Spots(m, sections);
 
     // The parts: each spot under the node that carries its bone. What nothing
@@ -297,8 +325,10 @@ std::vector<Sc2SurfacePart> Sc2SurfaceParts(const wem::Document& staged, u32 mod
         Sc2SurfacePart& p = out.emplace_back();
         p.node = node;
         p.surface.still = node >= tree.size() || !moving[node];
+        p.scales = AlongChain(tree, moves.scales, node);
+        p.untold = AlongChain(tree, moves.untold, node);
         const Vector3f pivot = node < tree.size() ? tree.nodes[node].pivot : Vector3f{0, 0, 0};
-        p.surface.modelOrigin = EffectAxes(pivot) * (-1.0f / kSc2CornSimUnit);
+        p.surface.modelOrigin = Sc2EffectAxes(pivot) * (-1.0f / kSc2CornSimUnit);
         return pivot;
     };
     for (const auto& [node, part] : parts) {
@@ -306,7 +336,7 @@ std::vector<Sc2SurfacePart> Sc2SurfaceParts(const wem::Document& staged, u32 mod
         Sc2CornSurface& surface = out.back().surface;
         surface.share = part.share / std::max(total, 1e-12f);
         for (const Spot* s : Table(part.spots)) {
-            const auto sim = [](const Vector3f& v) { return EffectAxes(v) * (1.0f / kSc2CornSimUnit); };
+            const auto sim = [](const Vector3f& v) { return Sc2EffectAxes(v) * (1.0f / kSc2CornSimUnit); };
             surface.triangles.push_back({sim(s->corners[0] - pivot), sim(s->corners[1] - s->corners[0]),
                                          sim(s->corners[2] - s->corners[0])});
         }
@@ -317,6 +347,15 @@ std::vector<Sc2SurfacePart> Sc2SurfaceParts(const wem::Document& staged, u32 mod
         return a.surface.share > b.surface.share;
     });
     return out;
+}
+
+void StandInModel(Sc2CornSurface& surface) {
+    surface.told = !surface.still && !surface.triangles.empty();
+    if (!surface.told)
+        for (Sc2SurfaceTriangle& t : surface.triangles)
+            t.corner = t.corner - surface.modelOrigin;
+    surface.modelOrigin = {0.0f, 0.0f, 0.0f};
+    surface.still = true;
 }
 
 } // namespace whiteout::flakes

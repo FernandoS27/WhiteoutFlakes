@@ -26,6 +26,11 @@ using cfx::Layer;
 using cfx::Lines;
 using cfx::Payload;
 using cfx::Program;
+using cfx::Sc2AlphaMap;
+using cfx::Sc2DistortionMaterial;
+using cfx::Sc2Leaves;
+using cfx::Sc2Remaps;
+using cfx::Sc2MapOf;
 using cfx::Sc2Shown;
 using cfx::WriteLayer;
 using R = wem::Sc2RibbonProperty;
@@ -101,10 +106,21 @@ public:
         velTangent_ = !spline_ && rib::TangentFromVelocity(d_.simTechnique);
         smooth_ = rib::UsesSmoothFrame(d_.simTechnique, spline_);
         const RibbonType x = d_.ribbonType;
-        side_ = x == RibbonType::Planar || (x == RibbonType::Billboard && velTangent_);
         noise_ = d_.HasNoise();
+        // A noisy strip's side is square to the curve without its noise, so it
+        // is told: facing the camera, the strip would find it from its kinks.
+        kinked_ = noise_ && spline_ && x != RibbonType::Planar;
+        side_ = x == RibbonType::Planar || (x == RibbonType::Billboard && velTangent_) || kinked_;
         waves_ = !spline_ && std::any_of(std::begin(d_.waveTypes), std::end(d_.waveTypes),
                                          [](u32 type) { return type != 0; });
+        inherit_ = !spline_ && d_.InheritsParentVelocity();
+        const auto moves = [&](R property) {
+            const Sc2CornRead* read = r_.lanes.find(Sub(property));
+            return read != nullptr && read->animated;
+        };
+        bends_ = !spline_ && length_ && (waves_ || world_ || inherit_ || moves(R::InitialYaw) || moves(R::InitialPitch) ||
+                                         moves(R::InitialSpeed));
+        gated_ = !spline_ && (length_ || (legacy_ && world_));
         if (x == RibbonType::Cylinder || x == RibbonType::Star)
             Note("its tube is drawn as a strip facing the camera, as wide as the tube and textured as its faces seen "
                  "square on; its shading is not (§14 Q3)");
@@ -127,7 +143,7 @@ public:
         out.files.emplace_back("code.cfx", CodeText());
         out.notes = notes_;
         out.generated = generated_;
-        out.team = Team(0) != Sc2CornTeam::None || Team(1) != Sc2CornTeam::None;
+        out.team = Teamed();
         return out;
     }
 
@@ -204,6 +220,32 @@ private:
         return Has(RF::SwapYawPitch) ? std::pair{yaw, pitch} : std::pair{pitch, yaw};
     }
 
+    // --- the trail's flight -----------------------------------------------
+
+    /// `drag / mass` as the kernels take it.
+    f32 Damping() const {
+        return (d_.drag > 0.0f ? d_.drag : rib::kDragFloor) / (d_.mass > 0.0f ? d_.mass : 1.0f);
+    }
+
+    /// The pull as this technique feels it: the closed form along z alone, the
+    /// legacy step along all three. In the world, StarCraft II's axes turned
+    /// into Warcraft III's, and as it is: no scale of the emitter's is in it.
+    Vector3f Gravity() const {
+        const Vector3f g = legacy_ ? d_.gravity3 : Vector3f{0.0f, 0.0f, d_.gravity3.z};
+        return world_ ? Vector3f{-g.y, g.x, g.z} : g;
+    }
+
+    /// Where a segment launched at @p v is @p age later, from where it was born.
+    std::string Drift(const std::string& v, const std::string& age) const {
+        const Vector3f g = Gravity();
+        return "sc2.drift(" + v + ", " + F(g.x) + ", " + F(g.y) + ", " + F(g.z) + ", " + F(Damping()) + ", " + age + ")";
+    }
+
+    /// Whether V runs by age down to the cut (`rpVScale`), not by the arc.
+    bool ByAge() const {
+        return length_ && !legacy_ && !spline_;
+    }
+
     // --- the trail's Emitter ----------------------------------------------
 
     /// `WriteHead` at the clock `w_vt`, into `w_hp` (where), `w_hv` (its
@@ -277,7 +319,6 @@ private:
         Program& in = L.init;
         Program& ev = L.evolve;
         const bool preRoll = r_.preRoll > 0.0f && d_.SimulatesInit();
-        inherit_ = d_.InheritsParentVelocity();
 
         in.Line("self.invLife = 0.0;");
         in.Store("w_eacc", "f32", "0.0");
@@ -295,6 +336,16 @@ private:
         in.Store("w_etl", "f32", "0.0");
         if (length_)
             in.Store("w_earc", "f32", "0.0");
+        if (gated_) {
+            // The one before it, which the re-emission gate measures from.
+            in.Store("w_ehas2", "f32", "0.0");
+            in.Store("w_elast2", "f32", "0.0");
+            in.Store("w_etp2", "f32x3", "w_o0 - w_o0");
+            in.Store("w_etv2", "f32x3", "w_o0 - w_o0");
+        }
+        if (bends_)
+            for (int n = 1; n < kBends; ++n)
+                in.Store("w_eb" + std::to_string(n), "f32x3", "w_o0 - w_o0");
         if (preRoll || inherit_)
             in.Store("w_efirst", "f32", "1.0");
         if (inherit_)
@@ -314,6 +365,16 @@ private:
         const std::string tailP = ev.Read("w_etp", "f32x3");
         const std::string tailV = ev.Read("w_etv", "f32x3");
         const std::string tailL = ev.Read("w_etl", "f32");
+        std::string has2, at2, prevP, prevV, bent[kBends];
+        if (gated_) {
+            has2 = ev.Read("w_ehas2", "f32");
+            at2 = ev.Read("w_elast2", "f32");
+            prevP = ev.Read("w_etp2", "f32x3");
+            prevV = ev.Read("w_etv2", "f32x3");
+        }
+        if (bends_)
+            for (int n = 1; n < kBends; ++n)
+                bent[n] = ev.Read("w_eb" + std::to_string(n), "f32x3");
         if (preRoll || inherit_) {
             ev.Let("w_first", "bool", ev.Read("w_efirst", "f32") + " > 0.5");
             ev.Store("w_efirst", "f32", "0.0");
@@ -347,17 +408,18 @@ private:
         else
             ev.Let("w_per", "f32", "1000000000.0");
 
-        // The re-emission gate: a legacy or length-mode trail lays nothing while
-        // its newest segment is still at the head. The segment's position is its
-        // launch since its birth, without its drag.
+        // The re-emission gate (`EmitGate`): a legacy trail in the world lays
+        // nothing while the segment before its newest, as it flies, is still at
+        // the head. Any length-mode trail does here, whose nodes would live on.
         std::string pass = "true";
-        if (legacy_ || length_) {
-            ev.Let("w_tage", "f32", "w_vt - " + at);
-            ev.Let("w_tpos", "f32x3", tailP + " + " + tailV + " * w_tage.xxx");
+        if (gated_) {
+            ev.Let("w_tage", "f32", "w_vt - " + at2);
+            ev.Let("w_tpos", "f32x3", prevP + " + " + Drift(prevV, "w_tage"));
             ev.Let("w_tmv", "f32x3", world_ ? std::string("w_tpos - w_now") : std::string("w_tpos"));
-            ev.Let("w_pass", "bool", "(" + has + " < 0.5) | (dot(w_tmv, w_tmv) >= 0.0001)");
+            ev.Let("w_pass", "bool", "(" + has2 + " < 0.5) | (dot(w_tmv, w_tmv) >= 0.0001)" +
+                                         (length_ ? std::string() : " | (w_tage >= " + tailL + ")"));
             pass = "w_pass";
-            if (length_ && !legacy_)
+            if (length_ && !(legacy_ && world_))
                 Note("it lays nothing while it stands still, where StarCraft II piles segments up at its head");
         }
 
@@ -398,6 +460,11 @@ private:
         ev.Let("w_off0", "bool", on + " < 0.5");
         ev.Let("w_resume", "bool", "w_ok & " + lapsed + " & w_off0 & w_live");
         ev.Let("w_join", "f32", "select(w_resume, 2.0, 0.0)");
+        // How the launch has turned since each of the last few: what bends the
+        // strip as it flies (§5.4).
+        if (bends_)
+            ev.Let("w_b0", "f32x3", "(" + tailV + " - w_hv) * (select(" + has + " > 0.5, 1.0, 0.0) / max(w_vt - " + at +
+                                        ", 0.0001)).xxx");
         // The head: one node a frame at the emitter while it lays (D8).
         ev.Let("w_head", "f32", "select(w_on1, 1.0, 0.0)");
         ev.Let("w_n", "f32", "w_join + " + segments + " + w_head");
@@ -416,16 +483,22 @@ private:
         add("w_pk", "f32", "0.0", "w_n", 1);
         const std::string counts = "#f32x4(w_join, " + segments + ", w_head, w_n)";
         add("w_pn", "f32x4", counts, counts, 0);
-        add("w_pp", "f32x3", "w_hp", "w_hp", 0);
+        // The vectors, by the name the node reads each under.
+        std::vector<std::string> vectors;
+        const auto carry = [&](const std::string& name, const std::string& value) {
+            ev.Let("w_cv" + std::to_string(vectors.size()), "f32x3", value);
+            vectors.push_back(name);
+        };
+        carry("w_ip", "w_hp");
         if (waves_) {
             if (inherit_)
-                add("w_pi", "f32x3", "w_pvel", "w_pvel", 0);
+                carry("w_pvel", "w_pvel");
         } else {
-            add("w_pv", "f32x3", "w_hv", "w_hv", 0);
-            add("w_pu", "f32x3", "w_hu", "w_hu", 0);
-            add("w_ps", "f32x3", "w_hs", "w_hs", 0);
+            carry("w_hv", "w_hv");
+            carry("w_hu", "w_hu");
+            carry("w_hs", "w_hs");
             if (d_.ribbonType != RibbonType::Billboard)
-                add("w_pr", "f32x3", "w_hr", "w_hr", 0);
+                carry("w_hr", "w_hr");
             for (int n = 0; n < 3; ++n) {
                 const std::string c = "w_hc" + std::to_string(n);
                 add("w_pc" + std::to_string(n), "f32x4", c, c, 0);
@@ -433,10 +506,22 @@ private:
         }
         const std::string clock = "#f32x4(w_vt, w_hl, " + span + ", " + (length_ ? "w_per" : "0.0") + ")";
         add("w_pa", "f32x4", clock, clock, 0);
-        add("w_ptp", "f32x3", tailP, tailP, 0);
-        add("w_ptv", "f32x3", tailV, tailV, 0);
+        carry("w_itp", tailP);
+        carry("w_itv", tailV);
         const std::string tail = "#f32x4(" + at + ", " + tailL + ", " + arcNow + ", 0.0)";
         add("w_ptt", "f32x4", tail, tail, 0);
+        if (bends_) {
+            bent[0] = "w_b0";
+            for (int n = 0; n < kBends; ++n)
+                carry("w_ib" + std::to_string(n), bent[n]);
+        }
+        if (ByAge() && world_) {
+            // How fast the emitter goes as it lays them.
+            carry("w_igo", "(w_now - " + last + ") * (1.0 / max(w_dt, 0.0001)).xxx");
+        }
+        for (const std::string& packed : Packed(vectors.size(), "w_cv"))
+            add("w_pv" + std::to_string(elements.size()), "f32x4", packed, packed, 0);
+        carried_ = vectors;
         const std::string key = AppendPayload(ev, "__e_N", 0, "w_gen", "p", elements);
         ev.Line("__e_N.kick(" + key + ");");
         ev.Store("w_egen", "i32x2", "w_gen.xy");
@@ -449,6 +534,16 @@ private:
         ev.Store("w_etl", "f32", "select(w_laid, w_hl, " + tailL + ")");
         if (length_)
             ev.Store("w_earc", "f32", "select(w_laid, 0.0, w_arcnow)");
+        if (gated_) {
+            ev.Let("w_two", "bool", segments + " > 1.5");
+            ev.Store("w_ehas2", "f32", "select(w_laid, select(w_two, 1.0, " + has + "), " + has2 + ")");
+            ev.Store("w_elast2", "f32", "select(w_laid, select(w_two, w_vt - w_per, " + at + "), " + at2 + ")");
+            ev.Store("w_etp2", "f32x3", "select(w_laid, select(w_two, w_hp, " + tailP + "), " + prevP + ")");
+            ev.Store("w_etv2", "f32x3", "select(w_laid, select(w_two, w_hv, " + tailV + "), " + prevV + ")");
+        }
+        if (bends_)
+            for (int n = 1; n < kBends; ++n)
+                ev.Store("w_eb" + std::to_string(n), "f32x3", "select(w_laid, " + bent[n - 1] + ", " + bent[n] + ")");
         ev.Store("w_eon", "f32", "select(w_on1, 1.0, 0.0)");
         ev.Store("w_eprev", "f32x3", "w_now");
         L.events = "root;\n" + birth.Event("__e_N");
@@ -462,6 +557,34 @@ private:
             Note("its parent's time scale and local time are not written");
         if (legacy_)
             Note("its step-by-step motion runs once a frame, where StarCraft II steps at 60, 30 or 15 Hz");
+    }
+
+    // An event carries 16 elements and drops the rest without a word, so its
+    // vectors go four to every three elements: each fourth one is spread over
+    // the last lanes of the three before it.
+
+    /// The elements that carry @p count vectors named @p name and a number.
+    static std::vector<std::string> Packed(std::size_t count, const std::string& name) {
+        std::vector<std::string> out;
+        for (std::size_t n = 0; n < count; ++n) {
+            if (n % 4 == 3)
+                continue;
+            const std::size_t fourth = n - n % 4 + 3;
+            const std::string v = name + std::to_string(n);
+            const std::string spare =
+                fourth < count ? name + std::to_string(fourth) + "." + "xyz"[n % 4] : std::string("0.0");
+            out.push_back("#f32x4(" + v + ".x, " + v + ".y, " + v + ".z, " + spare + ")");
+        }
+        return out;
+    }
+
+    /// Vector @p n out of the elements read as @p name and a number.
+    static std::string Unpacked(std::size_t n, const std::string& name) {
+        const std::size_t first = n / 4 * 3;
+        if (n % 4 != 3)
+            return name + std::to_string(first + n % 4) + ".xyz";
+        return "#f32x3(" + name + std::to_string(first) + ".w, " + name + std::to_string(first + 1) + ".w, " + name +
+               std::to_string(first + 2) + ".w)";
     }
 
     // --- the trail's Node -------------------------------------------------
@@ -480,24 +603,16 @@ private:
         };
         take("w_ik", "f32", "extractPayloadElementF1");
         take("w_in", "f32x4", "extractPayloadElementF4");
-        take("w_ip", "f32x3", "extractPayloadElementF3");
-        if (waves_) {
-            if (inherit_)
-                take("w_pvel", "f32x3", "extractPayloadElementF3");
-        } else {
-            take("w_hv", "f32x3", "extractPayloadElementF3");
-            take("w_hu", "f32x3", "extractPayloadElementF3");
-            take("w_hs", "f32x3", "extractPayloadElementF3");
-            if (planar)
-                take("w_hr", "f32x3", "extractPayloadElementF3");
-            take("w_hc0", "f32x4", "extractPayloadElementF4");
-            take("w_hc1", "f32x4", "extractPayloadElementF4");
-            take("w_hc2", "f32x4", "extractPayloadElementF4");
-        }
+        if (!waves_)
+            for (int n = 0; n < 3; ++n)
+                take("w_hc" + std::to_string(n), "f32x4", "extractPayloadElementF4");
         take("w_ia", "f32x4", "extractPayloadElementF4");
-        take("w_itp", "f32x3", "extractPayloadElementF3");
-        take("w_itv", "f32x3", "extractPayloadElementF3");
         take("w_itt", "f32x4", "extractPayloadElementF4");
+        const std::size_t packs = Packed(carried_.size(), "").size();
+        for (std::size_t n = 0; n < packs; ++n)
+            take("w_cp" + std::to_string(n), "f32x4", "extractPayloadElementF4");
+        for (std::size_t n = 0; n < carried_.size(); ++n)
+            in.Let(carried_[n], "f32x3", Unpacked(n, "w_cp"));
         in.Let("w_k", "f32", "floor(w_ik + 0.5) - 1.0");
         in.Let("w_j", "f32", "w_in.x");
         in.Let("w_ns", "f32", "w_in.y");
@@ -545,6 +660,18 @@ private:
             in.Store("w_qcut", "f32x3", "w_rel0");
             in.Store("w_qper", "f32", "w_ia.w");
             in.Store("w_qend", "f32", "0.0");
+            if (bends_) {
+                std::string squares;
+                for (int n = 0; n < kBends; ++n) {
+                    const std::string b = "w_ib" + std::to_string(n);
+                    in.Store("w_qb" + std::to_string(n), "f32x3", b);
+                    squares += (n == 0 ? "dot(" : " + dot(") + b + ", " + b + ")";
+                }
+                if (ByAge())
+                    in.Store("w_qbb", "f32", "(" + squares + ") * " + F(1.0f / kBends));
+            }
+            if (ByAge() && world_)
+                in.Store("w_qgo", "f32x3", "w_igo");
         }
         if (legacy_) {
             in.Store("w_qp", "f32x3", "w_pb");
@@ -559,22 +686,19 @@ private:
         const std::string s = Scale(L, ev);
         const std::string p0 = ev.Read("w_qp0", "f32x3");
         const std::string v0 = ev.Read("w_qv0", "f32x3");
-        const f32 mass = d_.mass > 0.0f ? d_.mass : 1.0f;
-        const f32 drag = d_.drag > 0.0f ? d_.drag : rib::kDragFloor;
+        const std::string damping = F(Damping());
         if (legacy_) {
             // `Simulate_Type4`: the full gravity, `pos += (½·a·dt + v)·dt`,
             // `v += a·dt`, then the damping with no floor.
-            Vector3f a = d_.gravity3;
-            if (world_)
-                a = {-a.y, a.x, a.z}; // StarCraft II's world axes turned into Warcraft III's
+            const Vector3f a = Gravity();
             const std::string p = ev.Read("w_qp", "f32x3");
             const std::string v = ev.Read("w_qv", "f32x3");
-            ev.Let("w_damp", "f32", "max(1.0 - " + F(drag / mass) + " * w_dt, 0.0)");
+            ev.Let("w_damp", "f32", "max(1.0 - " + damping + " * w_dt, 0.0)");
             if (a.x == 0.0f && a.y == 0.0f && a.z == 0.0f) {
                 ev.Let("w_p", "f32x3", p + " + " + v + " * w_dt.xxx");
                 ev.Let("w_vel", "f32x3", v + " * w_damp.xxx");
             } else {
-                ev.Let("w_ga", "f32x3", world_ ? V3(a) + " * " + s + ".xxx" : V3(a));
+                ev.Let("w_ga", "f32x3", V3(a));
                 ev.Let("w_p", "f32x3", p + " + (w_ga * (w_dt * 0.5).xxx + " + v + ") * w_dt.xxx");
                 ev.Let("w_vel", "f32x3", "(" + v + " + w_ga * w_dt.xxx) * w_damp.xxx");
             }
@@ -583,9 +707,8 @@ private:
         } else {
             // The closed form, gravity along z (`CalculateDisplacementAndVelocity`,
             // whose g = −gravity3.z it subtracts).
-            const std::string g = world_ ? F(d_.gravity3.z) + " * " + s : F(d_.gravity3.z);
-            ev.Let("w_gz", "f32", g);
-            const std::string args = v0 + ", 0.0, 0.0, w_gz, " + F(drag / mass) + ", w_age";
+            ev.Let("w_gz", "f32", F(d_.gravity3.z));
+            const std::string args = v0 + ", 0.0, 0.0, w_gz, " + damping + ", w_age";
             ev.Let("w_disp", "f32x3", "sc2.drift(" + args + ")");
             ev.Let("w_vel", "f32x3", "sc2.drift_vel(" + args + ")");
             ev.Let("w_p", "f32x3", p0 + " + w_disp");
@@ -597,18 +720,26 @@ private:
         std::string drawn = "w_pw0";
         if (length_) {
             const std::string maxLength = Comp(L, ev, R::MaxLength);
-            // The node's travel away from the head stands for the strip's arc
-            // to it: the emitter's path behind nodes that stay, the node's own
-            // path below an emitter that stays (§5.4).
+            // The strip's arc to the node, from what it sees: its travel away
+            // from the head, and how far the segments laid before it, launched
+            // another way, have drawn apart from it by its age (§5.4).
             ev.Let("w_rel", "f32x3", world_ ? std::string("w_p - sc2.origin_now()") : std::string("w_p"));
             const std::string rel0 = ev.Read("w_qrel", "f32x3");
             const std::string arc0 = ev.Read("w_qarc", "f32");
             ev.Let("w_rstep", "f32x3", "w_rel - " + rel0);
-            ev.Let("w_arc", "f32", arc0 + " + sqrt(dot(w_rstep, w_rstep))");
+            if (bends_) {
+                ev.Let("w_bs", "f32", "sc2.drift_s1(" + damping + ", w_age) * w_dt");
+                std::string chords;
+                for (int n = 0; n < kBends; ++n)
+                    chords += ", " + ev.Read("w_qb" + std::to_string(n), "f32x3");
+                ev.Let("w_arc", "f32", arc0 + " + sc2.rib_chord(w_rstep, w_bs" + chords + ")");
+            } else {
+                ev.Let("w_arc", "f32", arc0 + " + sqrt(dot(w_rstep, w_rstep))");
+            }
             ev.Store("w_qarc", "f32", "w_arc");
             ev.Store("w_qrel", "f32x3", "w_rel");
             ev.Let("w_ml", "f32", "max(" + maxLength + (world_ ? " * " + s : std::string()) + ", 0.000001)");
-            Note("its length is each segment's travel away from its emitter, not the strip's arc");
+            Note("its length is what each segment sees of the strip from its own flight, not the strip's arc");
             // Past the cut it holds the point it crossed at, as StarCraft II
             // moves the segment the cut falls on onto it, and goes a period on,
             // when the next has come to the cut.
@@ -627,6 +758,15 @@ private:
                        ", w_pw0)");
             drawn = "w_pw1";
             std::string t = "min(w_arc / w_ml, 1.0)";
+            if (ByAge()) {
+                // Techniques 2 and 3 spread V over the age down to the cut: over
+                // the age at which this node expects to come to it.
+                ev.Let("w_ca", "f32", "sc2.rib_cut_age(" + v0 + ", " +
+                                          (world_ ? ev.Read("w_qgo", "f32x3") : std::string("(w_dt - w_dt).xxx")) + ", w_gz, " +
+                                          damping + ", " + (bends_ ? ev.Read("w_qbb", "f32") : std::string("0.0")) +
+                                          ", w_age, max(w_ml - w_arc, 0.0))");
+                t = "min(w_age / max(w_ca, 0.0001), 1.0)";
+            }
             if (Has(RF::UseLengthAndTime))
                 t = "max(" + t + ", saturate(w_age))";
             ev.Let("w_t", "f32", t);
@@ -648,12 +788,14 @@ private:
 
         std::string position = drawn;
         if (noise_ && legacy_) {
-            // `NoiseDisplacement`, muted toward the head, in the world's axes.
+            // `NoiseDisplacement`, muted toward the head, in the axes its points
+            // are kept in.
             reads_.Noise(L, 3);
             ev.Let("w_nz", "f32x3", "sc2.noise_offset(w_t, " + ev.Read("w_qbirth", "f32") + " + w_age, " +
-                                        F(d_.noiseAmplitude) + " * " + s + ", " + F(d_.noiseFrequency) + ", " +
-                                        F(d_.noiseCoherence) + ", " + F(d_.noiseEdge) + ", false)");
-            ev.Let("w_pw", "f32x3", drawn + " + #f32x3(0.0 - w_nz.y, w_nz.x, w_nz.z)");
+                                        F(d_.noiseAmplitude) + (world_ ? std::string() : " * " + s) + ", " +
+                                        F(d_.noiseFrequency) + ", " + F(d_.noiseCoherence) + ", " + F(d_.noiseEdge) +
+                                        ", false)");
+            ev.Let("w_pw", "f32x3", drawn + " + " + (world_ ? "#f32x3(0.0 - w_nz.y, w_nz.x, w_nz.z)" : "sc2.dir_now(w_nz)"));
             position = "w_pw";
         } else if (noise_) {
             Note("its noise is not written on this technique");
@@ -727,18 +869,31 @@ private:
         payload_ = birth;
     }
 
-    /// A point of the end bone's frame in the emitter's: `p·M`.
-    std::string EndPoint(Layer& L, Program& p, const std::string& v) {
-        std::string rows[4];
-        for (u32 r = 0; r < 4; ++r) {
-            if (!r_.end.baked)
-                rows[r] = V3(r_.end.rows[r]);
-            else
-                rows[r] = "#f32x3(" + Made(L, p, kSc2RibbonEndMade + r, 0) + ", " +
-                          Made(L, p, kSc2RibbonEndMade + r, 1) + ", " + Made(L, p, kSc2RibbonEndMade + r, 2) + ")";
-        }
-        return rows[0] + " * (" + v + ").xxx + " + rows[1] + " * (" + v + ").yyy + " + rows[2] + " * (" + v +
-               ").zzz + " + rows[3];
+    std::string MadeRow(Layer& L, Program& p, u32 made) {
+        return "#f32x3(" + Made(L, p, made, 0) + ", " + Made(L, p, made, 1) + ", " + Made(L, p, made, 2) + ")";
+    }
+
+    /// A direction of an end's frame in the one its rows are against, `v·M`;
+    /// a point's with their fourth. @p made is their first made source.
+    std::string EndWay(Layer& L, Program& p, const Sc2RibbonEnd& end, u32 made, const std::string& v, bool point) {
+        const auto row = [&](u32 r) { return end.baked ? MadeRow(L, p, made + r) : V3(end.rows[r]); };
+        return row(0) + " * (" + v + ").xxx + " + row(1) + " * (" + v + ").yyy + " + row(2) + " * (" + v + ").zzz" +
+               (point ? " + " + row(3) : std::string());
+    }
+
+    /// The same in the world, of an effect whose spline has an end that turns
+    /// to the camera. No @p end is the effect's own frame.
+    std::string EndInWorld(Layer& L, Program& p, const Sc2RibbonEnd* end, u32 made, const std::string& v,
+                           const std::string& s, bool point) {
+        const std::string way =
+            "(" + (end != nullptr ? EndWay(L, p, *end, made, v, point) : v) + ") * " + s + ".xxx";
+        if (end == nullptr || !end->hinge)
+            return (point ? "sc2.point_now(" : "sc2.dir_now(") + way + ")";
+        const std::string turned = "sc2.rib_turned(" + way + (end->hinge->upright ? ", true)" : ", false)");
+        if (!point)
+            return turned;
+        const std::string at = end->hinge->baked ? MadeRow(L, p, made + 4) : Point(end->hinge->at);
+        return "sc2.point_now(" + at + " * " + s + ".xxx) + " + turned;
     }
 
     void WriteSplineNode() {
@@ -758,6 +913,18 @@ private:
         ev.Store("w_qage", "f32", "w_age");
         const std::string t = ev.Read("w_qt", "f32");
         const std::string s = Scale(L, ev);
+        const std::string wide = r_.startScale == 1.0f ? s : "(" + s + " * " + F(r_.startScale) + ")";
+        // Its points are in the world where an end turns to the camera, else in
+        // the emitter's frame.
+        const Sc2RibbonEnd* start = r_.start ? &*r_.start : nullptr;
+        const bool turns = start != nullptr || r_.end.hinge;
+        const auto first = [&](const std::string& v, bool point) {
+            return turns ? EndInWorld(L, ev, start, kSc2RibbonStartMade, v, point ? s : "1.0", point) : v;
+        };
+        const auto last4 = [&](const std::string& v) {
+            return turns ? EndInWorld(L, ev, &r_.end, kSc2RibbonEndMade, v, s, true)
+                         : EndWay(L, ev, r_.end, kSc2RibbonEndMade, v, true);
+        };
         // A time-mode spline dies whole at its lifetime and is never re-armed.
         if (!length_)
             ev.Line("self.kill(w_age >= " + Comp(L, ev, R::Lifetime) + ");");
@@ -785,26 +952,30 @@ private:
         std::string end = Comp(L, ev, R::SplineVelocityEndFactor);
         if (!velWave.empty())
             end = "(" + end + " + " + velWave + " * " + F(sp.velocityNormFactor) + ")";
-        ev.Let("w_c0", "f32x3", Point(sp.emissionOffset));
-        ev.Let("w_c1", "f32x3", "sc2.rib_basis(" + V3(sp.emissionVector) + ", " + ra2 + ", " + ra3 + ") * (" + base +
-                                    ").xxx");
+        ev.Let("w_c0", "f32x3", first(Point(sp.emissionOffset), true));
+        ev.Let("w_c1", "f32x3", first("sc2.rib_basis(" + V3(sp.emissionVector) + ", " + ra2 + ", " + ra3 + ") * (" +
+                                          base + ").xxx", true));
         ev.Let("w_e3", "f32x3", "sc2.rib_basis(" + V3(sp.endOffset) + ", " + ea2 + ", " + ea3 + ")");
         ev.Let("w_e2", "f32x3", "sc2.rib_basis(" + V3(sp.endTangent) + ", " + ea2 + ", " + ea3 + ") * (" + end +
                                     ").xxx");
-        ev.Let("w_c3", "f32x3", EndPoint(L, ev, "w_e3"));
-        ev.Let("w_c2", "f32x3", EndPoint(L, ev, "w_e2"));
+        ev.Let("w_c3", "f32x3", last4("w_e3"));
+        ev.Let("w_c2", "f32x3", last4("w_e2"));
         if (d_.gravity3.x != 0.0f || d_.gravity3.y != 0.0f || d_.gravity3.z != 0.0f)
             Note("its spline's sag under gravity is not written");
 
         ev.Let("w_p", "f32x3", "sc2.rib_bezier(w_c0, w_c1, w_c2, w_c3, " + t + ")");
-        ev.Let("w_pw0", "f32x3", "sc2.point_now(w_p * " + s + ".xxx)");
-        std::string position = "w_pw0";
+        if (!turns)
+            ev.Let("w_pw0", "f32x3", "sc2.point_now(w_p * " + s + ".xxx)");
+        std::string position = turns ? "w_p" : "w_pw0";
+        // A direction of the emitter's frame, and one of the curve's own.
+        const auto own = [&](const std::string& v) { return turns ? first(v, false) : "sc2.dir_now(" + v + ")"; };
+        const auto along = [&](const std::string& v) { return turns ? v : "sc2.dir_now(" + v + ")"; };
         if (noise_) {
             reads_.Noise(L, 3);
             ev.Let("w_nz", "f32x3", "sc2.noise_offset(" + t + ", w_age, " + F(d_.noiseAmplitude) + " * " + s + ", " +
                                         F(d_.noiseFrequency) + ", " + F(d_.noiseCoherence) + ", " + F(d_.noiseEdge) +
                                         ", true)");
-            ev.Let("w_pw", "f32x3", "w_pw0 + #f32x3(0.0 - w_nz.y, w_nz.x, w_nz.z)");
+            ev.Let("w_pw", "f32x3", position + " + " + own("w_nz"));
             position = "w_pw";
         }
 
@@ -812,16 +983,21 @@ private:
         // once (no head writer halved it), the alpha wave on top.
         ev.Let("w_sk", "f32x3", Vec3(L, ev, R::SizeAnimation));
         const std::string keys = sizeWave.empty() ? std::string("w_sk") : "(w_sk + " + sizeWave + ".xxx)";
-        WriteLook(L, ev, keys, "(0.25 * " + s + ")", t, "(1.0 - " + t + ")", alphaWave);
+        WriteLook(L, ev, keys, "(0.25 * " + wide + ")", t, "(1.0 - " + t + ")", alphaWave);
 
         if (side_) {
-            // A planar spline's flattened side: the curve's derivative crossed
-            // with the stabilised up, no twist.
-            ev.Let("w_tan", "f32x3", "sc2.unit_or(sc2.dir_now(sc2.rib_bezier_d(w_c0, w_c1, w_c2, w_c3, " + t +
-                                         ")), #f32x3(1.0, 0.0, 0.0))");
-            const std::string up = noise_ ? V3(0, 0, 1) : std::string("sc2.rib_spline_up(w_c0, w_c1, w_c2, w_c3)");
-            ev.Let("w_up", "f32x3", "sc2.unit_or(sc2.dir_now(" + up + "), #f32x3(0.0, 0.0, 1.0))");
-            ev.Store("w_axis", "f32x3", "sc2.rib_side_flat(w_tan, w_up, 0.0)");
+            ev.Let("w_tan", "f32x3", "sc2.unit_or(" + along("sc2.rib_bezier_d(w_c0, w_c1, w_c2, w_c3, " + t + ")") +
+                                         ", #f32x3(1.0, 0.0, 0.0))");
+            if (kinked_) {
+                ev.Let("w_cam", "f32x3", "sc2.camera_forward()");
+                ev.Store("w_axis", "f32x3", "sc2.rib_side_billboard(w_tan, w_cam)");
+            } else {
+                // A planar spline's flattened side: the curve's derivative
+                // crossed with the stabilised up, no twist.
+                const std::string up = noise_ ? own(V3(0, 0, 1)) : along("sc2.rib_spline_up(w_c0, w_c1, w_c2, w_c3)");
+                ev.Let("w_up", "f32x3", "sc2.unit_or(" + up + ", #f32x3(0.0, 0.0, 1.0))");
+                ev.Store("w_axis", "f32x3", "sc2.rib_side_flat(w_tan, w_up, 0.0)");
+            }
         }
         ev.Store("Position", "f32x3", position);
         Gate(L, ev);
@@ -886,17 +1062,46 @@ private:
             folds.emplace_back(&keys, "w_fold" + n);
             return "w_fold" + n;
         };
-        if (Team(0) != Sc2CornTeam::None || Team(1) != Sc2CornTeam::None || FarTeam(0) != Sc2CornTeam::None ||
-            FarTeam(1) != Sc2CornTeam::None) {
+        // A mask that slides by itself, read where its slide has it.
+        struct Wiped {
+            const Sc2RibbonWipe* wipe;
+            std::string shift;
+            std::string name;
+        };
+        std::vector<Wiped> wipes;
+        const auto wipeOf = [&](const Sc2RibbonWipe& wipe, const std::string& shift) {
+            for (const Wiped& made : wipes)
+                if (made.shift == shift && *made.wipe == wipe)
+                    return made.name;
+            const std::string n = std::to_string(wipes.size());
+            std::vector<CfxCurveKey> keys;
+            for (std::size_t j = 0; j < wipe.keys.size(); ++j)
+                keys.push_back({static_cast<f32>(j) / static_cast<f32>(wipe.keys.size() - 1), {wipe.keys[j]}});
+            samplers_.Blank();
+            for (const std::string& line : Lines(CfxCurve("w_hwipe" + n, 1, keys)))
+                samplers_.Line(line);
+            L.samplers.emplace_back("w_swipe" + n, "w_hwipe" + n);
+            ev.Need("w_swipe" + n, "samplerCurve1C");
+            ev.Let("w_wx" + n, "f32", "(" + along + (shift.empty() ? "" : " - " + shift) + " - " + F(wipe.from) + ") * " +
+                                          F(1.0f / wipe.span));
+            ev.Let("w_wipe" + n, "f32", "w_swipe" + n + ".sample(" +
+                                            (wipe.repeat ? "w_wx" + n + " - floor(w_wx" + n + ")" : "saturate(w_wx" + n + ")") + ")");
+            return wipes.emplace_back(&wipe, shift, "w_wipe" + n).name;
+        };
+        if (Teamed()) {
             L.attributes.insert("Game.TeamColor");
             ev.Let("w_team", "f32x4", "Wc3.Attributes.TeamColor");
             ev.Let("w_tc", "f32x3", "#f32x3(w_team.x, w_team.y, w_team.z)");
         }
         const auto colour = [&](const Sc2CornSheet& s, f32 gain, f32 level, const FoldKeys4& keys,
-                                const std::vector<Sc2CornProperty>& gains, bool team, const std::string& name,
-                                const std::string& tag) {
+                                const std::string& wiped, const Sc2CornGains& of,
+                                const std::vector<Sc2CornProperty>& gains, bool team, bool folds,
+                                const std::string& name, const std::string& tag) {
             std::string rgb = s.vertexColour ? std::string("saturate(w_rgb)") : V3(1, 1, 1);
-            std::string a = reads_.Times(L, ev, s.vertexAlpha ? "saturate(w_alpha)" : "1.0", r_.gains.alpha);
+            std::string fade = reads_.Times(L, ev, s.vertexAlpha ? "saturate(w_alpha)" : "1.0", of.fade);
+            if (of.fadeScale != 1.0f)
+                fade += " * " + F(of.fadeScale);
+            std::string a = reads_.Times(L, ev, fade, of.alpha);
             if (gain != 1.0f)
                 rgb = "(" + rgb + " * " + V3(gain, gain, gain) + ")";
             if (!gains.empty())
@@ -905,66 +1110,82 @@ private:
                 rgb = "(" + rgb + " * #f32x3(" + fold + ".x, " + fold + ".y, " + fold + ".z))";
                 a = "(" + a + " * " + fold + ".w)";
             }
+            if (!wiped.empty())
+                a = "(" + a + wiped + ")";
+            if (s.multiplies()) {
+                ev.Let(tag + "a", "f32", Sc2Leaves(rgb) + (s.blend == 6 ? " * " + a : ""));
+                ev.Store(name, "f32x4", "#f32x4(0.0, 0.0, 0.0, " + tag + "a)");
+                return;
+            }
             if (team)
                 rgb = "(" + rgb + " * w_tc)";
-            if (s.alphaInColour) {
+            if (folds) {
                 rgb = "(" + rgb + " * (" + a + ").xxx)";
                 a = "1.0";
             }
-            rgb = Sc2Shown(rgb, level);
+            if (!s.distorts)
+                rgb = Sc2Shown(rgb, level);
             // Blend 7 fades its colour by the strip's alpha, never by the masks.
-            if (s.premultiplied && s.vertexAlpha)
-                rgb += " * saturate(w_alpha).xxx";
+            if (s.premultiplied && fade != "1.0")
+                rgb += " * (" + fade + ").xxx";
             ev.Let(tag + "rgb", "f32x3", rgb);
             ev.Let(tag + "a", "f32", a);
             ev.Store(name, "f32x4", "#f32x4(" + tag + "rgb.x, " + tag + "rgb.y, " + tag + "rgb.z, " + tag + "a)");
         };
-        // Each sheet, and its team sheet where one is added over it.
-        const auto strip = [&](const Sc2RibbonSheet& sheet, const std::vector<Sc2CornProperty>& gains,
-                               Sc2CornTeam team, const std::string& name, const std::string& teamName,
-                               const std::string& tag) {
-            colour(sheet.look, sheet.look.gain, sheet.look.level, sheet.fold, gains,
-                   team == Sc2CornTeam::Whole, name, tag);
-            if (team == Sc2CornTeam::Added)
-                colour(sheet.look, sheet.look.teamGain, sheet.look.teamLevel,
-                       sheet.teamFold.empty() ? sheet.fold : sheet.teamFold, gains, true, teamName, tag + "t");
-        };
-        strip(r_.sheet, r_.gains.colour, Team(0), "Color", "w_tcolor0", "w_m0");
-        if (r_.add)
-            strip(*r_.add, r_.gains.add, Team(1), "w_color1", "w_tcolor1", "w_m1");
-        if (r_.far) {
-            strip(r_.far->sheet, r_.gains.colour, FarTeam(0), "w_fcolor0", "w_ftcolor0", "w_f0");
-            if (r_.far->add)
-                strip(*r_.far->add, r_.gains.add, FarTeam(1), "w_fcolor1", "w_ftcolor1", "w_f1");
-        }
-
-        // U along the strip: V less the scroll, over the period.
-        const Sc2CornRead* scroll = r_.lanes.find(Sc2CornMadeProperty(kSc2RibbonScrollMade));
-        const std::string shift = scroll != nullptr ? Made(L, ev, kSc2RibbonScrollMade) : std::string();
-        const auto u = [&](const Sc2RibbonSheet& sheet, const std::string& name) {
-            std::string value = sheet.scrolls && !shift.empty() ? "(" + along + " - " + shift + ")" : along;
-            if (sheet.period != 1.0f)
-                value += " / " + F(sheet.period);
-            ev.Store(name, "f32", value);
-        };
-        u(r_.sheet, "w_u");
-        if (r_.add)
-            u(*r_.add, "w_u1");
-        if (r_.far) {
-            u(r_.far->sheet, "w_fu0");
-            if (r_.far->add)
-                u(*r_.far->add, "w_fu1");
-        }
-        f32 test = 0.0f;
-        bool remaps = false;
-        for (const Sc2RibbonSheet* sheet : {&r_.sheet, r_.add ? &*r_.add : nullptr, r_.far ? &r_.far->sheet : nullptr,
-                                            r_.far && r_.far->add ? &*r_.far->add : nullptr})
-            if (sheet != nullptr && Remaps(sheet->look)) {
-                remaps = true;
-                test = std::max(test, sheet->look.alphaTest);
+        // Each sheet, and its team sheet where one is added over it. U runs
+        // along the strip: V less the look's scroll, over the sheet's period.
+        for (u32 k = 0; k < looks_.size(); ++k) {
+            const Sc2RibbonLook& look = *looks_[k];
+            std::array<std::string, kSc2SheetLayers + 1> shifts;
+            const auto shiftOf = [&](u32 rate) -> const std::string& {
+                if (const u32 made = Sc2RibbonScrollMade(k, rate);
+                    rate != 0 && shifts[rate].empty() && r_.lanes.find(Sc2CornMadeProperty(made)) != nullptr)
+                    shifts[rate] = Made(L, ev, made);
+                return shifts[rate];
+            };
+            f32 test = 0.0f;
+            bool remaps = false;
+            const auto strip = [&](const Sc2RibbonWall& wall, bool far, u32 which) {
+                const Sc2RibbonSheet& sheet = which == 0 ? wall.sheet : *wall.add;
+                const std::vector<Sc2CornProperty>& gains = which == 0 ? look.gains.colour : look.gains.add;
+                const Sc2CornTeam team = Team(wall, which);
+                const std::string tag = std::string(far ? "w_f" : "w_m") + std::to_string(which) + Tail(k);
+                std::string wiped;
+                for (const Sc2RibbonWipe& wipe : sheet.wipes)
+                    wiped += " * " + wipeOf(wipe, shiftOf(wipe.rate));
+                colour(sheet.look, sheet.look.gain, sheet.look.level, sheet.fold, wiped, look.gains, gains,
+                       team == Sc2CornTeam::Whole, sheet.look.alphaInColour, Colour(k, far, which), tag);
+                if (team == Sc2CornTeam::Added)
+                    colour(sheet.look, sheet.look.teamGain, sheet.look.teamLevel,
+                           sheet.teamFold.empty() ? sheet.fold : sheet.teamFold, wiped, look.gains, gains, true,
+                           sheet.look.teamAlphaInColour, TeamColour(k, far, which), tag + "t");
+                const std::string& shift = shiftOf(sheet.scroll);
+                std::string u = shift.empty() ? along : "(" + along + " - " + shift + ")";
+                if (sheet.period != 1.0f)
+                    u += " / " + F(sheet.period);
+                ev.Store(Along(k, far, which), "f32", u);
+                if (Remaps(sheet.look)) {
+                    remaps = true;
+                    test = std::max(test, sheet.look.alphaTest);
+                }
+            };
+            for (const bool far : {false, true}) {
+                if (far && !look.far)
+                    continue;
+                const Sc2RibbonWall& wall = far ? *look.far : look;
+                strip(wall, far, 0);
+                if (wall.add)
+                    strip(wall, far, 1);
             }
-        if (remaps)
-            ev.Store("w_cursor", "f32", F(Sc2AlphaLutCursor(test)));
+            if (remaps)
+                ev.Store("w_cursor" + Tail(k), "f32", F(Sc2AlphaLutCursor(test)));
+            const auto steps = [](const Sc2RibbonWall& w) {
+                return w.sheet.look.phases > 1 || (w.add && w.add->look.phases > 1);
+            };
+            if (steps(look) || (look.far && steps(*look.far)))
+                ev.Store("w_cell" + Tail(k), "f32",
+                         look.gains.phase.empty() ? std::string("0.0") : reads_.Comp(L, ev, look.gains.phase.front()));
+        }
     }
 
     /// A spline's gate: the strip draws while the emitter's bone shows.
@@ -988,82 +1209,85 @@ private:
         return team == Sc2CornTeam::Added && teamTexture.empty() ? Sc2CornTeam::None : team;
     }
 
-    /// The near wall's sheet (0) or added one (1).
-    Sc2CornTeam Team(int which) const {
-        return which == 0 ? TeamOf(&r_.sheet, r_.texturePath, r_.teamTexturePath)
-                          : TeamOf(r_.add ? &*r_.add : nullptr, r_.addTexturePath, r_.addTeamTexturePath);
+    /// The same for @p wall's sheet (0) or its added one (1).
+    static Sc2CornTeam Team(const Sc2RibbonWall& wall, u32 which) {
+        return which == 0 ? TeamOf(&wall.sheet, wall.texturePath, wall.teamTexturePath)
+                          : TeamOf(wall.add ? &*wall.add : nullptr, wall.addTexturePath, wall.addTeamTexturePath);
     }
 
-    /// The far wall's, the same way.
-    Sc2CornTeam FarTeam(int which) const {
-        if (!r_.far)
-            return Sc2CornTeam::None;
-        const Sc2RibbonWall& w = *r_.far;
-        return which == 0 ? TeamOf(&w.sheet, w.texturePath, w.teamTexturePath)
-                          : TeamOf(w.add ? &*w.add : nullptr, w.addTexturePath, w.addTeamTexturePath);
+    /// The player's colour takes part in any of its sheets.
+    bool Teamed() const {
+        const auto teamed = [](const Sc2RibbonWall& w) {
+            return Team(w, 0) != Sc2CornTeam::None || Team(w, 1) != Sc2CornTeam::None;
+        };
+        return std::any_of(looks_.begin(), looks_.end(),
+                           [&](const Sc2RibbonLook* l) { return teamed(*l) || (l->far && teamed(*l->far)); });
     }
 
-    /// The renderer of @p s reads its alpha through a map: for what its masks
-    /// have past 1, or for its alpha test.
+    /// The names of look @p k's own fields and locals end in this.
+    static std::string Tail(u32 k) {
+        return k == 0 ? std::string() : "l" + std::to_string(k);
+    }
+
+    /// The fields of sheet @p which of look @p k's near or far wall: its
+    /// colour, its team sheet's, and its `TextureU`.
+    static std::string Colour(u32 k, bool far, u32 which) {
+        return k == 0 && !far && which == 0 ? std::string("Color")
+                                            : (far ? "w_fcolor" : "w_color") + std::to_string(which) + Tail(k);
+    }
+    static std::string TeamColour(u32 k, bool far, u32 which) {
+        return (far ? "w_ftcolor" : "w_tcolor") + std::to_string(which) + Tail(k);
+    }
+    static std::string Along(u32 k, bool far, u32 which) {
+        return (far ? "w_fu" : "w_u") + std::to_string(which) + Tail(k);
+    }
+
     bool Remaps(const Sc2CornSheet& s) const {
-        return (s.alphaTest > 0.0f || s.alphaSteps != 0) && s.transparentType != "AdditiveNoAlpha" &&
-               !r_.generatedFolder.empty();
+        return Sc2Remaps(s) && !r_.generatedFolder.empty();
     }
 
     void WriteRenderers() {
         Layer& L = node_;
-        // What is added over the base draws after it, at the next DrawOrder.
-        const u32 over = r_.drawOrder + 1;
-        std::string list = "&w_r0";
-        WriteRenderer(r_.sheet, r_.texturePath, r_.normalPath, r_.sheet.look.transparentType, "w_r0", "Color", "w_u",
-                      r_.drawOrder);
-        if (Team(0) == Sc2CornTeam::Added) {
-            WriteRenderer(r_.sheet, r_.teamTexturePath, r_.normalPath, r_.sheet.look.teamType, "w_r2", "w_tcolor0",
-                          "w_u", over);
-            list += ", &w_r2";
-        }
-        if (r_.add) {
-            WriteRenderer(*r_.add, r_.addTexturePath, {}, r_.add->look.transparentType, "w_r1", "w_color1", "w_u1",
-                          over);
-            list += ", &w_r1";
-            if (Team(1) == Sc2CornTeam::Added) {
-                WriteRenderer(*r_.add, r_.addTeamTexturePath, {}, r_.add->look.teamType, "w_r3", "w_tcolor1", "w_u1",
-                              over);
-                list += ", &w_r3";
-            }
-        }
-        // The far wall, the same strips, drawn before the near wall's: by
+        std::string list;
+        // A far wall is the same strips, drawn before every near one: by
         // DrawOrder in the game, by their place in the list in our runtime.
-        if (r_.far) {
-            const Sc2RibbonWall& w = *r_.far;
-            const u32 back = r_.drawOrder >= kSc2RibbonFarOrders ? r_.drawOrder - kSc2RibbonFarOrders : 0;
-            std::string far = "&w_r4";
-            WriteRenderer(w.sheet, w.texturePath, w.normalPath, w.sheet.look.transparentType, "w_r4", "w_fcolor0",
-                          "w_fu0", back);
-            if (FarTeam(0) == Sc2CornTeam::Added) {
-                WriteRenderer(w.sheet, w.teamTexturePath, w.normalPath, w.sheet.look.teamType, "w_r6", "w_ftcolor0",
-                              "w_fu0", back + 1);
-                far += ", &w_r6";
-            }
-            if (w.add) {
-                WriteRenderer(*w.add, w.addTexturePath, {}, w.add->look.transparentType, "w_r5", "w_fcolor1", "w_fu1",
-                              back + 1);
-                far += ", &w_r5";
-                if (FarTeam(1) == Sc2CornTeam::Added) {
-                    WriteRenderer(*w.add, w.addTeamTexturePath, {}, w.add->look.teamType, "w_r7", "w_ftcolor1",
-                                  "w_fu1", back + 1);
-                    far += ", &w_r7";
+        const u32 behind = kSc2RibbonLookOrders * static_cast<u32>(looks_.size());
+        for (const bool far : {true, false})
+            for (u32 k = 0; k < looks_.size(); ++k) {
+                if (far && !looks_[k]->far)
+                    continue;
+                const Sc2RibbonWall& wall = far ? *looks_[k]->far : *looks_[k];
+                const u32 order =
+                    (far ? r_.drawOrder - std::min(behind, r_.drawOrder) : r_.drawOrder) + kSc2RibbonLookOrders * k;
+                // What is added over a sheet draws after it, at the next
+                // DrawOrder.
+                const auto draw = [&](u32 number, u32 which, bool team) {
+                    const Sc2RibbonSheet& sheet = which == 0 ? wall.sheet : *wall.add;
+                    const std::string name = "w_r" + std::to_string(number + (far ? 4 : 0)) + Tail(k);
+                    const std::string& texture = which == 0 ? (team ? wall.teamTexturePath : wall.texturePath)
+                                                            : (team ? wall.addTeamTexturePath : wall.addTexturePath);
+                    WriteRenderer(sheet, texture, which == 0 ? wall.normalPath : std::string(),
+                                  team ? sheet.look.teamType : sheet.look.transparentType, name,
+                                  team ? TeamColour(k, far, which) : Colour(k, far, which), Along(k, far, which),
+                                  Tail(k), order + (number == 0 ? 0 : 1));
+                    list += (list.empty() ? "&" : ", &") + name;
+                };
+                draw(0, 0, false);
+                if (Team(wall, 0) == Sc2CornTeam::Added)
+                    draw(2, 0, true);
+                if (wall.add) {
+                    draw(1, 1, false);
+                    if (Team(wall, 1) == Sc2CornTeam::Added)
+                        draw(3, 1, true);
                 }
             }
-            list = far + ", " + list;
-        }
         L.properties.insert(L.properties.begin(), "Renderers = [" + list + "];");
         L.events = payload_.Root();
     }
 
     void WriteRenderer(const Sc2RibbonSheet& sheet, const std::string& texture, const std::string& normal,
                        const std::string& blend, const std::string& name, const std::string& colour,
-                       const std::string& u, u32 drawOrder) {
+                       const std::string& u, const std::string& tail, u32 drawOrder) {
         const Sc2CornSheet& s = sheet.look;
         const bool remap = Remaps(s) && blend != "AdditiveNoAlpha";
         if (s.alphaTest > 0.0f && r_.generatedFolder.empty())
@@ -1073,11 +1297,19 @@ private:
         const bool lit = s.lit && !r_.generatedFolder.empty();
         if (s.lit && !lit)
             Note("it is lit in StarCraft II; unlit here, the export writes no textures");
+        if (s.distorts)
+            Note(texture.empty() ? "it bends the scene by a map, and the export writes no textures"
+                                 : "what it bends keeps to the screen, as if the strip ran across it");
         renderers_.Open("renderer " + name + " : Ribbon");
+        if (s.distorts)
+            renderers_.Line(Sc2DistortionMaterial("Ribbon"));
         renderers_.Line("Transparent = true;");
-        renderers_.Line("Diffuse = true;");
+        renderers_.Line(s.distorts ? "Distortion = true;" : "Diffuse = true;");
         renderers_.Line("EnableRendering = true;");
         renderers_.Line("CustomTextureU = true;");
+        const bool steps = s.phases > 1;
+        if (steps)
+            renderers_.Line("Atlas = true;");
         if (sheet.repeat)
             renderers_.Line("TextureRepeat = true;");
         if (lit)
@@ -1090,7 +1322,11 @@ private:
         if (!blend.empty())
             renderers_.Line("Transparent.Type = " + blend + ";");
         if (!texture.empty())
-            renderers_.Line("Diffuse.DiffuseMap = \"" + texture + "\";");
+            renderers_.Line(Sc2MapOf(s) + " = \"" + texture + "\";");
+        if (steps) {
+            renderers_.Line("Atlas.Source = 1;");
+            renderers_.Line("Atlas.SubDiv = (" + std::to_string(s.columns) + ", " + std::to_string(s.rows) + ");");
+        }
         if (lit) {
             renderers_.Line("Lit.NormalMap = \"" + (normal.empty() ? kWc3LitNormalMap : normal) + "\";");
             renderers_.Line(std::string("Lit.SpecularMap = \"") + kWc3LitOrmMap + "\";");
@@ -1098,7 +1334,7 @@ private:
         if (s.softness > 0.0f)
             renderers_.Line("SoftParticles.SoftnessDistance = " + F(s.softness) + ";");
         if (remap) {
-            const CornGeneratedTexture map = Sc2AlphaLutFor(s.alphaSteps, s.alphaTest > 0.0f);
+            const CornGeneratedTexture map = Sc2AlphaMap(s);
             Generated(map);
             renderers_.Line("AlphaRemap.AlphaMap = \"" + r_.generatedFolder + "/" + CornGeneratedName(map) + "\";");
         }
@@ -1115,10 +1351,12 @@ private:
         bind += "    \"SelfID\" -> SelfID;\n";
         bind += "    \"ParentID\" -> ParentID;\n";
         bind += "    \"" + u + "\" -> TextureU;\n";
+        if (steps)
+            bind += "    \"w_cell" + tail + "\" -> TextureID;\n";
         if (side_)
             bind += "    \"w_axis\" -> Axis;\n";
         if (remap)
-            bind += "    \"w_cursor\" -> Cursor;\n";
+            bind += "    \"w_cursor" + tail + "\" -> Cursor;\n";
         node_.bind += bind + "}\n";
     }
 
@@ -1203,6 +1441,13 @@ private:
     }
 
     const Sc2RibbonCorn& r_;
+    /// The ribbon's look, then a composite's further ones.
+    std::vector<const Sc2RibbonLook*> looks_ = [this] {
+        std::vector<const Sc2RibbonLook*> looks{&r_};
+        for (const Sc2RibbonLook& look : r_.over)
+            looks.push_back(&look);
+        return looks;
+    }();
     const rib::RibbonDesc::Sc2& d_;
     bool spline_ = false;
     bool world_ = false;
@@ -1212,12 +1457,21 @@ private:
     bool smooth_ = false;
     bool side_ = false;
     bool noise_ = false;
+    bool kinked_ = false;
     bool inherit_ = false;
+    /// How many turns of the launch a length-mode node remembers.
+    static constexpr int kBends = 4;
+    /// A length-mode trail whose launch may turn, and one that waits for its
+    /// segments to leave the head.
+    bool bends_ = false;
+    bool gated_ = false;
     /// The launch waves with the clock, so a node works out its own.
     bool waves_ = false;
     Layer emit_;
     Layer node_;
     Payload payload_;
+    /// The vectors a trail's event carries, by the node's names.
+    std::vector<std::string> carried_;
     CfxWriter samplers_ = [] {
         CfxWriter w;
         w.Open("sampler w_sd0 : EventStream");
@@ -1236,6 +1490,10 @@ private:
 std::string Sc2RibbonRefusal(const Sc2RibbonCorn& ribbon) {
     if (!ribbon.sheet.look.refusal.empty())
         return ribbon.sheet.look.refusal;
+    const auto multiplies = [](const Sc2RibbonLook& l) { return l.sheet.look.multiplies(); };
+    if (ribbon.generatedFolder.empty() &&
+        (multiplies(ribbon) || std::any_of(ribbon.over.begin(), ribbon.over.end(), multiplies)))
+        return "it multiplies the scene, which takes an alpha map, and the export writes no textures";
     if (ribbon.lanes.overflow)
         return "more animated properties than lanes";
     return {};

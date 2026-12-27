@@ -72,10 +72,17 @@ namespace sc2 {
         p_v / w_l.xxx
     }
 
+    /// A direction of StarCraft II's world in this one, where the same model
+    /// lies a quarter turn from it.
+    fn scene_way(p_v: f32x3) -> f32x3 {
+        #f32x3(p_v.y * -1.0, p_v.x, p_v.z)
+    }
+
     /// The quad's frame for a facing type (`UnpackNormals`, types 2/3/8):
-    /// forward off the vector with the `1e-4` on y, right off world z.
+    /// forward off the vector with the `1e-4` on StarCraft II's y, right off
+    /// world z.
     fn face_forward(p_v: f32x3) -> f32x3 {
-        norm3(p_v + #f32x3(0.0, 0.0001, 0.0))
+        norm3(p_v + #f32x3(-0.0001, 0.0, 0.0))
     }
 
     fn face_right(p_forward: f32x3) -> f32x3 {
@@ -83,12 +90,12 @@ namespace sc2 {
     }
 
     /// @p p_v laid on the ground whose normal is @p p_n (`TerrainOriented`): its
-    /// shadow at unit length, x where it has next to none.
+    /// shadow at unit length, StarCraft II's x where it has next to none.
     fn on_ground(p_v: f32x3, p_n: f32x3) -> f32x3 {
         let w_down : f32 = dot(p_v, p_n);
         let w_s : f32x3 = p_v - p_n * w_down.xxx;
         let w_l : f32 = dot(w_s, w_s);
-        norm3(select(w_l < 0.01, #f32x3(1.0, 0.0, 0.0), w_s))
+        norm3(select(w_l < 0.01, #f32x3(0.0, 1.0, 0.0), w_s))
     }
 
     /// The normal a downward ray came back with, up where it met nothing.
@@ -103,5 +110,71 @@ namespace sc2 {
         let w_c : f32 = radians.cos(p_angle);
         let w_s : f32 = radians.sin(p_angle);
         p_up * w_c.xxx + p_right * w_s.xxx
+    }
+
+    /// Where the camera looks: Warcraft III's view keeps its back where
+    /// PopcornFX looks for its up (`wow/look.cfx`).
+    fn camera_forward() -> f32x3 {
+        view.axisUp(0) * #f32x3(-1.0, -1.0, -1.0)
+    }
+
+    /// The way up the screen, laid on the plane whose normal is @p p_n; the
+    /// view keeps its up where PopcornFX looks for its direction.
+    fn screen_up(p_n: f32x3) -> f32x3 {
+        let w_u : f32x3 = view.direction(0);
+        let w_d : f32 = dot(w_u, p_n);
+        unit_or(w_u - p_n * w_d.xxx, #f32x3(0.0, 0.0, 1.0))
+    }
+
+    /// The Hamilton product `p_a * p_b`.
+    fn qmul(p_a: f32x4, p_b: f32x4) -> f32x4 {
+        let w_ax : f32 = p_a.x;
+        let w_ay : f32 = p_a.y;
+        let w_az : f32 = p_a.z;
+        let w_aw : f32 = p_a.w;
+        let w_bx : f32 = p_b.x;
+        let w_by : f32 = p_b.y;
+        let w_bz : f32 = p_b.z;
+        let w_bw : f32 = p_b.w;
+        #f32x4(w_aw * w_bx + w_ax * w_bw + w_ay * w_bz - w_az * w_by,
+               w_aw * w_by - w_ax * w_bz + w_ay * w_bw + w_az * w_bx,
+               w_aw * w_bz + w_ax * w_by - w_ay * w_bx + w_az * w_bw,
+               w_aw * w_bw - w_ax * w_bx - w_ay * w_by - w_az * w_bz)
+    }
+
+    /// A turn of @p p_angle radians about the unit @p p_axis.
+    fn qaxis(p_axis: f32x3, p_angle: f32) -> f32x4 {
+        let w_h : f32 = p_angle * 0.5;
+        let w_s : f32 = radians.sin(w_h);
+        #f32x4(p_axis.x * w_s, p_axis.y * w_s, p_axis.z * w_s, radians.cos(w_h))
+    }
+
+    /// The rotation taking the unit axes to @p p_x, @p p_y, @p p_z (Shepperd).
+    fn quat_from_axes(p_x: f32x3, p_y: f32x3, p_z: f32x3) -> f32x4 {
+        let w_xx : f32 = p_x.x;
+        let w_xy : f32 = p_x.y;
+        let w_xz : f32 = p_x.z;
+        let w_yx : f32 = p_y.x;
+        let w_yy : f32 = p_y.y;
+        let w_yz : f32 = p_y.z;
+        let w_zx : f32 = p_z.x;
+        let w_zy : f32 = p_z.y;
+        let w_zz : f32 = p_z.z;
+        let w_tw : f32 = 1.0 + w_xx + w_yy + w_zz;
+        let w_tx : f32 = 1.0 + w_xx - w_yy - w_zz;
+        let w_ty : f32 = 1.0 - w_xx + w_yy - w_zz;
+        let w_tz : f32 = 1.0 - w_xx - w_yy + w_zz;
+        let w_sw : f32 = sqrt(max(w_tw, 0.000000000001)) * 2.0;
+        let w_sx : f32 = sqrt(max(w_tx, 0.000000000001)) * 2.0;
+        let w_sy : f32 = sqrt(max(w_ty, 0.000000000001)) * 2.0;
+        let w_sz : f32 = sqrt(max(w_tz, 0.000000000001)) * 2.0;
+        let w_qw : f32x4 = #f32x4((w_yz - w_zy) / w_sw, (w_zx - w_xz) / w_sw, (w_xy - w_yx) / w_sw, 0.25 * w_sw);
+        let w_qx : f32x4 = #f32x4(0.25 * w_sx, (w_yx + w_xy) / w_sx, (w_zx + w_xz) / w_sx, (w_yz - w_zy) / w_sx);
+        let w_qy : f32x4 = #f32x4((w_yx + w_xy) / w_sy, 0.25 * w_sy, (w_zy + w_yz) / w_sy, (w_zx - w_xz) / w_sy);
+        let w_qz : f32x4 = #f32x4((w_zx + w_xz) / w_sz, (w_zy + w_yz) / w_sz, 0.25 * w_sz, (w_xy - w_yx) / w_sz);
+        let w_bw : bool = (w_tw >= w_tx) & (w_tw >= w_ty) & (w_tw >= w_tz);
+        let w_bx : bool = (w_tx >= w_ty) & (w_tx >= w_tz);
+        let w_by : bool = w_ty >= w_tz;
+        select(w_bw, w_qw, select(w_bx, w_qx, select(w_by, w_qy, w_qz)))
     }
 }

@@ -208,6 +208,10 @@ const char* CornGeneratedName(CornGeneratedTexture texture) {
     switch (texture) {
     case CornGeneratedTexture::CutoffLut:
         return "wow_alpha_cutoff.dds";
+    case CornGeneratedTexture::Sc2MultiplyLut:
+        return "sc2_multiply.dds";
+    case CornGeneratedTexture::Sc2MultiplyLut2x:
+        return "sc2_multiply_x2.dds";
     default:
         break;
     }

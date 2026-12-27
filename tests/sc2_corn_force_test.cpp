@@ -185,6 +185,47 @@ Apart Compare(Effect& effect, const Made& made, const rsc2::ForceFieldInstance& 
 
 } // namespace
 
+// A document's bones are in Warcraft III's axes, an effect's vectors in StarCraft
+// II's, a quarter turn away: what lay beside its emitter was put behind it.
+TEST_CASE("SC2 force: a bone's frame is told in StarCraft II's axes", "[corn][sc2corn][force]") {
+    namespace wem = ::whiteout::models::wem;
+    // StarCraft II (x, y, z) is the document's (-y, x, z).
+    const auto staged = [](const Vector3f& v) { return Vector3f{-v.y, v.x, v.z}; };
+    const f32 half = std::sqrt(0.5f);
+    wem::Document document;
+    wem::Model& model = document.models.emplace_back();
+    model.nodes.rig = wem::RigConvention::ExplicitBind;
+    const auto add = [&](const Vector3f& at, const Quaternion& turn) {
+        wem::Node node;
+        node.kind = wem::NodeKind::Bone;
+        node.local.translation = staged(at);
+        node.local.rotation = turn;
+        model.nodes.add(node);
+    };
+    // The rider looks a quarter turn round z, the other about StarCraft II's x.
+    add({1.0f, 0.0f, 0.0f}, {0.0f, 0.0f, half, half});
+    add({1.0f, 3.0f, 2.0f}, {0.0f, half, 0.0f, half});
+    wem::Clip& clip = document.clips.emplace_back();
+    clip.model = 0;
+    clip.duration = 1.0f;
+    const std::vector<u32> sourceOf{0};
+    const auto near = [](const Vector3f& got, const Vector3f& want) {
+        INFO(got.x << " " << got.y << " " << got.z);
+        CHECK((got - want).length() < 1e-5f);
+    };
+    // Against the model: its own place and axes.
+    const auto alone = Sc2NodeFrames(document, 0, 0xFFFFFFFFu, 1, sourceOf).RowsAt(0, 0.0f);
+    near(alone[0], {1.0f, 0.0f, 0.0f});
+    near(alone[1], {0.0f, 0.0f, 1.0f});
+    near(alone[2], {0.0f, -1.0f, 0.0f});
+    near(alone[3], {1.0f, 3.0f, 2.0f});
+    // Against the rider: three to the rider's right, whose x points along y.
+    const auto beside = Sc2NodeFrames(document, 0, 0, 1, sourceOf).RowsAt(0, 0.0f);
+    near(beside[3], {3.0f, 0.0f, 2.0f});
+    near(beside[0], {0.0f, -1.0f, 0.0f});
+    near(beside[2], {-1.0f, 0.0f, 0.0f});
+}
+
 TEST_CASE("SC2 force: every field pushes as the viewer's does", "[corn][sc2corn][force]") {
     for (u32 kind = 0; kind < 4; ++kind)
         for (u32 volume = 0; volume < 5; ++volume)

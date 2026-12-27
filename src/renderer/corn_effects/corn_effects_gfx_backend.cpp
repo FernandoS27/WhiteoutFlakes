@@ -145,11 +145,12 @@ bool CornEffectsGfxBackend::prepare(std::span<const ::whiteout::cornflakes::Laye
             st.isRibbon = (rr.cls == ::whiteout::cornflakes::RendererClass::Ribbon);
             st.renderable = (rr.cls == ::whiteout::cornflakes::RendererClass::Billboard) ||
                             st.isRibbon;
-            st.isDistortion = rr.isDistortion;
-
-            if (st.isDistortion) {
+            // `pkBillboardBatchKey::Configure`: a diffuse map wins over the
+            // distortion, which draws nothing without a map of its own.
+            const bool distorts = !d2r_ && rr.isDistortion && rr.diffuseTexturePath.empty();
+            st.isDistortion = distorts && !rr.distortionMapPath.empty();
+            if (distorts && !st.isDistortion)
                 st.renderable = false;
-            }
             if (rr.cls == ::whiteout::cornflakes::RendererClass::Mesh)
                 st.meshPath.assign(rr.meshPath);
             for (const auto& in : rr.particleInputs)
@@ -161,17 +162,19 @@ bool CornEffectsGfxBackend::prepare(std::span<const ::whiteout::cornflakes::Laye
             // handle automatically. No per-frame retry needed.
             if (slotAcquire_ && !rr.diffuseTexturePath.empty()) {
                 st.diffuse = slotAcquire_(rr.diffuseTexturePath, false);
+            } else if (slotAcquire_ && st.isDistortion) {
+                st.diffuse = slotAcquire_(rr.distortionMapPath, true);
             }
             // The remap is a curve: `pkMaterialCacheEntry::Initialize` loads
             // its slot 1 with no sRGB view, as it does the normal map.
-            if (slotAcquire_ && rr.hasAlphaLut && st.cursor && !rr.alphaRemapMapPath.empty()) {
+            if (slotAcquire_ && rr.hasAlphaLut && st.cursor && !rr.alphaRemapMapPath.empty() && !st.isDistortion) {
                 st.alphaLut = slotAcquire_(rr.alphaRemapMapPath, true);
             }
             // The game lights a renderer whose `Lit` names a normal map, and
             // binds its specular map beside it (`pkMaterialCacheEntry::Initialize`
             // slots 2 and 3).
             DrawExtras& x = st.extras;
-            x.lit = rr.isLit && !rr.litNormalMapPath.empty();
+            x.lit = rr.isLit && !rr.litNormalMapPath.empty() && !st.isDistortion;
             if (x.lit && slotAcquire_) {
                 x.normalMap = slotAcquire_(rr.litNormalMapPath, true);
                 if (!rr.litSpecularMapPath.empty())
@@ -180,6 +183,7 @@ bool CornEffectsGfxBackend::prepare(std::span<const ::whiteout::cornflakes::Laye
             x.soft = rr.hasSoftParticles && rr.softParticlesDistance > 0.0f;
             x.softnessDistance = rr.softParticlesDistance;
             st.drawOrder = rr.drawOrder;
+            st.keySorted = rr.transparentSortMode != 0;
             st.atlasX = rr.atlasSubDivX;
             st.atlasY = rr.atlasSubDivY;
             // `pkBillboardBatchKey::Configure`: TextureUVs' bits count while the
@@ -225,8 +229,10 @@ bool CornEffectsGfxBackend::prepare(std::span<const ::whiteout::cornflakes::Laye
                     flags.hasNT = lit != 0;
                     flags.isLit = lit != 0;
                     flags.hasSoftParticles = soft != 0;
+                    // The game's distortion program is the popcorn one's motion pass.
                     const auto key = ::whiteout::cornflakes::classifyCornFxPerm(
-                        flags, ::whiteout::cornflakes::RenderPass::Color);
+                        flags, st.isDistortion ? ::whiteout::cornflakes::RenderPass::Motion
+                                               : ::whiteout::cornflakes::RenderPass::Color);
                     x.vsPerm[lit] = key.vsPerm;
                     x.psPerm[lit][soft] = key.psPerm;
                 }
@@ -256,10 +262,10 @@ const CornEffectsGfxBackend::DrawExtras* CornEffectsGfxBackend::Extras(u32 layer
     return &layerStates_[layerIdx][rendererIdx].extras;
 }
 
-bool CornEffectsGfxBackend::WantsSceneDepth() const {
+bool CornEffectsGfxBackend::WantsSceneDepth(bool distorts) const {
     for (const auto& states : layerStates_)
         for (const auto& st : states)
-            if (st.renderable && st.extras.soft)
+            if (st.renderable && (st.isDistortion ? distorts : st.extras.soft))
                 return true;
     return false;
 }
@@ -339,6 +345,9 @@ void CornEffectsGfxBackend::submit(std::span<const ::whiteout::cornflakes::Rende
         // The AlphaRemap LUT's row, where the renderer binds one.
         const f32* cursors = nullptr;
         size_t cursorCount = 0;
+        // What orders the particles instead of their depth (LayerState::keySorted).
+        const f32* sortKeys = nullptr;
+        size_t sortKeyCount = 0;
         u32 particleCount = 0;
         u32 layerValue = 0;
         u32 rendererIndex = 0;
@@ -400,6 +409,11 @@ void CornEffectsGfxBackend::submit(std::span<const ::whiteout::cornflakes::Rende
             pkt.slots[static_cast<size_t>(::whiteout::cornflakes::RenderSlot::Cursor)];
         pc.cursors = reinterpret_cast<const f32*>(cursorBytes.data());
         pc.cursorCount = cursorBytes.size() / sizeof(f32);
+        if (ls.keySorted) {
+            auto keyBytes = pkt.slots[static_cast<size_t>(::whiteout::cornflakes::RenderSlot::SortKey)];
+            pc.sortKeys = reinterpret_cast<const f32*>(keyBytes.data());
+            pc.sortKeyCount = keyBytes.size() / sizeof(f32);
+        }
         pc.particleCount = pkt.particleCount;
         pc.layerValue = pkt.layer.value;
         pc.rendererIndex = pkt.rendererIndex;
@@ -425,7 +439,12 @@ void CornEffectsGfxBackend::submit(std::span<const ::whiteout::cornflakes::Rende
                 continue;
 
             f32 depth = 0.0f;
-            if (p < pc.positions.size()) {
+            if (p < pc.sortKeyCount) {
+                // The game draws the lowest key first (`BillboardBatch`'s sort
+                // runs up both a key and its view depth, which falls away from
+                // the camera).
+                depth = -pc.sortKeys[p];
+            } else if (p < pc.positions.size()) {
                 const f32 wx = pc.positions[p].x;
                 const f32 wy = pc.positions[p].y;
                 const f32 wz = pc.positions[p].z;
@@ -472,7 +491,7 @@ void CornEffectsGfxBackend::submit(std::span<const ::whiteout::cornflakes::Rende
         const auto& pc = cache[runPacketI];
         const auto& rs = layerStates_[pc.layerValue][pc.rendererIndex];
         draws.push_back({runFirst, endIndex - runFirst, pc.layerValue, pc.rendererIndex,
-                         pc.blendMode, rs.vsPerm, rs.psPerm, rs.drawOrder});
+                         pc.blendMode, rs.vsPerm, rs.psPerm, rs.drawOrder, rs.isDistortion});
     };
 
     for (const DepthOrder::Item& item : order) {
@@ -987,7 +1006,7 @@ void CornEffectsGfxBackend::SubmitRibbons(
 
         draws.push_back({firstIndex, static_cast<u32>(indices.size()) - firstIndex,
                          pkt.layer.value, pkt.rendererIndex, pkt.blendMode, ls.vsPerm,
-                         ls.psPerm, ls.drawOrder});
+                         ls.psPerm, ls.drawOrder, ls.isDistortion});
     }
 }
 

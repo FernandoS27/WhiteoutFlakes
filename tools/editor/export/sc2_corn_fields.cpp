@@ -27,11 +27,11 @@ constexpr u32 kNone = 0xFFFFFFFFu;
 constexpr f32 kStill = 1e-3f;
 constexpr const char* kDropped = "no lane is left for all that moves in the force fields; that holds at its average";
 
+/// @p m, which takes the document's axes to its own, between StarCraft II's.
 std::array<Vector3f, 4> RowsOf(const Matrix44f& m) {
-    std::array<Vector3f, 4> rows;
-    for (int r = 0; r < 4; ++r)
-        rows[r] = {m.data[r][0], m.data[r][1], m.data[r][2]};
-    return rows;
+    const auto row = [&m](int r) { return Sc2EffectAxes({m.data[r][0], m.data[r][1], m.data[r][2]}); };
+    // StarCraft II's x is the document's y, and its y the document's -x.
+    return {row(1), row(0) * -1.0f, row(2), row(3)};
 }
 
 /// The mean of @p made over the sequences.
@@ -62,23 +62,58 @@ std::vector<f32> Average(const wem::Document& staged, u32 model, const Sc2CornMa
 
 Sc2NodeFrames::Sc2NodeFrames(const wem::Document& source, u32 model, u32 against, u32 node,
                              const std::vector<u32>& sourceOf, const Matrix44f& own)
-    : source_(source), model_(model), against_(against), node_(node), sourceOf_(sourceOf), own_(own) {}
+    : source_(source), model_(model), against_(against), node_(node), sourceOf_(sourceOf), own_(own),
+      animator_(source, model) {
+    animator_.keepTracksPrepared();
+    const wem::Model& m = source.models[model];
+    std::vector<bool> chain(m.nodes.size(), false);
+    for (u32 n : {node, against})
+        for (; n < chain.size() && !chain[n]; n = m.nodes.nodes[n].parent)
+            chain[n] = true;
+    for (const wem::AnimChannel& channel : m.animChannels.channels) {
+        const bool places = channel.target.channel == wem::Channel::Translation ||
+                            channel.target.channel == wem::Channel::Rotation ||
+                            channel.target.channel == wem::Channel::Scale;
+        const bool wanted = places && channel.target.kind == wem::TrackTarget::Kind::Node &&
+                            channel.target.node < chain.size() && chain[channel.target.node];
+        wanted_.push_back(wanted ? 1 : 0);
+        if (wanted)
+            channels_.push_back(channel.id);
+    }
+    std::sort(channels_.begin(), channels_.end());
+}
 
 std::array<Vector3f, 4> Sc2NodeFrames::RowsAt(u32 stagedClip, f32 t) {
-    const wem::ClipPose* pose = Pose(stagedClip);
-    if (pose == nullptr || pose->empty())
+    const auto [at, fresh] = known_.try_emplace({stagedClip, t});
+    if (fresh)
+        at->second = Posed(stagedClip, t);
+    return at->second;
+}
+
+Sc2NodeFrames::Rows Sc2NodeFrames::Posed(u32 stagedClip, f32 t) {
+    const u32 clip = stagedClip < sourceOf_.size() ? sourceOf_[stagedClip] : kNone;
+    if (clip >= source_.clips.size() || source_.clips[clip].model != model_)
         return RowsOf(own_);
-    const Matrix44f frame = own_ * pose->frame(node_, t);
-    return RowsOf(against_ == kNone ? frame : frame * Matrix44f::inverse(pose->frame(against_, t)));
+    // The clip alone, holding its last frame past its end.
+    wem::Mix mix;
+    mix.plays.push_back({clip, t, 1.0f, false});
+    mix.globals = false;
+    animator_.sample(mix, pose_, wanted_);
+    animator_.compose(pose_);
+    const auto at = [&](u32 node) { return node < pose_.frame.size() ? pose_.frame[node] : Matrix44f::identity(); };
+    const Matrix44f frame = own_ * at(node_);
+    return RowsOf(against_ == kNone ? frame : frame * Matrix44f::inverse(at(against_)));
 }
 
 void Sc2NodeFrames::Times(u32 stagedClip, std::vector<f32>& times) {
-    const wem::ClipPose* pose = Pose(stagedClip);
-    if (pose == nullptr)
+    if (stagedClip >= sourceOf_.size() || sourceOf_[stagedClip] == kNone)
         return;
-    times.insert(times.end(), pose->keyTimes().begin(), pose->keyTimes().end());
-    const f32 duration = source_.clips[sourceOf_[stagedClip]].duration;
-    for (f32 t = 0.0f; t < duration; t += 1.0f / 30.0f)
+    const wem::Clip& clip = source_.clips[sourceOf_[stagedClip]];
+    for (const wem::SubTrackContainer& container : clip.containers)
+        for (const wem::SubTrack& track : container.subTracks)
+            if (std::binary_search(channels_.begin(), channels_.end(), track.channel))
+                times.insert(times.end(), track.times.begin(), track.times.end());
+    for (f32 t = 0.0f; t < clip.duration; t += 1.0f / 30.0f)
         times.push_back(t);
 }
 
@@ -104,25 +139,12 @@ Sc2NodeFrames::Motion Sc2NodeFrames::Over(const wem::Document& staged) {
     return out;
 }
 
-const wem::ClipPose* Sc2NodeFrames::Pose(u32 stagedClip) {
-    if (stagedClip >= sourceOf_.size() || sourceOf_[stagedClip] == kNone)
-        return nullptr;
-    auto [it, fresh] = poses_.try_emplace(stagedClip);
-    if (fresh)
-        it->second = std::make_unique<wem::ClipPose>(source_, model_, sourceOf_[stagedClip]);
-    return it->second.get();
-}
-
 // --- Sc2FieldPlanner ----------------------------------------------------------
 
-std::vector<Sc2CornField> Sc2FieldPlanner::Plan(u32 forces, u32 fallback, u32 rider, const Vector3f& origin,
-                                                std::vector<Sc2CornMadeSource>& made) {
-    using renderer::sc2::ForceKind;
-    using renderer::sc2::ForceVolume;
-    std::vector<Sc2CornField> out;
+std::vector<u32> Sc2FieldPlanner::Felt(u32 forces, u32 fallback) const {
     const wem::Model& model = source_.models[model_];
     if (fallback == 0)
-        return out;
+        return {};
     // The model's own by the emitter's first channels, then whatever the scene
     // holds within its reach, which here is the model again
     // (`CollectForceFields`).
@@ -139,11 +161,20 @@ std::vector<Sc2CornField> Sc2FieldPlanner::Plan(u32 forces, u32 fallback, u32 ri
     }
     if (nodes.size() > renderer::sc2::kMaxCollectedFields)
         nodes.resize(renderer::sc2::kMaxCollectedFields);
+    std::erase_if(nodes, [&](u32 n) {
+        return !std::get<wem::ForceFieldPayload>(model.nodes.nodes[n].payload).affectsParticles;
+    });
+    return nodes;
+}
 
-    for (const u32 n : nodes) {
+std::vector<Sc2CornField> Sc2FieldPlanner::Plan(u32 forces, u32 fallback, u32 rider, const Vector3f& origin,
+                                                std::vector<Sc2CornMadeSource>& made) {
+    using renderer::sc2::ForceKind;
+    using renderer::sc2::ForceVolume;
+    std::vector<Sc2CornField> out;
+    const wem::Model& model = source_.models[model_];
+    for (const u32 n : Felt(forces, fallback)) {
         const auto& f = std::get<wem::ForceFieldPayload>(model.nodes.nodes[n].payload);
-        if (!f.affectsParticles)
-            continue;
         Sc2CornField field;
         field.kind = static_cast<u32>(f.kind);
         field.volume = static_cast<u32>(f.volume);
@@ -174,6 +205,7 @@ std::vector<Sc2CornField> Sc2FieldPlanner::Plan(u32 forces, u32 fallback, u32 ri
                     return std::vector<f32>{row.x, row.y, row.z};
                 };
                 value.times = [frames](u32 clip, std::vector<f32>& times) { frames->Times(clip, times); };
+                value.slack = kSc2CornFrameSlack;
                 value.held = Average(staged_, model_, value);
                 value.dropped = kDropped;
             } else {

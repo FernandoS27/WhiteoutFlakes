@@ -14,7 +14,7 @@
 
 #include "whiteout/flakes/types.h"
 
-#include <whiteout/models/wem/anim/pose.h>
+#include <whiteout/models/wem/anim/animator.h>
 #include <whiteout/models/wem/document.h>
 
 #include <array>
@@ -53,8 +53,8 @@ constexpr Sc2CornProperty Sc2CornFieldValue(const Sc2CornField& field, u32 value
 }
 
 /// One node of the source against another, or against the model where there is
-/// no other: `M = node · inverse(against)`, in StarCraft II's units, at a time
-/// of a staged clip.
+/// no other: `M = node · inverse(against)`, in StarCraft II's units and axes, at
+/// a time of a staged clip.
 class Sc2NodeFrames {
 public:
     /// @p sourceOf is the source's clip of each staged one; @p own turns what
@@ -66,7 +66,8 @@ public:
 
     /// Its three axes and its origin.
     std::array<Vector3f, 4> RowsAt(u32 stagedClip, f32 t);
-    /// The clip's own key times, and 30 Hz between them.
+    /// The times the clip keys the node's chain at, or the other's, and 30 Hz
+    /// between them.
     void Times(u32 stagedClip, std::vector<f32>& times);
 
     /// What the rows are at rest, and which of them move over the sequences of
@@ -78,7 +79,9 @@ public:
     Motion Over(const ::whiteout::models::wem::Document& staged);
 
 private:
-    const ::whiteout::models::wem::ClipPose* Pose(u32 stagedClip);
+    using Rows = std::array<Vector3f, 4>;
+
+    Rows Posed(u32 stagedClip, f32 t);
 
     const ::whiteout::models::wem::Document& source_;
     u32 model_;
@@ -86,7 +89,15 @@ private:
     u32 node_;
     const std::vector<u32>& sourceOf_;
     Matrix44f own_;
-    std::map<u32, std::unique_ptr<::whiteout::models::wem::ClipPose>> poses_;
+    /// One for every clip: finding the rests of a big rig costs more than its
+    /// poses. It reads the channels of the two chains alone.
+    ::whiteout::models::wem::Animator animator_;
+    ::whiteout::models::wem::Pose pose_;
+    std::vector<u8> wanted_;
+    /// Those channels' ids, in order.
+    std::vector<u32> channels_;
+    /// Each row is asked for alone, and more than once.
+    std::map<std::pair<u32, f32>, Rows> known_;
 };
 
 /// The fields one emitter feels, and what an effect needs to know of them.
@@ -104,7 +115,15 @@ public:
     std::vector<Sc2CornField> Plan(u32 forces, u32 fallback, u32 rider, const Vector3f& origin,
                                    std::vector<Sc2CornMadeSource>& made);
 
+    /// Whether any would push it.
+    bool Pushes(u32 forces, u32 fallback) const {
+        return !Felt(forces, fallback).empty();
+    }
+
 private:
+    /// The nodes of those fields.
+    std::vector<u32> Felt(u32 forces, u32 fallback) const;
+
     const ::whiteout::models::wem::Document& source_;
     const ::whiteout::models::wem::Document& staged_;
     u32 model_;

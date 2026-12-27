@@ -1994,6 +1994,8 @@ bool RenderPipeline::LoadMissingShaders() {
         im.blsSpriteVs_ = im.blsShaderCache_->Acquire(gfx::ShaderStage::Vertex, "sprite");
     if (!im.blsTonemapPs_)
         im.blsTonemapPs_ = im.blsShaderCache_->Acquire(gfx::ShaderStage::Pixel, "tonemap");
+    if (!im.blsDistortionPs_)
+        im.blsDistortionPs_ = im.blsShaderCache_->Acquire(gfx::ShaderStage::Pixel, "distortion");
 
     if (im.tonemapVB_ == gfx::BufferHandle::Invalid && im.blsSpriteVs_ &&
         im.blsSpriteVs_->PermuteCount() != 0 && im.blsTonemapPs_ &&
@@ -2045,6 +2047,8 @@ bool RenderPipeline::LoadMissingShaders() {
         // Depth of field runs the shipped depthoffield.bls through the same
         // sprite VS + fullscreen-triangle VB as bloom/tonemap.
         rs_.EnsureDofService(*im.gfx_, im.gfx_->GetApi(), *im.blsShaderCache_, im.tonemapVB_);
+        rs_.EnsureDistortionService(*im.gfx_, im.gfx_->GetApi())
+            .SetWc3Program(im.blsSpriteVs_, im.blsDistortionPs_, im.tonemapVB_);
     }
 
     return im.blsSdProgram_ && im.blsSdOnHdProgram_ && im.blsHdProgram_ && im.blsSpriteVs_ &&
@@ -2155,6 +2159,7 @@ void RenderPipeline::ShutdownBlsShaders() {
 
     impl_->blsSpriteVs_ = nullptr;
     impl_->blsTonemapPs_ = nullptr;
+    impl_->blsDistortionPs_ = nullptr;
     if (impl_->gfx_) {
         impl_->gfx_->Destroy(impl_->blsSdVsCb_);
         impl_->blsSdVsCb_ = gfx::BufferHandle::Invalid;
@@ -2949,6 +2954,7 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
     // transparent scene entirely must not re-draw the last one's distortion.
     impl_->refractionGeo_.Clear();
     impl_->multiTexGeo_.Clear();
+    impl_->distortionCorn_.clear();
     if (target.hdrColor == gfx::TextureHandle::Invalid)
         return;
     // StarCraft II's REF_ mirrors are viewports of their own, rendered before
@@ -3242,6 +3248,12 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
 #else
     const bool m3Distortion = false;
 #endif
+    // Warcraft III's effects distort in HD, whose scene needs no redirect.
+    const bool wc3Distortion =
+        dbg.distortion && &profile == impl_->wc3HdProfile_.get() &&
+        std::any_of(profile.Passes().begin(), profile.Passes().end(), [](const core::PassEntry& e) {
+            return e.slot == core::PassSlot::Distortion && e.Enabled();
+        });
     if (auto* dsvc = rs_.GetDistortionService();
         dsvc && dbg.distortion && impl_->refractionMirrorDst_ == gfx::TextureHandle::Invalid &&
         (sceneTarget == target.colorLinear || sceneTarget == target.color)) {
@@ -4056,7 +4068,7 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
     const bool copyReady = impl_->frameSoftDepth_ == gfx::TextureHandle::Invalid &&
                            impl_->depthCopy_ && impl_->depthCopy_->IsReady();
     const bool cornBreak = copyReady && dbg.effects && rs_.Settings().ShowParticles() &&
-                           rs_.CornEffects().WantsSceneDepth();
+                           rs_.CornEffects().WantsSceneDepth(wc3Distortion);
     bool sc2Soft = false;
     bool sc2Lights = false;
     // Diablo III's soft particles read the scene's DEVICE depth (stage type 39)
@@ -4433,6 +4445,7 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
             dp.strength = profiles::sc2_heroes::M3StandardShading::kDistortionGain;
 #endif
         dp.wideBuffer = m3Distortion;
+        dp.wc3Resolve = wc3Distortion;
         d->SetParams(dp);
         // A redirected frame runs even with the effect switched off between the
         // redirect and here: the scene is in the service's texture and this
@@ -4443,7 +4456,9 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
         auto& items = impl_->transparentLists_.lists.distortion;
         auto& emitters = impl_->distortionParticles_;
         auto& strips = impl_->distortionRibbons_;
-        if (items.empty() && emitters.empty() && strips.empty() && !redirected)
+        const std::vector<u32>& corn = impl_->distortionCorn_;
+        const bool nothing = items.empty() && emitters.empty() && strips.empty() && corn.empty();
+        if (nothing && !redirected)
             return;
 
         WDX_CPU_ZONE("Distortion");
@@ -4455,7 +4470,7 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
             return v.x * v.x + v.y * v.y + v.z * v.z;
         };
 
-        if (d->IsEnabled() && (!items.empty() || !emitters.empty() || !strips.empty())) {
+        if (d->IsEnabled() && !nothing) {
             const gfx::TextureHandle buffer =
                 d->BeginBuffer(cmd, Width(), Height(), SceneTargetFormat());
             if (buffer != gfx::TextureHandle::Invalid) {
@@ -4526,6 +4541,8 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
                     DrawRibbonStrip(strips[i], impl_->distortionRibbonFrame_,
                                     /*distortionTarget=*/true);
                 }
+                for (const u32 slice : corn)
+                    rs_.CornEffects().DrawCornDistortion(slice, d->BufferFormat());
 
                 traceCtx = {};
                 cmd->EndRenderPass();
@@ -5335,6 +5352,10 @@ core::IRenderProfile& RenderPipeline::ProfileForMode(RenderMode mode) {
                              [this] { return rs_.GetDofService() != nullptr; });
         hd->SetPassPredicate(core::PassSlot::Bloom,
                              [this] { return rs_.GetPostProcessService() != nullptr; });
+        hd->SetPassPredicate(core::PassSlot::Distortion, [this] {
+            const auto* d = rs_.GetDistortionService();
+            return d != nullptr && d->HasWc3Program() && rs_.Settings().D3DistortionEnabled();
+        });
 
         for (const core::IRenderProfile* p :
              {static_cast<const core::IRenderProfile*>(sd.get()),
@@ -6915,6 +6936,8 @@ void RenderPipeline::RenderTransparentScene() {
                 debug::RecordProducerDraw(d);
             }
             rs_.CornEffects().DrawCornSlice(cornUnits[e.unit].slice);
+            if (cornUnits[e.unit].distorts)
+                impl_->distortionCorn_.push_back(cornUnits[e.unit].slice);
             break;
         }
     }

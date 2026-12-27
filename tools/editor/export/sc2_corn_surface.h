@@ -42,12 +42,20 @@ struct Sc2CornSurface {
     /// Its bone never moves against the model, whose frame a `Mesh` emitter's
     /// particles fly in (SC2_PARTICLE_RE.md §19).
     bool still = true;
+    /// The effect stands at the model's origin and reads where the bone is: its
+    /// three axes and its pivot in the model, `kSc2CornSurfaceMade` and the three
+    /// made properties after it. The triangles stay the bone's.
+    bool told = false;
 };
 
 struct Sc2SurfacePart {
     /// The bone it rides, at the bone's pivot.
     u32 node = ::whiteout::models::wem::kInvalidNode;
     Sc2CornSurface surface;
+    /// The bone is ever of another size than its rest, and it moves in a way no
+    /// sequence's frames tell: by a global loop, or to face the camera.
+    bool scales = false;
+    bool untold = false;
 };
 
 inline constexpr std::size_t kSc2SurfaceTriangles = 256;
@@ -59,5 +67,9 @@ inline constexpr std::size_t kSc2SurfaceParts = 8;
 /// nothing to emit from.
 std::vector<Sc2SurfacePart> Sc2SurfaceParts(const ::whiteout::models::wem::Document& staged, u32 model,
                                             std::span<const u32> sections, u32 fallback);
+
+/// Makes @p surface that of an effect which stands at the model's origin instead
+/// of riding the bone.
+void StandInModel(Sc2CornSurface& surface);
 
 } // namespace whiteout::flakes

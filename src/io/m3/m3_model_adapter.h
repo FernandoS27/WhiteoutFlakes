@@ -237,6 +237,12 @@ inline ::whiteout::i32 M3UvTransformId(::whiteout::u32 materialIndex, M3LayerSlo
                                         static_cast<::whiteout::u32>(slot));
 }
 
+/// @brief The material index of @p displacement's layers for
+///        @ref M3UvTransformId: past the standard materials'.
+inline ::whiteout::u32 M3DisplacementLayerIndex(const ::whiteout::m3::Model& model, ::whiteout::u32 displacement) {
+    return static_cast<::whiteout::u32>(model.standardMaterials.size()) + displacement;
+}
+
 /// @brief Compose `p_m<L>UVTransform` — psmateriallayer.fx's 2x4, applied as
 ///        `mul(m, float4(u, v, 0, 1)).xy`.
 ///

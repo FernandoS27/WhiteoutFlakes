@@ -37,13 +37,30 @@ Sc2CornConfig(const ::whiteout::models::wem::Sc2ParticleEmitterPayload& staged);
 renderer::effects::Sc2RibbonEmitterConfig
 Sc2CornConfig(const ::whiteout::models::wem::Sc2RibbonEmitterPayload& staged);
 
+/// A model an emitter's particles are: the `.m3` it is read from, and the
+/// `.mdx` beside the export that it is written as and the effects name.
+struct Sc2ChildModel {
+    std::string path;
+    std::string file;
+    std::vector<u8> bytes;
+};
+
+/// What the file of a child model @p childStem is called beside an export
+/// called @p modelStem: the two names, but the shared start only once, for a
+/// long name twice over is past what Windows opens. Never the child's own name,
+/// which is what an export of it is called.
+std::string Sc2ChildModelStem(const std::string& modelStem, const std::string& childStem);
+
 /// The `crossParticles` hook's StarCraft II half. @p source is the document
 /// before staging: its squirt keys are read there, before the export restated
 /// them as values, and its StarCraft II material set is what the sheets bake.
 /// @p provider reads the materials' textures; without one every sheet is white.
+/// The models its particles are get listed in @p children for the host to
+/// write; with none, those emitters are left out.
 void CrossSc2EmittersToCorn(::whiteout::models::wem::Document& staged,
                             const ::whiteout::models::wem::Document& source, const CornBuildContext& context,
-                            io::IContentProvider* provider, ::whiteout::models::wem::Diagnostics& diagnostics);
+                            io::IContentProvider* provider, ::whiteout::models::wem::Diagnostics& diagnostics,
+                            std::vector<Sc2ChildModel>* children = nullptr);
 
 /// Whether @p document holds a StarCraft II particle system.
 bool CarriesSc2Emitters(const ::whiteout::models::wem::Document& document);

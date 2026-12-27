@@ -23,6 +23,8 @@
 #include "io/storage_sieve.h"
 #if WDX_ENABLE_OVERWATCH
 #include "io/ow/ow_names.h"
+#include "io/smart/ow/ow_kinds.h"
+#include "io/smart/ow/ow_listed.h"
 #endif
 #if WDX_ENABLE_M2
 #include "io/smart/wow/word_cutter.h"
@@ -1255,5 +1257,101 @@ TEST_CASE("Overwatch's listfile takes both ways to write an id", "[storage-list]
     CHECK(names.GuidOf("heroes\\genji\\sword") == 0);
     CHECK(names.PathOf(0x0D000000000002B9ull).empty());
     CHECK(OwNames::Parse(OwListfileLine(0x0D000000000002B1ull, "a\\b")).PathOf(0x0D000000000002B1ull) == "a\\b.model");
+}
+
+TEST_CASE("A path of Overwatch's listfile says what the file is", "[smart][overwatch]") {
+    using namespace overwatch;
+    const auto of = [](std::string_view path, u64 guid = 0x0D00000000001234ull) { return ListedOf(path, guid); };
+    Listed listed = of("heroes\\ana\\sakura\\ana_sakura_biotic_rifle.model");
+    CHECK(listed.of == Listed::Of::Hero);
+    CHECK(listed.place == "ana");
+    CHECK(listed.skin == "sakura");
+    CHECK(TitleOf(listed.name) == "Biotic rifle");
+
+    listed = of("heroes/ana/captain/textures/ana_captain_body_m03_basecolor_02.txtr");
+    CHECK(listed.skin == "captain");
+    CHECK(listed.name == "body");
+    CHECK(listed.material == 3);
+    CHECK(listed.role == "basecolor_02");
+    CHECK(RoleOf(listed.role) == "Colour");
+    CHECK(of("heroes/ana/textures/ana_body_map_0eee7bae.txtr").role == "map_0eee7bae");
+    CHECK(of("heroes/npc/titan/titan_body.model").of == Listed::Of::Npc);
+    CHECK(of("heroes/npc/titan/titan_body.model").place == "titan");
+
+    listed = of("maps/busan/furniture/chair_office_wheeled_02.model");
+    CHECK(listed.of == Listed::Of::World);
+    CHECK(listed.place == "busan");
+    CHECK(listed.category == "furniture");
+    CHECK(listed.name == "chair_office_wheeled");
+    CHECK(of("maps/shared/furniture/chair_office.model").place.empty());
+    // One without a name says so, and its number is none.
+    listed = of("unplaced/shapes/unk_strip_thin_1234.model");
+    CHECK(listed.unsure);
+    CHECK(listed.name == "strip_thin");
+    listed = of("surfaces/metal/metal_grey_1525b_packed.txtr");
+    CHECK(listed.of == Listed::Of::Surface);
+    CHECK(listed.name == "metal_grey");
+    CHECK(listed.id == "1525b");
+
+    CHECK(of("weapon_charms/chun_li_mari.model").of == Listed::Of::Charm);
+    // Somebody else's scheme.
+    CHECK(of("heroes/genji.model").of == Listed::Of::Nothing);
+    CHECK(of("models/a/b/c/d/e/f/g.model").of == Listed::Of::Nothing);
+    CHECK(of("a.model").of == Listed::Of::Nothing);
+}
+
+TEST_CASE("Overwatch's models are sorted by the words of their names", "[smart][overwatch]") {
+    using overwatch::KindOf;
+    CHECK(KindOf("architecture", "wall_curved_stone").group == "Buildings");
+    CHECK(KindOf("architecture", "wall_curved_stone").kind == "Walls");
+    CHECK(KindOf("architecture", "wall_curved_stone").material == "Stone");
+    CHECK(KindOf("architecture", "wall_curved_white").material == "Curved and round");
+    CHECK(KindOf("architecture", "window_frame_door").material == "Frames and lattices");
+    CHECK(KindOf("architecture", "doorway_shutter").material.empty());
+    CHECK(KindOf("furniture", "chair_office").kind == "Chairs and benches");
+    CHECK(KindOf("food", "sushi").kind == "Food");
+    CHECK(KindOf("furniture", "gizmo").kind.empty());
+    CHECK(KindOf("empty", "empty_12").group.empty());
+}
+
+// The program finds it by itself (ResolveOwListfile), so nothing else says it is whole.
+TEST_CASE("The listfile that comes with the program is read and sorted", "[smart][overwatch]") {
+    std::ifstream in(std::string(WDX_LISTFILE_DIR) + "/overwatch.csv", std::ios::binary);
+    REQUIRE(in);
+    const std::string csv{std::istreambuf_iterator<char>(in), {}};
+    CHECK(OwNames::Parse(csv).size() > 100'000);
+
+    std::set<std::string, std::less<>> known, missing;
+    for (const SmartNameRow& row : SmartNameRows())
+        known.insert(row.english);
+    const auto named = [&](std::string_view name) {
+        if (!name.empty() && !known.contains(name))
+            missing.emplace(name);
+    };
+    usize unread = 0, sorted = 0, things = 0;
+    for (usize at = 0; at < csv.size();) {
+        const usize end = std::min(csv.find('\n', at), csv.size());
+        const std::string_view line = std::string_view(csv).substr(at, end - at);
+        at = end + 1;
+        const usize cut = line.find(';');
+        if (line.starts_with('#') || cut == std::string_view::npos)
+            continue;
+        const overwatch::Listed listed = overwatch::ListedOf(line.substr(cut + 1), OwGuidOfId(line.substr(0, cut)));
+        unread += listed.of == overwatch::Listed::Of::Nothing ? 1 : 0;
+        named(overwatch::RoleOf(listed.role));
+        if (listed.of == overwatch::Listed::Of::Surface)
+            named(overwatch::SurfaceOf(listed.category));
+        if (listed.of != overwatch::Listed::Of::World || listed.category == "empty")
+            continue;
+        const overwatch::Kind kind = overwatch::KindOf(listed.category, listed.name);
+        ++things;
+        sorted += kind.group.empty() ? 0 : 1;
+        for (const std::string_view name : {kind.group, kind.kind, kind.material})
+            named(name);
+    }
+    CHECK(unread == 0);
+    CHECK(things > 20'000);
+    CHECK(sorted == things);
+    CHECK(missing == std::set<std::string, std::less<>>{});
 }
 #endif

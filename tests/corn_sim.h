@@ -120,6 +120,8 @@ public:
         bool lit = false;
         std::string diffuse;
         i32 drawOrder = 0;
+        /// The map it bends the scene by, where it does.
+        std::string distortion;
     };
     std::vector<Renderer> Renderers(std::size_t layer) const;
     /// What the runtime reported while ticking (the first 16): an effect whose

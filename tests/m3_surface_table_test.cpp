@@ -2229,6 +2229,41 @@ TEST_CASE("m3_surface_table: a REF_ section adds its mirror after the opaques, i
     CHECK(s->layers[static_cast<u32>(wio::M3LayerSlot::AlphaMask2)].mode == 0);
 }
 
+TEST_CASE("m3_surface_table: a DIS_ reads its maps by their own mapping, transform and channel") {
+    // `Assets/Textures/BlobbyDisplacement2.dds` has no alpha: read by it, a
+    // fire's heat haze tore the flames at full strength.
+    m3::Model model;
+    model.standardMaterials.resize(2);
+    m3::DisplacementMaterial haze;
+    haze.normalMap = TexLayer("haze_normal.dds");
+    haze.strengthMap = TexLayer("haze_mask.dds");
+    haze.strengthMap->colorType = m3::ColorChannelSelect::Red;
+    haze.strengthMap->uvMapping = m3::UVMappingMode::ParticleFlipbook;
+    m3::DisplacementMaterial plain = haze;
+    plain.strengthMap->colorType = m3::ColorChannelSelect::RGB;
+    model.displacementMaterials = {haze, plain};
+    model.materialMaps = {Matm(m3::MaterialType::Displacement, 0), Matm(m3::MaterialType::Displacement, 1)};
+    m3::ParticleEmitter par;
+    par.materialIndex = 0;
+    model.particleEmitters = {par, par};
+    model.particleEmitters[1].materialIndex = 1;
+    model.divisions = {Division(0)};
+
+    const auto table = BuildM3SurfaceTable(model, {}, {});
+    REQUIRE(table->ParticleRanges().size() == 2);
+    const auto mask = [&](std::size_t e) {
+        const M3Surface* s = table->Surface(static_cast<u32>(table->ParticleRanges()[e].first));
+        REQUIRE(s != nullptr);
+        CHECK(s->kind == M3SurfaceKind::Displacement);
+        return s->layers[static_cast<u32>(wio::M3LayerSlot::AlphaMask)];
+    };
+    CHECK(mask(0).channels == static_cast<u8>(m3::ColorChannelSelect::Red));
+    CHECK(mask(1).channels == static_cast<u8>(m3::ColorChannelSelect::Alpha));
+    CHECK(mask(0).particleFlipbookUv);
+    // Its transforms come after the standard materials'.
+    CHECK(mask(1).uvTransformId == wio::M3UvTransformId(3, wio::M3LayerSlot::AlphaMask));
+}
+
 TEST_CASE("m3_surface_table: a TER_ draws the stand-in dirt over world XY under its mask") {
     m3::Model model;
     m3::TerrainMaterial ter;

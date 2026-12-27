@@ -54,6 +54,12 @@ namespace whiteout::flakes {
 /// staircase.
 using Sc2CornProperty = u32;
 
+/// The document's axes back to StarCraft II's, which the effect's are: the game
+/// places an effect a quarter turn off its node (cfxlib/sc2/space.cfx).
+inline Vector3f Sc2EffectAxes(const Vector3f& v) {
+    return {v.y, -v.x, v.z};
+}
+
 /// How the effect reads one property.
 struct Sc2CornRead {
     /// Moves somewhere on its timeline: read from its lanes or the clock.
@@ -108,11 +114,17 @@ struct Sc2CornMadeSource {
     /// The value at @p t of staged clip @p clip, and the times it keys there.
     std::function<std::vector<f32>(u32 clip, f32 t)> at;
     std::function<void(u32 clip, std::vector<f32>& times)> times;
+    /// How far its curve over the clock may stray to do with fewer keys.
+    f32 slack = 0.0f;
     /// What it holds where no lane is left for it, and the note that says so;
     /// empty for one the effect cannot do without.
     std::vector<f32> held;
     std::string dropped;
 };
+
+/// The slack of a bone's frame, sampled many times a second: a twentieth of a
+/// Warcraft III unit, or a thirtieth of a degree.
+inline constexpr f32 kSc2CornFrameSlack = 5e-4f;
 
 /// The property id of made source @p n: past every table's.
 constexpr Sc2CornProperty Sc2CornMadeProperty(u32 n) {
@@ -127,6 +139,10 @@ constexpr Sc2CornProperty Sc2CornVisible(u32 n) {
 
 /// The made properties of the emitter's children start here.
 inline constexpr u32 kSc2CornChildMade = 0x200u;
+
+/// The made properties that tell an effect how the bone of its surface stands
+/// (`Sc2CornSurface::told`).
+inline constexpr u32 kSc2CornSurfaceMade = 0x1F0u;
 
 /// And those of the force fields (sc2_corn_fields.h), which it and its children
 /// read by the same number.
@@ -145,7 +161,7 @@ struct Sc2CornLaneInputs {
     /// the node its properties are of): their values take what is left.
     std::vector<u32> children;
     /// The sequences ride a clock whatever their count: a spline whose end
-    /// moves reads it from curves over the clock.
+    /// moves reads it from curves over the clock, and so does a surface its bone.
     bool forceClock = false;
 };
 

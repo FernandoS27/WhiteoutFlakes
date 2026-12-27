@@ -106,6 +106,7 @@ struct LayerRenderer {
     // binds both lit maps; `pkMeshBatchKey::Configure` hands the mesh path to `ModelCreate`).
     std::string_view litNormalMapPath{};
     std::string_view litSpecularMapPath{};
+    std::string_view distortionMapPath{};
     std::string_view meshPath{};
 
     bool textureFlipU = false;

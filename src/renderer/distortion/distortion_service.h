@@ -31,6 +31,9 @@
 //   4. `Run` — blit the scene into `sceneCopy_` (skipped under a redirect,
 //      where it is already there) and resolve.
 //
+// StarCraft II's DIS_ and Warcraft III's PopcornFX distortion renderers go the
+// same way, each with its own encoding (DistortionParams).
+//
 // Lifecycle mirrors RefractionService: Init once the device is up, Shutdown
 // before it drops. A frame with no distortion surface allocates nothing.
 // ============================================================================
@@ -38,6 +41,10 @@
 #include "gfx/gfx.h"
 #include "renderer/types.h"
 #include "whiteout/flakes/types.h"
+
+namespace whiteout::flakes::renderer::bls {
+struct BlsShader;
+}
 
 namespace whiteout::flakes::renderer::distortion {
 
@@ -59,6 +66,11 @@ struct DistortionParams {
     /// For StarCraft II's `DIS_`, whose game samples the scene at the pulled UV
     /// itself: its pulls run past any range eight bits could hold finely.
     bool wideBuffer = false;
+
+    /// Resolve with Warcraft III's own program (@ref DistortionService::SetWc3Program):
+    /// four taps at 0.0100 to 0.0175 of the screen, red pulled the least and
+    /// blue the most. `strength` does not apply.
+    bool wc3Resolve = false;
 
     /// Show the distortion buffer instead of the bent scene. The engine has no
     /// such view; this is ours, and it exists because an empty buffer and a
@@ -94,6 +106,13 @@ public:
 
     void Init(gfx::IGFXDevice& gfx, gfx::GfxApi api);
     void Shutdown();
+
+    /// @brief Hand over `distortion.bls` with the sprite VS and the full-screen
+    ///        triangle it draws. All three outlive the service's use of them.
+    void SetWc3Program(const bls::BlsShader* vs, const bls::BlsShader* ps, gfx::BufferHandle spriteVb);
+    bool HasWc3Program() const {
+        return wc3Vs_ != nullptr && wc3Ps_ != nullptr && wc3Vb_ != gfx::BufferHandle::Invalid;
+    }
 
     void SetParams(const DistortionParams& p) {
         params_ = p;
@@ -179,6 +198,10 @@ private:
     /// The same blit, but writing the OUTPUT format: what presents a redirected
     /// frame that had no distortion to resolve.
     gfx::PipelineHandle presentPso_ = gfx::PipelineHandle::Invalid;
+    gfx::PipelineHandle wc3Pso_ = gfx::PipelineHandle::Invalid;
+    const bls::BlsShader* wc3Vs_ = nullptr;
+    const bls::BlsShader* wc3Ps_ = nullptr;
+    gfx::BufferHandle wc3Vb_ = gfx::BufferHandle::Invalid;
     gfx::Format psoSceneFmt_ = gfx::Format::Unknown;
     gfx::Format psoOutputFmt_ = gfx::Format::Unknown;
 

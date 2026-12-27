@@ -1,8 +1,10 @@
 #include "renderer/distortion/distortion_service.h"
 
 #include "compiled_shaders.h"
+#include "renderer/bls/bls_shader_cache.h"
 
 #include <cstdio>
+#include <span>
 
 namespace whiteout::flakes::renderer::distortion {
 
@@ -90,6 +92,18 @@ void DistortionService::Init(gfx::IGFXDevice& gfx, gfx::GfxApi api) {
     }
 }
 
+void DistortionService::SetWc3Program(const bls::BlsShader* vs, const bls::BlsShader* ps,
+                                     gfx::BufferHandle spriteVb) {
+    if (vs == nullptr || ps == nullptr || vs->PermuteCount() == 0 || ps->PermuteCount() == 0)
+        return;
+    if (vs == wc3Vs_ && ps == wc3Ps_ && spriteVb == wc3Vb_)
+        return;
+    wc3Vs_ = vs;
+    wc3Ps_ = ps;
+    wc3Vb_ = spriteVb;
+    psoSceneFmt_ = gfx::Format::Unknown; // builds the pipelines again, this one with them
+}
+
 void DistortionService::Shutdown() {
     if (!gfx_)
         return;
@@ -99,6 +113,8 @@ void DistortionService::Shutdown() {
         gfx_->Destroy(blitPso_);
     if (presentPso_ != gfx::PipelineHandle::Invalid)
         gfx_->Destroy(presentPso_);
+    if (wc3Pso_ != gfx::PipelineHandle::Invalid)
+        gfx_->Destroy(wc3Pso_);
     for (gfx::ShaderHandle* s : {&applyVs_, &applyPs_, &blitVs_, &blitPs_}) {
         if (*s != gfx::ShaderHandle::Invalid)
             gfx_->Destroy(*s);
@@ -116,7 +132,9 @@ void DistortionService::Shutdown() {
         gfx_->Destroy(clampSampler_);
     clampSampler_ = gfx::SamplerHandle::Invalid;
 
-    applyPso_ = blitPso_ = presentPso_ = gfx::PipelineHandle::Invalid;
+    applyPso_ = blitPso_ = presentPso_ = wc3Pso_ = gfx::PipelineHandle::Invalid;
+    wc3Vs_ = wc3Ps_ = nullptr;
+    wc3Vb_ = gfx::BufferHandle::Invalid;
     psoSceneFmt_ = psoOutputFmt_ = gfx::Format::Unknown;
     targetSceneFmt_ = targetBufferFmt_ = gfx::Format::Unknown;
     redirected_ = false;
@@ -163,10 +181,14 @@ void DistortionService::EnsurePsos(gfx::Format sceneFormat, gfx::Format outputFo
         gfx_->Destroy(blitPso_);
     if (presentPso_ != gfx::PipelineHandle::Invalid)
         gfx_->Destroy(presentPso_);
-    applyPso_ = blitPso_ = presentPso_ = gfx::PipelineHandle::Invalid;
+    if (wc3Pso_ != gfx::PipelineHandle::Invalid)
+        gfx_->Destroy(wc3Pso_);
+    applyPso_ = blitPso_ = presentPso_ = wc3Pso_ = gfx::PipelineHandle::Invalid;
 
-    auto fullscreen = [&](gfx::ShaderHandle vs, gfx::ShaderHandle ps, gfx::Format rtv) {
+    auto fullscreen = [&](gfx::ShaderHandle vs, gfx::ShaderHandle ps, gfx::Format rtv,
+                          std::span<const gfx::InputElement> layout = {}) {
         gfx::GraphicsPipelineDesc d{};
+        d.inputLayout = layout;
         d.vs = vs;
         d.ps = ps;
         d.topology = gfx::PrimitiveTopology::TriangleList;
@@ -186,6 +208,13 @@ void DistortionService::EnsurePsos(gfx::Format sceneFormat, gfx::Format outputFo
     blitPso_ = fullscreen(blitVs_, blitPs_, sceneFormat);
     presentPso_ = fullscreen(blitVs_, blitPs_, outputFormat);
     applyPso_ = fullscreen(applyVs_, applyPs_, outputFormat);
+    if (HasWc3Program()) {
+        static constexpr gfx::InputElement kSprite[] = {
+            {"ATTR", 0, gfx::Format::R32G32B32_FLOAT, 0},
+            {"ATTR", 3, gfx::Format::R32G32_FLOAT, 12},
+        };
+        wc3Pso_ = fullscreen(wc3Vs_->Handle(0), wc3Ps_->Handle(0), outputFormat, kSprite);
+    }
 
     psoSceneFmt_ = sceneFormat;
     psoOutputFmt_ = outputFormat;
@@ -303,6 +332,14 @@ void DistortionService::Run(gfx::IGFXCommandList* cmd, const DistortionFrameInpu
             cmd->BindPipeline(presentPso_);
             cmd->BindShaderResource(gfx::ShaderStage::Pixel, 0, sceneCopy_);
             cmd->BindSampler(gfx::ShaderStage::Pixel, 0, clampSampler_);
+        } else if (params_.wc3Resolve && !params_.debugShowBuffer &&
+                   wc3Pso_ != gfx::PipelineHandle::Invalid) {
+            cmd->BindPipeline(wc3Pso_);
+            cmd->BindVertexBuffer(0, wc3Vb_, static_cast<u32>(sizeof(f32) * 5));
+            cmd->BindShaderResource(gfx::ShaderStage::Pixel, 0, sceneCopy_);
+            cmd->BindShaderResource(gfx::ShaderStage::Pixel, 1, buffer_);
+            cmd->BindSampler(gfx::ShaderStage::Pixel, 0, clampSampler_);
+            cmd->BindSampler(gfx::ShaderStage::Pixel, 1, clampSampler_);
         } else {
             cmd->BindPipeline(applyPso_);
             cmd->BindConstantBuffer(gfx::ShaderStage::Pixel, 0, applyCb_);

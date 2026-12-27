@@ -20,6 +20,7 @@
 #include "export/sc2_ribbon_writer.h"
 
 #include "io/file_content_provider.h"
+#include "io/m3/m3_billboard.h"
 #include "io/m3/m3_model_adapter.h"
 #include "io/mdx_model_adapter.h"
 #include "io/wem/wem_export.h"
@@ -32,6 +33,7 @@
 #include "renderer/particle/sc2/sc2_kernels_move.h"
 #include "renderer/particle/sc2/sc2_kernels_spawn.h"
 #include "renderer/ribbon/ribbon_desc.h"
+#include "renderer/ribbon/ribbon_emitter.h"
 #include "renderer/ribbon/ribbon_stages_sc2.h"
 #include "renderer/sc2/sc2_element_math.h"
 
@@ -53,6 +55,7 @@
 #include <map>
 #include <memory>
 #include <random>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -130,6 +133,63 @@ f32 Stair(f32 bursts, f32 way) {
 }
 
 } // namespace
+
+// `PlanSpawnBatch`: a full pool makes nothing until one of it dies, and what
+// was owed meanwhile is gone.
+TEST_CASE("SC2 CORN: a full pool makes only what it loses", "[corn][sc2corn]") {
+    struct Case {
+        f32 rate;
+        f32 life;
+        bool preRoll;
+    };
+    for (const Case& c : {Case{100.0f, 1.0f, false}, Case{400.0f, 0.5f, false}, Case{100.0f, 1.0f, true}}) {
+        INFO("rate " << c.rate << (c.preRoll ? " pre-rolled" : ""));
+        constexpr f32 kPool = 30.0f;
+        Made made;
+        made.config.maxParticles = 30;
+        made.Set(P::EmissionRate, {c.rate});
+        made.Set(P::Lifetime, {c.life});
+        if (c.preRoll)
+            made.config.flags |= static_cast<u32>(PF::SimulateInit);
+        Sc2CornEmitter e = made.Emitter();
+        e.pool = kPool;
+        e.poolLife = c.life;
+        if (c.preRoll)
+            e.preRoll = c.life;
+        auto effect = Build(e, "pool");
+        std::vector<f32> deaths;
+        std::size_t made_ = 0;
+        f32 owed = 0.0f;
+        f32 now = 0.0f;
+        std::size_t most = 0;
+        f64 alive = 0.0;
+        f64 wanted = 0.0;
+        for (u32 frame = 0; frame < 300; ++frame) {
+            effect->Tick(kFrame);
+            most = std::max(most, effect->Alive(kPart));
+            now += kFrame;
+            std::erase_if(deaths, [&](f32 d) { return d <= now; });
+            owed += c.rate * kFrame;
+            const f32 whole = std::floor(owed);
+            owed -= whole;
+            for (f32 n = 0.0f; n < whole && deaths.size() < 30; n += 1.0f, ++made_)
+                deaths.push_back(now + c.life);
+            if (frame >= 60) {
+                alive += static_cast<f64>(effect->Alive(kPart));
+                wanted += static_cast<f64>(deaths.size());
+            }
+        }
+        RequireClean(*effect);
+        INFO("most " << most << ", spawned " << effect->Spawned(kPart) << " for " << made_ << ", alive "
+                     << alive / 240.0 << " for " << wanted / 240.0);
+        // Each is seen once past its death, a frame's worth beside the rest.
+        CHECK(static_cast<f32>(most) <= kPool + c.rate * kFrame + 1.0f);
+        CHECK(std::abs(alive - wanted) < 0.1 * wanted);
+        if (!c.preRoll)
+            CHECK(std::abs(static_cast<f64>(effect->Spawned(kPart)) - static_cast<f64>(made_)) <
+                  0.12 * static_cast<f64>(made_));
+    }
+}
 
 // SC2 emits its pre-roll blocks and then skips the frame's own emission.
 TEST_CASE("SC2 CORN: a pre-roll is its blocks and nothing more", "[corn][sc2corn]") {
@@ -294,6 +354,73 @@ TEST_CASE("SC2 CORN: inherited velocity is the last eight steps'", "[corn][sc2co
     CHECK(worst({"select(w_rtap, lw_er1, lw_er2)", "select(w_rtap, lw_er2, lw_er2)"}) > 0.1f);
 }
 
+// StarCraft II draws an emitter's particles by their depth, by their height or
+// the oldest first, and each of them the other way round; the game draws the
+// lowest SortKey first, and by the depth where a renderer sorts by none.
+TEST_CASE("SC2 CORN: particles are drawn in StarCraft II's order", "[corn][sc2corn]") {
+    enum class By { Depth, Height, Birth };
+    const auto check = [](u32 flags, By by, bool reverse) {
+        INFO("flags " << flags);
+        Made made;
+        made.config.flags = flags;
+        made.config.emitShape = static_cast<u8>(psc2::SpawnShape::Box);
+        made.Set(P::ShapeOuter, {4.0f, 4.0f, 4.0f});
+        auto effect = Build(made.Emitter(), "order");
+        effect->LookAt({3.0f, -8.0f, 5.0f}, {0.0f, 0.0f, 0.0f});
+        effect->Run(50, 1.0f / 60.0f);
+        RequireClean(*effect);
+        std::string field;
+        for (const Effect::Input& in : effect->Inputs(kPart))
+            if (in.semantic == 3 && in.additional.empty())
+                field = in.field;
+        if (by == By::Depth && !reverse) {
+            CHECK(field.empty());
+            return;
+        }
+        REQUIRE(!field.empty());
+        const auto key = effect->Field(kPart, field);
+        const auto at = effect->Field(kPart, "Position");
+        const auto age = effect->Field(kPart, "w_qage");
+        REQUIRE(key.size() > 8);
+        REQUIRE(at.size() == key.size());
+        REQUIRE(age.size() == key.size());
+        std::size_t apart = 0;
+        for (std::size_t i = 0; i < key.size(); ++i)
+            for (std::size_t j = 0; j < key.size(); ++j) {
+                // Which of the two StarCraft II draws first.
+                const auto rank = [&](std::size_t k) {
+                    if (by == By::Height)
+                        return at[k][2];
+                    if (by == By::Birth)
+                        return age[k][0];
+                    return -3.0f * at[k][0] + 8.0f * at[k][1] - 5.0f * at[k][2];
+                };
+                const f32 ahead = (rank(i) - rank(j)) * (reverse ? -1.0f : 1.0f);
+                if (ahead < 1e-3f)
+                    continue;
+                ++apart;
+                if (key[i][0] >= key[j][0])
+                    FAIL_CHECK("particle " << i << " is not drawn before " << j);
+            }
+        CHECK(apart > 20);
+    };
+    const u32 sort = static_cast<u32>(PF::Sort), height = static_cast<u32>(PF::SortHeight),
+              reversed = static_cast<u32>(PF::SortReverse);
+    check(sort, By::Depth, false);
+    check(sort | reversed, By::Depth, true);
+    check(sort | height, By::Height, false);
+    check(sort | height | reversed, By::Height, true);
+    check(0, By::Birth, false);
+    check(reversed, By::Birth, true);
+
+    // What adds takes any order.
+    Made made;
+    Sc2CornEmitter adds = made.Emitter();
+    adds.sheet.transparentType = "Additive";
+    for (const auto& [file, body] : WriteSc2CornBundle(adds).files)
+        CHECK(body.find("SortKey") == std::string::npos);
+}
+
 // StarCraft II retires a particle at the step after its death, so even one
 // that lives less than a frame is drawn once, at the end of its keys.
 TEST_CASE("SC2 CORN: a particle is drawn once past its death", "[corn][sc2corn]") {
@@ -412,6 +539,14 @@ f32 LaneValue(const Sc2CornLanePlan& plan, u32 property, u32 clip, f32 t) {
 
 } // namespace
 
+// A child model's file is told from an export of that model, and a name shared
+// with the parent is not written twice over.
+TEST_CASE("SC2 CORN: a child model's file names the export once", "[corn][sc2corn]") {
+    CHECK(Sc2ChildModelStem("Impact", "Fan") == "Impact_fan");
+    CHECK(Sc2ChildModelStem("Impact", "Impact_Fan") == "Impact_fx_fan");
+    CHECK(Sc2ChildModelStem("Impact", "Impactor") == "Impact_impactor");
+}
+
 // What a child keys rides the lanes its parent leaves, on the parent's node, and
 // holds at its average where none is left (§5.5).
 TEST_CASE("SC2 CORN: a child's values take the lanes that are left", "[corn][sc2corn][ground]") {
@@ -471,6 +606,45 @@ TEST_CASE("SC2 CORN: a child's values take the lanes that are left", "[corn][sc2
     CHECK(plan.find(Sub(P::SpeedFrequency))->animated);
     CHECK(std::any_of(plan.notes.begin(), plan.notes.end(),
                       [](const std::string& note) { return note.find("holds at its average") != std::string::npos; }));
+}
+
+// A bone's frame is sampled many times a second; its curve keeps the keys that
+// say something, and strays no further than it may.
+TEST_CASE("SC2 CORN: a baked curve drops the keys between a line's ends", "[corn][sc2corn]") {
+    wem::Sc2ParticleEmitterPayload e;
+    e.emissionRate.initValue = 10.0f;
+    MadeDocument made{wem::NodePayload(e)};
+    const auto at = [](f32 t) { return std::vector<f32>{t < 0.25f ? t : 0.25f, 3.0f, 0.25f * t * t}; };
+    for (const f32 slack : {0.0f, kSc2CornFrameSlack}) {
+        Sc2CornLaneInputs inputs;
+        inputs.forceClock = true;
+        Sc2CornMadeSource& value = inputs.made.emplace_back();
+        value.property = Sc2CornMadeProperty(kSc2CornSurfaceMade);
+        value.components = 3;
+        value.rest = at(0.0f);
+        value.at = [&](u32, f32 t) { return at(t); };
+        value.times = [](u32, std::vector<f32>& times) {
+            for (int k = 0; k <= 400; ++k)
+                times.push_back(static_cast<f32>(k) / 200.0f);
+        };
+        value.slack = slack;
+        const Sc2CornLanePlan plan = PlanSc2CornLanes(made.doc, 0, MadeDocument::kNode, inputs);
+        const Sc2CornRead* read = plan.find(value.property);
+        REQUIRE(read != nullptr);
+        REQUIRE(read->clocked);
+        const std::vector<CfxCurveKey>& keys = plan.curves[read->curve].keys;
+        INFO(keys.size() << " keys");
+        CHECK((slack == 0.0f ? keys.size() > 400 : keys.size() < 60));
+        f32 worst = 0.0f;
+        for (std::size_t k = 1; k < keys.size(); ++k)
+            for (const f32 u : {0.25f, 0.5f, 0.75f}) {
+                const f32 x = std::lerp(keys[k - 1].time, keys[k].time, u);
+                const std::vector<f32> want = at(2.0f * x); // The sequence is two seconds.
+                for (std::size_t c = 0; c < 3; ++c)
+                    worst = std::max(worst, std::fabs(std::lerp(keys[k - 1].values[c], keys[k].values[c], u) - want[c]));
+            }
+        CHECK(worst < (slack == 0.0f ? 1e-5f : slack + 1e-5f));
+    }
 }
 
 // SC2 hides an emitter by its bones, whichever timeline each is keyed on. The
@@ -1188,7 +1362,10 @@ TEST_CASE("SC2 CORN: census of what the crossing writes and refuses", "[.sc2corn
         const std::vector<Sc2RibbonEmitterConfig> theirStrips = model->GetSc2RibbonConfigs();
         if (theirs.empty() && theirStrips.empty())
             continue;
-        io::WemExportResult exported = io::ExportModelToWem(*model, &provider);
+        // As the `.mdx` export reads it: a Heroes shader graph has a standard form.
+        io::WemExportOptions reading;
+        reading.retargetHeroesToStarCraft2 = true;
+        io::WemExportResult exported = io::ExportModelToWem(*model, &provider, reading);
         if (!exported.ok())
             continue;
         io::WemStagingOptions staging;
@@ -1624,6 +1801,7 @@ std::unique_ptr<Effect> BuildRibbon(const Sc2RibbonCorn& ribbon, const std::stri
         if (file != "code.cfx")
             continue;
         code = body;
+        RequireEventsFit(body);
         if (broken.first.empty())
             continue;
         const std::size_t at = body.find(broken.first);
@@ -1813,6 +1991,195 @@ TEST_CASE("SC2 CORN: a premultiplied fade and an alpha map", "[corn][sc2corn]") 
     CHECK_THAT(cursor[0][0], WithinAbs(128.5 / 256.0, 1e-5));
 }
 
+// What multiplies the scene sends how much of it it leaves, `Mod` whatever the
+// particle's alpha is and blend 6 faded by it, under black.
+TEST_CASE("SC2 CORN: a particle that multiplies the scene", "[corn][sc2corn]") {
+    using Catch::Matchers::WithinAbs;
+    const Made made;
+    for (const u8 blend : {u8{4}, u8{5}, u8{6}}) {
+        INFO("blend " << static_cast<int>(blend));
+        Sc2CornEmitter e = made.Emitter();
+        e.sheet.blend = blend;
+        e.sheet.gain = 1.5f;
+        e.texturePath = "dark.dds";
+        CHECK(Sc2CornRefusal(e).find("multiplies the scene") != std::string::npos);
+        e.generatedFolder = "fx";
+        CHECK(Sc2CornRefusal(e).empty());
+        const Sc2CornBundleText text = WriteSc2CornBundle(e);
+        const std::string map = blend == 5 ? "fx/sc2_multiply_x2.dds" : "fx/sc2_multiply.dds";
+        for (const auto& [file, body] : text.files)
+            if (file == "renderers.cfx")
+                CHECK(body.find("AlphaRemap.AlphaMap = \"" + map + "\";") != std::string::npos);
+        auto effect = Build(e, "multiply");
+        effect->Run(50, 1.0f / 60.0f);
+        RequireClean(*effect);
+        const auto colour = effect->Field(kPart, "Color");
+        const std::vector<f32> life = effect->LifeRatios(kPart);
+        REQUIRE(!colour.empty());
+        REQUIRE(life.size() == colour.size());
+        const f32 leaves = 1.5f * (0.3f * kPaint[0] + 0.59f * kPaint[1] + 0.11f * kPaint[2]);
+        for (std::size_t i = 0; i < colour.size(); ++i) {
+            CHECK((colour[i][0] == 0.0f && colour[i][1] == 0.0f && colour[i][2] == 0.0f));
+            const f32 alpha = life[i] < 0.5f ? 1.0f : 2.0f * (1.0f - life[i]);
+            CHECK_THAT(colour[i][3], WithinAbs(leaves * (blend == 6 ? alpha : 1.0f), 0.02));
+        }
+    }
+}
+
+// A composite's sections are renderers of the one particle, each over the last
+// in its own sheet, its own gain and at its own weight.
+TEST_CASE("SC2 CORN: a composite's sections are drawn in turn", "[corn][sc2corn]") {
+    using Catch::Matchers::WithinAbs;
+    const Made made;
+    Sc2CornEmitter e = made.Emitter();
+    e.texturePath = "first.dds";
+    e.drawOrder = 6;
+    Sc2CornLook& second = e.over.emplace_back();
+    second.sheet = e.sheet;
+    second.sheet.gain = 2.0f;
+    second.texturePath = "second.dds";
+    second.gains.fade = {Sc2CornMadeProperty(kSc2GainMade)};
+    second.gains.fadeScale = 0.5f;
+    e.lanes.reads[second.gains.fade[0]].value[0] = 0.5f;
+    second.add = e.sheet;
+    second.add->transparentType = {};
+    second.addTexturePath = "glow.dds";
+    Sc2CornLook& third = e.over.emplace_back();
+    third.sheet = e.sheet;
+    third.sheet.vertexColour = false;
+    third.sheet.vertexAlpha = false;
+    third.sheet.columns = 2;
+    third.sheet.variants = 2;
+    third.texturePath = "third.dds";
+    auto effect = Build(e, "composite");
+    effect->Run(50, 1.0f / 60.0f);
+    RequireClean(*effect);
+    const auto renderers = effect->Renderers(kPart);
+    REQUIRE(renderers.size() == 4);
+    const std::pair<const char*, i32> want[4] = {
+        {"first.dds", 6}, {"second.dds", 8}, {"glow.dds", 9}, {"third.dds", 10}};
+    for (std::size_t r = 0; r < 4; ++r) {
+        CHECK(renderers[r].diffuse == want[r].first);
+        CHECK(renderers[r].drawOrder == want[r].second);
+    }
+    const auto a = effect->Field(kPart, "Color");
+    const auto b = effect->Field(kPart, "w_color0l1");
+    const auto c = effect->Field(kPart, "w_color0l2");
+    const auto cell = effect->Field(kPart, "w_celll2");
+    REQUIRE(!a.empty());
+    REQUIRE(b.size() == a.size());
+    REQUIRE(c.size() == a.size());
+    REQUIRE(cell.size() == a.size());
+    const auto once = Shown(kPaint);
+    const auto twice = Shown({2.0f * kPaint[0], 2.0f * kPaint[1], 2.0f * kPaint[2]});
+    const auto white = Shown({1.0f, 1.0f, 1.0f});
+    std::set<f32> cells;
+    for (std::size_t i = 0; i < a.size(); ++i) {
+        for (std::size_t k = 0; k < 3; ++k) {
+            CHECK_THAT(a[i][k], WithinAbs(once[k], kShown));
+            CHECK_THAT(b[i][k], WithinAbs(twice[k], kShown));
+            CHECK_THAT(c[i][k], WithinAbs(white[k], kShown));
+        }
+        CHECK_THAT(b[i][3], WithinAbs(0.25f * a[i][3], 1e-5));
+        CHECK(c[i][3] == 1.0f);
+        cells.insert(cell[i][0]);
+    }
+    CHECK(cells == std::set<f32>{0.0f, 1.0f});
+}
+
+// What bends the scene is a renderer with a distortion map and no colour, whose
+// colour is how far; a shape stands as the screen does, whatever its quad.
+TEST_CASE("SC2 CORN: a distortion's renderer", "[corn][sc2corn][distortion]") {
+    using Catch::Matchers::WithinAbs;
+    using Type = psc2::InstanceType;
+    for (const Type type : {Type::Billboard, Type::TerrainOriented, Type::FaceWorldDir, Type::Tail})
+        for (const bool upright : {false, true}) {
+            INFO("type " << static_cast<u32>(type) << " upright " << upright);
+            Made made;
+            made.config.instanceType = static_cast<u8>(type);
+            made.config.instanceAngle = {0.0f, 1.0f, 1.0f};
+            made.config.tailLength = 1.0f;
+            made.Set(P::RotationAnimation, {0.75f, 0.75f, 0.75f});
+            Sc2CornEmitter e = made.Emitter();
+            e.sheet.vertexColour = false;
+            e.sheet.vertexAlpha = false;
+            e.sheet.distorts = true;
+            e.sheet.upright = upright;
+            e.sheet.alphaInColour = true;
+            e.sheet.gain = 1.25f;
+            e.texturePath = "bend.dds";
+            e.gains.fade = {Sc2CornMadeProperty(kSc2GainMade)};
+            e.lanes.reads[e.gains.fade[0]].value[0] = 0.5f;
+            auto effect = Build(e, "bends");
+            const Vector3f eye{3.0f, -8.0f, 5.0f};
+            effect->LookAt({eye.x, eye.y, eye.z}, {0.0f, 0.0f, 0.0f});
+            effect->Run(50, 1.0f / 60.0f);
+            RequireClean(*effect);
+            const auto renderers = effect->Renderers(kPart);
+            REQUIRE(renderers.size() == 1);
+            CHECK(renderers[0].diffuse.empty());
+            CHECK(renderers[0].distortion == "bend.dds");
+            const auto colour = effect->Field(kPart, "Color");
+            REQUIRE(!colour.empty());
+            for (const auto& c : colour) {
+                CHECK_THAT(c[0], WithinAbs(0.625, 1e-5));
+                CHECK_THAT(c[1], WithinAbs(0.625, 1e-5));
+                CHECK(c[3] == 1.0f);
+            }
+            if (type == Type::Billboard) {
+                for (const auto& turn : effect->Field(kPart, "Rotation"))
+                    CHECK_THAT(turn[0], WithinAbs(upright ? 0.0 : 0.75, 1e-3));
+                continue;
+            }
+            if (type == Type::Tail || !upright)
+                continue;
+            // The way up the screen, off the camera itself, in the quad's plane.
+            const Vector3f back = eye.normalized();
+            const Vector3f up = (Vector3f{0.0f, 0.0f, 1.0f} - back * back.z).normalized();
+            const auto along = effect->Field(kPart, "w_ax0");
+            const auto normal = effect->Field(kPart, "w_ax1");
+            REQUIRE(!along.empty());
+            REQUIRE(normal.size() == along.size());
+            for (std::size_t i = 0; i < along.size(); ++i) {
+                const Vector3f n{normal[i][0], normal[i][1], normal[i][2]};
+                const Vector3f want = (up - n * up.dot(n)).normalized();
+                for (int k = 0; k < 3; ++k)
+                    CHECK_THAT(along[i][k], WithinAbs((&want.x)[k], 2e-3));
+            }
+        }
+}
+
+// A moving texture's cell is the phase its curve stands at, less the laps
+// behind it, in the particle's own variant.
+TEST_CASE("SC2 CORN: a moving texture's cell", "[corn][sc2corn]") {
+    using Catch::Matchers::WithinAbs;
+    const Made made;
+    for (const f32 at : {30.25f, -5.5f}) {
+        Sc2CornEmitter e = made.Emitter();
+        e.texturePath = "sheet.dds";
+        e.sheet.variants = 2;
+        e.sheet.phases = 25;
+        e.sheet.lap = 24;
+        e.sheet.columns = 8;
+        e.sheet.rows = 7;
+        e.gains.phase = {Sc2CornMadeProperty(kSc2GainMade)};
+        e.lanes.reads[e.gains.phase[0]].value[0] = at;
+        auto effect = Build(e, "moving");
+        effect->Run(50, 1.0f / 60.0f);
+        RequireClean(*effect);
+        const auto cell = effect->Field(kPart, "w_cell");
+        REQUIRE(!cell.empty());
+        const f32 phase = at > 0.0f ? 6.25f : 18.5f;
+        std::set<bool> variants;
+        for (const auto& c : cell) {
+            const bool second = c[0] >= 25.0f;
+            variants.insert(second);
+            CHECK_THAT(c[0], WithinAbs(phase + (second ? 25.0f : 0.0f), 1e-3));
+        }
+        CHECK(variants.size() == 2);
+    }
+}
+
 TEST_CASE("SC2 ribbon: a trail is one strip, its head at the emitter", "[corn][sc2corn][ribbon]") {
     const MadeRibbon made;
     auto effect = BuildRibbon(made.Ribbon(), "trail");
@@ -1909,6 +2276,163 @@ TEST_CASE("SC2 ribbon: a still length-mode trail hangs its length", "[corn][sc2c
     }
 }
 
+// A length-mode trail beside the viewer's own: as many segments live between
+// the head and the cut, and each reads its texture and its keys as far along.
+// A node sees neither its neighbours nor the cut, so both are its estimates.
+TEST_CASE("SC2 ribbon: a length-mode trail is as long as StarCraft II's", "[corn][sc2corn][ribbon]") {
+    struct Way {
+        const char* name;
+        f32 swing;  ///< Degrees of its yaw wave, three a second.
+        f32 speed;  ///< Its launch.
+        f32 back;   ///< The emitter's, against the launch,
+        f32 across; ///< and across it,
+        f32 stops;  ///< until then.
+        bool legacy;
+    };
+    constexpr Way kWays[] = {
+        {"straight", 0.0f, 2.0f, 0.0f, 0.0f, 9.0f, false},     {"swinging", 22.0f, 3.0f, 0.0f, 0.0f, 9.0f, false},
+        {"swinging, stepped", 22.0f, 3.0f, 0.0f, 0.0f, 9.0f, true}, {"swinging far", 45.0f, 3.0f, 0.0f, 0.0f, 9.0f, false},
+        {"moving", 0.0f, 0.0f, 3.0f, 0.0f, 9.0f, false},       {"moving and swinging", 22.0f, 2.0f, 3.0f, 0.0f, 9.0f, false},
+        {"moving across", 22.0f, 2.0f, 0.0f, 2.0f, 9.0f, false}, {"stopping", 0.0f, 0.0f, 3.0f, 0.0f, 2.5f, false},
+    };
+    constexpr f32 kDt = 1.0f / 60.0f;
+    // How many live here for each there, and how far off V is on average.
+    const auto beside = [&](const Way& w, const Broken& broken) {
+        MadeRibbon made;
+        made.config.cullMethod = 1;
+        made.config.divisions = 45.0f;
+        made.config.waveTypes[rib::WaveChannel::Yaw] = w.swing != 0.0f ? 1 : 0;
+        if (w.legacy)
+            made.config.flags = static_cast<u32>(::whiteout::m3::RibbonFlag::ForceCPUSim);
+        made.lanes.reads.erase(RSub(RR::Lifetime));
+        made.Set(RR::MaxLength, {1.5f});
+        made.Set(RR::InitialSpeed, {w.speed});
+        made.Set(RR::YawAmplitude, {w.swing});
+        made.Set(RR::YawFrequency, {18.85f});
+        const Sc2RibbonCorn ribbon = made.Ribbon();
+        rib::RibbonEmitter theirs(*ribbon.desc);
+        auto ours = BuildRibbon(ribbon, "beside", broken);
+        f32 mine = 0.0f, want = 0.0f, off = 0.0f, seen = 0.0f;
+        for (u32 f = 1; f <= 210; ++f) {
+            const f32 t = std::min(static_cast<f32>(f) * kDt, w.stops);
+            const Vector3f at{-w.back * t, w.across * t, 0.0f};
+            rib::RibbonState state;
+            state.transform.data[3][0] = at.x;
+            state.transform.data[3][1] = at.y;
+            state.sc2.speed = w.speed;
+            state.sc2.yawDeg = 90.0f;
+            state.sc2.maxLength = 1.5f;
+            state.sc2.waveAmp[rib::WaveChannel::Yaw] = w.swing;
+            state.sc2.waveFreq[rib::WaveChannel::Yaw] = 18.85f;
+            theirs.SetState(state);
+            theirs.Update(kDt);
+            ours->SetEmitterPosition(at.x, at.y, at.z);
+            ours->Tick(kDt);
+            if (f < 90 || f % 5 != 0)
+                continue;
+            std::vector<rib::Sc2Node> nodes; // oldest first
+            theirs.Sc2Nodes(nodes);
+            REQUIRE(nodes.size() >= 3);
+            const f32 now = theirs.Sc2State()->headU;
+            const auto age = ours->Field(kNode, "w_qage");
+            const auto along = ours->Field(kNode, "w_u0");
+            REQUIRE(along.size() == age.size());
+            // One that stopped piles its segments up at the head there.
+            const f32 since = std::max(static_cast<f32>(f) * kDt - w.stops, 0.0f);
+            for (const rib::Sc2Node& n : nodes)
+                want += now - n.birthU >= since ? 1.0f : 0.0f;
+            for (std::size_t i = 0; i < age.size(); ++i) {
+                mine += 1.0f;
+                std::size_t k = nodes.size() - 1;
+                while (k > 0 && now - nodes[k].birthU < age[i][0])
+                    --k;
+                if (k + 1 >= nodes.size() || now - nodes[k].birthU < age[i][0])
+                    continue;
+                const f32 a = now - nodes[k + 1].birthU, b = now - nodes[k].birthU;
+                const f32 v = nodes[k + 1].v + (nodes[k].v - nodes[k + 1].v) * (age[i][0] - a) / std::max(b - a, 1e-5f);
+                off += std::abs(along[i][0] - v);
+                seen += 1.0f;
+            }
+        }
+        RequireRibbonClean(*ours);
+        return std::pair{mine / want, off / std::max(seen, 1.0f)};
+    };
+    for (const Way& w : kWays) {
+        const auto [many, far] = beside(w, {});
+        INFO(w.name << ": " << many << " times the segments, V off by " << far);
+        CHECK(many > 0.88f);
+        CHECK(many < 1.15f);
+        CHECK(far < 0.07f);
+    }
+    // By its own travel alone, a swinging trail runs on past the cut.
+    CHECK(beside(kWays[1], {"sc2.rib_chord(w_rstep, w_bs", "sc2.rib_chord(w_rstep, 0.0 * w_bs"}).first > 1.25f);
+    // By the arc, what a stopped trail draws never comes to its end's look.
+    CHECK(beside(kWays[7], {"min(w_age / max(w_ca, 0.0001), 1.0)", "min(w_arc / w_ml, 1.0)"}).second > 0.12f);
+}
+
+// In the world a trail falls and wobbles by the world's units: its bone's scale
+// is in its launch and its width, and in neither of those.
+TEST_CASE("SC2 ribbon: a scaled bone does not scale the fall", "[corn][sc2corn][ribbon]") {
+    using Catch::Matchers::WithinAbs;
+    constexpr f32 kDt = 1.0f / 60.0f;
+    for (const bool legacy : {false, true}) {
+        MadeRibbon made;
+        made.config.gravity3 = {0.0f, 0.0f, -4.0f};
+        made.Set(RR::InitialSpeed, {0.0f});
+        if (legacy) {
+            made.config.flags = static_cast<u32>(::whiteout::m3::RibbonFlag::ForceCPUSim);
+            made.config.noiseAmplitude = 0.25f;
+            made.config.noiseFrequency = 3.0f;
+            made.config.noiseCoherence = 0.5f;
+            made.config.noiseEdge = 0.2f;
+        }
+        const Sc2RibbonCorn ribbon = made.Ribbon();
+        REQUIRE(rib::IntegratesOnCpu(ribbon.desc->sc2.simTechnique) == legacy);
+        const auto run = [&](f32 scale) {
+            auto effect = BuildRibbon(ribbon, "scaled");
+            effect->SetAttribute("Game.Scale", {scale, 0.0f, 0.0f, 0.0f});
+            for (u32 f = 1; f <= 40; ++f) {
+                effect->SetEmitterPosition(0.05f * static_cast<f32>(f), 0.0f, 0.0f);
+                effect->Tick(kDt);
+            }
+            RequireRibbonClean(*effect);
+            return effect;
+        };
+        const auto one = run(1.0f), two = run(2.0f);
+        const auto a = one->Field(kNode, "Position"), b = two->Field(kNode, "Position");
+        const auto wide = one->Field(kNode, "w_half"), wider = two->Field(kNode, "w_half");
+        REQUIRE(a.size() == b.size());
+        REQUIRE(a.size() > 8);
+        f32 lowest = 0.0f;
+        for (std::size_t i = 0; i < a.size(); ++i) {
+            INFO((legacy ? "stepped " : "closed form ") << i);
+            for (int c = 0; c < 3; ++c)
+                CHECK_THAT(b[i][c], WithinAbs(a[i][c], 1e-4));
+            CHECK_THAT(wider[i][0], WithinAbs(2.0f * wide[i][0], 1e-4));
+            lowest = std::min(lowest, a[i][2]);
+        }
+        CHECK(lowest < -0.4f);
+
+        rib::RibbonEmitter theirs(*ribbon.desc);
+        for (u32 f = 1; f <= 40; ++f) {
+            rib::RibbonState state;
+            for (int r = 0; r < 3; ++r)
+                state.transform.data[r][r] = 2.0f;
+            state.transform.data[3][0] = 0.05f * static_cast<f32>(f);
+            state.sc2.lifetime = 1.0f;
+            theirs.SetState(state);
+            theirs.Update(kDt);
+        }
+        std::vector<rib::Sc2Node> nodes;
+        theirs.Sc2Nodes(nodes);
+        f32 low = 0.0f;
+        for (const rib::Sc2Node& n : nodes)
+            low = std::min(low, n.pos.z);
+        INFO("ours falls to " << lowest << ", StarCraft II's to " << low);
+        CHECK_THAT(lowest, WithinAbs(low, 0.15f));
+    }
+}
+
 TEST_CASE("SC2 ribbon: a spline's samples sit on its Bezier", "[corn][sc2corn][ribbon]") {
     MadeRibbon made;
     made.MakeSpline();
@@ -1961,6 +2485,28 @@ TEST_CASE("SC2 ribbon: its team sheet is drawn in the player's colour", "[corn][
             CHECK_THAT(team[i][k], WithinAbs(want[k], 4.0 * kShown));
         CHECK_THAT(team[i][3], WithinAbs(colour[i][3], 1e-6));
     }
+}
+
+// The game takes a strip's atlas cell from its `TextureID` and lays the strip's
+// own U over the cell's width, which is the sheet's.
+TEST_CASE("SC2 ribbon: a flip-book's frame", "[corn][sc2corn][ribbon]") {
+    using Catch::Matchers::WithinAbs;
+    const MadeRibbon made;
+    Sc2RibbonCorn ribbon = made.Ribbon();
+    ribbon.texturePath = "sheet.dds";
+    ribbon.sheet.look.rows = ribbon.sheet.look.phases = 4;
+    ribbon.gains.phase = {Sc2CornMadeProperty(kSc2GainMade)};
+    ribbon.lanes.reads[ribbon.gains.phase[0]].value[0] = 2.0f;
+    auto effect = BuildRibbon(ribbon, "book");
+    effect->Run(30, 1.0f / 60.0f);
+    RequireRibbonClean(*effect);
+    const auto inputs = effect->Inputs(kNode);
+    CHECK(std::any_of(inputs.begin(), inputs.end(),
+                      [](const Effect::Input& in) { return in.additional == "TextureID"; }));
+    const auto cell = effect->Field(kNode, "w_cell");
+    REQUIRE(!cell.empty());
+    for (const auto& c : cell)
+        CHECK_THAT(c[0], WithinAbs(2.0, 1e-4));
 }
 
 // A tube is drawn from every side (`DrawRibbon` culls nothing): a see-through
@@ -2024,7 +2570,7 @@ TEST_CASE("SC2 ribbon: a far wall draws first, and a lit strip is lit", "[corn][
     ribbon.sheet.look.lit = true;
     ribbon.generatedFolder = "fx";
     ribbon.texturePath = "near.dds";
-    ribbon.drawOrder = kSc2RibbonFarOrders;
+    ribbon.drawOrder = kSc2RibbonLookOrders;
     Sc2RibbonWall& far = ribbon.far.emplace();
     far.sheet = ribbon.sheet;
     far.sheet.look.gain = 2.0f;
@@ -2038,8 +2584,9 @@ TEST_CASE("SC2 ribbon: a far wall draws first, and a lit strip is lit", "[corn][
             const std::size_t farAt = body.find("renderer w_r4");
             REQUIRE(nearAt != std::string::npos);
             REQUIRE(farAt != std::string::npos);
-            CHECK(body.find("DrawOrder = 2;", nearAt) < farAt);
-            CHECK(body.find("DrawOrder", farAt) == std::string::npos);
+            REQUIRE(farAt < nearAt);
+            CHECK(body.find("DrawOrder", farAt) > nearAt);
+            CHECK(body.find("DrawOrder = 2;", nearAt) != std::string::npos);
         }
     }
     auto effect = BuildRibbon(ribbon, "far");
@@ -2063,6 +2610,147 @@ TEST_CASE("SC2 ribbon: a far wall draws first, and a lit strip is lit", "[corn][
     }
 }
 
+// A composite's strips: every far wall behind every near one, each section over
+// the last, scrolled by its own lane.
+TEST_CASE("SC2 ribbon: a composite's sections are strips in turn", "[corn][sc2corn][ribbon]") {
+    using Catch::Matchers::WithinAbs;
+    const MadeRibbon made;
+    Sc2RibbonCorn ribbon = made.Ribbon();
+    ribbon.generatedFolder = "fx";
+    ribbon.texturePath = "first.dds";
+    ribbon.sheet.scroll = 1;
+    ribbon.lanes.reads[Sc2CornMadeProperty(Sc2RibbonScrollMade(0, 1))].value[0] = 0.25f;
+    Sc2RibbonLook& second = ribbon.over.emplace_back();
+    second.sheet = ribbon.sheet;
+    second.sheet.look.blend = 4;
+    second.texturePath = "second.dds";
+    ribbon.lanes.reads[Sc2CornMadeProperty(Sc2RibbonScrollMade(1, 1))].value[0] = 0.75f;
+    Sc2RibbonWall& far = second.far.emplace();
+    far.sheet = second.sheet;
+    far.texturePath = "far.dds";
+    ribbon.drawOrder = 2 * kSc2RibbonLookOrders;
+    CHECK(Sc2RibbonRefusal(ribbon).empty());
+    auto effect = BuildRibbon(ribbon, "composite_strip");
+    effect->Run(30, 1.0f / 60.0f);
+    RequireRibbonClean(*effect);
+    const auto renderers = effect->Renderers(kNode);
+    REQUIRE(renderers.size() == 3);
+    const std::pair<const char*, i32> want[3] = {{"far.dds", 2}, {"first.dds", 4}, {"second.dds", 6}};
+    for (std::size_t r = 0; r < 3; ++r) {
+        CHECK(renderers[r].ribbon);
+        CHECK(renderers[r].diffuse == want[r].first);
+        CHECK(renderers[r].drawOrder == want[r].second);
+    }
+    const auto u0 = effect->Field(kNode, "w_u0");
+    const auto u1 = effect->Field(kNode, "w_u0l1");
+    const auto dark = effect->Field(kNode, "w_color0l1");
+    REQUIRE(!u0.empty());
+    REQUIRE(u1.size() == u0.size());
+    REQUIRE(dark.size() == u0.size());
+    for (std::size_t i = 0; i < u0.size(); ++i) {
+        CHECK_THAT(u0[i][0] - u1[i][0], WithinAbs(0.5, 1e-5));
+        CHECK(dark[i][0] == 0.0f);
+        // The made strip's own colour, white.
+        CHECK_THAT(dark[i][3], WithinAbs(1.0, 1e-3));
+    }
+    ribbon.generatedFolder.clear();
+    CHECK(Sc2RibbonRefusal(ribbon).find("multiplies the scene") != std::string::npos);
+}
+
+// A strip and what is added over it, each slid by its own lane over its own
+// period; one that holds takes neither.
+TEST_CASE("SC2 ribbon: two sheets slide at two rates", "[corn][sc2corn][ribbon]") {
+    using Catch::Matchers::WithinAbs;
+    const MadeRibbon made;
+    Sc2RibbonCorn ribbon = made.Ribbon();
+    ribbon.add = ribbon.sheet;
+    ribbon.add->look.transparentType.clear();
+    ribbon.add->period = 0.5f;
+    ribbon.lanes.reads[Sc2CornMadeProperty(Sc2RibbonScrollMade(0, 2))].value[0] = 0.25f;
+    ribbon.lanes.reads[Sc2CornMadeProperty(Sc2RibbonScrollMade(0, 5))].value[0] = 0.75f;
+    for (const auto& [base, over] : {std::pair<u32, u32>{2, 5}, {5, 2}, {0, 5}, {2, 0}}) {
+        INFO("rates " << base << " and " << over);
+        ribbon.sheet.scroll = base;
+        ribbon.add->scroll = over;
+        auto effect = BuildRibbon(ribbon, "two_rates");
+        effect->Run(30, 1.0f / 60.0f);
+        RequireRibbonClean(*effect);
+        const auto u0 = effect->Field(kNode, "w_u0");
+        const auto u1 = effect->Field(kNode, "w_u1");
+        REQUIRE(!u0.empty());
+        REQUIRE(u1.size() == u0.size());
+        const auto slid = [](u32 rate) { return rate == 2 ? 0.25 : rate == 5 ? 0.75 : 0.0; };
+        for (std::size_t i = 0; i < u0.size(); ++i)
+            CHECK_THAT(u0[i][0] + slid(base) - (u1[i][0] * 0.5 + slid(over)), WithinAbs(0.0, 1e-4));
+    }
+}
+
+// A mask that slides by itself is read by each point of the strip where its slide
+// has it, whatever its sheet does.
+TEST_CASE("SC2 ribbon: a mask slides over the strip", "[corn][sc2corn][ribbon]") {
+    using Catch::Matchers::WithinAbs;
+    const MadeRibbon made;
+    for (const bool repeat : {false, true}) {
+        Sc2RibbonCorn ribbon = made.Ribbon();
+        ribbon.sheet.look.vertexAlpha = false;
+        ribbon.sheet.scroll = 2;
+        Sc2RibbonWipe wipe;
+        wipe.rate = 3;
+        wipe.from = 0.25f;
+        wipe.span = 0.5f;
+        wipe.repeat = repeat;
+        wipe.keys = {0.0f, 0.2f, 0.9f, 0.4f};
+        ribbon.sheet.wipes = {wipe};
+        for (const auto& [rate, at] : {std::pair<u32, f32>{2, 0.6f}, {3, -0.3f}}) {
+            Sc2CornRead read;
+            read.value[0] = at;
+            ribbon.lanes.reads[Sc2CornMadeProperty(Sc2RibbonScrollMade(0, rate))] = read;
+        }
+        auto effect = BuildRibbon(ribbon, repeat ? "wipe_repeats" : "wipe_ends");
+        effect->Run(40, 1.0f / 60.0f);
+        RequireRibbonClean(*effect);
+        const auto u = effect->Field(kNode, "w_u0");
+        const auto colour = effect->Field(kNode, "Color");
+        REQUIRE(u.size() > 8);
+        f32 lo = 1.0f;
+        f32 hi = 0.0f;
+        for (std::size_t i = 0; i < u.size(); ++i) {
+            const f32 along = u[i][0] + 0.6f; // the sheet's own slide taken back
+            INFO("along " << along);
+            CHECK_THAT(colour[i][3], WithinAbs(wipe.At(along + 0.3f), 0.01));
+            lo = std::min(lo, colour[i][3]);
+            hi = std::max(hi, colour[i][3]);
+        }
+        CHECK(hi - lo > 0.3f);
+    }
+}
+
+TEST_CASE("SC2 ribbon: a strip that bends the scene", "[corn][sc2corn][ribbon][distortion]") {
+    using Catch::Matchers::WithinAbs;
+    const MadeRibbon made;
+    Sc2RibbonCorn ribbon = made.Ribbon();
+    ribbon.sheet.look.vertexColour = false;
+    ribbon.sheet.look.vertexAlpha = false;
+    ribbon.sheet.look.distorts = true;
+    ribbon.sheet.look.alphaInColour = true;
+    ribbon.sheet.look.gain = 0.75f;
+    ribbon.texturePath = "bend.dds";
+    auto effect = BuildRibbon(ribbon, "bends");
+    effect->Run(30, 1.0f / 60.0f);
+    RequireRibbonClean(*effect);
+    const auto renderers = effect->Renderers(kNode);
+    REQUIRE(renderers.size() == 1);
+    CHECK(renderers[0].diffuse.empty());
+    CHECK(renderers[0].distortion == "bend.dds");
+    const auto colour = effect->Field(kNode, "Color");
+    REQUIRE(!colour.empty());
+    for (const auto& c : colour) {
+        CHECK_THAT(c[0], WithinAbs(0.75, 1e-5));
+        CHECK_THAT(c[1], WithinAbs(0.75, 1e-5));
+        CHECK(c[3] == 1.0f);
+    }
+}
+
 TEST_CASE("SC2 ribbon: its noise is StarCraft II's", "[corn][sc2corn][ribbon]") {
     MadeRibbon made;
     made.MakeSpline();
@@ -2083,8 +2771,7 @@ TEST_CASE("SC2 ribbon: its noise is StarCraft II's", "[corn][sc2corn][ribbon]") 
     for (std::size_t p = 0; p < position.size(); ++p) {
         const Vector3f at = Bezier(c, t[p][0]);
         const Vector3f n = rib::sc2::NoiseDisplacement(t[p][0], age[p][0], 0.25f, 3.0f, 0.5f, 0.2f, true);
-        // StarCraft II's world axes, turned into Warcraft III's.
-        const Vector3f want{at.x - n.y, at.y + n.x, at.z + n.z};
+        const Vector3f want = at + n;
         INFO("t " << t[p][0] << " age " << age[p][0]);
         CHECK_THAT(position[p][0], WithinAbs(want.x, 1e-3));
         CHECK_THAT(position[p][1], WithinAbs(want.y, 1e-3));
@@ -2092,6 +2779,135 @@ TEST_CASE("SC2 ribbon: its noise is StarCraft II's", "[corn][sc2corn][ribbon]") 
         largest = std::max(largest, std::fabs(n.x) + std::fabs(n.y) + std::fabs(n.z));
     }
     CHECK(largest > 0.01f);
+}
+
+// Thrall's lightning hangs between two bones that turn to the camera. Told in
+// its emitter's frame its far end swung with the camera, metres off.
+TEST_CASE("SC2 ribbon: a spline's ends turn to the camera where they stand", "[corn][sc2corn][ribbon]") {
+    using V = Vector3f;
+    const V eye{3.0f, -8.0f, 6.0f}, target{0.5f, 1.0f, 1.0f};
+    io::M3CameraFrame camera;
+    camera.forward = (target - eye).normalized();
+    camera.axisX = ::whiteout::cross(camera.forward, V{0, 0, 1}).normalized();
+    camera.up = ::whiteout::cross(camera.axisX, camera.forward);
+    // The model lies a quarter turn about, one along x.
+    const std::array<std::array<f32, 4>, 3> turned{{{0, -1, 0, 1}, {1, 0, 0, 0}, {0, 0, 1, 0}}};
+    const auto world = [](const V& v) { return V{1.0f - v.y, v.x, v.z}; };
+    const auto rows = [](const V& at) { return std::array<V, 4>{V{0, 0, 1}, V{0, 1, 0}, V{-1, 0, 0}, at}; };
+    const auto in = [](const V& v, const std::array<V, 4>& m) { return m[0] * v.x + m[1] * v.y + m[2] * v.z + m[3]; };
+
+    for (const bool noise : {false, true})
+        for (const int kind : {0, 1, 2}) { // both ends freely, the start about up, the far end alone
+            INFO("kind " << kind << " noise " << noise);
+            MadeRibbon made;
+            made.MakeSpline();
+            if (noise) {
+                made.config.noiseAmplitude = 0.25f;
+                made.config.noiseFrequency = 3.0f;
+                made.config.noiseCoherence = 0.5f;
+                made.config.noiseEdge = 0.2f;
+            }
+            Sc2RibbonCorn ribbon = made.Ribbon();
+            if (kind != 2) {
+                ribbon.start = Sc2RibbonEnd{rows({0.5f, 0.25f, 0.75f}), false,
+                                            Sc2RibbonHinge{{1.0f, 2.0f, 0.5f}, false, kind == 1}};
+            }
+            ribbon.end.rows = rows({0.25f, 0.0f, -0.5f});
+            if (kind != 1)
+                ribbon.end.hinge = Sc2RibbonHinge{{6.0f, 1.0f, 1.0f}, false, noise};
+            auto effect = BuildRibbon(ribbon, "turned");
+            effect->SetEmitter(turned);
+            effect->LookAt({eye.x, eye.y, eye.z}, {target.x, target.y, target.z});
+            effect->Run(10, 1.0f / 60.0f);
+            RequireRibbonClean(*effect);
+
+            // A point and a way of an end's frame in the world.
+            const auto place = [&](const Sc2RibbonEnd* end, const V& v, bool point) {
+                V local = end != nullptr ? in(v, end->rows) : v;
+                if (!point && end != nullptr)
+                    local = local - end->rows[3];
+                if (end == nullptr || !end->hinge)
+                    return point ? world(local) : world(local) - world({0, 0, 0});
+                Matrix44f basis = Matrix44f::identity();
+                REQUIRE(io::M3BillboardBasis(end->hinge->upright ? 2 : 6, false, camera, Matrix44f::identity(), basis));
+                V way{0, 0, 0};
+                const f32 by[3] = {local.x, local.y, local.z};
+                for (int r = 0; r < 3; ++r)
+                    way = way + V{basis.data[r][0], basis.data[r][1], basis.data[r][2]} * by[r];
+                return point ? world(end->hinge->at) + way : way;
+            };
+            const Sc2RibbonEnd* start = ribbon.start ? &*ribbon.start : nullptr;
+            // `MakeSpline`'s, the far two in the end's frame.
+            const V c[4] = {place(start, {0, 0, 0}, true), place(start, {0, 0, 1}, true),
+                            place(&ribbon.end, {1, 0, 1}, true), place(&ribbon.end, {2, 0, 0}, true)};
+            const auto position = effect->Field(kNode, "Position");
+            const auto t = effect->Field(kNode, "w_qt"), age = effect->Field(kNode, "w_qage");
+            REQUIRE(position.size() == 32);
+            for (std::size_t p = 0; p < position.size(); ++p) {
+                V want = Bezier(c, t[p][0]);
+                if (noise)
+                    want = want + place(start, rib::sc2::NoiseDisplacement(t[p][0], age[p][0], 0.25f, 3.0f, 0.5f, 0.2f, true), false);
+                INFO("t " << t[p][0]);
+                CHECK((V{position[p][0], position[p][1], position[p][2]} - want).length() < 2e-3f);
+            }
+        }
+}
+
+// StarCraft II wobbles a strip's points and not the neighbours it takes their
+// direction from: a noisy strip is as wide as the smooth one, square to it.
+TEST_CASE("SC2 ribbon: a noisy spline is square to its smooth curve", "[corn][sc2corn][ribbon]") {
+    const auto along = [](const Vector3f& a, const Vector3f& b) { return a.x * b.x + a.y * b.y + a.z * b.z; };
+    for (const auto type : {::whiteout::m3::RibbonType::Billboard, ::whiteout::m3::RibbonType::Cylinder}) {
+        MadeRibbon made;
+        made.MakeSpline();
+        made.config.ribbonType = static_cast<u8>(type);
+        made.config.noiseAmplitude = 0.25f;
+        made.config.noiseFrequency = 30.0f;
+        made.config.noiseCoherence = 0.5f;
+        made.config.noiseEdge = 0.2f;
+        const Sc2RibbonCorn ribbon = made.Ribbon();
+        // Turned about Z, its bone turns the wobble with it.
+        const std::array<std::array<f32, 4>, 3> turned{{{0, -1, 0, 0}, {1, 0, 0, 0}, {0, 0, 1, 0}}};
+        auto effect = BuildRibbon(ribbon, "square");
+        effect->SetEmitter(turned);
+        effect->LookAt({3.0f, -8.0f, 2.0f}, {0.0f, 0.0f, 1.0f});
+        effect->Run(30, 1.0f / 60.0f);
+        RequireRibbonClean(*effect);
+        REQUIRE(effect->Renderers(kNode).at(0).billboardingMode == 2);
+        const Vector3f look = Vector3f{-3.0f, 8.0f, -1.0f}.normalized();
+
+        rib::RibbonEmitter theirs(*ribbon.desc);
+        rib::RibbonState state;
+        state.transform = Matrix44f::identity();
+        state.transform.data[0][0] = state.transform.data[1][1] = 0.0f;
+        state.transform.data[0][1] = 1.0f;
+        state.transform.data[1][0] = -1.0f;
+        state.sc2.splineNodeTransform = state.transform;
+        theirs.SetState(state);
+        for (int f = 0; f < 30; ++f)
+            theirs.Update(1.0f / 60.0f);
+        rib::Sc2SplineCurve curve;
+        REQUIRE(theirs.SplineCurveSc2(curve));
+
+        const auto position = effect->Field(kNode, "Position"), axis = effect->Field(kNode, "w_axis");
+        const auto t = effect->Field(kNode, "w_qt");
+        REQUIRE(position.size() == curve.samples.size());
+        f32 kinks = 0.0f;
+        for (std::size_t p = 0; p < position.size(); ++p) {
+            const auto i = static_cast<std::size_t>(std::lround(t[p][0] * 31.0f));
+            INFO("sample " << i);
+            const Vector3f want = curve.samples[i] + curve.noise[i];
+            CHECK((Vector3f{position[p][0], position[p][1], position[p][2]} - want).length() < 0.03f);
+            const Vector3f side = Vector3f{axis[p][0], axis[p][1], axis[p][2]}.normalized();
+            const Vector3f square = ::whiteout::cross(curve.tangents[i], look).normalized();
+            CHECK(along(side, square) > 0.99f);
+            if (i > 0 && i < 31) {
+                const Vector3f kinked = (curve.samples[i + 1] + curve.noise[i + 1]) - (curve.samples[i - 1] + curve.noise[i - 1]);
+                kinks = std::max(kinks, std::fabs(along(kinked.normalized(), side)));
+            }
+        }
+        CHECK(kinks > 0.3f);
+    }
 }
 
 // A pre-rolled trail is laid out: each segment launched as the head writer
@@ -2248,6 +3064,74 @@ TEST_CASE("SC2 ribbon: a model's ribbons become PopcornFX strips", "[corn][sc2co
             CHECK(parent == ids.front().second);
     }
     CHECK(strips > 0);
+}
+
+// Thrall's lightning end to end: each strip of its export hangs where the viewer
+// has the ribbon's own bones, which turn to the camera. Skips without the install.
+TEST_CASE("SC2 ribbon: a beam between bones that turn to the camera hangs between them",
+          "[corn][sc2corn][ribbon][casc]") {
+    namespace mdx = whiteout::mdx;
+    StorageExport e;
+    if (const std::string skip = ExportFromStorage("storm_fx_thrall_base_beam.m3", e); !skip.empty())
+        SKIP(skip);
+    // A quarter turn about, as Warcraft III stands a model; from so far the
+    // bones that look at the camera look along the view.
+    const Vector3f eye{3000.0f, 2400.0f, 1200.0f};
+    ClipRef clip;
+    clip.sequence = 0;
+    PoseRequest pose = PoseRequest::OneClip(clip);
+    pose.globalTimeMs = 0;
+    pose.world = Matrix44f::rotation_z(1.5707963f);
+    pose.cameraPos = eye;
+    pose.view = Matrix44f::look_at_rh(eye, {0, 0, 0}, {0, 0, 1});
+    const FrameState native = e.model->Evaluate(pose);
+
+    const io::MdxModelAdapter adapter(e.out);
+    clip.timeMs = static_cast<i32>(e.out.sequences.front().intervalStart);
+    PoseRequest exported = PoseRequest::OneClip(clip);
+    exported.globalTimeMs = 0;
+    const FrameState wc3 = adapter.Evaluate(exported);
+    REQUIRE(wc3.cornStates.size() == e.out.cornEmitters.size());
+    u32 beams = 0;
+    for (std::size_t n = 0; n < e.out.cornEmitters.size(); ++n) {
+        const mdx::CornEmitter& corn = e.out.cornEmitters[n];
+        if (corn.node.name.rfind("ribbon_", 0) != 0)
+            continue;
+        const std::size_t k = static_cast<std::size_t>(std::atoi(corn.node.name.c_str() + 7));
+        REQUIRE(k < native.ribbonStates.size());
+        INFO(corn.node.name);
+        std::string file = corn.path;
+        std::replace(file.begin(), file.end(), '\\', '/');
+        std::string error;
+        auto effect = Effect::Load(e.dir / io::FsPathFromUtf8(file), error);
+        INFO(error);
+        REQUIRE(effect);
+        const Matrix44f& at = wc3.cornStates[n].transform;
+        std::array<std::array<f32, 4>, 3> frame;
+        for (int c = 0; c < 3; ++c)
+            for (int r = 0; r < 4; ++r)
+                frame[c][r] = at.data[r][c] * (r == 3 ? 0.01f : 1.0f);
+        effect->SetEmitter(frame);
+        effect->SetAttribute("Game.Scale", {1.0f, 0.0f, 0.0f, 0.0f});
+        effect->SetAttribute("Game.LifespanMultiplier", {wc3.cornStates[n].lifeSpanMul, 0.0f, 0.0f, 0.0f});
+        effect->LookAt({eye.x, eye.y, eye.z}, {0.0f, 0.0f, 0.0f});
+        effect->Run(3, 1.0f / 60.0f);
+        const auto position = effect->Field(kNode, "Position");
+        const auto t = effect->Field(kNode, "w_qt");
+        for (std::size_t p = 0; p < position.size(); ++p) {
+            if (t[p][0] != 0.0f && t[p][0] != 1.0f)
+                continue;
+            const auto& state = native.ribbonStates[k];
+            const Matrix44f& bone = t[p][0] == 0.0f ? state.transform : state.sc2.splineNodeTransform;
+            const Vector3f want{bone.data[3][0], bone.data[3][1], bone.data[3][2]};
+            const Vector3f got{position[p][0], position[p][1], position[p][2]};
+            INFO("end " << t[p][0] << ": " << got.x << " " << got.y << " " << got.z << " against " << want.x << " " << want.y
+                        << " " << want.z);
+            CHECK((got - want).length() < 0.05f);
+            ++beams;
+        }
+    }
+    CHECK(beams == 2);
 }
 
 // The hybrid nemesis, end to end: its tail blades glow at the rim from an

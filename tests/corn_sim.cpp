@@ -243,7 +243,8 @@ std::vector<Effect::Renderer> Effect::Renderers(std::size_t layer) const {
         return out;
     for (const cf::LayerRenderer& r : plan->layers[layer].renderers)
         out.push_back({r.billboardingMode, r.textureRotateTexture, r.hasEnableSize2D, r.cls == cf::RendererClass::Ribbon,
-                       r.isLit, std::string(r.diffuseTexturePath), r.drawOrder});
+                       r.isLit, std::string(r.diffuseTexturePath), r.drawOrder,
+                       r.isDistortion ? std::string(r.distortionMapPath) : std::string()});
     return out;
 }
 

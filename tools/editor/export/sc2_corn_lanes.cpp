@@ -155,7 +155,49 @@ struct Source {
     std::string dropped;
     std::function<std::vector<f32>(const wem::Clip&, f32)> at;
     std::function<void(const wem::Clip&, std::vector<f32>&)> times;
+    /// `Sc2CornMadeSource::slack`.
+    f32 slack = 0.0f;
 };
+
+/// Drops of @p keys, from @p first on, those the lines between the others pass
+/// within @p slack of.
+void Thin(std::vector<CfxCurveKey>& keys, std::size_t first, f32 slack) {
+    if (slack <= 0.0f || keys.size() < first + 3)
+        return;
+    std::vector<bool> kept(keys.size(), false);
+    kept[first] = kept.back() = true;
+    std::vector<std::pair<std::size_t, std::size_t>> spans{{first, keys.size() - 1}};
+    while (!spans.empty()) {
+        const auto [a, b] = spans.back();
+        spans.pop_back();
+        const f32 across = std::max(keys[b].time - keys[a].time, 1e-9f);
+        f32 worst = slack;
+        std::size_t at = a;
+        for (std::size_t k = a + 1; k < b; ++k) {
+            const f32 u = (keys[k].time - keys[a].time) / across;
+            for (std::size_t c = 0; c < keys[k].values.size(); ++c) {
+                const f32 off = std::abs(std::lerp(keys[a].values[c], keys[b].values[c], u) - keys[k].values[c]);
+                if (off > worst) {
+                    worst = off;
+                    at = k;
+                }
+            }
+        }
+        if (at == a)
+            continue;
+        kept[at] = true;
+        spans.emplace_back(a, at);
+        spans.emplace_back(at, b);
+    }
+    std::size_t out = first;
+    for (std::size_t k = first; k < keys.size(); ++k)
+        if (kept[k]) {
+            if (out != k)
+                keys[out] = std::move(keys[k]);
+            ++out;
+        }
+    keys.resize(out);
+}
 
 /// The model's clips of one timeline: a global loop alone, or every sequence.
 std::vector<u32> ClipsOf(const wem::Document& doc, u32 model, u32 timeline) {
@@ -783,6 +825,7 @@ private:
         s.optional = !made.held.empty();
         s.held = made.held;
         s.dropped = made.dropped;
+        s.slack = made.slack;
         Consider(s, read);
         plan_.reads[made.property] = read;
     }
@@ -1065,7 +1108,7 @@ private:
             }
             live = kept;
             plan_.notes.push_back(inputs_.forceClock
-                                      ? "its spline's end is baked over a clock lane, so its effect is this model's own"
+                                      ? "how the bone it is tied to moves is baked over a clock lane, so its effect is this model's own"
                                       : "its animated properties outnumber the lanes; they read through a clock "
                                         "lane, so its effect is this model's own");
             if (!Fits(live, singlesFree)) {
@@ -1212,8 +1255,10 @@ private:
             std::vector<f32> raw;
             s.times(clip, raw);
             raw.push_back(duration);
+            const std::size_t first = curve.keys.size();
             for (const f32 t : Unique(raw, duration))
                 curve.keys.push_back({base + std::clamp(t / duration, 0.0f, 1.0f), s.at(clip, t)});
+            Thin(curve.keys, first, s.slack);
         }
         for (std::size_t k = 1; k < curve.keys.size(); ++k)
             if (curve.keys[k].time <= curve.keys[k - 1].time)

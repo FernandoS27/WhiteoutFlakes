@@ -51,6 +51,11 @@ enum class CornGeneratedTexture : unsigned char {
     Sc2AlphaLut,
     Sc2AlphaTestLut = Sc2AlphaLut + 9,
     Sc2AlphaLutLast = Sc2AlphaTestLut + 8,
+    /// AlphaRemap's maps for a StarCraft II blend that multiplies the scene:
+    /// the coverage of black that leaves as much of it as `u`, or `2·u`, does
+    /// there, all rows alike.
+    Sc2MultiplyLut,
+    Sc2MultiplyLut2x,
 };
 
 /// A lit renderer's `Lit.NormalMap` and `Lit.SpecularMap`: Warcraft III's own

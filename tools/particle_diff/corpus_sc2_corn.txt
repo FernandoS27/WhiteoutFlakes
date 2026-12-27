@@ -45,3 +45,42 @@ mods/heroes.stormmod/base.stormassets/assets/effects/storm_fx_lili_summer20_wate
 mods/heroes.stormmod/base.stormassets/assets/effects/storm_fx_thrall_base_windfury_cast_ta/storm_fx_thrall_base_windfury_cast_ta.m3|dist=700|z=60|bg=0,0,0|frames=60
 mods/liberty.sc2mod/base.sc2assets/assets/effects/zerg/defiler_plague_sm/defiler_plague_sm.m3|dist=700|z=60|bg=0,0,0|frames=90
 mods/heroes.stormmod/base.stormassets/assets/effects/storm_fx_muradin_marauder_avatar/storm_fx_muradin_marauder_avatar.m3|dist=700|z=80|bg=0,0,0|frames=90
+
+# Textures that move over their particles: baked as phases.
+mods/liberty.sc2mod/base.sc2assets/assets/effects/protoss/mothership_taldarim_terminator_beam_impact/mothership_taldarim_terminator_beam_impact.m3|dist=600|z=60|bg=0,0,0|frames=90
+mods/heroes.stormmod/base.stormassets/assets/effects/storm_effect_talent_timewarp/storm_effect_talent_timewarp.m3|dist=600|z=60|bg=0,0,0|frames=90
+mods/heroes.stormmod/base.stormassets/assets/effects/storm_fx_fenix_guardian_warp_cast/storm_fx_fenix_guardian_warp_cast.m3|dist=600|z=60|bg=0,0,0|frames=90
+
+# The model itself as well as its effects, in motion: particles laid by fixed
+# directions, tubes, lightning, capes.
+mods/liberty.sc2mod/base.sc2assets/assets/buildings/terran/barracks_covertops_death/barracks_covertops_death.m3|dist=1500|z=120|bg=0,0,0|frames=120
+mods/liberty.sc2mod/base.sc2assets/assets/buildings/zerg/roachwarrendeath/roachwarrendeath.m3|dist=1200|z=80|bg=0,0,0|frames=120
+mods/liberty.sc2mod/base.sc2assets/assets/units/protoss/hologram_skin_hybrid_reaver/hologram_skin_hybrid_reaver.m3|dist=900|z=120|bg=0,0,0|frames=90
+mods/liberty.sc2mod/base.sc2assets/assets/units/protoss/hybrid_nemesis/hybrid_nemesis.m3|dist=800|z=120|bg=60,60,60|frames=90
+mods/liberty.sc2mod/base.sc2assets/assets/units/protoss/hightemplar/hightemplar.m3|dist=450|z=80|bg=60,60,60|frames=60
+mods/liberty.sc2mod/base.sc2assets/assets/units/protoss/zealot/zealot.m3|dist=400|z=80|bg=60,60,60|frames=60
+mods/heroes.stormmod/base.stormassets/assets/buildings/storm_building_arenabazaar_moonwell_red_shield/storm_building_arenabazaar_moonwell_red_shield.m3|dist=1200|z=80|bg=0,0,0|frames=90
+# Particles that are models: each its own .mdx beside the export.
+mods/heroes.stormmod/base.stormassets/assets/effects/storm_effect_kingscrest_dragonknight_savagecharge_impact/storm_effect_kingscrest_dragonknight_savagecharge_impact.m3|dist=900|z=80|bg=0,0,0|frames=90
+# Quads flat on the ground and by a fixed direction, seen from above.
+mods/liberty.sc2mod/base.sc2assets/assets/effects/zerg/ravager_artillery_marker_long/ravager_artillery_marker_long.m3|anim=Stand|dist=700|z=20|pitch=1.0|bg=0,0,0|frames=60
+mods/liberty.sc2mod/base.sc2assets/assets/effects/terran/xanthos_missile_target/xanthos_missile_target.m3|dist=700|z=20|pitch=1.0|bg=0,0,0|frames=60
+mods/liberty.sc2mod/base.sc2assets/assets/effects/terran/liberator_missile/liberator_missile.m3|dist=600|z=30|bg=0,0,0|frames=90
+mods/liberty.sc2mod/base.sc2assets/assets/doodads/protoss_base_corematrix/protoss_base_corematrix.m3|dist=1500|z=200|bg=0,0,0|frames=90
+mods/liberty.sc2mod/base.sc2assets/assets/effects/zerg/eyestalk/eyestalk.m3|dist=700|z=60|bg=60,60,60|frames=90
+# Bright ribbons: a beam uncovered by a sliding mask, one between two bones that
+# face the camera, two with noise, one whose tiling is keyed.
+mods/heroes.stormmod/base.stormassets/assets/effects/storm_effect_diablo_base_lordofterror_beam/storm_effect_diablo_base_lordofterror_beam.m3|dist=600|z=60|bg=0,0,0|frames=60
+mods/heroes.stormmod/base.stormassets/assets/effects/storm_fx_thrall_base_beam/storm_fx_thrall_base_beam.m3|dist=600|z=60|bg=0,0,0|frames=60
+mods/heroes.stormmod/base.stormassets/assets/effects/storm_fx_witchdoctor_madaxe18_ravenoussouls_beam/storm_fx_witchdoctor_madaxe18_ravenoussouls_beam.m3|dist=600|z=60|bg=0,0,0|frames=60
+mods/liberty.sc2mod/base.sc2assets/assets/effects/protoss/alarak_coop_sacrifice_missile/alarak_coop_sacrifice_missile.m3|dist=600|z=60|bg=0,0,0|frames=60
+mods/liberty.sc2mod/base.sc2assets/assets/effects/zerg/kerrigan_celestial_beam/kerrigan_celestial_beam.m3|dist=600|z=60|bg=0,0,0|frames=60
+# Reflections, and fresnels over a normal map.
+mods/heroes.stormmod/base.stormassets/assets/effects/storm_fx_valeera_base_vanish_in/storm_fx_valeera_base_vanish_in.m3|dist=600|z=60|bg=60,60,60|frames=90
+mods/heroes.stormmod/base.stormassets/assets/effects/storm_fx_chromie_base_hearth_ta_cast/storm_fx_chromie_base_hearth_ta_cast.m3|dist=600|z=60|bg=60,60,60|frames=90
+mods/heroes.stormmod/base.stormassets/assets/effects/storm_fx_dva_base_selfdestruct_blast/storm_fx_dva_base_selfdestruct_blast.m3|dist=600|z=60|bg=60,60,60|frames=90
+# Born on a mesh whose bone grows.
+mods/heroes.stormmod/base.stormassets/assets/effects/storm_fx_jaina_base_ringoffrost_impact/storm_fx_jaina_base_ringoffrost_impact.m3|dist=600|z=60|bg=60,60,60|frames=60
+mods/heroes.stormmod/base.stormassets/assets/effects/storm_fx_gazlowe_bigtop_dethlazor_freezeray/storm_fx_gazlowe_bigtop_dethlazor_freezeray.m3|dist=600|z=60|bg=60,60,60|frames=60
+# What bends the scene has no line here: the gate hides the grid and the ground,
+# and there is nothing behind it to bend.

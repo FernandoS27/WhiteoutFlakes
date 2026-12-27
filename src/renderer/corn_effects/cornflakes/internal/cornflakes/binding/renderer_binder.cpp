@@ -141,6 +141,11 @@ const std::unordered_map<std::string_view, SubPropHandler>& subPropHandlers() {
                  s.out.litSpecularMapPath = stableCopy(path, a);
              }
          }},
+        {"Distortion.DistortionMap", [](RendererBuildState& s, const AssetObject& p, IArena& a) {
+             if (auto path = fieldString(p, "PropertyValueStr"); !path.empty()) {
+                 s.out.distortionMapPath = stableCopy(path, a);
+             }
+         }},
         {"Mesh", [](RendererBuildState& s, const AssetObject& p, IArena& a) {
              if (auto path = fieldString(p, "PropertyValueStr"); !path.empty()) {
                  s.out.meshPath = stableCopy(path, a);

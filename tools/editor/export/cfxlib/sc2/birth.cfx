@@ -124,6 +124,11 @@ namespace sc2 {
         p_c + p_e1 * w_a.xxx + p_e2 * w_b.xxx
     }
 
+    /// @p p_v along the axes of a bone.
+    fn along(p_v: f32x3, p_x: f32x3, p_y: f32x3, p_z: f32x3) -> f32x3 {
+        p_x * p_v.xxx + p_y * p_v.yyy + p_z * p_v.zzz
+    }
+
     /// The winding's normal, +Z for a triangle with no area.
     fn face_normal(p_e1: f32x3, p_e2: f32x3) -> f32x3 {
         let w_n : f32x3 = cross(p_e1, p_e2);

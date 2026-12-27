@@ -685,11 +685,14 @@ void RibbonEmitter::SampleAttributesSc2(const std::vector<RibbonElement>& elemen
 
         // Noise displacement (RE 4.3): a per-node positional wobble, present
         // only for legacy ribbons that authored noise (which is what demoted
-        // them to legacy). n.pos is in render space, so the amplitude takes the
-        // model->renderer factor; muted toward the head only.
+        // them to legacy), in the space its points are kept in: a local strip's
+        // turns and scales with the emitter's matrix. Muted toward the head only.
         if (legacy && s.HasNoise()) {
-            n.noise = sc2::NoiseDisplacement(n.fAge, sc2_->headU, s.noiseAmplitude * state_.unitScale,
+            const bool world = s.IsWorldSpace();
+            n.noise = sc2::NoiseDisplacement(n.fAge, sc2_->headU, s.noiseAmplitude * (world ? widthUnits : 1.0f),
                                              s.noiseFrequency, s.noiseCoherence, s.noiseEdge, /*spline=*/false);
+            if (!world)
+                n.noise = whiteout::transform_normal(n.noise, state_.transform);
             n.pos = vs::Add(n.pos, n.noise);
         }
     }
@@ -935,6 +938,9 @@ bool RibbonEmitter::SplineCurveSc2(Sc2SplineCurve& out) const {
     out.halfWidths.resize(kSplineSamples);
     out.twists.resize(kSplineSamples);
     out.colours.resize(kSplineSamples);
+    // The shader widens and wobbles a spline in its emitter's space and places
+    // it by the emitter's matrix (`Ribbon.fx:590`), its bone's scale with it.
+    const f32 units = MaxRowLength(state_.transform);
     for (i32 i = 0; i < kSplineSamples; ++i) {
         const usize u = static_cast<usize>(i);
         const f32 t = static_cast<f32>(i) / (kSplineSamples - 1.0f);
@@ -945,8 +951,10 @@ bool RibbonEmitter::SplineCurveSc2(Sc2SplineCurve& out) const {
         // was authored (which demotes the spline to Legacy but keeps the spline
         // geometry).
         if (s.HasNoise())
-            out.noise[u] = sc2::NoiseDisplacement(t, sc2_->splineAge, s.noiseAmplitude * state_.unitScale,
-                                                  s.noiseFrequency, s.noiseCoherence, s.noiseEdge, /*spline=*/true);
+            out.noise[u] = whiteout::transform_normal(
+                sc2::NoiseDisplacement(t, sc2_->splineAge, s.noiseAmplitude, s.noiseFrequency, s.noiseCoherence,
+                                       s.noiseEdge, /*spline=*/true),
+                state_.transform);
         out.tangents[u] = vs::SafeNormalize(tan, Vector3f{1, 0, 0});
 
         // The same interpolators the trail path runs, on the emitter's own keys
@@ -964,7 +972,7 @@ bool RibbonEmitter::SplineCurveSc2(Sc2SplineCurve& out) const {
         for (i32 c = 0; c < ColorStop::kCount; ++c)
             keys.color3[c] = state_.sc2.color3[c];
         const Sc2Attributes attr =
-            Sc2SampleAttributes(t, keys, s, kSplineSizeScale * state_.unitScale);
+            Sc2SampleAttributes(t, keys, s, kSplineSizeScale * units);
         out.twists[u] = attr.twist;
         out.halfWidths[u] = attr.size;
         // The alpha overlay wave rides on top of the interpolated alpha, as

@@ -10,12 +10,6 @@
 
 namespace sc2 {
 
-    /// Where the camera looks: Warcraft III's view keeps its back where
-    /// PopcornFX looks for its up (`wow/look.cfx`).
-    fn camera_forward() -> f32x3 {
-        view.axisUp(0) * #f32x3(-1.0, -1.0, -1.0)
-    }
-
     /// `v·YawPitchBasis`: the emission basis (`Math_MatrixFromYawPitchRoll`,
     /// roll 0) as the engine multiplies a row vector by it. @p p_a2 is the
     /// pitch and @p p_a3 the yaw, or the other way round under `SwapYawPitch`,
@@ -88,6 +82,35 @@ namespace sc2 {
         rib_turn(p_up, p_t, p_twist)
     }
 
+    /// What a frame adds to the strip's arc at a node that moved by @p p_step:
+    /// the mean over the last four turns of the launch, each drawing the node
+    /// and its elders apart by @p p_s, its flight's share, more. One turn alone
+    /// may be a wave's still point.
+    fn rib_chord(p_step: f32x3, p_s: f32, p_b0: f32x3, p_b1: f32x3, p_b2: f32x3, p_b3: f32x3) -> f32 {
+        let w_c0 : f32x3 = p_step + p_b0 * p_s.xxx;
+        let w_c1 : f32x3 = p_step + p_b1 * p_s.xxx;
+        let w_c2 : f32x3 = p_step + p_b2 * p_s.xxx;
+        let w_c3 : f32x3 = p_step + p_b3 * p_s.xxx;
+        0.25 * (sqrt(dot(w_c0, w_c0)) + sqrt(dot(w_c1, w_c1)) + sqrt(dot(w_c2, w_c2)) + sqrt(dot(w_c3, w_c3)))
+    }
+
+    /// The strip's length per second of age at the age @p p_a: launched at
+    /// @p p_v from an emitter going @p p_go, @p p_bb the launch's mean squared
+    /// turn a second.
+    fn rib_flow(p_v: f32x3, p_go: f32x3, p_gz: f32, p_k: f32, p_bb: f32, p_a: f32) -> f32 {
+        let w_w : f32x3 = drift_vel(p_v, 0.0, 0.0, p_gz, p_k, p_a) - p_go;
+        let w_s : f32 = drift_s1(p_k, p_a);
+        max(sqrt(dot(w_w, w_w) + w_s * w_s * p_bb), 0.0001)
+    }
+
+    /// The age at which a node of age @p p_age comes to a cut @p p_left further
+    /// down the strip, the flow taken halfway there.
+    fn rib_cut_age(p_v: f32x3, p_go: f32x3, p_gz: f32, p_k: f32, p_bb: f32, p_age: f32, p_left: f32) -> f32 {
+        let w_a0 : f32 = p_age + p_left / rib_flow(p_v, p_go, p_gz, p_k, p_bb, p_age);
+        let w_a1 : f32 = p_age + p_left / rib_flow(p_v, p_go, p_gz, p_k, p_bb, (p_age + w_a0) * 0.5);
+        p_age + p_left / rib_flow(p_v, p_go, p_gz, p_k, p_bb, (p_age + w_a1) * 0.5)
+    }
+
     /// The cubic Bezier at @p p_t (`SplinePointAt`), the weights in the
     /// binary's order.
     fn rib_bezier(p_c0: f32x3, p_c1: f32x3, p_c2: f32x3, p_c3: f32x3, p_t: f32) -> f32x3 {
@@ -97,6 +120,17 @@ namespace sc2 {
         let w_2 : f32 = 3.0 * p_t * p_t * w_u;
         let w_3 : f32 = p_t * p_t * p_t;
         p_c0 * w_0.xxx + p_c1 * w_1.xxx + p_c2 * w_2.xxx + p_c3 * w_3.xxx
+    }
+
+    /// @p p_v of a bone that turns to the camera, in the world: x along the
+    /// screen, y into it and z up it, or @p p_upright up the world
+    /// (`M3BillboardBasis`, types 6 and 2).
+    fn rib_turned(p_v: f32x3, p_upright: bool) -> f32x3 {
+        let w_top : f32x3 = view.direction(0);
+        let w_z : f32x3 = select(p_upright, #f32x3(0.0, 0.0, 1.0), w_top);
+        let w_f : f32x3 = camera_forward();
+        let w_d : f32x3 = unit_or(w_f - w_z * dot(w_f, w_z).xxx, w_top);
+        cross(w_d, w_z) * p_v.xxx + w_d * p_v.yyy + w_z * p_v.zzz
     }
 
     /// Its derivative: the direction SC2's finite difference of the samples

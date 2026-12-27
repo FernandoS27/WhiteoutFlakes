@@ -5,7 +5,8 @@
 // (SC2_CORN_EXPORT_DESIGN.md §7).
 //
 // An SC2 particle draws the full standard material — up to two colour layers,
-// two emissive ones and two alpha masks on two UV sources — and the Warcraft
+// two emissive ones or one and an environment, and two alpha masks on two UV
+// sources — and the Warcraft
 // III billboard samples one map. So the unlit half of `ShadeM3`
 // (`m3_standard.slang`) is evaluated per texel into a sheet of cells, one per
 // flip-book frame and random-offset variant, on raw 8-bit values (SC2 shades
@@ -65,7 +66,9 @@ enum class Sc2CornTeam : u8 {
     Added,
 };
 
-/// The layers the unlit half reads, in the order a bake takes them.
+/// The layers the unlit half reads, in the order a bake takes them. The
+/// material's environment takes the second emissive's place
+/// (`sc2sheet::EnvironmentShades`).
 enum class Sc2SheetLayer : u8 { Diffuse, Decal, Emissive1, Emissive2, Alpha1, Alpha2, Count };
 inline constexpr std::size_t kSc2SheetLayers = static_cast<std::size_t>(Sc2SheetLayer::Count);
 
@@ -78,6 +81,16 @@ struct Sc2LayerPose {
     std::optional<std::array<f32, 4>> colour;
 };
 
+/// The rows of a layer's UV transform, `u' = r0·(u, v, 1)`.
+using Sc2UvRows = std::array<std::array<f32, 3>, 2>;
+
+/// Where a moving texture stands in one phase of a sheet, by @ref
+/// Sc2SheetLayer; empty for a layer at rest.
+using Sc2SheetPhase = std::array<std::optional<Sc2UvRows>, kSc2SheetLayers>;
+
+/// A sheet's cells at most.
+inline constexpr u32 kSc2SheetCells = 256;
+
 /// How a material goes into sheets (`PlanSc2Material`).
 struct Sc2SheetPlan {
     std::array<Sc2LayerPose, kSc2SheetLayers> pose;
@@ -87,17 +100,40 @@ struct Sc2SheetPlan {
     std::array<bool, 4> add{};
     /// SC2 lights the first sheet.
     bool lit = false;
+    /// A composite's weight fades it: SC2 promotes its blend as under a vertex
+    /// alpha.
+    bool faded = false;
     /// Something moves the alpha under the masks beside the vertex alpha.
     bool alphaMoves = false;
+    /// What a particle's moving textures pass through, a cell for each, in the
+    /// order `Sc2CornGains::phase` walks them. Where they come round, the walk
+    /// repeats after @ref lap cells, the last a copy of the first.
+    std::vector<Sc2SheetPhase> phases;
+    u32 lap = 0;
+    /// It draws nothing: it bends the scene behind it, by the normal map that
+    /// stands in for the colour (`Sc2DistortionSection`), at @ref strength at
+    /// its strongest. @ref sky is how far the quad looks up: the cosine of its
+    /// normal to the sky, 0 for one that faces the camera.
+    bool distorts = false;
+    f32 strength = 1.0f;
+    f32 sky = 0.0f;
 
     bool split() const {
         return add[0] || add[1] || add[2] || add[3];
     }
 };
 
+/// `Mod`, `Mod2x`, and 6, `Mod` whose colour the alpha fades.
+constexpr bool Sc2BlendMultiplies(u32 blend) {
+    return blend >= 4 && blend <= 6;
+}
+/// The share of the scene a blend that multiplies it leaves, of its three.
+inline constexpr std::array<f32, 3> kSc2MultiplyWeights{0.3f, 0.59f, 0.11f};
+
 /// How a particle reads its sheet, and what the sheet leaves to the effect.
 struct Sc2CornSheet {
-    /// The atlas, `columns × rows ≥ frames × variants`; cell `f·variants + v`.
+    /// The atlas, `columns × rows ≥ frames × variants × phases`; cell
+    /// `(f·variants + v)·phases + p`.
     u32 columns = 1;
     u32 rows = 1;
     /// Flip-book frames baked: the grid's cells (one when no layer walks it),
@@ -108,6 +144,11 @@ struct Sc2CornSheet {
     u32 gridCells = 1;
     /// Random UV-offset variants (one when none).
     u32 variants = 1;
+    /// The phases of its moving textures (one when none), and the lap they
+    /// repeat after (`Sc2SheetPlan`). A billboard fades from a cell into the
+    /// next by the fraction of its `TextureID`, so the walk is smooth.
+    u32 phases = 1;
+    u32 lap = 0;
     /// What the sheet's colour was divided by: the vertex colour takes it back.
     f32 gain = 1.0f;
     /// The shade most of the sheet's light is at, of its brightest: there it
@@ -136,8 +177,17 @@ struct Sc2CornSheet {
     u32 alphaSteps = 0;
     /// The masks are in the sheet's colour, and the vertex alpha goes there too.
     bool alphaInColour = false;
+    /// The same of the team sheet that is added over this one.
+    bool teamAlphaInColour = false;
     /// SC2 lights it.
     bool lit = false;
+    /// The sheet is a distortion map: how far each texel shifts the scene
+    /// behind it, across the screen in the red and down it in the green, the
+    /// most @ref gain at Warcraft III's default camera.
+    bool distorts = false;
+    /// And its shifts have a shape, which holds only upright on the screen:
+    /// Warcraft III never turns them with the quad.
+    bool upright = false;
     /// `ClampOutput`: SC2 saturates after the vertex colour.
     bool clampOutput = false;
     /// The material's render priority (`DrawOrder` groups by it).
@@ -150,6 +200,12 @@ struct Sc2CornSheet {
     std::string teamType;
     /// Why it cannot be drawn (the emitter is refused), or empty.
     std::string refusal;
+    /// It multiplies the scene. The sheet is black, its alpha how much it
+    /// leaves, and the renderer's alpha map makes that coverage
+    /// (`CornGeneratedTexture::Sc2MultiplyLut`).
+    bool multiplies() const {
+        return Sc2BlendMultiplies(blend);
+    }
     /// What the bake only approximates, one line each.
     std::vector<std::string> notes;
 };
@@ -201,17 +257,35 @@ struct Sc2RibbonLayerScroll {
 std::array<Sc2RibbonLayerScroll, kSc2SheetLayers>
 Sc2RibbonLayerScrolls(const ::whiteout::models::wem::native::M3Standard& material);
 
+/// A mask that slides along the strip at a rate the sheet does not, as a
+/// gradient that uncovers a beam: no part of the sheet but its across half. The
+/// strip multiplies its alpha by it, read at `along − shift`.
+struct Sc2RibbonWipe {
+    /// The rate it slides at.
+    u32 rate = 0;
+    /// The strip coordinates its keys spread over evenly.
+    f32 from = 0.0f;
+    f32 span = 1.0f;
+    /// It repeats past them; off, its ends go on.
+    bool repeat = false;
+    std::vector<f32> keys;
+
+    f32 At(f32 along) const;
+    bool operator==(const Sc2RibbonWipe&) const = default;
+};
+
 /// One sheet of a ribbon, and how the strip reads it.
 struct Sc2RibbonSheet {
     /// The blend, the gain past 1, the vertex colour, the lighting, the
-    /// softness and the alpha test, as a particle's (its atlas stays 1×1).
+    /// softness and the alpha test, as a particle's. Its atlas is one column, a
+    /// row for each phase of a flip-book: the strip runs along the whole width.
     Sc2CornSheet look;
     /// The strip coordinate the sheet spans along.
     f32 period = 1.0f;
     /// It repeats along the strip: `TextureRepeat`. Off, it clamps.
     bool repeat = false;
-    /// It slides by the scroll lane.
-    bool scrolls = false;
+    /// The rate it slides at (`BakeSc2RibbonSheet`'s), 0 for a sheet that holds.
+    u32 scroll = 0;
     /// What the strip multiplies its colour and alpha by at `along = k / (n − 1)`:
     /// the along half of a still layer the sheet keeps only across (§8.3).
     /// Empty when none.
@@ -219,13 +293,15 @@ struct Sc2RibbonSheet {
     /// The team sheet's, where its colour folds apart from the rest's; empty
     /// when it is `fold`.
     std::vector<std::array<f32, 4>> teamFold;
+    /// Its masks that slide apart from it.
+    std::vector<Sc2RibbonWipe> wipes;
 };
 
 struct Sc2RibbonSheetBake {
     std::optional<::whiteout::textures::Texture> pixels;
     Sc2RibbonSheet sheet;
     /// The added sheet: a split plan's, or the emissives of a strip where they
-    /// scroll and the colour holds, or the other way round (§8.3).
+    /// do not slide as the colour does (§8.3, §8.4).
     std::optional<::whiteout::textures::Texture> addPixels;
     std::optional<Sc2RibbonSheet> add;
     /// Each one's team sheet, for `Sc2CornTeam::Added`.
@@ -238,13 +314,13 @@ struct Sc2RibbonSheetBake {
     std::unique_ptr<Sc2RibbonSheetBake> far;
 };
 
-/// Bakes @p material for a ribbon whose layers marked in @p scrolling slide
-/// together along the strip and whose others hold still. A strip that stands
-/// for a tube whose ring has @p ring edges shows across it the faces a camera
-/// square on to one of them sees, and a see-through tube's far wall beside
-/// them; 0 for a flat strip.
+/// Bakes @p material for a ribbon. The layers with the same number in @p rates
+/// slide together along the strip, and those at 0 hold still. A strip that
+/// stands for a tube whose ring has @p ring edges shows across it the faces a
+/// camera square on to one of them sees, and a see-through tube's far wall
+/// beside them; 0 for a flat strip.
 Sc2RibbonSheetBake BakeSc2RibbonSheet(const ::whiteout::models::wem::native::M3Standard& material,
-                                      const Sc2SheetPlan& plan, const std::array<bool, kSc2SheetLayers>& scrolling,
+                                      const Sc2SheetPlan& plan, const std::array<u32, kSc2SheetLayers>& rates,
                                       u32 ring, const Sc2CornTextureFetch& fetch);
 
 } // namespace whiteout::flakes

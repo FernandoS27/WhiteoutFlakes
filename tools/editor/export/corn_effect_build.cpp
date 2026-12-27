@@ -1,5 +1,6 @@
 #include "corn_effect_build.h"
 
+#include "sc2_corn_sheet.h"
 #include "texture_codec.h"
 
 #include "whiteout/flakes/util/path_utf8.h"
@@ -132,6 +133,29 @@ fs::path TempTree() {
                 p[0] = p[1] = p[2] = passes ? static_cast<u8>(std::lround(std::min(a, 1.0f) * 255.0f)) : 0;
                 p[3] = 255;
             }
+        t.setSrgb(false);
+        return t;
+    }
+    if (which == CornGeneratedTexture::Sc2MultiplyLut || which == CornGeneratedTexture::Sc2MultiplyLut2x) {
+        // The scene times `x` in StarCraft II shows as it does times `x^p` here
+        // (`kSc2SheetPower`), and black over it at `a` leaves `1 − a`. The ends
+        // read whole, so what multiplies by one covers nothing.
+        const f32 scale = which == CornGeneratedTexture::Sc2MultiplyLut2x ? 2.0f : 1.0f;
+        constexpr u32 kWidth = 1024;
+        constexpr u32 kHeight = 4;
+        tx::Texture t = tx::Texture::create2D(tx::PixelFormat::RGBA8, kWidth, kHeight, 1);
+        const std::span<u8> px = t.data();
+        for (u32 x = 0; x < kWidth; ++x) {
+            const f32 u = x == 0            ? 0.0f
+                          : x + 1 == kWidth ? 1.0f
+                                            : (static_cast<f32>(x) + 0.5f) / static_cast<f32>(kWidth);
+            const f32 covers = 1.0f - std::pow(std::min(scale * u, 1.0f), kSc2SheetPower);
+            for (u32 y = 0; y < kHeight; ++y) {
+                u8* p = px.data() + (static_cast<std::size_t>(y) * kWidth + x) * 4;
+                p[0] = p[1] = p[2] = static_cast<u8>(std::lround(covers * 255.0f));
+                p[3] = 255;
+            }
+        }
         t.setSrgb(false);
         return t;
     }

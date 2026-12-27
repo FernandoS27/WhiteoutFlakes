@@ -17,6 +17,7 @@
 #include "renderer/particle/base/emitter_desc.h"
 #include "renderer/particle/sc2/sc2_emitter_desc.h"
 #include "renderer/particle/sc2/sc2_kernel_math.h"
+#include "renderer/particle/sc2/sc2_kernels_model.h"
 #include "renderer/sc2/sc2_constants.h"
 #include "renderer/sc2/sc2_force_field.h"
 
@@ -41,6 +42,11 @@ using cfx::Layer;
 using cfx::Lines;
 using cfx::Payload;
 using cfx::Program;
+using cfx::Sc2AlphaMap;
+using cfx::Sc2DistortionMaterial;
+using cfx::Sc2Leaves;
+using cfx::Sc2Remaps;
+using cfx::Sc2MapOf;
 using cfx::Sc2Shown;
 using cfx::WriteLayer;
 using P = wem::Sc2ParticleProperty;
@@ -60,6 +66,11 @@ std::string F(f32 v) {
 
 std::string V3(f32 x, f32 y, f32 z) {
     return CfxVec3(x, y, z);
+}
+
+/// A fixed direction of StarCraft II's world, as `sc2.scene_way` turns one.
+std::string SceneWay(const Vector3f& v, f32 scale = 1.0f) {
+    return CfxVec3(-v.y * scale, v.x * scale, v.z * scale);
 }
 
 u32 Sub(P p, u32 element = 0) {
@@ -82,6 +93,14 @@ constexpr WaveGroup kWaves[9] = {
 namespace group = ::whiteout::flakes::renderer::sc2::OverlayGroup;
 namespace mid = ::whiteout::flakes::renderer::sc2::MidChannel;
 
+/// The longest frame, in seconds, whose step still leaves a particle its last
+/// draw, at the end of its keys.
+constexpr f32 kLastDraw = 0.1f;
+
+/// The batches a full pool is counted by, each of a sixth of a life's deaths:
+/// room for those under way and for one that begins (`sc2.pool_left`).
+constexpr u32 kPoolSlots = 8;
+
 /// `InterpolateValue`'s function for @p mode, scalar or colour.
 std::string Keys(i32 mode, bool vector) {
     static constexpr const char* kScalar[] = {"sc2.keys_linear", "sc2.keys_smooth", "sc2.keys_bezier",
@@ -93,7 +112,7 @@ std::string Keys(i32 mode, bool vector) {
 
 class Writer {
 public:
-    explicit Writer(const Sc2CornEmitter& e) : e_(e), d_(e.desc->sc2) {}
+    explicit Writer(const Sc2CornEmitter& e) : e_(e), d_(Drawn(e)) {}
 
     Sc2CornBundleText Write() {
         WriteEmitter();
@@ -114,9 +133,26 @@ public:
 private:
     /// Child @p k of @p parent: only a Part, in the parent's bundle.
     Writer(Writer& parent, std::size_t k)
-        : e_(*parent.e_.children[k].emitter), d_(e_.desc->sc2), link_(&parent.e_.children[k]), parent_(&parent),
+        : e_(*parent.e_.children[k].emitter), d_(Drawn(e_)), link_(&parent.e_.children[k]), parent_(&parent),
           tag_(parent.tag_ + "c" + std::to_string(k) + "_"), samplers_(parent.samplers_),
           reads_(e_.lanes, parent.samplers_, &parent.reads_), renderers_(parent.renderers_) {}
+
+    /// A model without `ElementKeys` is drawn by the emitter's own keys, which
+    /// no particle's draw or wave has touched (`ModelParticlePose`).
+    static bool EmitterKeys(const Sc2CornEmitter& e) {
+        return !e.models.empty() && !e.desc->sc2.Has(psc2::RotationBit::ElementKeys);
+    }
+
+    static psc2::EmitterDesc Drawn(const Sc2CornEmitter& e) {
+        psc2::EmitterDesc d = e.desc->sc2;
+        if (!EmitterKeys(e))
+            return d;
+        d.emit.sizeRandom = d.emit.rotationRandom = d.emit.colorRandom = false;
+        for (const i32 g : {group::Size, group::Alpha, group::Rotation})
+            d.emit.overlayType[g] = 0;
+        d.rotationFlags = static_cast<RF>(static_cast<u32>(d.rotationFlags) & ~static_cast<u32>(RF::Relative));
+        return d;
+    }
 
     /// Takes in what its children's Parts need of the bundle.
     void Adopt() {
@@ -300,12 +336,15 @@ private:
             ev.Store("w_eow", "f32", "0.0");
         }
         std::string amount = "sc2.emit_amount(" + stream + ", " + burst + ")";
+        if (e_.pool > 0.0f)
+            amount = PoolRoom(L, ev, amount);
         std::string age = "0.0";
         if (preRoll) {
             // Each block emits the rate's share and the squirt that started the
             // play, laid out across the budget as pre-aged newborns; the frame
             // itself then emits nothing.
-            ev.Let("w_pre", "f32", "max(w_rate * 0.033 + " + burst + ", 0.0) * " + F(static_cast<f32>(blocks)));
+            ev.Let("w_pre", "f32", "max(w_rate * 0.033 + " + burst + ", 0.0) * " + F(static_cast<f32>(blocks)) +
+                                       (e_.pool > 0.0f ? " * " + PoolShare(ev, burst) : std::string()));
             amount = "select(w_first, w_pre, " + amount + ")";
             ev.Let("w_pra", "f32", "select(w_first, " + F(budget) + ", 0.0)");
             age = "w_pra";
@@ -321,6 +360,8 @@ private:
         ev.Let("w_amount", "f32", amount);
         const std::string acc = ev.Read("w_eacc", "i32x2");
         ev.Let("w_gen", "i32x3", "generate(" + acc + ", w_amount, 1.0, 0.0, 1.0)");
+        if (e_.pool > 0.0f)
+            PoolTake(in, ev, acc, preRoll);
 
         if (inherit_) {
             Ring(ev, last);
@@ -358,6 +399,77 @@ private:
         }
         L.events = signal.Root() + birth.Event("__e_P");
         payload_ = birth;
+    }
+
+    /// @p amount, down to the room its pool has left (`PlanSpawnBatch`): a full
+    /// one makes nothing, and what it owed is never made up. The living are
+    /// counted by when they will die, eight batches of a sixth of a life.
+    std::string PoolRoom(Layer& L, Program& ev, const std::string& amount) {
+        std::string life = Comp(L, ev, P::Lifetime);
+        if (Has(AF::LifespanRandomize))
+            life = "(" + life + " + " + Comp(L, ev, P::LifetimeRandom) + ") * 0.5";
+        ev.Let("w_plf", "f32", "clamp(" + life + ", 0.0001, " + F(e_.poolLife) + ")");
+        const std::string w = F(PoolWidth());
+        ev.Let("w_pool", "f32",
+               "sc2.pool_left(" + ev.Read("w_epn0", "f32x4") + ", " + ev.Read("w_epe0", "f32x4") + ", w_vt, " + w +
+                   ") + sc2.pool_left(" + ev.Read("w_epn1", "f32x4") + ", " + ev.Read("w_epe1", "f32x4") +
+                   ", w_vt, " + w + ")");
+        return "min(" + amount + ", max(" + F(e_.pool) + " - w_pool, 0.0))";
+    }
+
+    f32 PoolWidth() const {
+        return e_.poolLife / static_cast<f32>(kPoolSlots - 2);
+    }
+
+    /// What of a pre-roll a pool lets through: it runs full from its first life
+    /// on, so the blocks made what died and no more.
+    std::string PoolShare(Program& ev, const std::string& burst) {
+        ev.Let("w_pfull", "f32", "max(w_rate + " + burst + " * 30.30303, 0.0) * w_plf");
+        ev.Let("w_pshr", "f32", "min(" + F(e_.pool) + " / max(w_pfull, 0.0001), 1.0)");
+        return "w_pshr";
+    }
+
+    /// The frame's newborns into the batch their deaths fall in; a pre-roll's
+    /// living, spread over a whole life.
+    void PoolTake(Program& in, Program& ev, const std::string& acc, bool preRoll) {
+        static constexpr const char* kLane[] = {"x", "y", "z", "w"};
+        const std::string w = F(PoolWidth());
+        for (const char* field : {"w_epn0", "w_epn1", "w_epe0", "w_epe1"})
+            in.Store(field, "f32x4", "#f32x4(0.0, 0.0, 0.0, 0.0)");
+        ev.Let("w_pborn", "f32", "(w_gen.y - " + acc + ".y) as f32");
+        ev.Let("w_pid", "f32", "floor((w_vt + w_plf) / " + w + ")");
+        ev.Let("w_psl", "f32", "w_pid - floor(w_pid * 0.125) * 8.0");
+        ev.Let("w_pend", "f32", "(w_pid + 1.0) * " + w);
+        if (preRoll) {
+            ev.Let("w_pnow", "f32", "floor(w_vt / " + w + ")");
+            ev.Let("w_pper", "f32", "min(w_pfull, " + F(e_.pool) + ") * " + w + " / w_plf");
+        }
+        std::array<std::string, kPoolSlots> count;
+        std::array<std::string, kPoolSlots> end;
+        for (u32 s = 0; s < kPoolSlots; ++s) {
+            const std::string i = std::to_string(s);
+            const std::string half = std::to_string(s / 4);
+            const std::string n = ev.Read("w_epn" + half, "f32x4") + "." + kLane[s % 4];
+            const std::string e = ev.Read("w_epe" + half, "f32x4") + "." + kLane[s % 4];
+            ev.Let("w_pin" + i, "bool", "abs(w_psl - " + i + ".0) < 0.5");
+            // A batch of a lap ago is dead: its count goes with it.
+            ev.Let("w_pkp" + i, "f32", "select(abs(" + e + " - w_pend) < " + F(PoolWidth() * 0.5f) + ", " + n + ", 0.0)");
+            count[s] = "select(w_pin" + i + ", w_pkp" + i + " + w_pborn, " + n + ")";
+            end[s] = "select(w_pin" + i + ", w_pend, " + e + ")";
+            if (preRoll) {
+                ev.Let("w_pat" + i, "f32", i + ".0 - floor((" + i + ".0 - w_pnow) * 0.125) * 8.0");
+                ev.Let("w_pfc" + i, "f32", "w_pper * saturate((w_vt + w_plf) / " + w + " - w_pat" + i + ")");
+                count[s] = "select(w_first, w_pfc" + i + ", " + count[s] + ")";
+                end[s] = "select(w_first, (w_pat" + i + " + 1.0) * " + w + ", " + end[s] + ")";
+            }
+        }
+        for (u32 h = 0; h < 2; ++h) {
+            const auto four = [&](const std::array<std::string, kPoolSlots>& of) {
+                return "#f32x4(" + of[h * 4] + ", " + of[h * 4 + 1] + ", " + of[h * 4 + 2] + ", " + of[h * 4 + 3] + ")";
+            };
+            ev.Store("w_epn" + std::to_string(h), "f32x4", four(count));
+            ev.Store("w_epe" + std::to_string(h), "f32x4", four(end));
+        }
     }
 
     // --- the Part ---------------------------------------------------------
@@ -448,9 +560,22 @@ private:
         Table(L, in, "w_ste", first);
         Table(L, in, "w_stf", second);
         in.Let("w_str", "f32", "sc2.table_row(" + F(static_cast<f32>(corners.size())) + ")");
-        in.Let("w_sc", "f32x3", "w_stc.sample(w_str)");
-        in.Let("w_se1", "f32x3", "w_ste.sample(w_str)");
-        in.Let("w_se2", "f32x3", "w_stf.sample(w_str)");
+        if (e_.surface->told) {
+            // Where its bone holds the triangle as the particle is born.
+            const auto row = [&](u32 r) { return reads_.Vec3(L, in, Sc2CornMadeProperty(kSc2CornSurfaceMade + r)); };
+            in.Let("w_sbx", "f32x3", row(0));
+            in.Let("w_sby", "f32x3", row(1));
+            in.Let("w_sbz", "f32x3", row(2));
+            in.Let("w_sbo", "f32x3", row(3));
+            const auto held = [](const std::string& v) { return "sc2.along(" + v + ".sample(w_str), w_sbx, w_sby, w_sbz)"; };
+            in.Let("w_sc", "f32x3", held("w_stc") + " + w_sbo");
+            in.Let("w_se1", "f32x3", held("w_ste"));
+            in.Let("w_se2", "f32x3", held("w_stf"));
+        } else {
+            in.Let("w_sc", "f32x3", "w_stc.sample(w_str)");
+            in.Let("w_se1", "f32x3", "w_ste.sample(w_str)");
+            in.Let("w_se2", "f32x3", "w_stf.sample(w_str)");
+        }
         in.Let("w_sl", "f32x3", "sc2.on_triangle(w_sc, w_se1, w_se2)");
         if (static_cast<psc2::VelocityType>(d_.emit.velocityType) == psc2::VelocityType::MeshNormal)
             in.Let("w_sn", "f32x3", "sc2.face_normal(w_se1, w_se2)");
@@ -658,7 +783,9 @@ private:
             in.Let("w_sk2", "f32x3", "sc2.size_toward(" + sizes + ", " + random + ")");
             sizes = "w_sk2";
         }
-        in.Store("w_qsz", "f32x3", "sc2.size_half(" + sizes + ", " + (sizeWave.empty() ? "0.0" : sizeWave) + ")");
+        in.Store("w_qsz", "f32x3",
+                 EmitterKeys(e_) ? sizes
+                                 : "sc2.size_half(" + sizes + ", " + (sizeWave.empty() ? "0.0" : sizeWave) + ")");
 
         // Rotation: radians, a draw per key, deltas under Relative.
         const std::string rotWave = Wave(L, in, group::Rotation, vt);
@@ -818,24 +945,36 @@ private:
 
         // The flip-book's random start and the random-offset variant.
         const bool randomStart = Has(PF::RandomFlipbookStart) && d_.look.flipbookColumns != 0 && d_.look.flipbookRows != 0;
-        if (randomStart && e_.sheet.frames > 1) {
+        if (randomStart && std::any_of(looks_.begin(), looks_.end(), [](const auto* l) { return l->sheet.frames > 1; })) {
             const f32 cells = static_cast<f32>(d_.look.flipbookColumns) * static_cast<f32>(d_.look.flipbookRows);
             in.Let("w_fu", "f32", "rand(0.0, 1.0)");
             in.Store("w_qfs", "f32", "floor(w_fu * " + F(cells) + ")");
         }
-        if (e_.sheet.variants > 1) {
-            in.Let("w_vu", "f32", "rand(0.0, 1.0)");
-            in.Store("w_qvar", "f32",
-                     "min(floor(w_vu * " + F(static_cast<f32>(e_.sheet.variants)) + "), " +
-                         F(static_cast<f32>(e_.sheet.variants - 1)) + ")");
+        for (std::size_t k = 0; k < looks_.size(); ++k) {
+            const u32 variants = looks_[k]->sheet.variants;
+            if (variants <= 1)
+                continue;
+            in.Let("w_vu" + Tail(k), "f32", "rand(0.0, 1.0)");
+            in.Store("w_qvar" + Tail(k), "f32",
+                     "min(floor(w_vu" + Tail(k) + " * " + F(static_cast<f32>(variants)) + "), " +
+                         F(static_cast<f32>(variants - 1)) + ")");
         }
+        if (e_.models.size() > 1) {
+            const f32 count = static_cast<f32>(e_.models.size());
+            in.Let("w_mu", "f32", "rand(0.0, 1.0)");
+            in.Store("w_qmdl", "f32", "min(floor(w_mu * " + F(count) + "), " + F(count - 1.0f) + ")");
+        }
+        if (!e_.models.empty() && TumblesAtRandom())
+            in.Store("w_qmax", "f32x3", "sc2.random_dir()");
         // Type 7 in the world keeps its birth frame's rows.
         if (type == InstanceType::EmitterOriented && world) {
             in.Store("w_qex", "f32x3", "sc2.unit_or(sc2.dir_birth(#f32x3(1.0, 0.0, 0.0)), #f32x3(1.0, 0.0, 0.0))");
             in.Store("w_qey", "f32x3", "sc2.unit_or(sc2.dir_birth(#f32x3(0.0, 1.0, 0.0)), #f32x3(0.0, 1.0, 0.0))");
         }
         in.Store("w_qage", "f32", "w_a0");
-        in.Line("self.invLife = 0.0;");
+        // The engine's own field says how long it lives, for whatever reads the
+        // effect; the evolve is what ends it.
+        in.Line("self.invLife = rcp(max(w_life, " + F(kLastDraw) + "));");
         in.Store("Enabled", "bool", "true");
 
         // --- evolve: where it is now, then how it looks ----------------------
@@ -849,7 +988,9 @@ private:
         // death: it is drawn once more, at the end of its keys.
         // The complement as its own comparison: `lnot` is a bitwise not.
         ev.Let("w_live", "bool", was + " < " + lf);
-        ev.Line("self.lifeRatio = select(w_live, w_t * 0.999, 1.0);");
+        // The engine adds the next step to the ratio and drops what reaches 1
+        // unseen, so a living one stays a step short of it.
+        ev.Line("self.lifeRatio = select(w_live, min(w_t, 1.0 - " + F(kLastDraw) + " * rcp(max(" + lf + ", " + F(kLastDraw) + "))), 1.0);");
         ev.Line("self.kill(" + was + " >= " + lf + ");");
         ev.Let("w_scale", "f32", "Wc3.Attributes.Scale");
 
@@ -907,6 +1048,7 @@ private:
         }
 
         WriteLook(L, ev);
+        WriteOrder(ev);
         WriteRenderer(L);
     }
 
@@ -1304,77 +1446,23 @@ private:
         // where it says so; SC2 saturates the colour before it multiplies, and
         // the sheet's gain rides it (§7.3), what of the material moves (§7.7),
         // and the player's colour where it takes part (§7.6).
-        const Sc2CornSheet& s = e_.sheet;
-        const std::string fade = s.vertexAlpha ? std::string("saturate(w_alpha)") : std::string("1.0");
-        ev.Let("w_ca", "f32", reads_.Times(L, ev, fade, e_.gains.alpha));
-        if (Team(0) != Sc2CornTeam::None || Team(1) != Sc2CornTeam::None) {
+        if (std::any_of(looks_.begin(), looks_.end(), [](const auto* l) {
+                return Team(*l, 0) != Sc2CornTeam::None || Team(*l, 1) != Sc2CornTeam::None;
+            })) {
             L.attributes.insert("Game.TeamColor");
             ev.Let("w_team", "f32x4", "Wc3.Attributes.TeamColor");
             ev.Let("w_tc", "f32x3", "#f32x3(w_team.x, w_team.y, w_team.z)");
         }
-        // Blend 7 fades its colour by the particle's alpha, never by the masks.
-        const std::string vc = s.vertexColour ? std::string("saturate(w_rgb)") : V3(1, 1, 1);
-        const auto store = [&](const Sc2CornSheet& of, const std::string& field, const std::string& local, f32 gain,
-                               f32 level, const std::vector<Sc2CornProperty>& gains, bool team) {
-            std::string rgb = vc;
-            if (gain != 1.0f)
-                rgb += " * " + V3(gain, gain, gain);
-            if (!gains.empty())
-                rgb += " * (" + reads_.Times(L, ev, "1.0", gains) + ").xxx";
-            if (team)
-                rgb += " * w_tc";
-            if (of.alphaInColour)
-                rgb += " * w_ca.xxx";
-            rgb = Sc2Shown(rgb, level);
-            if (s.premultiplied && s.vertexAlpha)
-                rgb += " * saturate(w_alpha).xxx";
-            ev.Let(local, "f32x3", rgb);
-            ev.Store(field, "f32x4", "#f32x4(" + local + ".x, " + local + ".y, " + local + ".z, " +
-                                         (of.alphaInColour ? "1.0" : "w_ca") + ")");
-        };
-        store(s, "Color", "w_crgb", s.gain, s.level, e_.gains.colour, Team(0) == Sc2CornTeam::Whole);
-        if (Team(0) == Sc2CornTeam::Added)
-            store(s, "w_color1", "w_trgb", s.teamGain, s.teamLevel, e_.gains.colour, true);
-        if (e_.add) {
-            store(*e_.add, "w_color2", "w_argb", e_.add->gain, e_.add->level, e_.gains.add,
-                  Team(1) == Sc2CornTeam::Whole);
-            if (Team(1) == Sc2CornTeam::Added)
-                store(*e_.add, "w_color3", "w_atrgb", e_.add->teamGain, e_.add->teamLevel, e_.gains.add, true);
-        }
-        if (Remaps(s) || (e_.add && Remaps(*e_.add)))
-            ev.Store("w_cursor", "f32", F(Sc2AlphaLutCursor(std::max(s.alphaTest, e_.add ? e_.add->alphaTest : 0.0f))));
-
-        // The cell: the flip-book's walk and random start, wrapped onto the
-        // grid, then the variant.
-        if (s.columns * s.rows > 1) {
-            std::string cell = "0.0";
-            if (s.frames > 1) {
-                const bool grid = d_.look.flipbookColumns != 0 && d_.look.flipbookRows != 0;
-                const f32 fmid = grid ? d_.look.flipbookMidTime : 1.0f;
-                ev.Let("w_fc0", "f32", "sc2.flip_cell(w_t, " + F(d_.look.flipbookStartInit) + ", " +
-                                           F(d_.look.flipbookStartStop) + ", " + F(d_.look.flipbookEndInit) + ", " +
-                                           F(fmid) + ")");
-                std::string f = "w_fc0";
-                if (Has(PF::RandomFlipbookStart) && grid) {
-                    ev.Let("w_fc1", "f32", f + " + " + ev.Read("w_qfs", "f32"));
-                    f = "w_fc1";
-                }
-                ev.Let("w_fc2", "f32", "sc2.wrap_cell(" + f + ", " + F(static_cast<f32>(s.gridCells)) + ")");
-                f = "w_fc2";
-                if (s.frameStep > 1) {
-                    ev.Let("w_fc3", "f32", "floor(" + f + " / " + F(static_cast<f32>(s.frameStep)) + ")");
-                    f = "w_fc3";
-                }
-                cell = f;
-            }
-            if (s.variants > 1)
-                cell = "(" + cell + " * " + F(static_cast<f32>(s.variants)) + " + " + ev.Read("w_qvar", "f32") + ")";
-            ev.Store("w_cell", "f32", cell);
-        }
+        for (std::size_t k = 0; k < looks_.size(); ++k)
+            Look(L, ev, k);
 
         // Hidden by its size once dead, outside its kill radius, or past the
         // eleven types the shader has; Enabled stays constant.
         ev.Let("w_show", "bool", alive_);
+        if (!e_.models.empty()) {
+            ModelLook(ev);
+            return;
+        }
         std::string position = drawn_;
         switch (type) {
         case InstanceType::Billboard:
@@ -1383,7 +1471,7 @@ private:
                 Note("its instance type " + std::to_string(static_cast<u32>(type)) + " draws as a billboard");
             ev.Let("w_hx", "f32", "select(w_show, w_size * w_scale, 0.0)");
             ev.Store("w_size2", "f32x2", "#f32x2(w_hx, w_hx)");
-            ev.Store("Rotation", "f32", "w_ang");
+            ev.Store("Rotation", "f32", StandsAsScreen() ? "0.0" : "w_ang");
             mode_ = "ScreenAligned";
             break;
         case InstanceType::Tail:
@@ -1437,9 +1525,8 @@ private:
             break;
         }
         case InstanceType::SingleAxis: {
-            const Vector3f a = d_.look.instanceAngle;
             ev.Let("w_th", "f32", "select(w_show, w_size * w_scale, 0.0)");
-            ev.Store("w_ax0", "f32x3", V3(a.x * 2.0f, a.y * 2.0f, a.z * 2.0f) + " * w_th.xxx");
+            ev.Store("w_ax0", "f32x3", SceneWay(d_.look.instanceAngle, 2.0f) + " * w_th.xxx");
             ev.Store("w_size2", "f32x2", "#f32x2(w_th, w_th)");
             Note("its single-axis quad keeps no turn about its normal and is mirrored across its axis");
             mode_ = "AxisAligned";
@@ -1468,9 +1555,9 @@ private:
             } else {
                 std::string v;
                 if (type == InstanceType::FaceTravelDir) {
-                    v = "w_vel";
+                    v = FacedWay();
                 } else if (type == InstanceType::FaceWorldDir) {
-                    v = V3(d_.look.instanceAngle.x, d_.look.instanceAngle.y, d_.look.instanceAngle.z);
+                    v = SceneWay(d_.look.instanceAngle);
                 } else {
                     // Along the contact that asked for it; +Y for any other,
                     // which has no direction of its own.
@@ -1482,7 +1569,8 @@ private:
                 right = "w_fr";
                 ev.Let("w_fu", "f32x3", "sc2.norm3(cross(w_ff, w_fr))");
             }
-            ev.Store("w_ax0", "f32x3", "sc2.turn_up(w_fu, " + right + ", w_ang)");
+            ev.Store("w_ax0", "f32x3",
+                     StandsAsScreen() ? "sc2.screen_up(" + forward + ")" : "sc2.turn_up(w_fu, " + right + ", w_ang)");
             ev.Store("w_ax1", "f32x3", forward);
             ev.Let("w_th", "f32", "select(w_show, w_size * w_scale, 0.0)");
             ev.Store("w_size2", "f32x2", "#f32x2(w_th, w_th)");
@@ -1494,10 +1582,10 @@ private:
             // On the plane of the ground it was born over (§6).
             const std::string ground = ev.Read("w_qgn", "f32x3");
             if (type == InstanceType::TerrainOriented) {
-                const Vector3f a = d_.look.instanceAngle;
-                ev.Let("w_gu", "f32x3", "sc2.on_ground(" + V3(a.x, a.y, a.z) + ", " + ground + ")");
+                ev.Let("w_gu", "f32x3", "sc2.on_ground(" + SceneWay(d_.look.instanceAngle) + ", " + ground + ")");
                 ev.Let("w_gr", "f32x3", "cross(w_gu, " + ground + ")");
-                ev.Store("w_ax0", "f32x3", "sc2.turn_up(w_gu, w_gr, w_ang)");
+                ev.Store("w_ax0", "f32x3",
+                         StandsAsScreen() ? "sc2.screen_up(" + ground + ")" : "sc2.turn_up(w_gu, w_gr, w_ang)");
                 ev.Let("w_th", "f32", "select(w_show, w_size * w_scale, 0.0)");
                 ev.Store("w_size2", "f32x2", "#f32x2(w_th, w_th)");
             } else {
@@ -1508,11 +1596,11 @@ private:
                                             F(renderer::particle::detail::kFreezeSpeedSq) + ", 1.0, 0.0))");
                 ev.Store("w_qslow", "f32", "w_slow");
                 ev.Let("w_way", "f32x3",
-                       "select(w_slow > 0.5, sc2.unit_or(" + way + ", #f32x3(1.0, 0.0, 0.0)), w_vel)");
+                       "select(w_slow > 0.5, sc2.unit_or(" + way + ", #f32x3(0.0, 1.0, 0.0)), w_vel)");
                 ev.Store("w_qway", "f32x3", "w_way");
                 ev.Let("w_gd", "f32", "dot(w_way, " + ground + ")");
                 ev.Let("w_gv", "f32x3", "w_way - " + ground + " * w_gd.xxx");
-                ev.Store("w_ax0", "f32x3", "sc2.unit_or(w_gv, #f32x3(1.0, 0.0, 0.0))");
+                ev.Store("w_ax0", "f32x3", "sc2.unit_or(w_gv, #f32x3(0.0, 1.0, 0.0))");
                 ev.Let("w_vm", "f32", "sqrt(dot(w_way, w_way))");
                 ev.Let("w_th", "f32", "select(w_show, w_size * w_scale, 0.0)");
                 ev.Store("w_size2", "f32x2", "#f32x2(w_th, w_th * max(" + F(tl) + ", w_vm * " + F(tl) + "))");
@@ -1525,63 +1613,316 @@ private:
         ev.Store("Position", "f32x3", position);
     }
 
-    /// How the team colour takes part in the sheet (0) or the added one (1): in
-    /// none where it was not written.
-    Sc2CornTeam Team(int which) const {
-        const Sc2CornSheet* sheet = which == 0 ? &e_.sheet : e_.add ? &*e_.add : nullptr;
-        if (sheet == nullptr || (which == 0 ? e_.texturePath : e_.addTexturePath).empty())
+    /// It bends the scene in a shape: its quads stand as the screen does.
+    bool StandsAsScreen() const {
+        return std::any_of(looks_.begin(), looks_.end(),
+                           [](const Sc2CornLook* look) { return look->sheet.distorts && look->sheet.upright; });
+    }
+
+    /// The velocity a facing particle faces along: StarCraft II takes a
+    /// model-space one for the world's as it is (`UnpackNormals`).
+    std::string FacedWay() const {
+        return d_.emit.worldSpace ? "w_vel" : "sc2.scene_way(w_vel)";
+    }
+
+    /// A model that faces a fixed way turns about an axis of its own instead.
+    bool TumblesAtRandom() const {
+        return Type() == InstanceType::FaceWorldDir && d_.Has(psc2::RotationBit::RandomDirection);
+    }
+
+    /// Where StarCraft II turns a model's x, y and z for a particle that has not
+    /// turned yet, in an unturned emitter; with @p preset, as its record turns
+    /// the model before that.
+    std::array<Vector3f, 3> StillPose(bool preset) const {
+        psc2::ModelPoseInputs in;
+        in.deathTime = 1.0f;
+        in.velocity = {1.0f, 0.0f, 0.0f};
+        in.instanceType = d_.look.instanceType;
+        in.instanceAngle = d_.look.instanceAngle;
+        if (preset) {
+            in.parFlags = static_cast<u32>(PF::SwapYZOnModelParticles) & static_cast<u32>(d_.flags);
+            in.legacyOrient = d_.children.modelOrientLegacy;
+            in.orientVariant = d_.children.modelOrientVariant;
+        }
+        return psc2::QuatRows(psc2::ModelParticlePose(in).rotation);
+    }
+
+    /// A particle that is a model (`ModelParticlePose`): where it is, how large
+    /// and how it is turned. The game draws a mesh without the particle's
+    /// colour, so a fade shrinks it to the area it still covers.
+    void ModelLook(Program& ev) {
+        const InstanceType type = Type();
+        // What StarCraft II turns the model's x, y and z to, in the world, and
+        // what the particle's own turn goes about.
+        std::array<std::string, 3> rows;
+        std::string about;
+        const std::array<Vector3f, 3> basis = StillPose(false);
+        if (type == InstanceType::FaceWorldDir) {
+            rows = {SceneWay(basis[0]), SceneWay(basis[1]), SceneWay(basis[2])};
+            about = TumblesAtRandom() ? ev.Read("w_qmax", "f32x3") : rows[1];
+        } else if (type == InstanceType::TerrainOriented) {
+            const std::string ground = ev.Read("w_qgn", "f32x3");
+            ev.Let("w_mz", "f32x3", "sc2.on_ground(" + SceneWay(d_.look.instanceAngle) + ", " + ground + ")");
+            ev.Let("w_mx", "f32x3", "cross(w_mz, " + ground + ")");
+            rows = {"w_mx", "cross(w_mz, w_mx)", "w_mz"};
+            about = ground + " * #f32x3(-1.0, -1.0, -1.0)";
+        } else if (type == InstanceType::EmitterOriented || type == InstanceType::PhysicsOriented) {
+            if (type == InstanceType::EmitterOriented && d_.emit.worldSpace) {
+                ev.Let("w_mx", "f32x3", ev.Read("w_qex", "f32x3"));
+                ev.Let("w_mz", "f32x3", ev.Read("w_qey", "f32x3"));
+            } else {
+                ev.Let("w_mx", "f32x3", "sc2.norm3(sc2.dir_now(#f32x3(1.0, 0.0, 0.0)))");
+                ev.Let("w_mz", "f32x3", "sc2.norm3(sc2.dir_now(#f32x3(0.0, 1.0, 0.0)))");
+            }
+            rows = {"w_mx", "cross(w_mz, w_mx)", "w_mz"};
+            about = rows[1];
+        } else {
+            if (type == InstanceType::Billboard) {
+                ev.Let("w_my", "f32x3", "sc2.camera_forward()");
+                about = "w_my * #f32x3(-1.0, -1.0, -1.0)";
+            } else {
+                if (type != InstanceType::FaceTravelDir)
+                    Note("its models face the way they fly, without the stretch of instance type " +
+                         std::to_string(static_cast<u32>(type)));
+                ev.Let("w_my", "f32x3", "sc2.face_forward(" + FacedWay() + ") * #f32x3(-1.0, -1.0, -1.0)");
+                about = "w_my";
+            }
+            ev.Let("w_mx", "f32x3", "sc2.unit_or(cross(w_my, #f32x3(0.0, 0.0, 1.0)), #f32x3(0.0, 1.0, 0.0))");
+            rows = {"w_mx", "w_my", "cross(w_mx, w_my)"};
+        }
+        // The `.mdx` lies a quarter turn from StarCraft II's model, and that
+        // one may be turned before the basis takes it: each axis of the file
+        // is one of the basis's, or its opposite.
+        const std::array<Vector3f, 3> turned = StillPose(true);
+        const auto axis = [&](std::size_t from, f32 sign) {
+            for (std::size_t k = 0; k < 3; ++k) {
+                const f32 part = sign * turned[from].dot(basis[k]);
+                if (part > 0.5f)
+                    return rows[k];
+                if (part < -0.5f)
+                    return rows[k] + " * #f32x3(-1.0, -1.0, -1.0)";
+            }
+            return rows[from];
+        };
+        ev.Let("w_mq", "f32x4",
+               "sc2.quat_from_axes(" + axis(1, -1.0f) + ", " + axis(0, 1.0f) + ", " + axis(2, 1.0f) + ")");
+        ev.Store("w_morient", "orientation", "transmute::<orientation>(sc2.qmul(sc2.qaxis(" + about + ", w_ang), w_mq))");
+
+        // The emitter's scale reaches a size drawn with the particle alone.
+        const std::string size =
+            "max(w_size" + std::string(d_.Has(psc2::RotationBit::ElementKeys) ? " * w_scale" : "") + ", " + F(renderer::sc2::kModelScaleFloor) + ")";
+        ev.Let("w_msz", "f32", size + " * sqrt(saturate(w_alpha))");
+        Note("its particles are models, which the game neither tints nor fades: their opacity scales them");
+        for (std::size_t k = 0; k < e_.models.size(); ++k) {
+            std::string shown = "w_show";
+            if (e_.models.size() > 1)
+                shown += " & (abs(" + ev.Read("w_qmdl", "f32") + " - " + F(static_cast<f32>(k)) + ") < 0.5)";
+            ev.Let("w_mon" + std::to_string(k), "bool", shown);
+            ev.Let("w_msw" + std::to_string(k), "f32", "select(w_mon" + std::to_string(k) + ", w_msz, 0.0)");
+            ev.Store("w_msize" + std::to_string(k), "f32x3", "w_msw" + std::to_string(k) + ".xxx");
+        }
+        ev.Store("Position", "f32x3", drawn_);
+    }
+
+    /// The names of look @p k's own fields and locals end in this.
+    static std::string Tail(std::size_t k) {
+        return k == 0 ? std::string() : "l" + std::to_string(k);
+    }
+
+    /// The colour of look @p k's sheet (0), its team sheet (1), the added
+    /// sheet (2) and its team's (3).
+    static std::string Field(std::size_t k, u32 which) {
+        return k == 0 && which == 0 ? std::string("Color") : "w_color" + std::to_string(which) + Tail(k);
+    }
+
+    /// What look @p k takes of the particle: its colours, its alpha cursor and
+    /// its cell.
+    void Look(Layer& L, Program& ev, std::size_t k) {
+        const Sc2CornLook& look = *looks_[k];
+        const Sc2CornSheet& s = look.sheet;
+        const std::string n = Tail(k);
+        std::string fade = reads_.Times(L, ev, s.vertexAlpha ? "saturate(w_alpha)" : "1.0", look.gains.fade);
+        if (look.gains.fadeScale != 1.0f)
+            fade += " * " + F(look.gains.fadeScale);
+        ev.Let("w_ca" + n, "f32", reads_.Times(L, ev, fade, look.gains.alpha));
+        // Blend 7 fades its colour by the particle's alpha, never by the masks.
+        const std::string vc = s.vertexColour ? std::string("saturate(w_rgb)") : V3(1, 1, 1);
+        const auto store = [&](const Sc2CornSheet& of, const std::string& field, const std::string& local, f32 gain,
+                               f32 level, const std::vector<Sc2CornProperty>& gains, bool team, bool folds) {
+            std::string rgb = vc;
+            if (gain != 1.0f)
+                rgb += " * " + V3(gain, gain, gain);
+            if (!gains.empty())
+                rgb += " * (" + reads_.Times(L, ev, "1.0", gains) + ").xxx";
+            if (team)
+                rgb += " * w_tc";
+            if (of.multiplies()) {
+                ev.Let(local, "f32", Sc2Leaves(rgb) + (of.blend == 6 ? " * w_ca" + n : ""));
+                ev.Store(field, "f32x4", "#f32x4(0.0, 0.0, 0.0, " + local + ")");
+                return;
+            }
+            if (folds)
+                rgb += " * w_ca" + n + ".xxx";
+            if (!of.distorts)
+                rgb = Sc2Shown(rgb, level);
+            if (s.premultiplied && fade != "1.0")
+                rgb += " * (" + fade + ").xxx";
+            ev.Let(local, "f32x3", rgb);
+            ev.Store(field, "f32x4", "#f32x4(" + local + ".x, " + local + ".y, " + local + ".z, " +
+                                         (folds ? "1.0" : "w_ca" + n) + ")");
+        };
+        store(s, Field(k, 0), "w_crgb" + n, s.gain, s.level, look.gains.colour, Team(look, 0) == Sc2CornTeam::Whole,
+              s.alphaInColour);
+        if (Team(look, 0) == Sc2CornTeam::Added)
+            store(s, Field(k, 1), "w_trgb" + n, s.teamGain, s.teamLevel, look.gains.colour, true,
+                  s.teamAlphaInColour);
+        if (look.add) {
+            store(*look.add, Field(k, 2), "w_argb" + n, look.add->gain, look.add->level, look.gains.add,
+                  Team(look, 1) == Sc2CornTeam::Whole, look.add->alphaInColour);
+            if (Team(look, 1) == Sc2CornTeam::Added)
+                store(*look.add, Field(k, 3), "w_atrgb" + n, look.add->teamGain, look.add->teamLevel, look.gains.add,
+                      true, look.add->teamAlphaInColour);
+        }
+        if (Remaps(s) || (look.add && Remaps(*look.add)))
+            ev.Store("w_cursor" + n, "f32",
+                     F(Sc2AlphaLutCursor(std::max(s.alphaTest, look.add ? look.add->alphaTest : 0.0f))));
+
+        // The cell: the flip-book's walk and random start, wrapped onto the
+        // grid, then the variant.
+        if (s.columns * s.rows > 1) {
+            std::string cell = "0.0";
+            if (s.frames > 1) {
+                const bool grid = d_.look.flipbookColumns != 0 && d_.look.flipbookRows != 0;
+                const f32 fmid = grid ? d_.look.flipbookMidTime : 1.0f;
+                ev.Let("w_fc0" + n, "f32", "sc2.flip_cell(w_t, " + F(d_.look.flipbookStartInit) + ", " +
+                                           F(d_.look.flipbookStartStop) + ", " + F(d_.look.flipbookEndInit) + ", " +
+                                           F(fmid) + ")");
+                std::string f = "w_fc0" + n;
+                if (Has(PF::RandomFlipbookStart) && grid) {
+                    ev.Let("w_fc1" + n, "f32", f + " + " + ev.Read("w_qfs", "f32"));
+                    f = "w_fc1" + n;
+                }
+                ev.Let("w_fc2" + n, "f32", "sc2.wrap_cell(" + f + ", " + F(static_cast<f32>(s.gridCells)) + ")");
+                f = "w_fc2" + n;
+                if (s.frameStep > 1) {
+                    ev.Let("w_fc3" + n, "f32", "floor(" + f + " / " + F(static_cast<f32>(s.frameStep)) + ")");
+                    f = "w_fc3" + n;
+                }
+                cell = f;
+            }
+            if (s.variants > 1)
+                cell = "(" + cell + " * " + F(static_cast<f32>(s.variants)) + " + " + ev.Read("w_qvar" + n, "f32") + ")";
+            if (s.phases > 1 && !look.gains.phase.empty()) {
+                std::string at = reads_.Comp(L, ev, look.gains.phase.front());
+                if (s.lap != 0)
+                    at = "sc2.wrap_cell(" + at + ", " + F(static_cast<f32>(s.lap)) + ")";
+                cell = "(" + cell + " * " + F(static_cast<f32>(s.phases)) + " + " + at + ")";
+            }
+            ev.Store("w_cell" + n, "f32", cell);
+        }
+    }
+
+    /// How the team colour takes part in the sheet of @p l (0) or its added one
+    /// (1): in none where it was not written.
+    static Sc2CornTeam Team(const Sc2CornLook& l, int which) {
+        const Sc2CornSheet* sheet = which == 0 ? &l.sheet : l.add ? &*l.add : nullptr;
+        if (sheet == nullptr || (which == 0 ? l.texturePath : l.addTexturePath).empty())
             return Sc2CornTeam::None;
-        const std::string& team = which == 0 ? e_.teamTexturePath : e_.addTeamTexturePath;
+        const std::string& team = which == 0 ? l.teamTexturePath : l.addTeamTexturePath;
         return sheet->team == Sc2CornTeam::Added && team.empty() ? Sc2CornTeam::None : sheet->team;
     }
 
-    /// The renderer of @p s reads its alpha through a map: for what its masks
-    /// have past 1, or for its alpha test.
     bool Remaps(const Sc2CornSheet& s) const {
-        return (s.alphaTest > 0.0f || s.alphaSteps != 0) && s.transparentType != "AdditiveNoAlpha" &&
-               !e_.generatedFolder.empty();
+        return Sc2Remaps(s) && !e_.generatedFolder.empty();
+    }
+
+    /// What orders the particles where it is not their depth, which the game
+    /// sorts by itself (`DrawOrder`, sc2_compose.cpp): the height or, unsorted,
+    /// the birth, and any of them the other way round. The lowest key is drawn
+    /// first; what adds takes any order.
+    void WriteOrder(Program& ev) {
+        const bool reverse = Has(PF::SortReverse);
+        if (!e_.models.empty() || (Has(PF::Sort) && !Has(PF::SortHeight) && !reverse))
+            return;
+        const auto ordered = [](const std::string& blend) {
+            return blend == "AlphaBlend" || blend == "PremultipliedAlpha";
+        };
+        if (looks_.front()->sheet.distorts)
+            return;
+        if (std::none_of(looks_.begin(), looks_.end(), [&](const Sc2CornLook* look) {
+                return ordered(look->sheet.transparentType) || (look->add && ordered(look->add->transparentType));
+            }))
+            return;
+        std::string key = "w_age";
+        if (Has(PF::Sort))
+            key = Has(PF::SortHeight) ? "w_p.z" : "dot(w_pw, sc2.camera_forward())";
+        ev.Store("w_sort", "f32", reverse ? key : "0.0 - " + key);
+        ordered_ = true;
     }
 
     void WriteRenderer(Layer& L) {
-        const Sc2CornSheet& s = e_.sheet;
-        if (s.lit && e_.generatedFolder.empty())
-            Note("it is lit in StarCraft II; unlit here, the export writes no textures");
-        if (s.alphaTest > 0.0f && e_.generatedFolder.empty())
-            Note("its alpha test is not written: the export writes no textures");
-        if (Has(PF::Sort))
-            Note("its particles are not sorted among themselves (the game's sort mode is unmeasured)");
+        for (const Sc2CornLook* look : looks_) {
+            if (look->sheet.lit && e_.generatedFolder.empty())
+                Note("it is lit in StarCraft II; unlit here, the export writes no textures");
+            if (look->sheet.alphaTest > 0.0f && e_.generatedFolder.empty())
+                Note("its alpha test is not written: the export writes no textures");
+        }
         L.events = payload_.Root() + childEvents_;
         if (e_.unseen) {
             L.properties.insert(L.properties.begin(), "Renderers = [];");
             return;
         }
-        const std::string r = "w_" + tag_ + "r";
-        std::string list = "Renderers = [&" + r + "0";
-        WriteRenderer(L, r + "0", e_.texturePath, s, s.transparentType, "Color", e_.drawOrder);
-        // What is added over the sheet draws at the next DrawOrder.
-        const auto over = [&](const std::string& name, const std::string& texture, const Sc2CornSheet& sheet,
-                              const std::string& blend, const std::string& colour) {
-            WriteRenderer(L, name, texture, sheet, blend, colour, e_.drawOrder + 1);
-            list += ", &" + name;
-        };
-        if (Team(0) == Sc2CornTeam::Added)
-            over(r + "1", e_.teamTexturePath, s, s.teamType, "w_color1");
-        if (e_.add) {
-            over(r + "2", e_.addTexturePath, *e_.add, e_.add->transparentType, "w_color2");
-            if (Team(1) == Sc2CornTeam::Added)
-                over(r + "3", e_.addTeamTexturePath, *e_.add, e_.add->teamType, "w_color3");
+        std::string list;
+        // The game makes a model for each particle (`pkMeshPolicy::ProcessDrawCall`).
+        for (std::size_t k = 0; k < e_.models.size(); ++k) {
+            const std::string name = "w_" + tag_ + "m" + std::to_string(k);
+            renderers_.Open("renderer " + name + " : Mesh");
+            renderers_.Line("EnableRendering = true;");
+            renderers_.Line("path = \"" + e_.models[k] + "\";");
+            renderers_.Close();
+            L.bind += "bind " + name + " {\n    \"Position\" -> Position;\n    \"w_msize" + std::to_string(k) +
+                      "\" -> SizeScale;\n    \"w_morient\" -> Orientation;\n    \"Enabled\" -> Enabled;\n}\n";
+            list += (list.empty() ? "&" : ", &") + name;
         }
-        L.properties.insert(L.properties.begin(), list + "];");
+        for (std::size_t k = 0; k < looks_.size(); ++k) {
+            const Sc2CornLook& look = *looks_[k];
+            const u32 order = e_.drawOrder + 2 * static_cast<u32>(k);
+            const auto draw = [&](u32 which, const std::string& texture, const Sc2CornSheet& sheet,
+                                  const std::string& blend) {
+                const std::string name = "w_" + tag_ + "r" + std::to_string(which) + Tail(k);
+                // What is added over the sheet draws at the next DrawOrder.
+                WriteRenderer(L, name, texture, sheet, blend, Field(k, which), look.normalPath, Tail(k),
+                              order + (which == 0 ? 0 : 1));
+                list += (list.empty() ? "&" : ", &") + name;
+            };
+            draw(0, look.texturePath, look.sheet, look.sheet.transparentType);
+            if (Team(look, 0) == Sc2CornTeam::Added)
+                draw(1, look.teamTexturePath, look.sheet, look.sheet.teamType);
+            if (look.add) {
+                draw(2, look.addTexturePath, *look.add, look.add->transparentType);
+                if (Team(look, 1) == Sc2CornTeam::Added)
+                    draw(3, look.addTeamTexturePath, *look.add, look.add->teamType);
+            }
+        }
+        L.properties.insert(L.properties.begin(), "Renderers = [" + list + "];");
     }
 
     void WriteRenderer(Layer& L, const std::string& name, const std::string& texture, const Sc2CornSheet& s,
-                       const std::string& blend, const std::string& colour, u32 drawOrder) {
+                       const std::string& blend, const std::string& colour, const std::string& normal,
+                       const std::string& tail, u32 drawOrder) {
         const bool atlas = s.columns * s.rows > 1;
         const bool lit = s.lit && !e_.generatedFolder.empty();
         const bool remap = Remaps(s) && blend != "AdditiveNoAlpha";
+        if (s.distorts && texture.empty())
+            Note("it bends the scene by a map, and the export writes no textures");
+        if (s.distorts && s.upright)
+            Note(mode_ == "AxisAligned" ? "what it bends keeps to the screen while its quads turn"
+                                        : "what it bends keeps to the screen, so its quads do not turn");
         renderers_.Open("renderer " + name + " : Billboard");
+        if (s.distorts)
+            renderers_.Line(Sc2DistortionMaterial("Billboard"));
         renderers_.Line("Transparent = true;");
-        renderers_.Line("Diffuse = true;");
+        renderers_.Line(s.distorts ? "Distortion = true;" : "Diffuse = true;");
         renderers_.Line("EnableRendering = true;");
         if (atlas)
             renderers_.Line("Atlas = true;");
@@ -1595,20 +1936,22 @@ private:
         renderers_.Line("BillboardingMode = " + mode_ + ";");
         if (!blend.empty())
             renderers_.Line("Transparent.Type = " + blend + ";");
+        if (ordered_)
+            renderers_.Line("Transparent.SortMode = 1;");
         if (!texture.empty())
-            renderers_.Line("Diffuse.DiffuseMap = \"" + texture + "\";");
+            renderers_.Line(Sc2MapOf(s) + " = \"" + texture + "\";");
         if (atlas) {
             renderers_.Line("Atlas.Source = 1;");
             renderers_.Line("Atlas.SubDiv = (" + std::to_string(s.columns) + ", " + std::to_string(s.rows) + ");");
         }
         if (lit) {
-            renderers_.Line("Lit.NormalMap = \"" + (e_.normalPath.empty() ? kWc3LitNormalMap : e_.normalPath) + "\";");
+            renderers_.Line("Lit.NormalMap = \"" + (normal.empty() ? kWc3LitNormalMap : normal) + "\";");
             renderers_.Line(std::string("Lit.SpecularMap = \"") + kWc3LitOrmMap + "\";");
         }
         if (s.softness > 0.0f)
             renderers_.Line("SoftParticles.SoftnessDistance = " + F(s.softness) + ";");
         if (remap) {
-            const CornGeneratedTexture map = Sc2AlphaLutFor(s.alphaSteps, s.alphaTest > 0.0f);
+            const CornGeneratedTexture map = Sc2AlphaMap(s);
             Generated(map);
             renderers_.Line("AlphaRemap.AlphaMap = \"" + e_.generatedFolder + "/" + CornGeneratedName(map) + "\";");
         }
@@ -1628,9 +1971,11 @@ private:
                 bind += "    \"w_ax1\" -> Axis1;\n";
         }
         if (atlas)
-            bind += "    \"w_cell\" -> TextureID;\n";
+            bind += "    \"w_cell" + tail + "\" -> TextureID;\n";
         if (remap)
-            bind += "    \"w_cursor\" -> Cursor;\n";
+            bind += "    \"w_cursor" + tail + "\" -> Cursor;\n";
+        if (ordered_)
+            bind += "    \"w_sort\" -> SortKey;\n";
         bind += "    \"Enabled\" -> Enabled;\n";
         L.bind += bind + "}\n";
     }
@@ -1742,7 +2087,17 @@ private:
     }
 
     const Sc2CornEmitter& e_;
-    const psc2::EmitterDesc& d_;
+    const psc2::EmitterDesc d_;
+    /// The emitter's look, then a composite's further ones; none for models,
+    /// which wear their own.
+    std::vector<const Sc2CornLook*> looks_ = [this] {
+        if (!e_.models.empty())
+            return std::vector<const Sc2CornLook*>{};
+        std::vector<const Sc2CornLook*> looks{&e_};
+        for (const Sc2CornLook& look : e_.over)
+            looks.push_back(&look);
+        return looks;
+    }();
     /// A child's: how it is asked for, and by which.
     const Sc2CornChild* link_ = nullptr;
     const Writer* parent_ = nullptr;
@@ -1755,6 +2110,8 @@ private:
     std::string alive_ = "w_live";
     /// Where it is drawn: where it is, off its path by its noise.
     std::string drawn_ = "w_pw";
+    /// Its particles are drawn by a key of their own (@ref WriteOrder).
+    bool ordered_ = false;
     std::set<std::string> attributes_;
     /// What a keyed root's `init` adds to `sc2.RootKeyed`.
     bool keyedRoot_ = false;
@@ -1800,8 +2157,12 @@ std::string Sc2CornRefusal(const Sc2CornEmitter& emitter) {
     const psc2::EmitterDesc& d = emitter.desc->sc2;
     if (!emitter.sheet.refusal.empty())
         return emitter.sheet.refusal;
-    if (d.Has(PF::ModelParticles))
-        return "its particles are models (not written yet: P2)";
+    const auto multiplies = [](const Sc2CornLook& l) { return l.sheet.multiplies(); };
+    if (emitter.generatedFolder.empty() &&
+        (multiplies(emitter) || std::any_of(emitter.over.begin(), emitter.over.end(), multiplies)))
+        return "it multiplies the scene, which takes an alpha map, and the export writes no textures";
+    if (d.Has(PF::ModelParticles) && emitter.models.empty())
+        return "its particles are models, which are not written beside this export";
     if (emitter.lanes.overflow)
         return "more animated properties than lanes";
     return {};

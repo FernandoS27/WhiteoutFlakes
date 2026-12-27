@@ -57,6 +57,18 @@ void LayerTint(const TextureLayer& layer, M3Layer& out) {
     out.tint = {mul, mul, mul, mul};
 }
 
+/// Bind-pose add, invert and clamp (M3Layer::add, ::invert, ::clampColor).
+void LayerOps(const TextureLayer& layer, M3Layer& out) {
+    out.add = layer.rgbAdd.initValue;
+    const u32 f = static_cast<u32>(layer.flags);
+    out.invert = (f & static_cast<u32>(TextureLayerFlag::ColorInvert)) ? u8{1} : u8{0};
+    out.clampColor = (f & static_cast<u32>(TextureLayerFlag::ColorClamp)) != 0 &&
+                             (f & (static_cast<u32>(TextureLayerFlag::ColorAdd) |
+                                   static_cast<u32>(TextureLayerFlag::ColorMultiply))) != 0
+                         ? u8{1}
+                         : u8{0};
+}
+
 u32 LayerWrapFlags(const TextureLayer& layer) {
     const u32 f = static_cast<u32>(layer.flags);
     return ((f & static_cast<u32>(TextureLayerFlag::UVWrapX)) ? 0x1u : 0u) |
@@ -119,10 +131,11 @@ void AssignRegisters(M3Surface& s) {
 }
 
 // A DIS_ (U4): its normal map on the Normal slot and its strength map on the
-// AlphaMask slot, both read raw. It blends like a transparent surface, but
-// only into the distortion buffer.
+// AlphaMask slot, both read raw and each by its layer's own mapping and channel
+// (psdisplacement.fx). It blends like a transparent surface, but only into the
+// distortion buffer.
 void ResolveDisplacementMaterial(const Model& model, u32 matmIndex,
-                                 const std::unordered_map<std::string, i32>& textureIndex,
+                                 const std::unordered_map<std::string, i32>& textureIndex, M3Producer producer,
                                  M3Surface& s) {
     if (matmIndex >= model.materialMaps.size())
         return;
@@ -148,9 +161,20 @@ void ResolveDisplacementMaterial(const Model& model, u32 matmIndex,
             if (it != textureIndex.end())
                 out.textureId = it->second;
         }
-        out.channels = static_cast<u8>(slot == kM3LayerNormal ? src->colorType : ColorChannelSelect::Alpha);
+        out.uvMapping = static_cast<u8>(src->uvMapping);
+        out.uvRandomOffset = (static_cast<u32>(src->flags) & kLayerUvRandomOffset) != 0;
+        out.uvSource = static_cast<u8>(M3UvSourceFor(src->uvMapping, out.uvRandomOffset, producer));
+        out.particleFlipbookUv = src->uvMapping == UVMappingMode::ParticleFlipbook;
+        out.uvTransformId = io::M3UvTransformId(io::M3DisplacementLayerIndex(model, map.materialIndex),
+                                                static_cast<M3LayerSlot>(slot));
+        // The strength is a mask: its alpha unless the author picked a channel.
+        out.channels = static_cast<u8>(slot != kM3LayerNormal && src->colorType == ColorChannelSelect::RGB
+                                           ? ColorChannelSelect::Alpha
+                                           : src->colorType);
         out.wrapFlags = LayerWrapFlags(*src);
         LayerTint(*src, out);
+        LayerOps(*src, out);
+        ResolveFresnel(*src, out);
     };
     take(dis.normalMap, kM3LayerNormal);
     take(dis.strengthMap, static_cast<u32>(M3LayerSlot::AlphaMask));
@@ -623,14 +647,7 @@ void ResolveSurfaceMaterial(const Model& model, u32 matmIndex,
              static_cast<M3LayerSlot>(slot) == M3LayerSlot::AlphaMask2)) {
             out.mapAlpha = std::clamp(layer->mapAlpha.initValue, 0.0f, 1.0f);
         }
-        out.add = layer->rgbAdd.initValue;
-        const u32 lf = static_cast<u32>(layer->flags);
-        out.invert = (lf & static_cast<u32>(TextureLayerFlag::ColorInvert)) ? u8{1} : u8{0};
-        out.clampColor = (lf & static_cast<u32>(TextureLayerFlag::ColorClamp)) != 0 &&
-                                 (lf & (static_cast<u32>(TextureLayerFlag::ColorAdd) |
-                                        static_cast<u32>(TextureLayerFlag::ColorMultiply))) != 0
-                             ? u8{1}
-                             : u8{0};
+        LayerOps(*layer, out);
     }
 
     // b_iNormalBlending is MAT_ flag 0x4 and its second mask 0x08000000
@@ -743,7 +760,7 @@ std::unique_ptr<M3SurfaceTable> BuildM3SurfaceTable(const Model& model,
         if (g < emittedMaterials.size()) {
             ResolveSurfaceMaterial(model, emittedMaterials[g], textureIndex, M3Producer::Geoset, s);
             if (!s.valid)
-                ResolveDisplacementMaterial(model, emittedMaterials[g], textureIndex, s);
+                ResolveDisplacementMaterial(model, emittedMaterials[g], textureIndex, M3Producer::Geoset, s);
             if (!s.valid)
                 ResolveVolumeMaterial(model, emittedMaterials[g], s);
             if (!s.valid) {
@@ -791,7 +808,7 @@ std::unique_ptr<M3SurfaceTable> BuildM3SurfaceTable(const Model& model,
             M3Surface s;
             ResolveSurfaceMaterial(model, index, textureIndex, producer, s);
             if (!s.valid)
-                ResolveDisplacementMaterial(model, index, textureIndex, s);
+                ResolveDisplacementMaterial(model, index, textureIndex, producer, s);
             if (!s.valid)
                 ResolveSplatBakeMaterial(model, index, textureIndex, s);
             if (!s.valid)

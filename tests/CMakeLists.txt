@@ -145,6 +145,8 @@ wdx_add_test(storage_browser_test storage_browser_test.cpp)
 # The flat list under it, the lists kept between runs, the filter over whole paths,
 # and the folders Smart Explore makes from names. No install needed.
 wdx_add_test(storage_list_test storage_list_test.cpp)
+target_compile_definitions(storage_list_test PRIVATE
+    WDX_LISTFILE_DIR="${WhiteoutFlakes_SOURCE_DIR}/resources/listfiles")
 # Sound bytes to PCM: every stream in the synthetic cases is built in the test,
 # so they need no install; the [corpus] cases decode Warcraft III's own sounds
 # and skip without one. Compiles the host's audio_decode.cpp directly, as the
@@ -1080,7 +1082,7 @@ target_include_directories(d3_corn_export_test PRIVATE
 # The StarCraft II crossing's writer the same way, its library held to the
 # viewer's SC2 kernels (SC2_CORN_EXPORT_DESIGN.md §13).
 wdx_add_test(sc2_corn_export_test sc2_corn_export_test.cpp sc2_corn_shape_test.cpp sc2_corn_sheet_test.cpp
-             sc2_corn_ground_test.cpp sc2_corn_force_test.cpp corn_sim.cpp)
+             sc2_corn_ground_test.cpp sc2_corn_force_test.cpp sc2_corn_pose_test.cpp corn_sim.cpp)
 target_link_libraries(sc2_corn_export_test PRIVATE WhiteoutFlakesConvert)
 target_include_directories(sc2_corn_export_test PRIVATE
                            "${WhiteoutFlakes_SOURCE_DIR}/src/renderer/corn_effects"
