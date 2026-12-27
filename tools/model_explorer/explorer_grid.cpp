@@ -249,10 +249,10 @@ void StorageExplorer::BuildCell(std::size_t index, const GridShape& shape) {
             variantsOf_ = item;
             variantsRequested_ = true;
         } else {
-            ClickFile(file, [this] { return GridFiles(); });
+            ClickFile(file, VariantShown(item), [this] { return GridFiles(); });
         }
     } else if (ReachedByKey()) {
-        SelectOnly(file);
+        SelectOnly(file, VariantShown(item));
     }
     if (PressedByKey(pressed) || (hovered && !onBadge && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)))
         Activate({file});
@@ -270,7 +270,9 @@ void StorageExplorer::BuildCell(std::size_t index, const GridShape& shape) {
             image = &textures_->Acquire(path, frameCounter_);
             tex = image->texture;
         } else {
-            tex = pool_->Acquire(path, IsEffectKind(kind), frameCounter_, static_cast<int>(cell));
+            const std::string_view dressed = view.Dressed(VariantShown(item));
+            tex = pool_->Acquire(dressed.empty() ? path : std::string(dressed), IsEffectKind(kind), frameCounter_,
+                                 static_cast<int>(cell));
         }
     }
     const std::string_view name = list.Name(view.FileOf(item));
@@ -387,14 +389,14 @@ void StorageExplorer::TurnCard(u32 item, u32 variant) {
     cards_.Turn(browser_.View(), item, variant);
     const u32 file = cards_.FileOf(browser_.View(), item);
     if (!multiSelect_) {
-        SelectOnly(file);
+        SelectOnly(file, VariantShown(item));
         return;
     }
     // Among several, a selected card stays selected, as what it shows now.
     if (!SwapSelected(selection_, anchor_, before, file))
         return;
     selected_ = {selection_.begin(), selection_.end()};
-    ShowInPreview(file);
+    ShowInPreview(file, VariantShown(item));
 }
 
 void StorageExplorer::BuildVariantsPopup(u32 item) {

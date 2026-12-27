@@ -190,6 +190,7 @@ void StorageExplorer::BuildTreeRow(std::size_t index) {
         treeFocused_ = index;
     const bool byKey = pressed && !ImGui::IsMouseReleased(ImGuiMouseButton_Left);
     const u32 variants = row.kind == OutlineRow::Kind::Item ? view.VariantCount(row.id) : 0;
+    const u32 variant = folder ? kNone : row.kind == OutlineRow::Kind::Item ? VariantShown(row.id) : row.id;
     const bool onArrow = ImGui::GetIO().MousePos.x < p.x + glyph;
     if (folder) {
         if (ImGui::IsItemClicked() || byKey)
@@ -198,9 +199,9 @@ void StorageExplorer::BuildTreeRow(std::size_t index) {
         if (variants > 0 && onArrow)
             treeToggle_ = row;
         else
-            ClickFile(file, [this] { return TreeFiles(); });
+            ClickFile(file, variant, [this] { return TreeFiles(); });
     } else if (GImGui->NavJustMovedToId != 0 && GImGui->NavJustMovedToId == ImGui::GetItemID()) {
-        SelectOnly(file);
+        SelectOnly(file, variant);
     }
     if (!folder && (byKey || (hovered && !(variants > 0 && onArrow) &&
                               ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))))

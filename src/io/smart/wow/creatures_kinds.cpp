@@ -319,14 +319,14 @@ constexpr KindRule kIndividuals[] = {
      "*anduin *jaina *khadgar *medivh *turalyon *arator *varian=kingvarianwrynn *caliamenethil *uther "
      "*terenas=terenasmenethil *arthas=arthasundead *bolvar *danath *katherineproudmoore *derekproudmoore "
      "*ladyashvane *ladywaycrest=lordwaycrest *faerinlothar *tess scarletcrusaderheavy scarletcrusaderlight "
-     "souschef boralusguard *lilianvoss *lordkezzak headlesshorseman piratebaron legionrifleman boastfulsquire"},
+     "souschef boralusguard *lilianvoss headlesshorseman piratebaron legionrifleman boastfulsquire"},
     {"Worgen",
      "*genn=genngreymane"},
     {"Blood elves and high elves",
      "*alleria *sylvanas=ladysylvanas=ladysylvanaswindrunner *vereesa *kaelthas *liadrin *lorthemar *valeera "
      "*nathanos *umbric *dorithur *lyssabeldawnpetal"},
     {"Night elves and nightborne",
-     "*illidan=illidandark *tyrande *malfurion=malfurionstormrage *maiev *shandris *fandralstaghelm *xavius "
+     "*illidan=illidandark *tyrande *malfurion=malfurionstormrage *maiev *shandris *fandralstaghelm "
      "*thalyssra *grandmagistrixelisande *cordana=miev=felcordana archdruid warden *kithix"},
     {"Dwarves and earthen",
      "*magnibronzebeard=magni *moira=moirathaurissan thaurissan forgeweaveraraz skardyn highspeakerbrinthe "
@@ -361,10 +361,12 @@ constexpr KindRule kIndividuals[] = {
      "*velen *akama lightmother"},
     {"Dreadlords",
      "*varimathras *malganis"},
+    {"Satyrs",
+     "*xavius"},
     {"Pit lords",
      "brutallus reanimatedmannoroth"},
     {"Other demons",
-     "xalzaix diablo"},
+     "xalzaix diablo *lordkezzak"},
     {"Venthyr",
      "*denathrius *protodenathrius"},
     {"Kyrians",

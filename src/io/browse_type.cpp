@@ -133,9 +133,9 @@ BrowseType BrowseTypeOfFile(std::string_view fileName) {
         const D4Folders d4 = D4FoldersOf(fileName);
         return d4.tier.empty() || d4.tier == "meta" ? BrowseType::Actor : BrowseType::None;
     }
-    // A Diablo IV particle system opens alone. Diablo III's `.prt` is named
-    // by id and has no tier, so it stays out.
-    if (ext == "prt")
+    // A Diablo IV particle system opens alone, and so does an effect group.
+    // Diablo III's are named by id and have no tier, so they stay out.
+    if (ext == "prt" || ext == "efg")
         return D4FoldersOf(fileName).tier == "meta" ? BrowseType::Actor : BrowseType::None;
     // Diablo IV's textures, by their meta file. Diablo III's `.tex` is named by
     // id, and is not browsed.

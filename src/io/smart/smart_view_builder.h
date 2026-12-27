@@ -51,7 +51,8 @@ public:
     u32 RowNamed(u32 folder, std::string_view name);
     /// @brief One more file for @p row. The first is the one the row opens; under
     ///        several, each is a variant called @p title, or by its own name.
-    void Put(u32 row, u32 file, std::string_view title = {});
+    /// @param dressed What it opens instead of @p file (StorageView::variantDressed).
+    void Put(u32 row, u32 file, std::string_view title = {}, std::string_view dressed = {});
     /// @brief A row of one file.
     void Add(u32 folder, u32 file, std::string_view title = {}, std::string_view note = {}) {
         Put(Row(folder, title, note), file);
@@ -97,6 +98,7 @@ private:
     struct PutRow {
         u32 file = 0;
         u32 title = 0;
+        u32 dressed = 0;
         u32 next = kNoIndex;
     };
     /// What is in each folder: ranges of rows, by folder.

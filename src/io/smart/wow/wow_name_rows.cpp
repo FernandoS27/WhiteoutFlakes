@@ -6,6 +6,7 @@ namespace {
 
 constexpr GameNameRow kGame[] = {
     {"Ahn'Qiraj", NameSource::Area, 3428},
+    {"Alliance", NameSource::Faction, 469},
     {"Arakkoa", NameSource::Faction, 981},
     {"Arathi Highlands", NameSource::Area, 45},
     {"Archaeology", NameSource::Subclass, 342},
@@ -107,6 +108,7 @@ constexpr GameNameRow kGame[] = {
     {"Hunter", NameSource::Class, 3},
     {"Icecrown", NameSource::Area, 210},
     {"Icecrown Citadel", NameSource::Instance, 758},
+    {"Horde", NameSource::Faction, 67},
     {"Iron Horde", NameSource::Faction, 1623},
     {"Ironforge", NameSource::Area, 1537},
     {"Isle of Conquest", NameSource::Map, 628},
@@ -316,6 +318,7 @@ constexpr SmartNameRow kOwn[] = {
     {"storage.smart.wow.books_and_scrolls", "Books and scrolls"},
     {"storage.smart.wow.boss", "boss"},
     {"storage.smart.wow.bosses", "Bosses"},
+    {"storage.smart.wow.both_factions", "Both factions"},
     {"storage.smart.wow.bridges_stairs_and_docks", "Bridges, stairs and docks"},
     {"storage.smart.wow.brokers", "Brokers"},
     {"storage.smart.wow.building_parts", "Building parts"},

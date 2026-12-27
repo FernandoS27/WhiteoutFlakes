@@ -1,7 +1,10 @@
 #include "io/smart/smart_words.h"
 
+#include "io/smart/d4/d4_name_rows.h"
 #include "io/smart/wow/wow_names.h"
 #include "io/storage_list.h" // HashBytes
+
+#include <vector>
 
 namespace whiteout::flakes::io {
 
@@ -19,13 +22,11 @@ constexpr SmartWordRow kRows[] = {
     {SmartWord::Summons, "storage.smart.summons", "Summons"},
     {SmartWord::RevivedMonsters, "storage.smart.revived_monsters", "Revived monsters"},
     {SmartWord::Monsters, "storage.smart.monsters", "Monsters"},
-    {SmartWord::WorldBosses, "storage.smart.world_bosses", "World bosses"},
     {SmartWord::Bosses, "storage.smart.bosses", "Bosses"},
     {SmartWord::OtherMonsters, "storage.smart.other_monsters", "Other monsters"},
     {SmartWord::Characters, "storage.smart.characters", "Characters"},
     {SmartWord::Guards, "storage.smart.guards", "Guards and soldiers"},
     {SmartWord::Townspeople, "storage.smart.townspeople", "Townspeople"},
-    {SmartWord::Mounts, "storage.smart.mounts", "Mounts"},
     {SmartWord::Items, "storage.smart.items", "Items"},
     {SmartWord::OtherItems, "storage.smart.other_items", "Other items"},
     {SmartWord::Cosmetics, "storage.smart.cosmetics", "Cosmetics"},
@@ -38,26 +39,16 @@ constexpr SmartWordRow kRows[] = {
     {SmartWord::Doors, "storage.smart.doors", "Doors"},
     {SmartWord::Shrines, "storage.smart.shrines", "Shrines"},
     {SmartWord::Portals, "storage.smart.portals", "Portals"},
-    {SmartWord::Headstones, "storage.smart.headstones", "Headstones"},
-    {SmartWord::Carried, "storage.smart.carried", "Things to carry"},
     {SmartWord::Traps, "storage.smart.traps", "Traps"},
-    {SmartWord::Stash, "storage.smart.stash", "Stash"},
-    {SmartWord::Waypoints, "storage.smart.waypoints", "Waypoints"},
-    {SmartWord::Seats, "storage.smart.seats", "Seats"},
     {SmartWord::Corpses, "storage.smart.corpses", "Corpses and remains"},
     {SmartWord::Spawners, "storage.smart.spawners", "Spawners"},
     {SmartWord::Workshops, "storage.smart.workshops", "Workshops"},
     {SmartWord::OtherObjects, "storage.smart.other_objects", "Other objects"},
     {SmartWord::Scenery, "storage.smart.scenery", "Scenery"},
-    {SmartWord::Environment, "storage.smart.environment", "Environment"},
-    {SmartWord::Plants, "storage.smart.plants", "Plants"},
     {SmartWord::Props, "storage.smart.props", "Props"},
     {SmartWord::MapPieces, "storage.smart.map_pieces", "Map pieces"},
     {SmartWord::SkillsAndEffects, "storage.smart.skills_effects", "Skills and effects"},
-    {SmartWord::Effects, "storage.smart.effects", "Effects"},
-    {SmartWord::Projectiles, "storage.smart.projectiles", "Projectiles"},
     {SmartWord::Interface, "storage.smart.interface", "Interface"},
-    {SmartWord::Particles, "storage.smart.particles", "Particle systems"},
     {SmartWord::Unplaced, "storage.smart.unplaced", "Models nothing places"},
     {SmartWord::Fallen, "storage.smart.fallen", "Fallen"},
     {SmartWord::Goatmen, "storage.smart.goatmen", "Goatmen"},
@@ -75,7 +66,6 @@ constexpr SmartWordRow kRows[] = {
     {SmartWord::OtherUndead, "storage.smart.other_undead", "Other undead"},
     {SmartWord::OtherDemons, "storage.smart.other_demons", "Other demons"},
     {SmartWord::OtherBeasts, "storage.smart.other_beasts", "Other beasts"},
-    {SmartWord::Allies, "storage.smart.allies", "Allies"},
     {SmartWord::Heroes, "storage.smart.heroes", "Heroes"},
     {SmartWord::OtherHeroes, "storage.smart.other_heroes", "Other heroes"},
     {SmartWord::InTheMatch, "storage.smart.in_the_match", "As in the match"},
@@ -94,11 +84,20 @@ std::span<const SmartWordRow> SmartWordRows() {
 }
 
 std::span<const SmartNameRow> SmartNameRows() {
+    static const std::vector<SmartNameRow> kAll = [] {
+        std::vector<SmartNameRow> all;
+        [[maybe_unused]] const auto add = [&all](std::span<const SmartNameRow> rows) {
+            all.insert(all.end(), rows.begin(), rows.end());
+        };
 #if WDX_ENABLE_M2
-    return wow::smart::OwnNameRows();
-#else
-    return {};
+        add(wow::smart::OwnNameRows());
 #endif
+#if WDX_ENABLE_D4
+        add(d4::smart::OwnNameRows());
+#endif
+        return all;
+    }();
+    return kAll;
 }
 
 SmartWords::SmartWords() {

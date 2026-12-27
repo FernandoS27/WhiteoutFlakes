@@ -16,9 +16,14 @@
 
 #include "whiteout/flakes/content_provider.h"
 #include "whiteout/flakes/util/path_utf8.h"
+#if WDX_ENABLE_D4
+#include "io/d4/d4_asset_cache.h"
+#include "io/d4/d4_player.h"
+#endif
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <filesystem>
 
 namespace whiteout::flakes::tools {
@@ -156,8 +161,12 @@ void ThumbnailPool::LoadCell(Cell& cell) {
     svc_.SetActiveScene(cell.scene);
     auto& sm = svc_.SceneAt(cell.scene);
 
+    const std::size_t end = cell.path.find('\n');
+    const std::string path = cell.path.substr(0, end);
+    [[maybe_unused]] const std::string outfit = end == std::string::npos ? std::string() : cell.path.substr(end + 1);
+
     // PE1 child resolution searches relative to the model's archive folder.
-    std::filesystem::path archivePath(cell.path);
+    std::filesystem::path archivePath(path);
     sm.SetPE1BasePath(archivePath.parent_path());
 
     renderer::model::Actor* hero = nullptr;
@@ -193,7 +202,12 @@ void ThumbnailPool::LoadCell(Cell& cell) {
         if (const auto pathTier = io::Wc3TierOfPath(cell.path);
             pathTier && *pathTier != Wc3ArtTier::Classic)
             sm.SetArtTier(*pathTier);
-        hero = svc_.Loader().SpawnUnit(cell.path);
+        std::shared_ptr<const io::D4PlayerDesc> dressed;
+#if WDX_ENABLE_D4
+        if (const auto* game = outfit.empty() ? nullptr : svc_.Loader().D4Cache().Game())
+            dressed = io::D4PlayerDesc::ParseFor(*game, path, outfit);
+#endif
+        hero = svc_.Loader().SpawnUnit(path, Matrix44f::identity(), dressed.get(), /*d4RestOnly=*/true);
         if (hero) {
             cell.isHd = tools::IsHdModel(hero);
             // The layers and the path together say which tier's files its
@@ -303,7 +317,14 @@ gfx::TextureHandle ThumbnailPool::Acquire(const std::string& path, bool isEffect
     return svc_.Pipeline().GetTargetColorTexture(cell->target);
 }
 
+bool ThumbnailPool::Loading() const {
+    return std::any_of(cells_.begin(), cells_.end(), [](const auto& c) { return c->visible && !c->loaded; });
+}
+
 void ThumbnailPool::RenderVisible(float dt) {
+    using Clock = std::chrono::steady_clock;
+    constexpr std::chrono::milliseconds kLoadBudget{30};
+    Clock::duration spent{};
     constexpr int kEffectWarmupTicks = 12;
     constexpr int kEffectMaxTicks = 90;
     constexpr float kEffectResetSeconds = 2.5f;
@@ -311,8 +332,13 @@ void ThumbnailPool::RenderVisible(float dt) {
         Cell& cell = *cptr;
         if (!cell.visible)
             continue;
-        if (!cell.loaded)
+        if (!cell.loaded) {
+            if (spent >= kLoadBudget)
+                continue;
+            const auto begun = Clock::now();
             LoadCell(cell);
+            spent += Clock::now() - begun;
+        }
 
         // Each cell renders in its own NATURAL shading mode: HD Reforged
         // models / HD effects through the HD pipeline, classic SD models

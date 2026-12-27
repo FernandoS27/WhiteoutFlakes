@@ -63,7 +63,8 @@ struct ActivatedFile {
     bool isEffect = false;  // kind is Pkb/Pkfx/D2rEffect
     bool isTexture = false; // kind is Texture
     bool heroes = false;    // browsed out of the Heroes install, not StarCraft II's
-    std::string title;      // the list's name for a file whose own is an id (Overwatch)
+    std::string title;      // the list's name for a file whose own is an id (Overwatch), or for an outfit
+    std::string outfit;     // what the Diablo IV character at `path` wears; empty for a plain open
     std::shared_ptr<io::IContentProvider> provider;
     bool hasBytes = false;
     std::vector<std::uint8_t> bytes;
@@ -174,11 +175,9 @@ public:
     bool Opening() const {
         return opening_;
     }
-    // More is to come of it: the storage behind a kept list, or the folders of
-    // Smart Explore.
-    bool Loading() const {
-        return loader_.Busy();
-    }
+    // More is to come of it: the storage behind a kept list, the folders of
+    // Smart Explore, or a thumbnail on screen.
+    bool Loading() const;
 
     // Smart Explore's words, in the user's language, and the language to read
     // the games' own names in. New ones while a storage is open sort it again.
@@ -511,9 +510,10 @@ private:
     // Ctrl adds or removes it and Shift takes the run from the last one
     // clicked through it, over @p listed: every file the view lists, in order,
     // asked for only when a run is taken.
-    void ClickFile(u32 file, const std::function<std::vector<u32>()>& listed);
+    // @p variant is the one of the view's variants it was clicked as, where it is one.
+    void ClickFile(u32 file, u32 variant, const std::function<std::vector<u32>()>& listed);
     // @p file alone, whatever keys are held.
-    void SelectOnly(u32 file);
+    void SelectOnly(u32 file, u32 variant = kNone);
     void SelectAll(std::vector<u32> listed);
     void ClearSelection();
     bool IsSelected(u32 file) const {
@@ -521,8 +521,10 @@ private:
     }
     // The card of @p item shows another of its variants.
     void TurnCard(u32 item, u32 variant);
+    // The one of the view's variants that @p item stands for: its card's in the grid.
+    u32 VariantShown(u32 item) const;
     // The preview follows @p file, or nothing.
-    void ShowInPreview(u32 file);
+    void ShowInPreview(u32 file, u32 variant = kNone);
     std::vector<u32> GridFiles() const;
     std::vector<u32> TreeFiles() const;
     StorageFileKind KindOfFile(u32 file) const;
@@ -534,6 +536,9 @@ private:
     // What the list calls @p file, by the folder shown before any other it is in.
     // Empty when that is the file's own name.
     std::string TitleOf(u32 file) const;
+    // What opens in place of @p file (StorageView::variantDressed), by the row that
+    // has it where @p variant does not say; empty for the file itself.
+    std::string DressedOf(u32 file, u32 variant = kNone) const;
     ActivatedFile ActivatedOf(u32 file, std::shared_ptr<io::IContentProvider> provider) const;
     // The activate button over the selection. False when nothing is selected.
     bool BuildActivateButton();
@@ -586,6 +591,7 @@ private:
     // The one the preview shows, what the provider reads it by, and its kind.
     u32 shown_ = kNone;
     std::string shownPath_;
+    std::string shownDressed_; // as StorageView::variantDressed
     StorageFileKind shownKind_ = StorageFileKind::Mdx;
     // Ctrl+A, pressed with the panel focused: the view that lists the files
     // selects them all.

@@ -24,6 +24,10 @@
 #include "renderer/scene_manager.h"
 #include "whiteout/flakes/event_data.h"
 #include "whiteout/flakes/util/path_utf8.h"
+#if WDX_ENABLE_D4
+#include "io/d4/d4_asset_cache.h"
+#include "io/d4/d4_player.h"
+#endif
 #if WDX_ENABLE_OVERWATCH
 #include "io/ow/ow_asset_cache.h"
 #include "io/ow/ow_names.h"
@@ -331,17 +335,19 @@ bool DocumentLoader::OpenDocument(const fs::path& path, bool effect, std::string
 
 bool DocumentLoader::OpenStorageDocument(const std::string& archivePath, bool effect,
                                          std::shared_ptr<io::IContentProvider> provider,
-                                         std::optional<bool> heroes, std::string title) {
+                                         std::optional<bool> heroes, std::string title, std::string d4Outfit) {
     if (!session_.WouldWait(provider))
-        return OpenStorageDocumentNow(archivePath, effect, provider, heroes, title);
-    session_.PrepareAsync(provider,
-                          [=, this] { OpenStorageDocumentNow(archivePath, effect, provider, heroes, title); });
+        return OpenStorageDocumentNow(archivePath, effect, provider, heroes, title, d4Outfit);
+    session_.PrepareAsync(provider, [=, this] {
+        OpenStorageDocumentNow(archivePath, effect, provider, heroes, title, d4Outfit);
+    });
     return true;
 }
 
 bool DocumentLoader::OpenStorageDocumentNow(const std::string& archivePath, bool effect,
                                             std::shared_ptr<io::IContentProvider> provider,
-                                            std::optional<bool> heroes, std::string title) {
+                                            std::optional<bool> heroes, std::string title,
+                                            const std::string& d4Outfit) {
     const fs::path apath = io::FsPathFromUtf8(archivePath);
     // The document reads through the EXPLORER's provider, so the model resolves
     // from the storage the user is browsing. It names the file too: the
@@ -379,9 +385,18 @@ bool DocumentLoader::OpenStorageDocumentNow(const std::string& archivePath, bool
         }
         if (effect && IsD2rEffect(archivePath))
             EnterD2rProduct(service_);
+#if WDX_ENABLE_D4
+        if (!d4Outfit.empty()) {
+            std::vector<std::string> issues;
+            if (const auto* game = service_.Loader().D4Cache().Game())
+                doc.state.d4Wardrobe->outfit = io::D4PlayerDesc::ParseFor(*game, archivePath, d4Outfit, &issues);
+            for (const std::string& issue : issues)
+                std::fprintf(stderr, "[viewer] %s: %s\n", archivePath.c_str(), issue.c_str());
+        }
+#endif
         model::Actor* hero =
             effect ? service_.Loader().SpawnUnitFromSource(std::make_shared<model::CornEffectSource>(archivePath))
-                   : service_.Loader().SpawnUnit(archivePath);
+                   : service_.Loader().SpawnUnit(archivePath, Matrix44f::identity(), doc.state.d4Wardrobe->outfit.get());
         if (!hero) {
             std::fprintf(stderr, "[viewer] storage open FAILED for %s\n", archivePath.c_str());
             return false;

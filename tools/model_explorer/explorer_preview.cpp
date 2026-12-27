@@ -74,7 +74,8 @@ void StorageExplorer::BuildPicture(const ImVec2& p0, const ImVec2& p1) {
         shownKind_ == StorageFileKind::Texture ? &textures_->Acquire(shownPath_, frameCounter_) : nullptr;
     const gfx::TextureHandle tex =
         image ? image->texture
-              : pool_->Acquire(shownPath_, IsEffectKind(shownKind_), frameCounter_, static_cast<int>(p1.x - p0.x));
+              : pool_->Acquire(shownDressed_.empty() ? shownPath_ : shownDressed_, IsEffectKind(shownKind_),
+                               frameCounter_, static_cast<int>(p1.x - p0.x));
     ImDrawList* dl = ImGui::GetWindowDrawList();
     if (tex != gfx::TextureHandle::Invalid) {
         ImVec2 q0 = p0, q1 = p1;

@@ -21,7 +21,7 @@ StorageViewPtr MakeSmart(const StorageListPtr& list, const std::shared_ptr<const
         if (showEarly)
             show(view = SmartViewByName(*list, request.words));
         // Of the files, whatever the words.
-        constexpr std::string_view kFactsStamp = "1";
+        constexpr std::string_view kFactsStamp = "2";
         std::vector<u8> facts = keep.facts.empty() ? std::vector<u8>{} : LoadStorageFacts(keep.facts, kFactsStamp);
         const u64 had = HashBytes(facts.data(), facts.size());
         StorageViewPtr game = SmartViewOfGame(*list, *casc, request.words, facts, &progress);

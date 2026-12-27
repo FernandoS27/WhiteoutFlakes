@@ -116,6 +116,9 @@ struct StorageView {
     /// range for the most. Empty as above.
     std::vector<u32> variantStart;
     std::vector<Variant> variants;
+    /// What a variant opens instead of its file, 0 for the file: the path of a Diablo
+    /// IV character and, after a line end, the outfit it wears. Empty as above.
+    std::vector<u32> variantDressed;
 
     std::string_view Text(u32 at) const {
         return text.data() + at;
@@ -138,6 +141,9 @@ struct StorageView {
     }
     u32 VariantCount(u32 item) const {
         return variantStart.empty() ? 0 : variantStart[item + 1] - variantStart[item];
+    }
+    std::string_view Dressed(u32 variant) const {
+        return variant < variantDressed.size() ? Text(variantDressed[variant]) : std::string_view();
     }
     /// The name an item is shown and sorted by.
     std::string_view ShownName(const StorageList& list, u32 item) const;

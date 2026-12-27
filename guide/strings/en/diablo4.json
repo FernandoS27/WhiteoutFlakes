@@ -9,11 +9,12 @@
   "pic.b.alt": "A Paladin in ornate dark and gold armour, with a ring of fire behind the helm.",
 
   "open.p1": "Diablo IV files open from the game's install, in {{UI:menu.tools.storage_explorer}}: a double click opens one. {{UI:menu.file.open}} does not offer them. {{UI:menu.settings}} says where the game is installed: pick Diablo IV in its list of games, then the Diablo IV row on the {{UI:settings.tab.io}} tab.",
-  "open.p2": "When the install opens, the program first reads the game's table of contents. That takes a couple of seconds and runs as a task, which can be cancelled. Five kinds of file open:",
+  "open.p2": "When the install opens, the program first reads the game's table of contents. That takes a couple of seconds and runs as a task, which can be cancelled. Six kinds of file open:",
   "open.acr": "An actor: a monster, a player, an NPC, a mount, an item or a prop, with its looks, its animations and its effects.",
   "open.app": "An appearance: the bare model.",
   "open.ani": "One animation clip. It opens on its own appearance.",
   "open.prt": "A particle system. It plays at the origin, looping.",
+  "open.efg": "An effect group: the particle systems that make up one effect, played together.",
   "open.light": "The models are drawn with the game's own lighting rig and tone map: the sun of the game's default weather, and the light the game puts on heroes.",
 
   "anim.p1": "An actor plays the clips of its animation sets. Its rest clip plays when it opens.",

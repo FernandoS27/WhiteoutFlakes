@@ -1,433 +1,489 @@
 #if WDX_ENABLE_D4
 
-#include "io/smart/read_files.h"
-#include "io/smart/smart_diablo.h"
+// Diablo IV: its parts (smart/d4/) say what each file is, and this makes one tree
+// of it. The rules of the folders are folder_levels.h's. All names are English up
+// to where they are written down; there they are put into the viewer's language.
+
+#include "io/smart/d4/d4_part.h"
+#include "io/smart/folder_levels.h"
 #include "io/smart/smart_games.h"
+#include "io/smart/smart_view_builder.h"
 
+#include "io/name_filter.h" // LowerAscii
 #include "io/progress.h"
-#include "io/storage/casc_registry.h"
-#include "io/storage/storage_paths.h"
-
-#include <whiteout/sno/d4/game.h>
-#include <whiteout/sno/d4/interface.h>
-#include <whiteout/sno/sno_value.h>
 
 #include <algorithm>
 #include <array>
-#include <cstring>
-#include <optional>
+#include <cstdlib>
+#include <iterator>
+#include <map>
+#include <span>
+#include <string>
+#include <tuple>
+#include <unordered_map>
+#include <unordered_set>
+#include <vector>
 
 namespace whiteout::flakes::io {
 
 namespace {
 
-namespace sno = ::whiteout::sno;
-using sno::SnoValue;
+using namespace d4::smart;
 
-/// What is kept of an actor from one build to the next, by its content.
-struct ActorFact {
-    u64 key = 0;
-    i32 model = -1;
-    i32 family = -1; ///< Of a monster.
-    u8 type = 0;
-    u8 object = 0xFF;
-    u8 flags = 0;
-    u8 read = 0;
-    u32 zero = 0;
-};
-static_assert(sizeof(ActorFact) == 24);
-constexpr u8 kNpc = 1, kWorldBoss = 2;
-
-const SnoValue* Field(const SnoValue* of, const char* name) {
-    if (!of || !of->isObject())
-        return nullptr;
-    const auto& fields = of->asObject();
-    const auto it = fields.find(name);
-    return it == fields.end() ? nullptr : &it->second;
-}
-i32 Number(const SnoValue* v, i32 none) {
-    if (!v)
-        return none;
-    return v->isInt()    ? v->asInt()
-           : v->isUint() ? static_cast<i32>(v->asUint())
-           : v->isBool() ? static_cast<i32>(v->asBool())
-           : v->isByte() ? static_cast<i32>(v->asByte())
-                         : none;
-}
-i32 RefId(const SnoValue* v) {
-    return v && v->isRef() ? v->asRef().snoId : -1;
-}
-const SnoValue* FirstOf(const SnoValue* v) {
-    if (!v || !v->isArray() || !v->asArray().isArray())
-        return nullptr;
-    const auto& rows = v->asArray().asValueData();
-    return rows.empty() ? nullptr : &rows[0];
-}
-
-/// `JP` of `jajp_base\meta\Actor`; empty for what every region has.
-std::string RegionOf(std::string_view path) {
-    const std::string_view top = path.substr(0, path.find('\\'));
-    if (top.size() != 9 || !top.ends_with("_base"))
-        return {};
-    std::string out(top.substr(2, 2));
-    for (char& c : out)
-        if (c >= 'a' && c <= 'z')
-            c = static_cast<char>(c - ('a' - 'A'));
-    return out;
-}
-
-/// A family as a folder: one of the viewer's own words, or a name.
-struct FamilyFolder {
-    std::optional<SmartWord> word;
-    std::string name;
+constexpr std::string_view kTextures = "Textures", kUnnamed = "Unnamed files", kHidden = "Placeholders";
+/// The top folders, in the order the user meets them.
+constexpr std::string_view kTops[] = {
+    "Monsters",
+    "Bosses",
+    "Characters",
+    "Classes",
+    "Allies and summons",
+    "Mounts",
+    "Pets",
+    "Items",
+    "World objects",
+    "Buildings",
+    "Nature",
+    "Regions",
+    "Dungeons",
+    "Peoples and lairs",
+    "Seasons and events",
+    "Skills",
+    "Effects",
+    "Skies",
+    "Terrain",
+    kTextures,
+    kUnnamed,
 };
 
-/// Of a family the game has no text for, by what its makers call it. Empty for one
-/// that is no kind of monster: a season's odds and ends, a hero's skills in a test.
-FamilyFolder FolderOfUnnamed(std::string_view family) {
-    const std::string lower = LowerText(family);
-    const auto has = [&](std::string_view part) { return lower.find(part) != std::string::npos; };
-    if (has("boss"))
-        return {SmartWord::Bosses, {}};
-    if (lower == "wildlife" || lower == "ambient")
-        return {SmartWord::Animals, {}};
-    if (lower == "treasure_goblin")
-        return {SmartWord::TreasureGoblins, {}};
-    if (lower == "angel")
-        return {SmartWord::Angels, {}};
-    if (lower.ends_with("_skills") || lower.ends_with("pet") || lower == "bounty_followers")
-        return {SmartWord::Allies, {}};
-    // `S02_BloodSeekers`: a season's own.
-    if (family.size() > 4 && lower[0] == 's' && lower[3] == '_' && lower[1] >= '0' && lower[1] <= '9')
-        family.remove_prefix(4);
-    static constexpr std::array<std::string_view, 9> kNoKind = {"npc",         "mount",          "default",
-                                                                "fallback",    "quest",          "localevents",
-                                                                "harvestnodes", "monsteraffixes", "monsterwarehouse"};
-    const std::string plain = LowerText(family);
-    if (family.empty() || family.find_first_of("_0123456789 ") != std::string_view::npos || plain == "misc" ||
-        std::find(kNoKind.begin(), kNoKind.end(), plain) != kNoKind.end())
-        return {};
-    // `corruptAmazon`
-    FamilyFolder out;
-    for (usize i = 0; i < family.size(); ++i) {
-        const char c = family[i];
-        const bool capital = c >= 'A' && c <= 'Z';
-        if (i > 0 && capital)
-            out.name += ' ';
-        out.name += i == 0 && c >= 'a' && c <= 'z' ? static_cast<char>(c - ('a' - 'A')) : c;
+LevelRules RulesOf(bool textures) {
+    LevelRules rules;
+    rules.deepest = 4;
+    rules.whole = 100;
+    // Nearly all of a top folder may be one part: `Items` is mostly armor and weapons.
+    rules.mostFrom = textures ? 3 : 2;
+    rules.loose = 0.5;
+    rules.looser = 0.6;
+    rules.alike = 40;
+    rules.longHeading = 40;
+    rules.deeperHeadings = true;
+    return rules;
+}
+
+bool IsRest(std::string_view name) {
+    return name.starts_with("Other");
+}
+
+/// The words of a file's name: `HalfBurnt_03` is three.
+std::vector<std::string_view> WordsOf(std::string_view name) {
+    const auto small = [](char c) { return c >= 'a' && c <= 'z'; };
+    const auto large = [](char c) { return c >= 'A' && c <= 'Z'; };
+    const auto digit = [](char c) { return c >= '0' && c <= '9'; };
+    std::vector<std::string_view> out;
+    for (usize at = 0; at < name.size();) {
+        usize end = at;
+        const auto run = [&](auto&& is) {
+            while (end < name.size() && is(name[end]))
+                ++end;
+        };
+        if (digit(name[at]))
+            run(digit);
+        else if (large(name[at])) {
+            run(large);
+            // The last of several begins the next word: `NPCGuard`.
+            if (end < name.size() && small(name[end])) {
+                if (end - at > 1)
+                    --end;
+                else
+                    run(small);
+            }
+        } else
+            run(small);
+        if (end == at)
+            ++end;
+        else
+            out.push_back(name.substr(at, end - at));
+        at = end;
     }
     return out;
 }
 
 class Reader {
 public:
-    explicit Reader(const SmartGame& game) : game_(game), storage_(game.casc.Storage()) {}
+    explicit Reader(const SmartGame& game) : game_(game), out_(game.list, game.words) {}
 
     StorageViewPtr Run() {
-        sno_ = sno::d4::Game::open([this](const std::string& path) { return storage_.readFile(path); });
-        if (!sno_)
-            return nullptr;
         ProgressMonitor& m = game_.progress;
         m.Begin("Sorting models", 10);
-        // The table finds a name by looking through all of them.
-        const auto texts = sno_->toc().entriesForGroup(sno::SnoGroup::StringList);
-        texts_.reserve(texts.size());
-        for (const sno::TocEntry& text : texts)
-            texts_.emplace(LowerText(text.name), text.name);
-        FindActors();
         {
-            ProgressMonitor step = m.Split(6);
-            if (!ReadActors(step))
-                return nullptr;
+            ProgressMonitor step = m.Split(7);
+            records_ = Records::Read({game_.list, game_.casc, game_.words, game_.facts, step});
         }
-        {
-            ProgressMonitor step = m.Split(3);
-            if (!ReadItems(step))
-                return nullptr;
-        }
-        {
-            ProgressMonitor step = m.Split(1);
-            step.Begin("Reading names", actors_.size());
-            if (!ForEachFile(actors_.size(), step, [&](usize i) {
-                    ActorRow& row = actors_[i];
-                    const auto type = static_cast<ActorType>(row.fact.type);
-                    if (type == ActorType::Monster || type == ActorType::Gizmo || type == ActorType::Mount)
-                        row.name = Name("Actor_", FileStem(game_.list.Name(row.file)), 0);
-                }))
-                return nullptr;
-        }
-        return Sort();
+        if (!records_ || !Sort(m.Split(3)))
+            return nullptr;
+        for (const sno::TocEntry& group : records_->All(SnoGroup::EffectGroup))
+            for (const i32 system : records_->SystemsOf(group.snoId))
+                groupsOf_[system].push_back(group.snoId);
+        MakeLines();
+        TellApart();
+        WriteLines();
+        return out_.Finish(/*lift=*/false);
     }
 
 private:
-    struct ActorRow {
-        u32 file = 0;
-        ActorFact fact;
-        std::string name;
-    };
-    struct ItemRow {
-        i32 type = -1;
-        std::string actor; ///< Its name, in lower case.
-        std::string name;
+    /// A row in its folder.
+    struct Line {
+        const Row* row = nullptr;
+        LevelsOut in;
+        std::string note;
     };
 
-    std::string_view NameOf(i32 id) const {
-        const sno::TocEntry* entry = id > 0 ? sno_->find(id) : nullptr;
-        return entry ? std::string_view(entry->name) : std::string_view();
-    }
-
-    /// The text the game shows for `<prefix><name>`, in the viewer's language
-    /// where the install has it. @p form 1 is the plural.
-    std::string Name(std::string_view prefix, std::string_view name, usize form) const {
-        const auto list = texts_.find(LowerText(std::string(prefix) + std::string(name)));
-        const auto path = list != texts_.end() ? sno::d4::Game::path(sno::SnoGroup::StringList, list->second)
-                                               : std::nullopt;
-        if (!path)
-            return {};
-        std::optional<std::vector<u8>> bytes;
-        if (mask_ != 0)
-            bytes = storage_.readFile(*path, mask_);
-        if (!bytes || bytes->empty())
-            bytes = storage_.readFile(*path);
-        const auto file = bytes ? sno_->reader().parse(*bytes, sno::SnoGroup::StringList) : std::nullopt;
-        if (!file)
-            return {};
-        for (const sno::d4::StringEntry& entry : sno::d4::readStringList(*file))
-            if (entry.label == "Name") {
-                std::string text = sno::d4::plainText(entry.text, form);
-                // `|Dreg`: the mark of a word with forms, but no forms.
-                if (text.starts_with('|'))
-                    text.erase(0, 1);
-                return text;
-            }
-        return {};
-    }
-
-    template <typename F>
-    void ForFolders(std::string_view group, F&& each) const {
-        const StorageView& raw = game_.list.raw;
-        for (u32 f = 0; f < raw.folders.size(); ++f) {
-            const StorageFolder& folder = raw.folders[f];
-            if (folder.itemCount != 0 && CompareNames(raw.FolderName(f), group) == 0 &&
-                CompareNames(raw.FolderName(folder.parent), "meta") == 0)
-                each(folder, RegionOf(raw.PathOf(f)));
-        }
-    }
-
-    void FindActors() {
-        ForFolders("Actor", [&](const StorageFolder& in, const std::string&) {
-            for (u32 file = in.firstItem; file < in.firstItem + in.itemCount; ++file)
-                actors_.push_back({file, {}, {}});
-        });
-    }
-
-    // Six tenths of the time this takes, so what was read once is kept.
-    bool ReadActors(ProgressMonitor& progress) {
-        std::unordered_map<u64, ActorFact> known;
-        const std::vector<u8>& kept = game_.facts;
-        known.reserve(kept.size() / sizeof(ActorFact));
-        for (usize at = 0; at + sizeof(ActorFact) <= kept.size(); at += sizeof(ActorFact)) {
-            ActorFact fact;
-            std::memcpy(&fact, kept.data() + at, sizeof(fact));
-            known.emplace(fact.key, fact);
-        }
-        std::vector<u32> fresh;
-        for (u32 i = 0; i < actors_.size(); ++i) {
-            const u64 key = game_.list.files[actors_[i].file].Key();
-            const auto it = key != 0 ? known.find(key) : known.end();
-            if (it != known.end())
-                actors_[i].fact = it->second;
-            else
-                fresh.push_back(i);
-            actors_[i].fact.key = key;
-        }
-        progress.Begin("Reading actors", fresh.size());
-        if (!ForEachFile(fresh.size(), progress, [&](usize i) { ReadActor(actors_[fresh[i]]); }))
-            return false;
-        std::vector<ActorFact> facts;
-        facts.reserve(actors_.size());
-        for (const ActorRow& row : actors_)
-            if (row.fact.key != 0 && row.fact.read != 0)
-                facts.push_back(row.fact);
-        std::sort(facts.begin(), facts.end(), [](const ActorFact& a, const ActorFact& b) { return a.key < b.key; });
-        game_.facts.resize(facts.size() * sizeof(ActorFact));
-        if (!facts.empty())
-            std::memcpy(game_.facts.data(), facts.data(), game_.facts.size());
-        return true;
-    }
-
-    void ReadActor(ActorRow& row) const {
-        const auto bytes = storage_.readFile(game_.list.ArchivePath(row.file));
-        const auto file = bytes ? sno_->reader().parse(*bytes, sno::SnoGroup::Actor) : std::nullopt;
-        if (!file)
-            return;
-        const SnoValue* root = &file->root;
-        const SnoValue* monster = FirstOf(Field(root, "ptMonsterData"));
-        ActorFact& fact = row.fact;
-        fact.type = static_cast<u8>(Number(Field(root, "eType"), 0));
-        fact.object = static_cast<u8>(Number(Field(root, "eActorGizmoType"), -1));
-        fact.model = RefId(Field(root, "snoAppearance"));
-        fact.family = RefId(Field(monster, "snoMonsterFamily"));
-        fact.flags = static_cast<u8>((Number(Field(monster, "fIsNPC"), 0) != 0 ? kNpc : 0) |
-                                     (Number(Field(monster, "bIsWorldBoss"), 0) != 0 ? kWorldBoss : 0));
-        fact.read = 1;
-    }
-
-    bool ReadItems(ProgressMonitor& progress) {
-        const auto types = sno_->toc().entriesForGroup(sno::SnoGroup::ItemType);
-        const auto items = sno_->toc().entriesForGroup(sno::SnoGroup::Item);
-        const auto families = sno_->toc().entriesForGroup(sno::SnoGroup::MonsterFamily);
-        progress.Begin("Reading items", items.size());
-        PickLanguage(types);
-        for (const sno::TocEntry& type : types)
-            typeNames_[type.snoId] = Name("ItemType_", type.name, 1);
-        for (const sno::TocEntry& family : families) {
-            std::string name = Name("MonsterFamily_", family.name, 1);
-            // Some are notes to the makers: `PH First Khazra`.
-            const bool good = !name.empty() && !name.starts_with("PH") && !name.starts_with("[PH") &&
-                              name.find('_') == std::string::npos;
-            FamilyFolder folder = good ? FamilyFolder{{}, std::move(name)} : FolderOfUnnamed(family.name);
-            if (folder.word || !folder.name.empty()) {
-                familyByName_.emplace(LowerText(family.name), family.snoId);
-                families_.emplace(family.snoId, std::move(folder));
-            }
-        }
-        items_.resize(items.size());
-        return ForEachFile(items.size(), progress, [&](usize i) {
-            const auto file = sno_->parseEntry(items[i]);
-            if (!file)
-                return;
-            ItemRow& row = items_[i];
-            row.type = RefId(Field(&file->root, "snoItemType"));
-            row.actor = LowerText(NameOf(RefId(Field(&file->root, "snoActor"))));
-            if (!row.actor.empty())
-                row.name = Name("Item_", items[i].name, 0);
-        });
-    }
-
-    /// The viewer's language if a text can be read in it, else English, else
-    /// whatever the install has.
-    void PickLanguage(std::span<const sno::TocEntry> types) {
-        for (const std::string& locale : {game_.words.locale, std::string("enUS")}) {
-            mask_ = CascLocaleMask(locale);
-            for (usize i = 0; mask_ != 0 && i < std::min<usize>(types.size(), 8); ++i)
-                if (const auto path = sno::d4::Game::path(sno::SnoGroup::StringList, "ItemType_" + types[i].name);
-                    path && storage_.readFile(*path, mask_))
-                    return;
-        }
-        mask_ = 0;
-    }
-
-    StorageViewPtr Sort() {
-        const StorageList& list = game_.list;
-        DiabloView out(list, game_.words);
-        std::unordered_map<std::string, std::vector<const ItemRow*>> uses;
-        std::unordered_map<std::string_view, usize> typeSizes;
-        const auto typeOf = [&](const ItemRow& item) {
-            const auto type = typeNames_.find(item.type);
-            return type == typeNames_.end() ? std::string_view() : std::string_view(type->second);
+    bool Sort(ProgressMonitor progress) {
+        const Records& records = *records_;
+        progress.Begin("Sorting models", 6);
+        const auto next = [&] {
+            progress.Worked();
+            return !progress.Cancelled();
         };
-        for (const ItemRow& item : items_)
-            if (!item.actor.empty()) {
-                uses[item.actor].push_back(&item);
-                ++typeSizes[typeOf(item)];
-            }
-        // First what every region has: a row opens its first file.
-        std::vector<std::pair<const ActorRow*, std::string>> order;
-        const StorageView& raw = list.raw;
-        for (const ActorRow& row : actors_)
-            order.emplace_back(&row, RegionOf(raw.PathOf(raw.FolderOfItem(row.file))));
-        std::stable_partition(order.begin(), order.end(), [](const auto& each) { return each.second.empty(); });
-        for (const auto& [row, region] : order) {
-            const ActorFact& fact = row->fact;
-            DiabloView::Actor actor{row->file,          static_cast<ActorType>(fact.type),
-                                    fact.object == 0xFF ? -1 : fact.object,
-                                    NameOf(fact.model), row->name, region};
-            if (fact.read == 0) {
-                out.AddFile(row->file, out.Top(SmartWord::Other), region);
-                continue;
-            }
-            const auto items = uses.find(LowerText(FileStem(list.Name(row->file))));
-            if (items != uses.end())
-                for (const ItemRow* item : items->second) {
-                    DiabloView::Actor as = actor;
-                    as.type = ActorType::Item;
-                    as.name = item->name;
-                    out.Add(as, out.ItemFolder(typeOf(*item), typeSizes[typeOf(*item)]));
-                }
-            else if (actor.type == ActorType::Monster && (fact.flags & kNpc) != 0)
-                out.Add(actor, out.Top(SmartWord::Characters));
-            else if (actor.type == ActorType::Monster) {
-                if ((fact.flags & kWorldBoss) != 0)
-                    out.Add(actor, out.In(SmartWord::Monsters, SmartWord::WorldBosses, 0));
-                const FamilyFolder* family = FamilyOf(*row);
-                out.Add(actor, !family        ? out.FolderOf(actor)
-                               : family->word ? out.In(SmartWord::Monsters, *family->word)
-                                              : out.In(SmartWord::Monsters, family->name));
-            } else
-                out.Add(actor, out.FolderOf(actor));
+        std::vector<Row> rows, effects;
+        SortCreatures(records, rows);
+        SortItems(records, rows);
+        if (!next())
+            return false;
+        std::vector<Row> given = rows;
+        for (Row& row : EffectsOfWorld(records))
+            given.push_back(std::move(row));
+        SortEffects(records, given, effects);
+        if (!next())
+            return false;
+        given.insert(given.end(), effects.begin(), effects.end());
+        SortWorld(records, given, rows);
+        rows.insert(rows.end(), std::make_move_iterator(effects.begin()), std::make_move_iterator(effects.end()));
+        if (!next())
+            return false;
+        rows_ = MergeRows(records, std::move(rows));
+        if (!next())
+            return false;
+        const EffectNames names(records);
+        std::vector<Row> textures;
+        SortTextures(records, names, rows_, textures);
+        rows_.insert(rows_.end(), std::make_move_iterator(textures.begin()), std::make_move_iterator(textures.end()));
+        for (Row& row : rows_) {
+            for (std::string& level : row.levels)
+                level = WithSeason(level);
+            row.heading = WithSeason(row.heading);
+            row.title = WithSeason(row.title);
+            row.note = WithSeason(row.note);
         }
-        AddRest(out);
-        return out.Finish();
+        LeaveOutMissing();
+        return next();
     }
 
-    /// Its own family, or the one its name begins with: `demon_hellwyrm` has none.
-    const FamilyFolder* FamilyOf(const ActorRow& row) const {
-        auto it = families_.find(row.fact.family);
-        if (it == families_.end()) {
-            const std::string name = LowerText(FileStem(game_.list.Name(row.file)));
-            const std::string word = name.substr(0, name.find('_'));
-            auto id = familyByName_.find(word);
-            if (id == familyByName_.end())
-                id = familyByName_.find(word + 's');
-            if (id != familyByName_.end())
-                it = families_.find(id->second);
-        }
-        return it == families_.end() ? nullptr : &it->second;
+    /// The game names files an install may lack.
+    void LeaveOutMissing() {
+        const auto missing = [&](i32 id) { return records_->FileOf(id) == kNoIndex; };
+        for (Row& row : rows_)
+            std::erase_if(row.looks, [&](const Row::Look& look) { return missing(look.id); });
+        std::erase_if(rows_, [&](Row& row) {
+            if (missing(row.id) && !row.looks.empty())
+                row.id = row.looks.front().id;
+            return missing(row.id);
+        });
     }
 
-    void AddRest(DiabloView& out) const {
-        const StorageList& list = game_.list;
-        const StorageView& raw = list.raw;
-        std::vector<std::pair<u32, std::string>> folders;
-        for (u32 f = 0; f < raw.folders.size(); ++f)
-            if (raw.folders[f].itemCount != 0)
-                folders.emplace_back(f, RegionOf(raw.PathOf(f)));
-        std::stable_partition(folders.begin(), folders.end(), [](const auto& f) { return f.second.empty(); });
-        for (const auto& [f, region] : folders) {
-            const std::string_view group = raw.FolderName(f), tier = raw.FolderName(raw.folders[f].parent);
-            // The bulk of a region's copy is no model by itself.
-            if (CompareNames(group, "Actor") == 0 || CompareNames(tier, "payload") == 0 ||
-                CompareNames(tier, "paylow") == 0)
-                continue;
-            const bool models = CompareNames(group, "Appearance") == 0;
-            const u32 last = raw.folders[f].firstItem + raw.folders[f].itemCount;
-            for (u32 file = raw.folders[f].firstItem; file < last; ++file) {
-                const std::string_view stem = FileStem(list.Name(file));
-                if (models && out.Draws(stem)) {
-                    if (!region.empty())
-                        out.AddCopy(file, stem, region);
-                    continue;
-                }
-                const u32 folder = models                                                 ? out.Top(SmartWord::Unplaced)
-                                   : CompareNames(group, "Particle") == 0                 ? out.Top(SmartWord::Particles)
-                                   : list.files[file].Type() == BrowseType::Textures ? out.Textures()
-                                                                                          : out.Top(SmartWord::Other);
-                out.AddFile(file, folder, region);
+    /// `Season 7 crypts` with the name the game has for that season.
+    std::string WithSeason(std::string_view name) const {
+        constexpr std::string_view kSeason = "Season ";
+        const usize end = std::min(name.find_first_not_of("0123456789", kSeason.size()), name.size());
+        if (!name.starts_with(kSeason) || end == kSeason.size() || (end < name.size() && name[end] != ' '))
+            return std::string(name);
+        const std::string_view season =
+            records_->SeasonName(static_cast<u32>(std::atoi(std::string(name.substr(kSeason.size(), end)).c_str())));
+        return season.empty() ? std::string(name) : std::string(season) + std::string(name.substr(end));
+    }
+
+    u32 NumberOf(std::string_view name) {
+        if (name.empty())
+            return 0;
+        const auto [it, fresh] = numbers_.try_emplace(std::string(name), static_cast<u32>(names_.size()));
+        if (fresh)
+            names_.push_back(&it->first);
+        return it->second;
+    }
+    const std::string& NameOf(u32 number) const {
+        static const std::string none;
+        return number == 0 ? none : *names_[number];
+    }
+
+    void MakeLines() {
+        std::array<std::vector<LevelsIn>, 2> in; // The textures are apart.
+        std::vector<std::pair<bool, usize>> at;
+        at.reserve(rows_.size());
+        for (const Row& row : rows_) {
+            const bool texture = row.levels[0] == kTextures;
+            LevelsIn& levels = (at.emplace_back(texture, in[texture].size()), in[texture].emplace_back());
+            for (usize i = 0; i < std::min(row.levels.size(), LevelsIn::kMost); ++i) {
+                levels.levels[i] = NumberOf(row.levels[i]);
+                if (levels.levels[i] != 0 && IsHeadingAlone(row.levels[i], i))
+                    levels.noFolder |= 1u << i;
             }
+            if (row.levels[0] == kHidden)
+                levels.levels[1] = NumberOf(row.heading);
+        }
+        const u32 other = NumberOf("Other");
+        const std::array<std::vector<LevelsOut>, 2> made = {FoldersOfLevels(in[0], other, RulesOf(false)),
+                                                            FoldersOfLevels(in[1], other, RulesOf(true))};
+        lines_.reserve(rows_.size());
+        for (usize i = 0; i < rows_.size(); ++i) {
+            const auto [texture, place] = at[i];
+            Line line{&rows_[i], made[texture][place], {}};
+            line.note = NoteOf(line);
+            lines_.push_back(std::move(line));
+        }
+    }
+
+    /// What the title, the heading and the folders have not said yet.
+    std::string NoteOf(const Line& line) const {
+        const Row& row = *line.row;
+        std::vector<std::string> said{Fold(row.title), Fold(NameOf(line.in.heading))};
+        for (const u32 folder : line.in.folders)
+            if (folder != 0)
+                said.push_back(Fold(NameOf(folder)));
+        std::string note;
+        const auto add = [&](std::string_view part) {
+            std::string plain = Fold(part);
+            if (plain.empty() || std::find(said.begin(), said.end(), plain) != said.end())
+                return;
+            note += (note.empty() ? "" : ", ") + std::string(part);
+            said.push_back(std::move(plain));
+        };
+        const std::string_view whole = row.note;
+        for (usize at = 0; at < whole.size();) {
+            const usize end = std::min(whole.find(", ", at), whole.size());
+            add(whole.substr(at, end - at));
+            at = end + 2;
+        }
+        if (row.area != Area::None)
+            add(row.heading);
+        return note;
+    }
+
+    /// Rows of one folder that read the same get the part their files' names differ in.
+    void TellApart() {
+        std::map<std::tuple<std::array<u32, LevelsIn::kMost>, u32, std::string_view, std::string_view>,
+                 std::vector<Line*>>
+            alike;
+        for (Line& line : lines_)
+            if (NameOf(line.in.folders[0]) != kHidden)
+                alike[{line.in.folders, line.in.heading, line.row->title, line.note}].push_back(&line);
+        for (const auto& [key, lines] : alike) {
+            if (lines.size() < 2)
+                continue;
+            std::vector<i32> ids;
+            for (const Line* line : lines)
+                ids.push_back(line->row->id);
+            const std::vector<std::string> parts = PartsOf(ids);
+            for (usize i = 0; i < lines.size(); ++i)
+                if (!parts[i].empty() && Fold(parts[i]) != Fold(lines[i]->row->title))
+                    lines[i]->note += (lines[i]->note.empty() ? "" : ", ") + parts[i];
+        }
+    }
+
+    /// The words the names of those files differ in; empty where they are too long.
+    std::vector<std::string> PartsOf(std::span<const i32> ids) const {
+        constexpr usize kLongest = 32;
+        std::vector<std::vector<std::string_view>> names;
+        for (const i32 id : ids)
+            names.push_back(WordsOf(records_->Name(id)));
+        const auto differ = [&](auto&& wordOf) {
+            return std::any_of(names.begin(), names.end(), [&](const auto& name) {
+                return Lower(wordOf(name)) != Lower(wordOf(names.front()));
+            });
+        };
+        usize shortest = names.front().size();
+        for (const auto& name : names)
+            shortest = std::min(shortest, name.size());
+        usize before = 0, after = 0;
+        while (before < shortest && !differ([&](const auto& name) { return name[before]; }))
+            ++before;
+        while (before + after < shortest && !differ([&](const auto& name) { return name[name.size() - 1 - after]; }))
+            ++after;
+        std::vector<std::string> out, words;
+        for (const auto& name : names) {
+            words.clear();
+            for (usize w = before; w + after < name.size(); ++w) {
+                const bool code = name[w].size() < 4 && name[w].back() >= 'A' && name[w].back() <= 'Z';
+                words.push_back(code ? std::string(name[w]) : Lower(name[w]));
+            }
+            std::string part = Join(words);
+            out.push_back(part.size() <= kLongest ? std::move(part) : std::string());
+        }
+        return out;
+    }
+
+    // ---- Writing it down
+
+    /// @p english in the viewer's language: one of our names, or a text of the game's.
+    std::string_view Known(std::string_view english) const {
+        const std::string_view own = game_.words.Name(english);
+        return own.data() != english.data() ? own : records_->Local(english);
+    }
+    /// The same for what is put together of several, `Paladin, male`, by its parts.
+    std::string Shown(std::string_view english) const {
+        for (const std::string_view between : {std::string_view(), std::string_view(": "), std::string_view(", ")}) {
+            if (between.empty()) {
+                if (const std::string_view known = Known(english); known.data() != english.data())
+                    return std::string(known);
+                continue;
+            }
+            const usize at = english.find(between);
+            if (at != std::string_view::npos && at != 0)
+                return Shown(english.substr(0, at)) + std::string(between) + Shown(english.substr(at + between.size()));
+        }
+        return std::string(english);
+    }
+
+    u32 FolderOf(const LevelsOut& in) {
+        const auto [it, fresh] = folders_.try_emplace(in.folders, 0);
+        if (!fresh)
+            return it->second;
+        u32 folder = 0;
+        if (const std::string& top = NameOf(in.folders[0]); top == kHidden) {
+            folder = out_.Folder(0, SmartWord::Placeholders, SmartViewBuilder::kLast + 1);
+            out_.Mark(folder, StorageFolder::kPlaceholders);
+        } else {
+            const auto rank = std::find(std::begin(kTops), std::end(kTops), top) - std::begin(kTops);
+            folder = out_.Folder(0, Shown(top), static_cast<u32>(rank));
+        }
+        for (usize i = 1; i < in.folders.size() && in.folders[i] != 0; ++i) {
+            const std::string& name = NameOf(in.folders[i]);
+            folder = out_.Folder(folder, Shown(name), IsRest(name) ? SmartViewBuilder::kLast : SmartViewBuilder::kByName);
+        }
+        return it->second = folder;
+    }
+
+    void WriteLines() {
+        std::map<std::array<u32, LevelsIn::kMost>, std::map<u32, u32>> headings;
+        for (const Line& line : lines_)
+            headings[line.in.folders].emplace(line.in.heading, 0);
+        std::unordered_map<u32, std::string> shown;
+        for (auto& [folder, in] : headings) {
+            std::vector<u32> order;
+            for (const auto& [heading, rank] : in) {
+                order.push_back(heading);
+                if (!shown.contains(heading))
+                    shown.emplace(heading, Shown(NameOf(heading)));
+            }
+            std::sort(order.begin(), order.end(), [&](u32 a, u32 b) {
+                const bool x = IsRest(NameOf(a)), y = IsRest(NameOf(b));
+                return x != y ? y : CompareNames(shown.at(a), shown.at(b)) < 0;
+            });
+            for (u32 i = 0; i < order.size(); ++i)
+                in[order[i]] = i;
+        }
+        std::unordered_set<i32> put;
+        for (const Row& row : rows_)
+            for (const Row::Look& look : row.looks)
+                put.insert(look.id);
+        for (const Line& line : lines_) {
+            const Row& row = *line.row;
+            const std::string title = Shown(row.title);
+            std::string words = Join(row.words, "\n");
+            const auto add = [&](std::string_view word) {
+                words += words.empty() ? "" : "\n";
+                words += word;
+            };
+            if (title != row.title)
+                add(row.title);
+            // Actors that only repeat the model are no variants, but may be looked for.
+            for (const u32 actor : records_->Drawers(row.id))
+                if (const i32 id = records_->Actors()[actor].id; !put.contains(id))
+                    add(records_->Name(id));
+            const u32 at = out_.Row(FolderOf(line.in), title, Shown(line.note),
+                                    headings.at(line.in.folders).at(line.in.heading));
+            out_.SetHeading(at, shown.at(line.in.heading));
+            out_.SetWords(at, words);
+            PutFiles(at, row);
+        }
+    }
+
+    /// The groups of an effect are what the game plays of it: those that are mostly its
+    /// own, the one with the most of its systems first. Trails come last, as they only
+    /// draw while something moves.
+    std::vector<Row::Look> GroupsOf(const Row& row) const {
+        std::unordered_set<i32> systems;
+        const auto add = [&](i32 id) {
+            if (records_->GroupOf(id) == SnoGroup::Particle)
+                systems.insert(id);
+        };
+        add(row.id);
+        for (const Row::Look& look : row.looks)
+            add(look.id);
+        std::map<i32, usize> counts;
+        for (const i32 system : systems)
+            if (const auto it = groupsOf_.find(system); it != groupsOf_.end())
+                for (const i32 group : it->second)
+                    ++counts[group];
+        std::vector<i32> own;
+        for (const auto& [group, count] : counts)
+            if (count * 2 >= records_->SystemsOf(group).size())
+                own.push_back(group);
+        const auto isTrail = [](std::string_view name) { return Lower(name).find("trail") != std::string::npos; };
+        std::sort(own.begin(), own.end(), [&](i32 a, i32 b) {
+            const std::string_view x = records_->Name(a), y = records_->Name(b);
+            return std::tuple(isTrail(x), counts[b], x.size(), x) < std::tuple(isTrail(y), counts[a], y.size(), y);
+        });
+        std::vector<Row::Look> out;
+        if (own.empty())
+            return out;
+        const std::vector<std::string> parts = PartsOf(own);
+        for (usize i = 0; i < own.size(); ++i)
+            out.push_back({own[i], own.size() == 1 || parts[i].empty() ? "Whole effect" : "Whole effect: " + parts[i]});
+        return out;
+    }
+
+    void PutDressed(u32 at, const Row::Dressed& dressed) {
+        const u32 actor = records_->FileOf(dressed.actor), piece = records_->FileOf(dressed.piece);
+        if (actor != kNoIndex && piece != kNoIndex)
+            out_.Put(at, piece, Shown(dressed.label), game_.list.ArchivePath(actor) + '\n' + dressed.outfit);
+    }
+
+    void PutFiles(u32 at, const Row& row) {
+        for (const Row::Dressed& dressed : row.dressed)
+            PutDressed(at, dressed);
+        std::vector<Row::Look> looks = row.looks;
+        const auto own = std::find_if(looks.begin(), looks.end(), [&](const Row::Look& look) { return look.id == row.id; });
+        // A creature is dressed and moves as its actor; the bare model comes last.
+        const bool lives = (row.area == Area::Creatures || row.levels[0] == "Classes") && own == looks.end() &&
+                           !looks.empty() && records_->GroupOf(looks.front().id) == SnoGroup::Actor;
+        if (lives)
+            looks.push_back({row.id, "Model"});
+        else if (own == looks.end())
+            looks.insert(looks.begin(), {row.id, {}});
+        else
+            std::rotate(looks.begin(), own, own + 1);
+        if (row.area == Area::Effects) {
+            const std::vector<Row::Look> groups = GroupsOf(row);
+            looks.insert(looks.begin(), groups.begin(), groups.end());
+        }
+        for (const Row::Look& look : looks) {
+            const std::string label = Shown(look.label);
+            out_.Put(at, records_->FileOf(look.id), label);
+            for (const Records::Copy& copy : records_->CopiesOf(look.id))
+                out_.Put(at, copy.file,
+                         (label.empty() ? "" : label + ", ") + std::string(copy.region.data(), copy.region.size()));
         }
     }
 
     const SmartGame& game_;
-    const ::whiteout::storages::casc::Storage& storage_;
-    std::optional<sno::d4::Game> sno_;
-    std::unordered_map<std::string, std::string_view> texts_; ///< The string lists, by name in lower case.
-    u32 mask_ = 0; ///< The texts' language; 0 for any.
-    std::vector<ActorRow> actors_;
-    std::vector<ItemRow> items_;
-    std::unordered_map<i32, std::string> typeNames_;
-    std::unordered_map<i32, FamilyFolder> families_;
-    std::unordered_map<std::string, i32> familyByName_;
+    std::unique_ptr<const Records> records_;
+    SmartViewBuilder out_;
+    std::unordered_map<i32, std::vector<i32>> groupsOf_; ///< The effect groups that play a system.
+    std::vector<Row> rows_;
+    std::vector<Line> lines_;
+    std::unordered_map<std::string, u32> numbers_;
+    std::vector<const std::string*> names_{nullptr}; ///< By number; 0 is none.
+    std::map<std::array<u32, LevelsIn::kMost>, u32> folders_; ///< In out_.
 };
 
 } // namespace

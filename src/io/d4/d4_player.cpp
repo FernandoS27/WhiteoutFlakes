@@ -918,6 +918,20 @@ std::optional<d4::PlayerClass> D4ClassOf(const d4::Game& game, const d4::Actor& 
     return std::nullopt;
 }
 
+std::shared_ptr<const D4PlayerDesc> D4PlayerDesc::ParseFor(const d4::Game& game, std::string_view actorPath,
+                                                           std::string_view spec, std::vector<std::string>* issues) {
+    std::string name(actorPath.substr(actorPath.find_last_of("\\/:") + 1));
+    name = name.substr(0, name.rfind('.'));
+    const sno::TocEntry* e = game.find(sno::SnoGroup::Actor, name);
+    const auto actor = e ? game.actor(e->snoId) : std::nullopt;
+    if (!actor) {
+        if (issues)
+            issues->push_back("no Diablo IV actor is named '" + name + "'");
+        return nullptr;
+    }
+    return std::make_shared<const D4PlayerDesc>(Parse(game, *actor, spec, issues));
+}
+
 D4PlayerDesc D4PlayerDesc::Parse(const d4::Game& game, const d4::Actor& actor, std::string_view spec,
                                  std::vector<std::string>* issues, const D4PlayerDesc* over) {
     D4PlayerDesc d = over ? *over : Bare(game, actor);

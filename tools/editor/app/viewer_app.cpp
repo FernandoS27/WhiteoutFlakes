@@ -87,7 +87,7 @@ struct ViewerApp::Impl {
           references(service, documents),
           cameraInput(service, playback),
           explorer(service, session,
-                   [this](const tools::ActivatedFile& f) { loader.OpenStorageDocument(f.path, f.isEffect, f.provider, f.heroes, f.title); }) {}
+                   [this](const tools::ActivatedFile& f) { loader.OpenStorageDocument(f.path, f.isEffect, f.provider, f.heroes, f.title, f.outfit); }) {}
 
     // Declaration order is construction order, and each subsystem takes the
     // ones above it. Destruction runs the other way.

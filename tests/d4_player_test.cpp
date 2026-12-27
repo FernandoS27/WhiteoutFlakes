@@ -391,6 +391,26 @@ TEST_CASE("A D4 outfit is its model's own, and the install's Game is shared", "[
     CHECK_FALSE(third.ViewStorage(ProductId::Wc3).id);
 }
 
+TEST_CASE("A picture of a D4 player reads the animation it rests in alone", "[d4][player][install]") {
+    Install* in = OpenInstall();
+    if (!in)
+        SKIP("no Diablo IV install found");
+    REQUIRE(in->game != nullptr);
+    for (const Player& p : Players(*in->game)) {
+        INFO(p.name);
+        const auto ref = flakes::ContentRef::FromPath("base:meta\\Actor\\" + p.name + ".acr");
+        const auto whole = fio::D4ModelAdapter::Load(ref, *in->cache);
+        const auto still = fio::D4ModelAdapter::Load(ref, *in->cache, nullptr, /*restOnly=*/true);
+        REQUIRE((whole && still && whole->Animation() && still->Animation()));
+        REQUIRE(still->Animation()->Sequences().size() == 1);
+        CHECK(still->RestSequence() == 0);
+        // The same idle on the same body, a druid's human one included.
+        CHECK(still->Animation()->ClipName(0) == whole->Animation()->ClipName(whole->RestSequence()));
+        CHECK(still->Geosets().size() == whole->Geosets().size());
+        CHECK(still->Particles().size() <= whole->Particles().size());
+    }
+}
+
 TEST_CASE("Every bare D4 class builds and poses as the viewer does", "[d4][player][install]") {
     Install* in = OpenInstall();
     if (!in)

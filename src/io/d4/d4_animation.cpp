@@ -13,6 +13,7 @@
 #include <cstdio>
 #include <optional>
 #include <set>
+#include <string_view>
 
 namespace whiteout::flakes::io {
 
@@ -57,6 +58,9 @@ T AtFrame(const std::vector<T>& keys, f32 frame, L lerp) {
     const usize j = std::min(i + 1, keys.size() - 1);
     return lerp(keys[i], keys[j], f - static_cast<f32>(i));
 }
+
+/// The power whose animation an actor stands in.
+constexpr std::string_view kRestName = "AnimKey_Neutral";
 
 } // namespace
 
@@ -111,7 +115,8 @@ i32 D4Animation::ClipOf(const d4::Game& game, i32 snoId) {
 }
 
 std::shared_ptr<D4Animation> D4Animation::ForActor(const d4::Game& game, const d4::Actor& actor,
-                                                   const d4::Skeleton& skeleton, std::optional<i32> weaponClass) {
+                                                   const d4::Skeleton& skeleton, std::optional<i32> weaponClass,
+                                                   bool restOnly) {
     std::shared_ptr<D4Animation> out(new D4Animation());
     out->SetSkeleton(skeleton);
     std::set<std::string> listed;
@@ -144,26 +149,45 @@ std::shared_ptr<D4Animation> D4Animation::ForActor(const d4::Game& game, const d
             if (sets[s] && (!weaponClass || lists(s)) == first)
                 order.push_back(s);
     const bool female = actor.gender == 1;
-    for (const usize s : order) {
-        const d4::AnimSet* set = &*sets[s];
-        const sno::TocEntry* setEntry = game.find(actor.animSets[s]);
-        for (const d4::AnimSetEntry& e : set->entries) {
+    struct Listed {
+        usize set;
+        const d4::AnimSetEntry* entry;
+        i32 anim;
+        i32 rank = 0; ///< How soon @p restOnly takes it
+    };
+    std::vector<Listed> entries;
+    for (const usize s : order)
+        for (const d4::AnimSetEntry& e : sets[s]->entries)
             // `snoFemaleOverrideAnim` [by name].
-            const i32 anim = female && e.femaleAnim >= 0 ? e.femaleAnim : e.anim;
-            const i32 clip = anim >= 0 ? out->ClipOf(game, anim) : -1;
-            if (clip < 0)
-                continue;
-            Sequence seq;
-            seq.clip = out->clips_[static_cast<usize>(clip)].name;
-            seq.name = e.powerName.empty() ? seq.clip : e.powerName;
-            if (!listed.insert(seq.name).second && setEntry)
-                seq.name += " (" + setEntry->name + ")";
-            seq.set = static_cast<i32>(s);
-            seq.power = e.power;
-            seq.weaponClass = set->weaponClasses.empty() ? 0 : set->weaponClasses.front();
-            seq.anim = static_cast<u32>(clip);
-            out->sequences_.push_back(std::move(seq));
+            if (const i32 anim = female && e.femaleAnim >= 0 ? e.femaleAnim : e.anim; anim >= 0)
+                entries.push_back({s, &e, anim});
+    if (restOnly) {
+        for (Listed& l : entries) {
+            const sno::TocEntry* clip = l.entry->powerName.empty() ? game.find(l.anim) : nullptr;
+            const std::string name = clip ? std::string(clip->name) : l.entry->powerName;
+            l.rank = name == kRestName ? 0 : name.find("tand") != std::string::npos ? 1 : 2;
         }
+        std::stable_sort(entries.begin(), entries.end(),
+                         [](const Listed& a, const Listed& b) { return a.rank < b.rank; });
+    }
+    for (const Listed& l : entries) {
+        const i32 clip = out->ClipOf(game, l.anim);
+        if (clip < 0)
+            continue;
+        const sno::TocEntry* setEntry = game.find(actor.animSets[l.set]);
+        const std::vector<i32>& classes = sets[l.set]->weaponClasses;
+        Sequence seq;
+        seq.clip = out->clips_[static_cast<usize>(clip)].name;
+        seq.name = l.entry->powerName.empty() ? seq.clip : l.entry->powerName;
+        if (!listed.insert(seq.name).second && setEntry)
+            seq.name += " (" + setEntry->name + ")";
+        seq.set = static_cast<i32>(l.set);
+        seq.power = l.entry->power;
+        seq.weaponClass = classes.empty() ? 0 : classes.front();
+        seq.anim = static_cast<u32>(clip);
+        out->sequences_.push_back(std::move(seq));
+        if (restOnly)
+            break;
     }
     if (out->sequences_.empty())
         return nullptr;
@@ -345,7 +369,7 @@ i32 D4Animation::Rest() const {
     if (sequences_.size() == 1 && sequences_[0].set < 0)
         return 0;
     for (usize i = 0; i < sequences_.size(); ++i)
-        if (sequences_[i].name == "AnimKey_Neutral")
+        if (sequences_[i].name == kRestName)
             return static_cast<i32>(i);
     return -1;
 }

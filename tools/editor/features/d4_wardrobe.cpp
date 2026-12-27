@@ -701,16 +701,7 @@ public:
             issues.push_back("no Diablo IV install is open");
             return nullptr;
         }
-        // `base:meta\Actor\barbarianM.acr`: the actor is its stem.
-        std::string name(path.substr(path.find_last_of("\\/:") + 1));
-        name = name.substr(0, name.rfind('.'));
-        const sno::TocEntry* e = game->find(sno::SnoGroup::Actor, name);
-        const auto actor = e ? game->actor(e->snoId) : std::nullopt;
-        if (!actor) {
-            issues.push_back("no Diablo IV actor is named '" + name + "'");
-            return nullptr;
-        }
-        return std::make_shared<const D4PlayerDesc>(D4PlayerDesc::Parse(*game, *actor, outfit, &issues));
+        return D4PlayerDesc::ParseFor(*game, path, outfit, &issues);
     }
 
 private:

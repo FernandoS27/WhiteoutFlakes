@@ -113,9 +113,9 @@ u32 SmartViewBuilder::RowNamed(u32 folder, std::string_view name) {
     }
 }
 
-void SmartViewBuilder::Put(u32 row, u32 file, std::string_view title) {
+void SmartViewBuilder::Put(u32 row, u32 file, std::string_view title, std::string_view dressed) {
     const u32 at = static_cast<u32>(puts_.size());
-    puts_.push_back({file, Text(title), kNoIndex});
+    puts_.push_back({file, Text(title), Text(dressed), kNoIndex});
     ItemRow& item = items_[row];
     if (item.first == kNoIndex)
         item.first = at;
@@ -295,6 +295,7 @@ void SmartViewBuilder::Emit() {
     }
     if (variants)
         view.variantStart.reserve(items_.size() + 1);
+    const bool dressed = std::any_of(puts_.begin(), puts_.end(), [](const PutRow& put) { return put.dressed != 0; });
     for (u32 at = 0; at < order.size(); ++at) {
         const auto [f, flags] = order[at];
         rows.clear();
@@ -341,8 +342,11 @@ void SmartViewBuilder::Emit() {
                 continue;
             view.variantStart.push_back(static_cast<u32>(view.variants.size()));
             if (item.first != item.last)
-                for (u32 p = item.first; p != kNoIndex; p = puts_[p].next)
+                for (u32 p = item.first; p != kNoIndex; p = puts_[p].next) {
                     view.variants.push_back({puts_[p].file, puts_[p].title});
+                    if (dressed)
+                        view.variantDressed.push_back(puts_[p].dressed);
+                }
         }
         view.folders[at].types = types;
     }

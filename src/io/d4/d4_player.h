@@ -26,6 +26,7 @@
 #include <whiteout/sno/d4/appearance.h>
 
 #include <array>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -149,6 +150,11 @@ struct D4PlayerDesc {
     ///        one in hand. A word that names nothing is an issue.
     static D4PlayerDesc Parse(const sno::d4::Game& game, const sno::d4::Actor& actor, std::string_view spec,
                               std::vector<std::string>* issues = nullptr, const D4PlayerDesc* over = nullptr);
+    /// @brief The same on the actor of a storage path, `base:meta\Actor\barbarianM.acr`;
+    ///        null, with an issue, when that is none.
+    static std::shared_ptr<const D4PlayerDesc> ParseFor(const sno::d4::Game& game, std::string_view actorPath,
+                                                        std::string_view spec,
+                                                        std::vector<std::string>* issues = nullptr);
     /// @brief The words @ref Parse makes this outfit of on @p actor.
     std::string Words(const sno::d4::Game& game, const sno::d4::Actor& actor) const;
 };

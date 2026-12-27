@@ -525,6 +525,7 @@ void Sorter::PutStory() {
     struct Person {
         std::vector<Outfit> outfits;
         NameCounts names; ///< Those of all his outfits that are his own.
+        const CreatureKind* kind = nullptr; ///< What he is; an outfit's file may name another.
     };
     std::map<std::string_view, Person> people;
     for (std::vector<u32>& row : RowsOfFiles()) {
@@ -541,6 +542,8 @@ void Sorter::PutStory() {
         if (!film && any("mount murloc horse slime totem pet iceblock missile abyssal ward whelp dragonwhelp"))
             continue;
         Person& person = people[who ? who->name : main.stem];
+        if (who)
+            person.kind = who->kind;
         for (const u32 file : row)
             for (const NameCounts* names : {&Of(files_[file].model).creatures, &Of(files_[file].model).bosses})
                 for (const auto& [name, times] : names->All())
@@ -566,8 +569,10 @@ void Sorter::PutStory() {
                 shows.push_back(
                     {files_[file].model, shows.empty() ? std::string() : titles_.LookOf(files_[file].stem, main.stem)});
         const std::vector<std::string_view> names = person.names.Ranked();
-        Put({Own(kCharacters), Own("Story characters")}, name, names.empty() ? TitleOf(main).text : names.front(), {},
-            shows);
+        const std::string_view kind = person.kind ? person.kind->name : main.kind;
+        Put({Own(kCharacters), Own("Story characters"), Own(FolderOf(person.kind ? person.kind->type : main.type)),
+             kind.empty() ? NameId(0) : Own(kind)},
+            name, names.empty() ? TitleOf(main).text : names.front(), {}, shows);
     }
 }
 
@@ -575,15 +580,23 @@ void Sorter::PutCharacters() {
     struct Race {
         std::string_view name;
         bool playable = false;
+        std::string_view side;
     };
+    constexpr std::string_view kBothSides = "Both factions";
     std::unordered_map<std::string, Race> races;
-    if (const auto table = part_.tables.Open("chrraces", 1305311, 28))
+    if (const auto table = part_.tables.Open("chrraces", 1305311, 36))
         EachRow(*table, [&](const db::Row& row) {
             std::string file;
             for (const char c : S(row, 1))
                 file.push_back(static_cast<char>(LowerAscii(c)));
-            Race& race = races.try_emplace(std::move(file), Race{Keep(S(row, 2)), false}).first->second;
-            race.playable = race.playable || I(row, 28) >= 0;
+            Race& race = races.try_emplace(std::move(file), Race{Keep(S(row, 2))}).first->second;
+            if (I(row, 28) < 0)
+                return;
+            race.playable = true;
+            // One that can choose has a row for each side.
+            const i32 id = I(row, 36);
+            const std::string_view side = id == 0 ? "Alliance" : id == 1 ? "Horde" : kBothSides;
+            race.side = race.side.empty() || race.side == side ? side : kBothSides;
         });
     struct Version {
         const Model* model = nullptr;
@@ -650,8 +663,10 @@ void Sorter::PutCharacters() {
             }
             shows.push_back({version.model, std::move(look)});
         }
-        const bool playable = race != races.end() && race->second.playable;
-        Put({Own(kCharacters), Own(playable ? "Playable races" : "Other peoples")}, body, title, {}, shows);
+        if (race != races.end() && race->second.playable)
+            Put({Own(kCharacters), Own("Playable races"), Own(race->second.side)}, body, title, {}, shows);
+        else
+            Put({Own(kCharacters), Own("Other peoples")}, body, title, {}, shows);
     }
 }
 

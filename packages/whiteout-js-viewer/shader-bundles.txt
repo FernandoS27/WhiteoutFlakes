@@ -23,6 +23,7 @@ hd      ps/sd_on_hd
 # Crystal materials in HD.
 crystal ps/crystal
 
-# .pkb effects.
+# .pkb effects, and the resolve of those that distort.
 fx      vs/popcornfx
 fx      ps/popcornfx
+fx      ps/distortion

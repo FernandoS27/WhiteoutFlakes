@@ -142,7 +142,7 @@ std::shared_ptr<D4ModelAdapter> D4ModelAdapter::Load(const ContentRef& ref, D4As
 }
 
 std::shared_ptr<D4ModelAdapter> D4ModelAdapter::Load(const ContentRef& ref, D4AssetCache& cache,
-                                                     const D4PlayerDesc* outfit) {
+                                                     const D4PlayerDesc* outfit, bool restOnly) {
     if (!ref.IsPath())
         return nullptr;
     // A file on disk shadows the install's, as do the ones beside it.
@@ -157,11 +157,12 @@ std::shared_ptr<D4ModelAdapter> D4ModelAdapter::Load(const ContentRef& ref, D4As
                 : ext == "app" ? sno::SnoGroup::Appearance
                 : ext == "ani" ? sno::SnoGroup::Animation
                 : ext == "prt" ? sno::SnoGroup::Particle
+                : ext == "efg" ? sno::SnoGroup::EffectGroup
                                : sno::SnoGroup::None;
     }
     if (group != sno::SnoGroup::Actor && group != sno::SnoGroup::Appearance && group != sno::SnoGroup::Animation &&
-        group != sno::SnoGroup::Particle) {
-        std::fprintf(stderr, "[d4] '%s' is not an actor, an appearance, an animation or a particle system\n",
+        group != sno::SnoGroup::Particle && group != sno::SnoGroup::EffectGroup) {
+        std::fprintf(stderr, "[d4] '%s' is not an actor, an appearance, an animation, an effect or a particle system\n",
                      ref.Describe().c_str());
         return nullptr;
     }
@@ -171,7 +172,7 @@ std::shared_ptr<D4ModelAdapter> D4ModelAdapter::Load(const ContentRef& ref, D4As
         std::fprintf(stderr, "[d4] '%s' is not in the CoreTOC\n", ref.Describe().c_str());
         return nullptr;
     }
-    return LoadEntry(game, group, *entry, cache, ref.Describe(), 0, outfit);
+    return LoadEntry(game, group, *entry, cache, ref.Describe(), 0, outfit, std::nullopt, restOnly);
 }
 
 std::shared_ptr<D4ModelAdapter> D4ModelAdapter::LoadActor(const std::shared_ptr<const d4::Game>& game, i32 snoId,
@@ -199,14 +200,15 @@ std::shared_ptr<D4ModelAdapter> D4ModelAdapter::LoadEntry(const std::shared_ptr<
                                                           sno::SnoGroup group, const sno::TocEntry& entry,
                                                           D4AssetCache& cache, const std::string& what,
                                                           u32 lookOverride, const D4PlayerDesc* outfit,
-                                                          std::optional<u32> state) {
+                                                          std::optional<u32> state, bool restOnly) {
     const d4::Game& game = *shared;
     std::vector<std::string> issues;
-    if (group == sno::SnoGroup::Particle) {
-        // Opened alone: no geometry, the system at the origin (plan §2.7).
+    if (group == sno::SnoGroup::Particle || group == sno::SnoGroup::EffectGroup) {
+        // Opened alone: no geometry, the system or the effect at the origin (plan §2.7).
         auto adapter = std::make_shared<D4ModelAdapter>(game, d4::Appearance{}, 0, 0, cache.Provider());
         adapter->game_ = shared;
-        if (adapter->AddParticleSystem(game, entry.snoId, cache.Provider(), what) < 0)
+        if (group == sno::SnoGroup::Particle ? adapter->AddParticleSystem(game, entry.snoId, cache.Provider(), what) < 0
+                                             : !adapter->PlayEffectAlone(game, entry.snoId, cache.Provider(), what))
             return nullptr;
         adapter->particlesAlone_ = true;
         // Its material's programs too, as an actor's systems: the module draws by them.
@@ -297,8 +299,8 @@ std::shared_ptr<D4ModelAdapter> D4ModelAdapter::LoadEntry(const std::shared_ptr<
         // A druid plays its form's sets (the human's unarmed ones by default).
         const auto weaponClass =
             IsD4Druid(*actor) ? std::optional<i32>(D4FormWeaponClass(adapter->form_)) : std::nullopt;
-        adapter->animation_ = D4Animation::ForActor(game, *actor, skeleton, weaponClass);
-        adapter->BuildEffects(game, *actor, cache.Provider(), what);
+        adapter->animation_ = D4Animation::ForActor(game, *actor, skeleton, weaponClass, restOnly);
+        adapter->BuildEffects(game, *actor, cache.Provider(), what, restOnly);
     } else if (group == sno::SnoGroup::Animation)
         adapter->animation_ = D4Animation::ForClip(game, entry.snoId, skeleton);
     adapter->ResolvePhysics(game, actor ? &*actor : nullptr, what);
@@ -648,7 +650,7 @@ i32 D4ModelAdapter::AddParticleSystem(const d4::Game& game, i32 snoId, IContentP
 }
 
 void D4ModelAdapter::BuildEffects(const d4::Game& game, const d4::Actor& actor, IContentProvider* provider,
-                                  const std::string& what) {
+                                  const std::string& what, bool createOnly) {
     auto plan = std::make_shared<D4EffectPlan>();
     plan->actor.variant = actor.variantType;
     plan->actor.topology = actor.topology;
@@ -656,7 +658,8 @@ void D4ModelAdapter::BuildEffects(const d4::Game& game, const d4::Actor& actor, 
     if (actor.type == 1)
         plan->actor.weapons = actor.monsterWeapons;
     createEvents_ = ResolveD4Message(game, *plan, actor.events, kD4MsgCreate);
-    messageKeys_ = D4MessageKeys(actor);
+    if (!createOnly)
+        messageKeys_ = D4MessageKeys(actor);
     for (const i32 key : messageKeys_)
         if (key != kD4MsgCreate)
             messageEvents_[key] = ResolveD4Message(game, *plan, actor.events, key);
@@ -671,6 +674,25 @@ void D4ModelAdapter::BuildEffects(const d4::Game& game, const d4::Actor& actor, 
         if (index >= 0 && std::find(lookGroups_.begin(), lookGroups_.end(), index) == lookGroups_.end())
             lookGroups_.push_back(index);
     }
+    ReadEffects(game, std::move(plan), provider, what);
+}
+
+bool D4ModelAdapter::PlayEffectAlone(const d4::Game& game, i32 effectGroup, IContentProvider* provider,
+                                     const std::string& what) {
+    auto plan = std::make_shared<D4EffectPlan>();
+    D4EffectEvent play;
+    play.kind = D4EffectKind::Group;
+    play.sno = effectGroup;
+    play.group = AddD4EffectGroup(game, *plan, effectGroup);
+    if (play.group < 0)
+        return false;
+    createEvents_.push_back(std::move(play));
+    ReadEffects(game, std::move(plan), provider, what);
+    return true;
+}
+
+void D4ModelAdapter::ReadEffects(const d4::Game& game, std::shared_ptr<D4EffectPlan> plan, IContentProvider* provider,
+                                 const std::string& what) {
     // Read now, with the model, so playing one never reads a file.
     std::vector<D4EffectEvent> roots = createEvents_;
     for (const auto& [key, events] : messageEvents_)

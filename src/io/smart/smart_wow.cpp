@@ -149,10 +149,27 @@ private:
     void MakeLines() {
         std::vector<LevelsIn> in;
         in.reserve(rows_.All().size());
-        static_assert(LevelsIn::kMost == Row::kLevels);
-        for (const Row& row : rows_.All())
-            in.push_back({row.levels, row.heading});
+        static_assert(LevelsIn::kMost >= Row::kLevels);
+        for (const Row& row : rows_.All()) {
+            LevelsIn& levels = in.emplace_back();
+            std::copy(row.levels.begin(), row.levels.end(), levels.levels.begin());
+            levels.soft = row.heading;
+        }
+        // The models of the races are heavy, so the folders of people hold fewer rows
+        // than others and go a level deeper.
+        LevelRules people;
+        people.deepest = 4;
+        people.smallest = 8;
+        people.whole = 40;
+        const NameId characters = names_.Own("Characters");
+        const auto isPerson = [&](const LevelsIn& row) { return row.levels[0] == characters; };
         std::vector<LevelsOut> made = FoldersOfLevels(in, names_.Own("Other"));
+        std::vector<LevelsIn> persons;
+        std::copy_if(in.begin(), in.end(), std::back_inserter(persons), isPerson);
+        const std::vector<LevelsOut> madePersons = FoldersOfLevels(persons, names_.Own("Other"), people);
+        for (usize i = 0, person = 0; i < in.size(); ++i)
+            if (isPerson(in[i]))
+                made[i] = madePersons[person++];
         lines_.reserve(made.size());
         for (usize i = 0; i < made.size(); ++i) {
             const Row& row = rows_.All()[i];

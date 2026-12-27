@@ -72,10 +72,16 @@ public:
     // thumbnail at; the cell's render target is sized to match (rounded/clamped)
     // so a large grid cell stays crisp instead of upscaling a small texture.
     // 0 keeps the pool's default resolution.
+    // @p path may be a Diablo IV character's and, after a line end, its outfit.
     gfx::TextureHandle Acquire(const std::string& path, bool isEffect, std::uint64_t frameId,
                                int pixelSize = 0);
 
+    // Whether a cell on screen still waits for its model.
+    bool Loading() const;
+
     // Advance + render every cell marked visible this frame into its target.
+    // The models not read yet follow over the next frames, one at least in
+    // each: a screenful of heavy ones must not hold the window.
     // Must run AFTER the UI built its draw list (so visibility is known) and
     // BEFORE the main window's ImGui pass samples the textures.
     void RenderVisible(float dt);

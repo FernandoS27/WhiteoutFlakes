@@ -19,7 +19,7 @@ A Paladin in one of the outfits the game gives the class.
 
 Diablo IV files open from the game's install, in *Storage Explorer*: a double click opens one. *Open Model* does not offer them. *Settings* says where the game is installed: pick Diablo IV in its list of games, then the Diablo IV row on the *IO* tab.
 
-When the install opens, the program first reads the game's table of contents. That takes a couple of seconds and runs as a task, which can be cancelled. Five kinds of file open:
+When the install opens, the program first reads the game's table of contents. That takes a couple of seconds and runs as a task, which can be cancelled. Six kinds of file open:
 
 | Files | What they are |
 |---|---|
@@ -27,6 +27,7 @@ When the install opens, the program first reads the game's table of contents. Th
 | `.app` | An appearance: the bare model. |
 | `.ani` | One animation clip. It opens on its own appearance. |
 | `.prt` | A particle system. It plays at the origin, looping. |
+| `.efg` | An effect group: the particle systems that make up one effect, played together. |
 | `.tex` | A texture. It shows in the texture viewer. |
 
 The models are drawn with the game's own lighting rig and tone map: the sun of the game's default weather, and the light the game puts on heroes.

@@ -9,11 +9,12 @@
   "pic.b.alt": "Un paladín con armadura labrada, oscura y dorada, con un anillo de fuego tras el yelmo.",
 
   "open.p1": "Los archivos de Diablo IV se abren desde la instalación del juego, en el {{UI:menu.tools.storage_explorer}}: un doble clic abre uno. {{UI:menu.file.open}} no los ofrece. {{UI:menu.settings}} indica dónde está instalado el juego: elige Diablo IV en su lista de juegos y, luego, la fila Diablo IV de la pestaña {{UI:settings.tab.io}}.",
-  "open.p2": "Cuando se abre la instalación, el programa lee primero la tabla de contenidos del juego. Tarda un par de segundos y se ejecuta como una tarea que se puede cancelar. Se abren cinco clases de archivo:",
+  "open.p2": "Cuando se abre la instalación, el programa lee primero la tabla de contenidos del juego. Tarda un par de segundos y se ejecuta como una tarea que se puede cancelar. Se abren seis clases de archivo:",
   "open.acr": "Un actor: un monstruo, un jugador, un PNJ, una montura, un objeto o un elemento de decorado, con sus aspectos, sus animaciones y sus efectos.",
   "open.app": "Una apariencia: el modelo solo, sin nada más.",
   "open.ani": "Un clip de animación. Se abre sobre su propia apariencia.",
   "open.prt": "Un sistema de partículas. Se reproduce en el origen, en bucle.",
+  "open.efg": "Un grupo de efectos: los sistemas de partículas que forman un efecto, reproducidos juntos.",
   "open.light": "Los modelos se dibujan con el conjunto de luces y el mapeo de tonos propios del juego: el sol del clima por defecto del juego y la luz que el juego pone sobre los héroes.",
 
   "anim.p1": "Un actor reproduce los clips de sus conjuntos de animaciones. Su clip de reposo se reproduce cuando se abre.",

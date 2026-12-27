@@ -144,17 +144,18 @@ public:
     // extension, so it cannot look one up. Generalising that cache is only
     // worth doing when a second path-addressed format needs it.
     //
-    // @p d4Outfit is what a Diablo IV player, mount or NPC wears (null: bare);
-    // no other model reads it.
+    // @p d4Outfit is what a Diablo IV player, mount or NPC wears (null: bare),
+    // and @p d4RestOnly reads its rest animation alone, for a picture
+    // (D4ModelAdapter::Load); no other model reads either.
     Actor* SpawnUnit(const ContentRef& ref, const Matrix44f& initialTm = Matrix44f::identity(),
-                     const io::D4PlayerDesc* d4Outfit = nullptr);
+                     const io::D4PlayerDesc* d4Outfit = nullptr, bool d4RestOnly = false);
 
     // Path convenience. Every host reaches this one — a viewer, a plugin and
     // a thumbnail grid all name models by path and always will.
     Actor* SpawnUnit(const std::string& mdxPath,
                      const Matrix44f& initialTm = Matrix44f::identity(),
-                     const io::D4PlayerDesc* d4Outfit = nullptr) {
-        return SpawnUnit(ContentRef::FromPath(mdxPath), initialTm, d4Outfit);
+                     const io::D4PlayerDesc* d4Outfit = nullptr, bool d4RestOnly = false) {
+        return SpawnUnit(ContentRef::FromPath(mdxPath), initialTm, d4Outfit, d4RestOnly);
     }
 
     // Spawn one top-level actor from a live model source (e.g. Max plugin's
@@ -179,7 +180,7 @@ public:
     // default profile, since nothing here can ask.
     Actor* TrySpawnForeign(const ContentRef& ref,
                            const Matrix44f& initialTm = Matrix44f::identity(),
-                           const io::D4PlayerDesc* d4Outfit = nullptr);
+                           const io::D4PlayerDesc* d4Outfit = nullptr, bool d4RestOnly = false);
 
     // Points the scene at @p product's profile and storage, as recognising one
     // of its files does, before anything of it is parsed. @p what names the

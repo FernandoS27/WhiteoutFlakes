@@ -12,6 +12,7 @@
 #include "io/smart/d3_names.h"
 #include "io/smart/folder_levels.h"
 #include "io/smart/name_folders.h"
+#include "io/smart/name_pattern.h"
 #include "io/smart/sc2_families.h"
 #include "io/smart/smart_diablo.h"
 #include "io/smart/smart_view.h"
@@ -851,58 +852,46 @@ TEST_CASE("Smart keeps every file, in folders no longer than a screen or few", "
     CHECK(view->FindFolder("creature\\Textures") != kNoIndex);
 }
 
-TEST_CASE("A Diablo's actors are sorted by kind, one row for a model", "[smart][diablo]") {
-    const StorageListPtr list =
-        ListOf(ProductId::D4, {"meta\\Actor\\goat_a.acr", "meta\\Actor\\goat_b.acr", "meta\\Actor\\goat_jp.acr",
-                               "meta\\Actor\\door.acr", "meta\\Actor\\mark.acr", "meta\\Actor\\test_goat.acr",
-                               "meta\\Actor\\alone.acr", "meta\\Actor\\Alone2.acr"});
-    std::map<std::string, u32> at;
-    for (u32 i = 0; i < list->files.size(); ++i)
-        at[std::string(FileStem(list->Name(i)))] = i;
+TEST_CASE("Diablo III's folders come in one order, and tests are hidden", "[smart][diablo]") {
+    const StorageListPtr list = ListOf(ProductId::D3, {"Actor\\door.acr", "Actor\\goat_a.acr", "Actor\\goat_b.acr",
+                                                       "Actor\\rock.acr", "Actor\\test_goat.acr"});
     const SmartWords words;
     DiabloView view(*list, words);
-    const auto add = [&](const char* file, ActorType type, std::string_view model, std::string_view name = {},
-                         i32 object = -1) {
-        const DiabloView::Actor actor{at.at(file), type, object, model, name, {}};
-        view.Add(actor, view.FolderOf(actor));
-    };
-    add("goat_a", ActorType::Monster, "Goatman", "Goatman Brute");
-    add("goat_b", ActorType::Monster, "goatman", "Goatman Chief");
-    add("door", ActorType::Gizmo, "door_model", {}, 0);
-    add("mark", ActorType::Gizmo, "mrHardpoint_01", {}, 1);
-    add("test_goat", ActorType::Monster, "Goatman");
-    add("alone", ActorType::Environment, "rock");
-    add("Alone2", ActorType::Environment, "tree");
-    CHECK(view.Draws("GOATMAN"));
-    CHECK_FALSE(view.Draws("wolf"));
-    view.AddCopy(at.at("goat_jp"), "goatman", "JP");
+    view.AddFile(3, view.In(SmartWord::Scenery, SmartWord::Props));
+    view.AddFile(4, view.In(SmartWord::Scenery, SmartWord::Props));
+    view.AddFile(0, view.In(SmartWord::Objects, SmartWord::Doors));
+    const DiabloView::Look goats[] = {{2, "Goatman Chief"}, {1, "Goatman Brute"}};
+    view.AddRow(view.In(SmartWord::Monsters, SmartWord::Goatmen), "Goatman", goats);
     const StorageViewPtr made = view.Finish();
     REQUIRE(made);
 
-    const u32 goat = ItemAt(*list, *made, "Monsters\\Other monsters\\Goatman Brute");
+    const u32 goat = ItemAt(*list, *made, "Monsters\\Goatmen\\Goatman");
     REQUIRE(goat != kNoIndex);
-    CHECK(made->VariantCount(goat) == 3);
+    CHECK(made->VariantCount(goat) == 2);
+    CHECK(made->FileOf(goat) == 2);
     CHECK(ItemAt(*list, *made, "Objects\\Doors\\door.acr") != kNoIndex);
-    // The kinds come in one order, whatever the names are; what is hidden is last.
     REQUIRE(made->folders[0].folderCount == 4);
     CHECK(made->FolderName(made->folders[0].firstFolder) == "Monsters");
     const u32 hidden = made->FindFolder("Placeholders");
-    REQUIRE(hidden != kNoIndex);
+    REQUIRE(hidden == made->folders[0].firstFolder + 3);
     CHECK((made->folders[hidden].flags & StorageFolder::kPlaceholders) != 0);
-    CHECK(made->folders[hidden].itemCount == 2);
+    CHECK(made->folders[hidden].itemCount == 1);
 }
 
-TEST_CASE("A Diablo's test files and marks are told by their names", "[smart][diablo]") {
+TEST_CASE("Diablo III's test files are told by their names", "[smart][diablo]") {
     CHECK(IsHiddenName("test_goat"));
     CHECK(IsHiddenName("Blockout wall"));
-    CHECK(IsHiddenName("_encrypted_12"));
     CHECK_FALSE(IsHiddenName("testament_of_blood"));
     CHECK_FALSE(IsHiddenName("goat_test"));
-    CHECK(IsMarkerModel(""));
-    CHECK(IsMarkerModel("mrHardpoint_01"));
-    CHECK_FALSE(IsMarkerModel("symbolic_door"));
-    CHECK(ObjectFolderWord(11) == SmartWord::Shrines);
-    CHECK(ObjectFolderWord(999) == SmartWord::OtherObjects);
+}
+
+TEST_CASE("A name of a folder has one key", "[smart]") {
+    std::map<std::string, std::string> keys, names;
+    for (const SmartNameRow& row : SmartNameRows()) {
+        INFO(row.key << " = " << row.english);
+        CHECK(keys.try_emplace(row.english, row.key).first->second == row.key);
+        CHECK(names.try_emplace(row.key, row.english).first->second == row.english);
+    }
 }
 
 namespace {
@@ -1022,6 +1011,72 @@ TEST_CASE("Folders are made of levels, none deep and none nearly empty", "[smart
     CHECK(out[bare].lost == 0);
 }
 
+TEST_CASE("Folders that lie side by side are divided alike", "[smart][levels]") {
+    enum : u32 { Top = 1, World, Chests, Doors, Fences, Lamps, North, South, West, Elsewhere, Small, Other };
+    std::vector<LevelsIn> rows;
+    const auto add = [&](usize count, std::array<u32, LevelsIn::kMost> levels, u32 noFolder = 0) {
+        const usize first = rows.size();
+        rows.insert(rows.end(), count, {levels, 0, noFolder});
+        return first;
+    };
+    LevelRules rules;
+    rules.deepest = 4;
+    rules.whole = 100;
+    rules.loose = 0.5;
+    rules.looser = 0.6;
+    rules.alike = 40;
+    rules.longHeading = 40;
+    rules.deeperHeadings = true;
+    for (const u32 kind : {Chests, Doors, Fences}) {
+        add(70, {Top, World, kind, North});
+        add(60, {Top, World, kind, South});
+    }
+    add(150, {Top, Other}); // The rule is for the third level on.
+    const usize chest = 0;
+    // Too few to be divided for themselves, but their neighbours are.
+    const usize lamp = add(30, {Top, World, Lamps, North}), farLamp = add(20, {Top, World, Lamps, South});
+    const usize nowhere = add(10, {Top, World, Lamps, Elsewhere}, 1u << 3);
+    // Most of these would find no folder.
+    const usize small = add(15, {Top, World, Small, North}), few = add(20, {Top, World, Small, West});
+    const std::vector<LevelsOut> out = FoldersOfLevels(rows, Other, rules);
+    using Folders = std::array<u32, LevelsIn::kMost>;
+    CHECK(out[chest].folders == Folders{Top, World, Chests, North});
+    CHECK(out[lamp].folders == Folders{Top, World, Lamps, North});
+    CHECK(out[farLamp].folders == Folders{Top, World, Lamps, South});
+    CHECK(out[nowhere].folders == Folders{Top, World, Lamps});
+    CHECK(out[small].folders == Folders{Top, World, Small});
+    CHECK(out[small].heading == North);
+    CHECK(out[few].heading == West);
+
+    // Without the rule the lamps stay together, under headings.
+    rules.alike = 0;
+    const std::vector<LevelsOut> plain = FoldersOfLevels(rows, Other, rules);
+    CHECK(plain[lamp].folders == Folders{Top, World, Lamps});
+    CHECK(plain[lamp].heading == North);
+}
+
+TEST_CASE("Patterns read file names", "[smart][pattern]") {
+    using Letters = NamePattern::Letters;
+    CHECK(NamePattern("shelf|rack").In("wood_rack_01"));
+    CHECK_FALSE(NamePattern("Rack").In("wood_rack_01"));
+    CHECK(NamePattern("Rack", Letters::AnyCase).In("wood_rack_01"));
+    CHECK(NamePattern(R"(^TWN_([A-Z][a-z]+)_(\w+?)_(\d+)$)").Find("TWN_Scos_Tur_Dulra_07")->operator[](2) == "Tur_Dulra");
+    CHECK(NamePattern(R"((?:^|_)s(\d\d?)(?=_|$))").Find("mnt_s07_horse")->operator[](1) == "07");
+    CHECK(NamePattern(R"((?<!un)locked)").In("door_locked"));
+    CHECK_FALSE(NamePattern(R"((?<!un)locked)").In("door_unlocked"));
+    CHECK(NamePattern("(?i:TREE)s?").Whole("Trees"));
+    CHECK_FALSE(NamePattern("tree").Whole("trees"));
+    CHECK(NamePattern(R"([_ ]+)").Replace("a__b c", " ") == "a b c");
+    CHECK(NamePattern(R"((\w)(\d+))").Replace("a1 b22", R"(\2\1)", 1) == "1a b22");
+    CHECK(NamePattern(R"([A-Z]?[a-z]+|\d+)").All("HalfBurnt03") ==
+          std::vector<std::string_view>{"Half", "Burnt", "03"});
+    CHECK(NamePattern("_").Split("a__b") == std::vector<std::string_view>{"a", "", "b"});
+    // A loop round nothing ends, and a mistake matches nothing.
+    CHECK(NamePattern("(a*)*b").In("aab"));
+    CHECK_FALSE(NamePattern("(open").Valid());
+    CHECK_FALSE(NamePattern("(open").In("(open"));
+}
+
 TEST_CASE("Headings part a folder's rows, and words find them", "[smart][storage-list]") {
     const StorageListPtr list = ListOf(ProductId::Wow, {"a\\1.m2", "a\\2.m2", "a\\3.m2", "b\\4.m2"});
     const SmartWords words;
@@ -1036,10 +1091,16 @@ TEST_CASE("Headings part a folder's rows, and words find them", "[smart][storage
     add(0, "Zebra Staff", "Classic", 0, "");
     add(1, "Bent Staff", "Legion", 1, "Crooked Staff\nAtiesh");
     add(2, "Ash Staff", "Legion", 1, "");
-    builder.Add(builder.Folder(0, "Rest"), 3);
+    const u32 rest = builder.Row(builder.Folder(0, "Rest"));
+    builder.Put(rest, 3, "Whole", "hero.acr\nhelm:Crown");
+    builder.Put(rest, 3, "Helm");
     const StorageViewPtr made = builder.Finish(false);
 
     const auto check = [&](const StorageView& view) {
+        const u32 dressed = view.variantStart[view.folders[view.FindFolder("Rest")].firstItem];
+        CHECK(view.Dressed(dressed) == "hero.acr\nhelm:Crown");
+        CHECK(view.Dressed(dressed + 1).empty());
+        CHECK(view.Dressed(kNoIndex).empty());
         std::vector<std::string> rows;
         const StorageFolder& in = view.folders[view.FindFolder("Staves")];
         for (u32 i = in.firstItem; i < in.firstItem + in.itemCount; ++i)

@@ -76,10 +76,12 @@ public:
     ///        their animations reads. A female plays an entry's female
     ///        override where it has one. Given @p weaponClass, the sets that
     ///        list it (one listing none counts as 0) come first, so their
-    ///        entries take the plain names and the rest clip.
+    ///        entries take the plain names and the rest clip. @p restOnly
+    ///        reads one: @ref Rest, else a stand, else the first.
     static std::shared_ptr<D4Animation> ForActor(const sno::d4::Game& game, const sno::d4::Actor& actor,
                                                  const sno::d4::Skeleton& skeleton,
-                                                 std::optional<i32> weaponClass = std::nullopt);
+                                                 std::optional<i32> weaponClass = std::nullopt,
+                                                 bool restOnly = false);
     /// @brief The animation @p snoId alone.
     static std::shared_ptr<D4Animation> ForClip(const sno::d4::Game& game, i32 snoId,
                                                 const sno::d4::Skeleton& skeleton);

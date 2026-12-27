@@ -32,13 +32,11 @@ enum class SmartWord : u32 {
     Summons,
     RevivedMonsters,
     Monsters,
-    WorldBosses,
     Bosses,
     OtherMonsters,
     Characters,
     Guards,
     Townspeople,
-    Mounts,
     Items,
     OtherItems,
     Cosmetics,
@@ -51,26 +49,16 @@ enum class SmartWord : u32 {
     Doors,
     Shrines,
     Portals,
-    Headstones,
-    Carried,
     Traps,
-    Stash,
-    Waypoints,
-    Seats,
     Corpses,
     Spawners,
     Workshops,
     OtherObjects,
     Scenery,
-    Environment,
-    Plants,
     Props,
     MapPieces,
     SkillsAndEffects,
-    Effects,
-    Projectiles,
     Interface,
-    Particles,
     Unplaced,
     Fallen,
     Goatmen,
@@ -88,7 +76,6 @@ enum class SmartWord : u32 {
     OtherUndead,
     OtherDemons,
     OtherBeasts,
-    Allies,
     // Overwatch.
     Heroes,
     OtherHeroes,
@@ -110,7 +97,8 @@ struct SmartWordRow {
 std::span<const SmartWordRow> SmartWordRows();
 
 /// The names of folders a game has hundreds of, told by their English rather than
-/// by a SmartWord: World of Warcraft's (wow/wow_names.cpp).
+/// by a SmartWord: World of Warcraft's (wow/wow_names.cpp) and Diablo IV's
+/// (d4/d4_name_rows.cpp), which may share a key.
 struct SmartNameRow {
     const char* key;     ///< In a host's catalog.
     const char* english; ///< The same there in English, and the name's identity.

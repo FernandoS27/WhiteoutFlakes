@@ -2428,12 +2428,12 @@ void BuildD4Surfaces(Actor& actor) {
 #endif
 
 Actor* ModelLoader::SpawnUnit(const ContentRef& ref, const Matrix44f& initialTm,
-                              const io::D4PlayerDesc* d4Outfit) {
+                              const io::D4PlayerDesc* d4Outfit, bool d4RestOnly) {
     // Format detection by content, not by name. A fileDataID has no extension
     // to branch on, and that is exactly the reference a chunked `.m2` names
     // its siblings with — so sniffing the magic is the only rule that works
     // for both halves of ContentRef.
-    if (auto* foreign = TrySpawnForeign(ref, initialTm, d4Outfit))
+    if (auto* foreign = TrySpawnForeign(ref, initialTm, d4Outfit, d4RestOnly))
         return foreign;
 
     if (!ref.IsPath())
@@ -2475,7 +2475,8 @@ void ModelLoader::SettleForeignProduct(ProductId product, const std::string& wha
 // they are opt-in rather than always present. With both off this reduces to
 // `return nullptr` and the single read below disappears with it.
 Actor* ModelLoader::TrySpawnForeign(const ContentRef& ref, const Matrix44f& initialTm,
-                                    [[maybe_unused]] const io::D4PlayerDesc* d4Outfit) {
+                                    [[maybe_unused]] const io::D4PlayerDesc* d4Outfit,
+                                    [[maybe_unused]] bool d4RestOnly) {
     auto* provider = rs_.Scene().ActiveContentProvider();
     if (!provider)
         return nullptr;
@@ -2780,7 +2781,7 @@ Actor* ModelLoader::TrySpawnForeign(const ContentRef& ref, const Matrix44f& init
     if (isD4) {
         // The Game the host opened with the storage; a spawn that comes
         // first opens it here.
-        source = io::D4ModelAdapter::Load(ref, D4Cache(), d4Outfit);
+        source = io::D4ModelAdapter::Load(ref, D4Cache(), d4Outfit, d4RestOnly);
     }
 #endif
     if (!source)
@@ -2899,7 +2900,7 @@ void ModelLoader::FinishNativeActor(Actor& actor, const std::shared_ptr<IModelSo
                 PreloadD4ParticleModel(actor, at.actor);
             d4PendingAttachments_.push_back(actor.handle);
         }
-        if (d4->PlaysParticlesAlone()) {
+        if (d4->PlaysParticlesAlone() && !d4->Effects()) {
             // A `.prt` opened alone: its system at the origin, started over
             // when it ends.
             for (usize i = 0; i < d4->Particles().size(); ++i) {

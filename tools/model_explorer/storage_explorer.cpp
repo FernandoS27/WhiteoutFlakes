@@ -557,9 +557,17 @@ StorageFileKind StorageExplorer::KindOfFile(u32 file) const {
     return KindOf(browser_.List()->files[file].Type(), browser_.List()->ArchiveName(file));
 }
 
-void StorageExplorer::ShowInPreview(u32 file) {
+u32 StorageExplorer::VariantShown(u32 item) const {
+    const io::StorageView& view = browser_.View();
+    if (item == kNone || view.VariantCount(item) == 0)
+        return kNone;
+    return view.variantStart[item] + (view_ == ExplorerView::Grid ? cards_.VariantOf(view, item) : 0);
+}
+
+void StorageExplorer::ShowInPreview(u32 file, u32 variant) {
     shown_ = file;
     shownPath_ = file == kNone ? std::string() : browser_.List()->ArchivePath(file);
+    shownDressed_ = DressedOf(file, variant);
     shownKind_ = file == kNone ? StorageFileKind::Mdx : KindOfFile(file);
 }
 
@@ -572,14 +580,14 @@ void StorageExplorer::SetMultiSelect(bool on) {
         SelectOnly(shown_);
 }
 
-void StorageExplorer::SelectOnly(u32 file) {
+void StorageExplorer::SelectOnly(u32 file, u32 variant) {
     selection_.assign(1, file);
     selected_ = {file};
     anchor_ = file;
-    ShowInPreview(file);
+    ShowInPreview(file, variant);
 }
 
-void StorageExplorer::ClickFile(u32 file, const std::function<std::vector<u32>()>& listed) {
+void StorageExplorer::ClickFile(u32 file, u32 variant, const std::function<std::vector<u32>()>& listed) {
     const ImGuiIO& io = ImGui::GetIO();
     const ClickModifiers mods{multiSelect_ && io.KeyCtrl, multiSelect_ && io.KeyShift};
     notice_.clear();
@@ -589,7 +597,10 @@ void StorageExplorer::ClickFile(u32 file, const std::function<std::vector<u32>()
     ClickSelect(selection_, anchor_, file, files, mods, kNone);
     selected_ = {selection_.begin(), selection_.end()};
     // The preview shows the one clicked while it is selected, else the last.
-    ShowInPreview(IsSelected(file) ? file : selection_.empty() ? kNone : selection_.back());
+    if (IsSelected(file))
+        ShowInPreview(file, variant);
+    else
+        ShowInPreview(selection_.empty() ? kNone : selection_.back());
 }
 
 void StorageExplorer::SelectAll(std::vector<u32> listed) {
@@ -620,6 +631,17 @@ std::string StorageExplorer::TitleOf(u32 file) const {
     return at == view.itemFile.end() ? std::string() : std::string(view.Title(static_cast<u32>(at - view.itemFile.begin())));
 }
 
+std::string StorageExplorer::DressedOf(u32 file, u32 variant) const {
+    const io::StorageView& view = browser_.View();
+    if (file == kNone || view.variantDressed.empty())
+        return {};
+    if (variant == kNone)
+        if (const u32 item = browser_.ItemOfFile(file);
+            item != kNone && view.VariantCount(item) != 0 && view.FileOf(item) == file)
+            variant = view.variantStart[item];
+    return std::string(view.Dressed(variant));
+}
+
 ActivatedFile StorageExplorer::ActivatedOf(u32 file, std::shared_ptr<io::IContentProvider> provider) const {
     ActivatedFile af;
     af.path = browser_.List()->ArchivePath(file);
@@ -631,6 +653,12 @@ ActivatedFile StorageExplorer::ActivatedOf(u32 file, std::shared_ptr<io::IConten
     if (browser_.Product() == ProductId::Overwatch)
         af.title = TitleOf(file);
 #endif
+    if (const std::string dressed = file == shown_ ? shownDressed_ : DressedOf(file); !dressed.empty()) {
+        const std::size_t end = dressed.find('\n');
+        af.path = dressed.substr(0, end);
+        af.outfit = dressed.substr(end + 1);
+        af.title = TitleOf(file);
+    }
     af.provider = std::move(provider);
     if (deliverBytes_ && provider_) {
         if (auto data = provider_->ReadFile(af.path)) {
@@ -796,6 +824,10 @@ void StorageExplorer::NewFrame(float dt) {
     ++frameCounter_;
     pool_->BeginFrame(frameCounter_);
     textures_->BeginFrame(frameCounter_);
+}
+
+bool StorageExplorer::Loading() const {
+    return loader_.Busy() || (pool_ && pool_->Loading());
 }
 
 renderer::SceneId StorageExplorer::DebugFirstCellScene() const {

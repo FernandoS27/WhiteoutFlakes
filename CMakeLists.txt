@@ -2173,6 +2173,7 @@ if(NOT EMSCRIPTEN)
         src/io/smart/d3_names.cpp
         src/io/smart/folder_levels.cpp
         src/io/smart/name_folders.cpp
+        src/io/smart/name_pattern.cpp
         src/io/smart/read_files.cpp
         src/io/smart/sc2_families.cpp
         src/io/smart/smart_by_name.cpp
@@ -2195,6 +2196,31 @@ if(NOT EMSCRIPTEN)
         src/io/storage_sieve.cpp
         src/public_api/storage_browser_api.cpp
     )
+    # Diablo IV's are made out of its definitions, read by the `.app` path.
+    if(WDX_ENABLE_D4)
+        target_sources(WhiteoutFlakesLib PRIVATE
+            src/io/smart/d4/creatures_names.cpp
+            src/io/smart/d4/d4_name_rows.cpp
+            src/io/smart/d4/d4_part.cpp
+            src/io/smart/d4/d4_records.cpp
+            src/io/smart/d4/effects_cosmetics.cpp
+            src/io/smart/d4/effects_models.cpp
+            src/io/smart/d4/effects_rules.cpp
+            src/io/smart/d4/effects_tables.cpp
+            src/io/smart/d4/effects_words.cpp
+            src/io/smart/d4/items_names.cpp
+            src/io/smart/d4/items_shop.cpp
+            src/io/smart/d4/merge_rows.cpp
+            src/io/smart/d4/sort_creatures.cpp
+            src/io/smart/d4/sort_effects.cpp
+            src/io/smart/d4/sort_items.cpp
+            src/io/smart/d4/sort_textures.cpp
+            src/io/smart/d4/sort_world.cpp
+            src/io/smart/d4/world_model.cpp
+            src/io/smart/d4/world_names.cpp
+            src/io/smart/d4/world_words.cpp
+        )
+    endif()
     # World of Warcraft's folders are made out of its client databases, which
     # only the `.m2` path reads.
     if(WDX_ENABLE_M2)

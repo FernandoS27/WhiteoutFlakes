@@ -117,9 +117,11 @@ public:
     /// still to open. @p heroes is the explorer's word on which StarCraft
     /// install it browsed; without it the storage that answers the read says.
     /// @p title is what it lists the file as; empty takes TitleOf the path.
+    /// @p d4Outfit are the words of what a Diablo IV character wears (D4PlayerDesc::Parse).
     bool OpenStorageDocument(const std::string& archivePath, bool effect,
                              std::shared_ptr<io::IContentProvider> provider,
-                             std::optional<bool> heroes = std::nullopt, std::string title = {});
+                             std::optional<bool> heroes = std::nullopt, std::string title = {},
+                             std::string d4Outfit = {});
 
     // ---- Render mode ----
     /// "Reforged Graphics": HD for every model, whatever it would be detected as.
@@ -154,7 +156,7 @@ private:
     bool OpenDocument(const std::filesystem::path& path, bool effect, std::string title = {});
     bool OpenStorageDocumentNow(const std::string& archivePath, bool effect,
                                 std::shared_ptr<io::IContentProvider> provider, std::optional<bool> heroes,
-                                std::string title);
+                                std::string title, const std::string& d4Outfit);
     /// @p opening asks `SetOnInterchangeOpened` first who draws the document.
     bool LoadModelInto(Document& doc, const std::filesystem::path& path, bool opening = false);
     /// The profile @p document opens as when @p profile names none.

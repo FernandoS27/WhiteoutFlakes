@@ -196,7 +196,11 @@ public:
     ///        appearance, a particle system on no geometry.
     static std::shared_ptr<D4ModelAdapter> Load(const ContentRef& ref, D4AssetCache& cache);
     /// @brief As @ref Load; a player, a mount or an NPC in @p outfit (null: bare).
-    static std::shared_ptr<D4ModelAdapter> Load(const ContentRef& ref, D4AssetCache& cache, const D4PlayerDesc* outfit);
+    ///        @p restOnly is for a picture: of an actor's animations it reads
+    ///        the one it rests in, and only the effects that one shows. A
+    ///        player's hundreds bring most of what its load reads.
+    static std::shared_ptr<D4ModelAdapter> Load(const ContentRef& ref, D4AssetCache& cache, const D4PlayerDesc* outfit,
+                                                bool restOnly = false);
     /// @brief Actor @p snoId of @p game in @p outfit: a restyle, which stays
     ///        with the Game its model was read with.
     static std::shared_ptr<D4ModelAdapter> LoadActor(const std::shared_ptr<const sno::d4::Game>& game, i32 snoId,
@@ -359,7 +363,8 @@ public:
     /// @brief The longest outro of the materials it draws: how long the actor
     ///        winds down before it is deleted, as an effect's.
     f32 OutroSeconds() const;
-    /// @brief A `.prt` opened alone: its systems play at the origin, looping.
+    /// @brief A `.prt` or an `.efg` opened alone: its systems play at the origin,
+    ///        looping. An `.efg`'s are played by its group (Effects).
     bool PlaysParticlesAlone() const {
         return particlesAlone_;
     }
@@ -503,7 +508,7 @@ private:
                                                      const sno::TocEntry& entry, D4AssetCache& cache,
                                                      const std::string& what, u32 lookHash = 0,
                                                      const D4PlayerDesc* outfit = nullptr,
-                                                     std::optional<u32> state = std::nullopt);
+                                                     std::optional<u32> state = std::nullopt, bool restOnly = false);
     void BuildNodes();
     void BuildGeosets(const sno::d4::Game& game, i32 variant, IContentProvider* provider);
     /// Append each part's own bones to the body's skeleton in @p assembly.
@@ -514,7 +519,13 @@ private:
     /// The entry of particle system @p snoId, read once; -1 when it does not read.
     i32 AddParticleSystem(const sno::d4::Game& game, i32 snoId, IContentProvider* provider, const std::string& what);
     void BuildEffects(const sno::d4::Game& game, const sno::d4::Actor& actor, IContentProvider* provider,
-                      const std::string& what);
+                      const std::string& what, bool createOnly);
+    /// Play @p effectGroup as an actor's creation would. False when it does not read.
+    bool PlayEffectAlone(const sno::d4::Game& game, i32 effectGroup, IContentProvider* provider,
+                         const std::string& what);
+    /// Everything @p plan and the actor's own events start.
+    void ReadEffects(const sno::d4::Game& game, std::shared_ptr<D4EffectPlan> plan, IContentProvider* provider,
+                     const std::string& what);
     void BuildSurfaceMesh();
     /// Read the shown geosets' Cloth SNOs and @p actor's physics definitions.
     void ResolvePhysics(const sno::d4::Game& game, const sno::d4::Actor* actor, const std::string& what);
