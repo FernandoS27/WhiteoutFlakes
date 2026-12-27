@@ -16,17 +16,45 @@
 #include <fstream>
 #include <system_error>
 
+#ifdef _WIN32
+#include <process.h>
+#else
+#include <unistd.h>
+#endif
+
 namespace whiteout::flakes::corn_sim {
 
 namespace fs = std::filesystem;
 namespace cf = ::whiteout::cornflakes;
 
+namespace {
+
+/// Where this process builds, removed when it ends: tests run side by side.
+const fs::path& BuildFolder() {
+    struct Folder {
+        fs::path path;
+        ~Folder() {
+            std::error_code ec;
+            fs::remove_all(path, ec);
+        }
+    };
+#ifdef _WIN32
+    const int process = _getpid();
+#else
+    const int process = getpid();
+#endif
+    std::error_code ec;
+    static const Folder folder{fs::temp_directory_path(ec) / "wf_corn_sim" / ("p" + std::to_string(process))};
+    return folder.path;
+}
+
+} // namespace
+
 Built BuildBundle(const std::vector<BundleFile>& files, const std::string& bundle) {
     static std::atomic<u32> counter{0};
     Built built;
     std::error_code ec;
-    const fs::path dir = fs::temp_directory_path(ec) / "wf_corn_sim" /
-                         (std::to_string(counter.fetch_add(1)) + "_" + bundle);
+    const fs::path dir = BuildFolder() / (std::to_string(counter.fetch_add(1)) + "_" + bundle);
     fs::remove_all(dir, ec);
     for (const auto& [rel, text] : files) {
         const fs::path file = dir / rel;
@@ -174,6 +202,10 @@ void Effect::Tick(f32 dt) {
             issues_.emplace_back(issue.message);
     if (running_)
         im.age += dt;
+}
+
+void Effect::SetSeed(u32 seed) {
+    impl_->inputs.baseRngSeed = seed;
 }
 
 void Effect::SetNewbornShare(bool share) {

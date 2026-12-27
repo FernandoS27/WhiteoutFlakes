@@ -293,11 +293,15 @@ TEST_CASE("a bundle that does not build sends only its own emitters to PRE2", "[
     context.outputDir = temp.path;
     context.modelStem = "g3";
     wem::Diagnostics diagnostics;
-    const std::vector<std::optional<std::string>> paths = BuildM2CornBundles(plan, context, diagnostics);
+    const CornEffects effects = BuildM2CornEffects(plan, context, diagnostics);
     INFO(Messages(diagnostics));
-    REQUIRE(paths.size() == 2u);
-    CHECK_FALSE(paths[0].has_value());
-    CHECK(paths[1] == std::optional<std::string>("g3_fx\\smoke.pkb"));
+    REQUIRE(effects.uses.size() == 2u);
+    CHECK_FALSE(effects.uses[0].has_value());
+    REQUIRE(effects.uses[1].has_value());
+    CHECK(effects.uses[1]->path == "g3_fx\\smoke.pkb");
+    CHECK(effects.uses[1]->lane == CornLane::Count);
+    CHECK(effects.built == 1u);
+    CHECK(effects.files == 1u);
     CHECK_FALSE(fs::exists(temp.path / "g3_fx" / "flame.pkb"));
     CHECK(fs::is_regular_file(temp.path / "g3_fx" / "smoke.pkb"));
     // The failure names the effect and what cornsyrup said.
@@ -308,7 +312,7 @@ TEST_CASE("a bundle that does not build sends only its own emitters to PRE2", "[
                           d.message.find("(" + CornSyrupName() + ")") != std::string::npos);
     CHECK(named);
 
-    ApplyM2CornEmitters(fixture.document, plan, paths);
+    ApplyM2CornEmitters(fixture.document, plan, effects.uses);
     const auto& nodes = fixture.document.models[0].nodes.nodes;
     CHECK(nodes[fixture.flame].kind == wem::NodeKind::M2ParticleEmitter);
     CHECK(nodes[fixture.smoke].kind == wem::NodeKind::Wc3CornEmitter);

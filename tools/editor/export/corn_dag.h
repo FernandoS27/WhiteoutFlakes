@@ -16,6 +16,7 @@
 #include <optional>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace whiteout::flakes::corn_dag {
@@ -172,6 +173,12 @@ public:
     /// first tick (B2). A step's window runs from its `scene.dt` down to 0: a
     /// carry that starts full places it at the start, a trigger of fraction 1
     /// at the end, an event stream's event at its time in the step.
+    /// Events kicked from an `EventStream` window moved off the effect's own
+    /// time: how the root of several effects in one file (`corn_effect_pack.h`)
+    /// leaves those its node does not name.
+    const std::vector<std::string>& KickedAway() const {
+        return kickedAway_;
+    }
     const std::unordered_map<std::string, f64>& KickTimes() const {
         return kickTimes_;
     }
@@ -237,6 +244,8 @@ private:
     /// lerps a payload element by it (`generatorCursors`).
     std::unordered_map<i64, std::vector<f64>> spreads_;
     std::unordered_map<std::string, u32> kicked_;
+    std::unordered_set<i64> away_; ///< Keys of `KickedAway`'s windows.
+    std::vector<std::string> kickedAway_;
     std::unordered_map<std::string, f64> kickTimes_;
     /// `appendPayload` elements by event and index, until their kick.
     std::unordered_map<std::string, std::unordered_map<u32, Value>> pending_;
@@ -256,6 +265,8 @@ private:
     /// What a kick of @p event that spawned @p count hands, from what
     /// `appendPayload` staged for it.
     void Hand(const std::string& event, u32 count);
+    /// `EventStream.generate` over the window that ends at @p end.
+    Value Timeline(const corn_read::Sampler& times, f64 end, const Scene& scene);
     /// `buildPayloadElement` at @p node: its lerp from @p a to @p b over the
     /// spawns @p generated places, by its packed semantic.
     void Build(i32 node, const Value& generated, const Value& a, const Value& b, f64 packed);

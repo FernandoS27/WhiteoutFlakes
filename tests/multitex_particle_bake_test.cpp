@@ -10,6 +10,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "export/multitex_particle_bake.h"
+#include "whiteout/flakes/content_provider.h"
 
 #include <whiteout/models/cross/m2_wc3_emitters.h>
 #include <whiteout/models/m2/structures/base.h>
@@ -19,7 +20,10 @@
 
 #include <array>
 #include <cmath>
+#include <map>
 #include <span>
+#include <string>
+#include <utility>
 #include <vector>
 
 using namespace whiteout::flakes;
@@ -94,6 +98,55 @@ wem::M2ParticleEmitterPayload Emitter() {
     m.texture2Scale = 1.0f;
     m.texture3Scale = 1.0f;
     return m;
+}
+
+/// Textures by path, answered at once.
+class Memory final : public io::IContentProvider {
+public:
+    using IContentProvider::Request;
+    std::map<std::string, std::vector<u8>> files;
+
+    io::RequestId Request(const ContentRef& ref, io::CompletionCallback cb) override {
+        io::RequestResult result;
+        const auto hit = files.find(ref.path);
+        result.ok = hit != files.end();
+        if (result.ok) {
+            result.data = hit->second;
+        }
+        result.actualExt = ".tga";
+        cb(std::move(result));
+        return 1;
+    }
+    void Wait(io::RequestId) override {}
+    void Cancel(io::RequestId) override {}
+    void Pump() override {}
+};
+
+/// @p image as document texture @p path, a 32-bit TGA from the top.
+void Serve(wem::Document& document, Memory& provider, const std::string& path,
+           const tx::Texture& image) {
+    const u32 side = image.width();
+    std::vector<u8> tga = {0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, u8(side), 0, u8(side), 0, 32, 0x28};
+    const std::span<const u8> px = image.mipData(0);
+    for (std::size_t at = 0; at < px.size(); at += 4) {
+        tga.insert(tga.end(), {px[at + 2], px[at + 1], px[at], px[at + 3]});
+    }
+    document.textures.emplace_back().path = path;
+    provider.files[path] = std::move(tga);
+}
+
+/// Black but for a white line, 4 of 64 texels wide.
+tx::Texture Stripe() {
+    tx::Texture stripe = Solid(64, {0, 0, 0, 255});
+    const std::span<u8> px = stripe.mipData(0);
+    for (u32 y = 0; y < 64; ++y) {
+        for (u32 x = 30; x < 34; ++x) {
+            for (int c = 0; c < 3; ++c) {
+                px[(y * 64 + x) * 4 + c] = 255;
+            }
+        }
+    }
+    return stripe;
 }
 
 constexpr Rgba8 kRed{255, 0, 0, 255};
@@ -592,4 +645,121 @@ TEST_CASE("the crossing plays each baked multi-texture frame for its share of th
     for (const wem::Diagnostic& d : report.diagnostics.all()) {
         CHECK(d.message.find("multi-texture") == std::string::npos);
     }
+}
+
+TEST_CASE("a multi-texture particle whose layers are flat needs no sheet", "[convert][particle]") {
+    // Even layers: the product is the first map times one colour, whatever
+    // cell it shows and wherever they scroll.
+    const tx::Texture sheet = Sheet(8, {kRed, kGreen, kBlue, kWhite});
+    const tx::Texture half = Solid(16, {128, 128, 128, 128});
+    const tx::Texture white = Solid(16, kWhite);
+    const tx::Texture stripe = Stripe();
+    wem::M2ParticleEmitterPayload m = Emitter();
+    m.colorTimes = {0.0f};
+    m.colors = {Vector3f{0.5f, 0.5f, 0.5f}};
+    m.alphas = {0.0f, 0.4f, 0.0f};
+    m.headCellTimes = {0.0f, 1.0f};
+    m.headCells = {0, 3};
+    m.texture2ScrollMid = {0.5f, 0.25f};
+
+    const auto layers = FlatMultiTexLayers(m, {&sheet, &half, &white});
+    REQUIRE(layers);
+    CHECK(layers->insideOne);
+    for (const f32 gain : layers->gain) {
+        CHECK(gain == Catch::Approx(4.0f * 128.0f / 255.0f).margin(0.001f));
+    }
+    wem::M2ParticleEmitterPayload played = m;
+    PlayFirstMap(played, layers->gain);
+    CHECK(played.texture == 0u);
+    CHECK(played.texture2 == wem::kInvalidIndex);
+    CHECK(played.texture3 == wem::kInvalidIndex);
+    CHECK((played.flags & Bit(m2::ParticleFlag::MultiTexture)) == 0u);
+    CHECK((played.flags & Bit(m2::ParticleFlag::Unlit)) != 0u);
+    CHECK(played.headCells == m.headCells);
+    CHECK(played.columns == 2u);
+    CHECK(played.colors[0].x == Catch::Approx(0.5f * 4.0f * 128.0f / 255.0f).margin(0.001f));
+    CHECK(played.alphas[1] == Catch::Approx(0.4f * 4.0f * 128.0f / 255.0f).margin(0.001f));
+
+    // A layer with a picture of its own needs one.
+    CHECK_FALSE(FlatMultiTexLayers(m, {&sheet, &stripe, &white}));
+    // So does an alpha that is tested on the product...
+    wem::M2ParticleEmitterPayload cut = m;
+    cut.alphaCutoffTimes = {0.0f};
+    cut.alphaCutoffs = {0.2f};
+    CHECK_FALSE(FlatMultiTexLayers(cut, {&sheet, &half, &white}));
+    cut = m;
+    cut.blend = 1;
+    CHECK_FALSE(FlatMultiTexLayers(cut, {&sheet, &half, &white}));
+
+    // Light that is added past the one WoW clamps at needs the clamp baked.
+    wem::M2ParticleEmitterPayload adds = m;
+    adds.blend = 4;
+    REQUIRE(FlatMultiTexLayers(adds, {&sheet, &half, &white}));
+    CHECK_FALSE(FlatMultiTexLayers(adds, {&sheet, &half, &white})->insideOne);
+    adds.colors = {Vector3f{0.25f, 0.25f, 0.25f}};
+    CHECK(FlatMultiTexLayers(adds, {&sheet, &half, &white})->insideOne);
+}
+
+TEST_CASE("multi-texture particles whose layers are flat share a still of their first map",
+          "[convert][particle]") {
+    // Both draw the grey map alone, through white layers of their own; x4
+    // takes the light they add past one, so the clamp has to be baked.
+    wem::Document document;
+    document.name = "fx";
+    document.declare(wem::ProfileId::Wow);
+    Memory provider;
+    Serve(document, provider, "base.tga", Solid(16, {200, 200, 200, 255}));
+    Serve(document, provider, "stripe.tga", Stripe());
+    Serve(document, provider, "white.tga", Solid(16, kWhite));
+    Serve(document, provider, "other white.tga", Solid(32, kWhite));
+    wem::M2ParticleEmitterPayload m = Emitter();
+    m.rows = 1;
+    m.columns = 1;
+    m.blend = 4;
+    m.colorTimes = {0.0f};
+    m.colors = {Vector3f{1.0f, 1.0f, 1.0f}};
+    document.models.emplace_back();
+    const auto add = [&](u32 second, f32 lifespan, f32 speed) {
+        m.texture2 = second;
+        m.lifespan = lifespan;
+        m.texture2ScrollMid = {speed, 0.0f};
+        wem::Node node;
+        node.name = "p" + std::to_string(document.models[0].nodes.nodes.size());
+        node.kind = wem::NodeKind::M2ParticleEmitter;
+        node.resetPayloadForKind();
+        node.payload = m;
+        document.models[0].nodes.add(std::move(node));
+    };
+    add(2, 1.0f, 0.3f);
+    add(3, 3.0f, 0.1f);
+    add(1, 1.0f, 0.3f); // the stripe's own sheet
+    m.colors = {Vector3f{0.2f, 0.2f, 0.2f}};
+    m.alphas = {0.0f, 0.2f, 0.0f};
+    add(2, 1.0f, 0.3f); // stays inside one: the map as it is
+
+    MdxExportOptions options;
+    options.effectCards = EffectCardBake::Flipbook;
+    const auto baked = [&](bool forCorn) {
+        wem::Document copy = document;
+        std::map<u32, BakedTexture> sheets;
+        wem::Diagnostics diagnostics;
+        BakeMultiTexParticles(copy, &provider, options, sheets, diagnostics, forCorn);
+        std::vector<wem::M2ParticleEmitterPayload> out;
+        for (const wem::Node& node : copy.models[0].nodes.nodes) {
+            out.push_back(std::get<wem::M2ParticleEmitterPayload>(node.payload));
+        }
+        return std::pair{std::move(out), sheets.size()};
+    };
+
+    // PRE2 keeps a sheet each.
+    CHECK(baked(false).second == 4u);
+    const auto [played, sheets] = baked(true);
+    CHECK(sheets == 2u);
+    CHECK(played[0].texture == played[1].texture);
+    CHECK(played[0].texture != 0u);
+    CHECK(played[0].rows * played[0].columns == 1u);
+    CHECK(played[2].texture != played[0].texture);
+    CHECK(played[2].rows * played[2].columns > 1u);
+    CHECK(played[3].texture == 0u);
+    CHECK(played[3].colors[0].x == Catch::Approx(0.8f));
 }

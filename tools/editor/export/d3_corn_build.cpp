@@ -490,6 +490,8 @@ void CrossD3EffectsToCorn(wem::Document& staged, const CornBuildContext& context
     // written beside the effects; or, where its particles are actors, the
     // actor's model.
     std::map<i32, System> systems;
+    // The sheets written, by file: another system's may be one of them, dimmed.
+    std::vector<std::pair<std::string, tx::Texture>> sheets;
     const auto systemOf = [&](i32 sno) -> System& {
         auto [it, fresh] = systems.try_emplace(sno);
         System& s = it->second;
@@ -516,8 +518,15 @@ void CrossD3EffectsToCorn(wem::Document& staged, const CornBuildContext& context
         s.refusal = D3CornRefusal(s.drawn);
         if (!s.refusal.empty() || !bake.pixels)
             return s;
+        for (const auto& [path, pixels] : sheets)
+            if (const std::optional<f32> gain = D3CornSheetGain(pixels, *bake.pixels)) {
+                s.drawn.texturePath = path;
+                s.drawn.sheet.colourGain *= *gain;
+                return s;
+            }
         const std::string file = "d3_" + std::to_string(sno) + ".dds";
         s.drawn.texturePath = fxFolder + "/" + file;
+        sheets.emplace_back(s.drawn.texturePath, *bake.pixels);
         if (context.writeTexture) {
             const EncodedTexture made = EncodeBaked(BakedTexture(
                 std::move(*bake.pixels), tx::PixelFormat::BC3,
@@ -850,8 +859,8 @@ void CrossD3EffectsToCorn(wem::Document& staged, const CornBuildContext& context
     if (bundles.empty())
         return;
 
-    const std::vector<std::optional<std::string>> paths =
-        BuildCornBundles(bundles, D3CfxLibrary(), context,
+    const CornEffects built =
+        BuildCornEffects(bundles, D3CfxLibrary(), context,
                          {"no Diablo III effect is written", "its Diablo III effect is not written"}, diagnostics);
 
     // The nodes: on the hardpoint, about its pivot (staging made every node's
@@ -859,8 +868,8 @@ void CrossD3EffectsToCorn(wem::Document& staged, const CornBuildContext& context
     u32 placed = 0;
     for (std::size_t i = 0; i < effects.size(); ++i) {
         const Effect& e = effects[i];
-        const std::optional<std::string>& path = paths[bundleOf[i]];
-        if (!path)
+        const std::optional<CornEffectUse>& use = built.uses[bundleOf[i]];
+        if (!use)
             continue;
         wem::NodeTree& tree = staged.models[e.model].nodes;
         wem::Node node;
@@ -868,7 +877,7 @@ void CrossD3EffectsToCorn(wem::Document& staged, const CornBuildContext& context
         node.kind = wem::NodeKind::Wc3CornEmitter;
         node.resetPayloadForKind();
         auto& corn = std::get<wem::Wc3CornEmitterPayload>(node.payload);
-        corn.effect.path = *path;
+        PlayCornEffect(corn, *use);
         node.parent = e.node;
         if (e.node < tree.size())
             node.pivot = tree.nodes[e.node].pivot;
@@ -889,12 +898,10 @@ void CrossD3EffectsToCorn(wem::Document& staged, const CornBuildContext& context
         }
         ++placed;
     }
-    u32 built = 0;
-    for (const std::optional<std::string>& path : paths)
-        built += path ? 1 : 0;
     diagnostics.info(wem::DiagCode::LossyKindConversion,
                      std::to_string(sites.size()) + " Diablo III effect site(s): " + std::to_string(placed) +
-                         " PopcornFX node(s) over " + std::to_string(built) + " effect(s); " +
+                         " PopcornFX node(s) over " + std::to_string(built.built) + " effect(s)" +
+                         (built.files < built.built ? " in " + std::to_string(built.files) + " file(s)" : "") + "; " +
                          std::to_string(refused) + " system(s) not written (" + CornSyrupName() + ")");
 }
 

@@ -333,6 +333,7 @@ void ExportDialogs::KeptRows(Choices& o, Row&& row) {
         row("MdxBakeQuality", o.bakeQuality, 0, 1);
         row("MdxParticles", o.particles, 0, 1);
         row("MdxKeepEffectSources", o.keepEffectSources, 0, 1);
+        row("MdxOneEffectFile", o.oneEffectFile, 0, 1);
         row(o.addsFace ? "MdxAddFace" : "MdxFace", o.writeFace, 0, 1);
         reduceKeys(o);
     } else if constexpr (std::is_same_v<C, M3Choices>) {
@@ -1326,6 +1327,8 @@ void ExportDialogs::MdxRows(MdxChoices& o, bool folderHints) {
     if (ImGui::Combo(i18n::tr(label), &particles, kinds, IM_ARRAYSIZE(kinds)))
         o.particles = particles;
     ImGui::BeginDisabled(particles == 0);
+    ImGui::Checkbox(i18n::tr("dialog.mdx.one_fx_file"), &o.oneEffectFile);
+    ImGui::SetItemTooltip("%s", i18n::tr("dialog.mdx.one_fx_file.tip"));
     ImGui::Checkbox(i18n::tr("dialog.mdx.keep_fx_sources"), &o.keepEffectSources);
     ImGui::EndDisabled();
     ImGui::EndDisabled();
@@ -1356,6 +1359,7 @@ MdxExportOptions ExportDialogs::MdxOptionsOf(const MdxChoices& o, bool rememberP
     const bool popcorn = (o.wow || o.d3 || o.sc2) && wem::IsWc3Hd(options.profile) && o.particles == 1;
     options.particles = popcorn ? MdxParticles::PopcornFx : MdxParticles::Pre2;
     options.keepEffectSources = popcorn && o.keepEffectSources;
+    options.oneEffectFile = popcorn && o.oneEffectFile;
     options.skinProfile = o.wow ? static_cast<u32>(std::max(o.skinProfile, 0)) : 0u;
     wem::LodExport lods;
     lods.generate = o.lodGenerate;

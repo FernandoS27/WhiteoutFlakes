@@ -313,6 +313,43 @@ TEST_CASE("D3 CORN: a stop cancels a spawn still waiting on its delay", "[corn][
     CHECK(effect->Alive(kSystem) == 0);
 }
 
+TEST_CASE("D3 CORN: a sheet that fades does from cell to cell, one that does not steps", "[corn][d3corn]") {
+    const auto textOf = [](const D3CornEffect& effect) {
+        std::string all;
+        for (const auto& [name, body] : WriteD3CornBundle(effect).files)
+            all += body;
+        return all;
+    };
+    // Two flip-book frames of four phases, five cells each.
+    D3CornEffect moving = EffectOf(System(kPersistent | kDies, 0.5f, 30.0f));
+    D3CornSheet& s = moving.systems[0].sheet;
+    s.columns = 4;
+    s.rows = 3;
+    s.frames = s.flipCount = 2;
+    s.flipBase = 1;
+    s.phases = 4;
+    s.phasePeriod = 0.8f;
+    for (const bool fade : {true, false}) {
+        INFO("fade " << fade);
+        s.phaseFade = fade;
+        CHECK((textOf(moving).find("Atlas.Blending = 1;") != std::string::npos) == fade);
+        auto built = Build(moving, fade ? "fading" : "stepping");
+        built->Run(60, 1.0f / 60.0f);
+        RequireClean(*built);
+        const std::vector<Lanes> cells = built->Field(kParticles, "w_cell");
+        REQUIRE(cells.size() > 5);
+        bool between = false;
+        for (const Lanes& c : cells) {
+            // The second frame's cells, the one to fade into left out.
+            const f32 first = static_cast<f32>(s.PhaseCells());
+            CHECK(c[0] >= first);
+            CHECK(c[0] < first + 4.0f);
+            between = between || std::abs(c[0] - std::round(c[0])) > 0.05f;
+        }
+        CHECK(between == fade);
+    }
+}
+
 TEST_CASE("D3 CORN: a dissolve draws through its erosion map", "[corn][d3corn]") {
     D3CornEffect effect = EffectOf(System(kPersistent | kDies, 0.5f, 30.0f));
     effect.systems[0].sheet.erosion = true;

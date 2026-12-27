@@ -44,6 +44,32 @@ std::vector<Value> Evaluator::Spread(const Lerp& lerp, u32 count) const {
     return out;
 }
 
+Value Evaluator::Timeline(const corn_read::Sampler& times, f64 end, const Scene& scene) {
+    // The root timeline: a burst at each listed time inside the window, the
+    // first placed where its event falls in it (the game's EventStream; the
+    // root template's times leave it the rest).
+    u32 count = 0;
+    f64 cursor = 1.0;
+    const f64 t0 = end - scene.dt;
+    std::vector<f64> spread;
+    for (const f32 t : times.eventTimes)
+        if (t >= t0 && t < end) {
+            const f64 place = scene.dt > 0.0 ? std::min((t - t0) / scene.dt, 1.0) : 1.0;
+            if (count++ == 0)
+                cursor = place;
+            spread.push_back(place);
+        }
+    const i64 key = keys_++;
+    generated_[key] = count;
+    cursors_[key] = cursor;
+    spreads_[key] = std::move(spread);
+    if (std::abs(end - scene.effectAge) > scene.dt)
+        away_.insert(key);
+    Value out = Vec({0.0, static_cast<f64>(count), static_cast<f64>(key)});
+    out.integral = true;
+    return out;
+}
+
 void Evaluator::Build(i32 node, const Value& generated, const Value& a, const Value& b,
                       f64 packed) {
     // `dispatchBuildPayloadElement`: an element of semantic 0 hands its first
@@ -135,6 +161,8 @@ Value Evaluator::Call(const DagNode& n, Fields& fields, const Scene& scene, Rng&
             u32 count = 0;
             if (const auto it = generated_.find(key); it != generated_.end())
                 kicked_[n.object] += count = it->second;
+            if (away_.contains(key))
+                kickedAway_.push_back(n.object);
             if (count > 0 && !kickTimes_.contains(n.object)) {
                 // A step's window runs from its dt down to 0; a spawn (init)
                 // sits at one moment, the time it was born with.
@@ -168,29 +196,8 @@ Value Evaluator::Call(const DagNode& n, Fields& fields, const Scene& scene, Rng&
         }
         if (c == "appendPayload" || c == "allocatePayload" || c == "insert")
             return out;
-        if (kind == corn_read::SamplerKind::EventStream && c == "generate") {
-            // The root timeline: a burst at each listed time inside the window,
-            // the first placed where its event falls in it (the game's
-            // EventStream; the root template's times leave it the rest).
-            u32 count = 0;
-            f64 cursor = 1.0;
-            const f64 t0 = scene.effectAge - scene.dt;
-            std::vector<f64> spread;
-            for (const f32 t : s->eventTimes)
-                if (t >= t0 && t < scene.effectAge) {
-                    const f64 place = scene.dt > 0.0 ? std::min((t - t0) / scene.dt, 1.0) : 1.0;
-                    if (count++ == 0)
-                        cursor = place;
-                    spread.push_back(place);
-                }
-            const i64 key = keys_++;
-            generated_[key] = count;
-            cursors_[key] = cursor;
-            spreads_[key] = std::move(spread);
-            out = Vec({0.0, static_cast<f64>(count), static_cast<f64>(key)});
-            out.integral = true;
-            return out;
-        }
+        if (kind == corn_read::SamplerKind::EventStream && c == "generate")
+            return Timeline(*s, n.args.size() > 2 ? Lane(arg(2), 0) : scene.effectAge, scene);
         // A spatial-layer query is dropped (D§9.7): it finds nothing.
         if (c == "closestF3" || c.rfind("sumKernel", 0) == 0)
             return out;

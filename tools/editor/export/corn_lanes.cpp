@@ -51,6 +51,26 @@ std::string CornLaneRead(CornLane lane) {
     return "0.0";
 }
 
+void PlayCornEffect(wem::Wc3CornEmitterPayload& corn, const CornEffectUse& use) {
+    corn.effect.path = use.path;
+    switch (use.lane) {
+    case CornLane::Lifespan:
+        corn.lifespan = use.row;
+        break;
+    case CornLane::EmissionRate:
+        corn.emissionRate = use.row;
+        break;
+    case CornLane::Speed:
+        corn.speed = use.row;
+        break;
+    case CornLane::ColorX:
+        corn.color.x = use.row;
+        break;
+    default:
+        break;
+    }
+}
+
 wem::TrackTarget CornLaneTarget(u32 node, CornLane lane) {
     wem::TrackTarget target;
     target.kind = wem::TrackTarget::Kind::Node;

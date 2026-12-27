@@ -4,6 +4,7 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <utility>
 
 namespace whiteout::flakes::corn_fit {
 
@@ -28,6 +29,40 @@ bool ReadsSpawnIndex(const corn_read::Layer& layer) {
                     n.name.rfind("extractPayloadElementI", 0) == 0)
                     return true;
     return false;
+}
+
+void LeaveUnstarted(corn_read::EffectModel& model) {
+    const auto root = std::find_if(model.layers.begin(), model.layers.end(), [](const auto& layer) {
+        return layer.live && layer.depth == 0 && layer.evolve;
+    });
+    if (root == model.layers.end())
+        return;
+    corn_dag::Fields fields;
+    corn_dag::Rng rng(kProbeSeed);
+    corn_dag::Scene scene;
+    scene.time = scene.effectAge = scene.dt = kFrame;
+    scene.calm = true;
+    corn_dag::Evaluator evolve(model, *root, *root->evolve);
+    if (!evolve.Run(fields, scene, rng) || evolve.KickedAway().empty())
+        return;
+    const std::vector<std::string> away = evolve.KickedAway();
+    std::vector<u8> started(model.layers.size(), 0);
+    std::vector<std::size_t> walk{static_cast<std::size_t>(root - model.layers.begin())};
+    while (!walk.empty()) {
+        const std::size_t at = walk.back();
+        walk.pop_back();
+        if (std::exchange(started[at], u8{1}) != 0)
+            continue;
+        for (const i32 slot : model.layers[at].events) {
+            const corn_read::EventSlot& event = model.eventSlots[static_cast<std::size_t>(slot)];
+            if (std::none_of(away.begin(), away.end(), [&](const std::string& name) {
+                    return name == event.name || name == "__e_" + event.name;
+                }))
+                walk.insert(walk.end(), event.targets.begin(), event.targets.end());
+        }
+    }
+    for (std::size_t i = 0; i < model.layers.size(); ++i)
+        model.layers[i].live = model.layers[i].live && started[i] != 0;
 }
 
 SpawnerKicks StepSpawner(const corn_read::EffectModel& model, const corn_read::Layer& spawner,

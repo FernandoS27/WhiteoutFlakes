@@ -153,3 +153,101 @@ TEST_CASE("effects stepped side by side simulate what they do one after the othe
         REQUIRE(together.digests == alone.digests);
     }
 }
+
+namespace {
+
+/// An effect of @p count events announced by one root, each its own generate,
+/// of which only the one `Game.SpeedMultiplier` names falls in the window: the
+/// root an effect packed of a whole model's has.
+std::string EventsBundle(u32 count) {
+    std::string code = R"(layer w_root {
+    properties {
+        Events = [];
+        NeedsEvolveOnDeath;
+        sampler "EventStream" : EventStream = &w_sd0;
+        attrib "__a_Game.SpeedMultiplier";
+    }
+)";
+    for (u32 k = 0; k < count; ++k)
+        code += "    event Signal" + std::to_string(k) + ";\n";
+    code += R"(    root;
+    init {
+        needs {
+            "w_seen" : f32;
+            "w_acc" : i32x2;
+        }
+        self.invLife = 0.0;
+        w_seen = 0.0;
+        w_acc = #i32x2(0, 0);
+    }
+    evolve {
+        needs {
+            "EventStream" : samplerEventStreamC;
+            "w_seen" : f32;
+            "w_acc" : i32x2;
+        }
+        let w_n : f32 = Wc3.Attributes.SpeedMultiplier;
+        let w_a : f32 = w_seen;
+        let w_b : f32 = effect.age();
+        let w_c : i32x2 = w_acc;
+)";
+    for (u32 k = 0; k < count; ++k) {
+        const std::string n = std::to_string(k);
+        code += "        let w_o" + n + " : f32 = select(abs(w_n - " + n + ".0) < 0.5, 0.0, 1000.0);\n" +
+                "        let w_g" + n + " : i32x3 = EventStream.generate(w_c, w_a + w_o" + n + ", w_b + w_o" + n +
+                ", 0.0, scene.dt);\n" + "        let w_k" + n + " : i32 = Signal" + n + ".initPayload(" + n +
+                ", w_g" + n + ");\n" + "        Signal" + n + ".kick(w_k" + n + ");\n";
+    }
+    code += "        w_seen = w_b;\n    }\n}\n";
+    for (u32 k = 0; k < count; ++k)
+        code += "\nlayer w_dot" + std::to_string(k) + " {\n    root;\n    init {\n        self.invLife = 0.0;\n    }\n}\n";
+    return code;
+}
+
+} // namespace
+
+TEST_CASE("a root announces as many events as its effect has", "[corn]") {
+    constexpr u32 kEvents = 100;
+    std::string effect = R"(header {
+    format = "cfx/1";
+    cfx_version = 100;
+    family = Warcraft3;
+    LayerGraphCompileCache = &graph;
+    AttributeFlatList = &attrs;
+}
+attributes {
+    "Game.SpeedMultiplier" : f32 {
+        default = (0.0, 0, 0, 0);
+    }
+}
+graph {
+    coordsys = (1, 5, 3, 1);
+    spawn &w_root;
+)";
+    for (u32 k = 0; k < kEvents; ++k)
+        effect += "    &w_root emits \"Signal" + std::to_string(k) + "\" -> &w_dot" + std::to_string(k) + ";\n";
+    effect += "    entry;\n    entry \"Root\" fires &w_root.\"Signal0\";\n}\n";
+    const corn_sim::Built built = corn_sim::BuildBundle(
+        {{"events.cfxb/code.cfx", EventsBundle(kEvents)},
+         {"events.cfxb/effect.cfx", effect},
+         {"events.cfxb/samplers.cfx", "sampler w_sd0 : EventStream {\n    Times = [0];\n}\n"}},
+        "events.cfxb");
+    INFO(built.log);
+    REQUIRE(built.ok);
+
+    for (const u32 row : {0u, 14u, 15u, 16u, 63u, 99u, 100u}) {
+        std::string error;
+        const auto played = corn_sim::Effect::Load(built.pkb, error);
+        INFO("row " << row << " " << error);
+        REQUIRE(played);
+        REQUIRE(played->LayerCount() == kEvents + 1);
+        played->SetAttribute("Game.SpeedMultiplier", {static_cast<f32>(row), 0.0f, 0.0f, 0.0f});
+        played->Run(5, 1.0f / 60.0f);
+        CHECK(played->Issues().empty());
+        // Layer 0 is the root; what it announces lives on.
+        for (u32 k = 0; k < kEvents; ++k) {
+            INFO("event " << k);
+            CHECK(played->Alive(k + 1) == (k == row ? 1u : 0u));
+        }
+    }
+}

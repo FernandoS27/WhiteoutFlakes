@@ -200,7 +200,9 @@ bool CornEffectsGfxBackend::prepare(std::span<const ::whiteout::cornflakes::Laye
             // Atlas cross-fade needs a real grid AND the second frame's UV,
             // which only the billboard path emits (the ribbon helper folds the
             // atlas cell into its own scale/bias and stays on BasicUV).
-            st.isAtlas = rr.isAtlas && !st.isRibbon && st.atlasX > 0 && st.atlasY > 0;
+            // The game fades only where Atlas.Blending is 1 (0x1403B9CF0), and
+            // steps the frames otherwise.
+            st.isAtlas = rr.isAtlas && rr.atlasBlending == 1 && !st.isRibbon && st.atlasX > 0 && st.atlasY > 0;
 
             // Classify the shader perm from the asset instead of pinning one
             // constant. Only the dimensions we can actually feed are enabled:

@@ -72,6 +72,8 @@ public:
     void SetSpawnerEnabled(bool enabled) {
         spawnerEnabled_ = enabled;
     }
+    /// The seed every layer's own is made from; the same each run until set.
+    void SetSeed(u32 seed);
     /// B2: a newborn lives its share of its birth frame (on, as the viewer
     /// runs) or the whole frame (cornflakes upstream).
     void SetNewbornShare(bool share);

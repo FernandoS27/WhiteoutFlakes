@@ -55,6 +55,7 @@ EffectFit Gather(EffectDraft& fx) {
     std::vector<std::optional<LayerFit>>& lived = fx.lived;
     std::vector<std::vector<LedgerLine>>& livedLedger = fx.livedLedger;
     EffectFit out;
+    out.drawn = static_cast<u32>(fx.drawn.size());
     std::set<std::string> ridden;
     for (EffectFit& fitted : each) {
         for (LayerFit& layerFit : fitted.layers) {

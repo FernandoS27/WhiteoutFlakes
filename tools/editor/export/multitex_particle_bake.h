@@ -71,6 +71,9 @@ struct MultiTexParticleBakeSettings {
     /// colour by alpha, and its sheets hold that product; blend 7's become
     /// blend 4's or 2's (`premultiplied_bake.h`).
     bool ownBlends = false;
+    /// The two layers come to one colour (`FlatMultiTexLayers`): a frame takes
+    /// its detail from the first map alone.
+    bool flatLayers = false;
 };
 
 /// A particle's baked sheet and how its emitter plays it.
@@ -117,6 +120,26 @@ std::optional<MultiTexParticleSheet> BakeMultiTexParticle(
 void PlayMultiTexSheet(::whiteout::models::wem::M2ParticleEmitterPayload& emitter,
                        const MultiTexParticleSheet& sheet, u32 texture);
 
+/// Two scrolling layers that come to one colour and alpha, wherever they start.
+struct FlatLayers {
+    /// That colour and alpha, times the combiner's gains.
+    std::array<f32, 4> gain{1.0f, 1.0f, 1.0f, 1.0f};
+    /// The first map times it and the curves stays inside the one that WoW
+    /// clamps at and PopcornFX does not, so no sheet has to hold the clamp.
+    bool insideOne = false;
+};
+
+/// What @p emitter's two layers come to, when its first map times that is what
+/// it draws, to 5%. Nothing where it is not, or where an alpha is tested.
+std::optional<FlatLayers> FlatMultiTexLayers(
+    const ::whiteout::models::wem::M2ParticleEmitterPayload& emitter,
+    const std::array<const ::whiteout::textures::Texture*, 3>& maps);
+
+/// @p emitter as the single-texture particle that plays its first map, its
+/// curves times @p gain (`FlatLayers`).
+void PlayFirstMap(::whiteout::models::wem::M2ParticleEmitterPayload& emitter,
+                  const std::array<f32, 4>& gain);
+
 /// The node native entries a variant sheet leaves for the CORN writer: how
 /// many variants, and how many frames apart.
 inline constexpr const char* kM2CornVariantsNative = "m2CornVariants";
@@ -145,7 +168,8 @@ void BakeAlphaKeyParticles(::whiteout::models::wem::Document& document, io::ICon
 /// conversion; nothing without a provider or with the mode `Off`, and a
 /// particle it refuses keeps its three maps for the crossing's mean fold. With
 /// @p forCorn (the export writes PopcornFX effects) each
-/// sheet holds variants, and its nodes say so.
+/// sheet holds variants, and its nodes say so; a particle whose layers are flat
+/// keeps its first map, or shares a still of it.
 void BakeMultiTexParticles(::whiteout::models::wem::Document& document,
                            io::IContentProvider* provider, const MdxExportOptions& options,
                            std::map<u32, BakedTexture>& baked,

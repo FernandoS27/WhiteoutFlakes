@@ -93,9 +93,9 @@ constexpr WaveGroup kWaves[9] = {
 namespace group = ::whiteout::flakes::renderer::sc2::OverlayGroup;
 namespace mid = ::whiteout::flakes::renderer::sc2::MidChannel;
 
-/// The longest frame, in seconds, whose step still leaves a particle its last
-/// draw, at the end of its keys.
-constexpr f32 kLastDraw = 0.1f;
+/// The shortest life the engine is told, in seconds: a first step of up to this
+/// long still leaves a particle its one draw.
+constexpr f32 kShortestLife = 0.1f;
 
 /// The batches a full pool is counted by, each of a sixth of a life's deaths:
 /// room for those under way and for one that begins (`sc2.pool_left`).
@@ -974,7 +974,7 @@ private:
         in.Store("w_qage", "f32", "w_a0");
         // The engine's own field says how long it lives, for whatever reads the
         // effect; the evolve is what ends it.
-        in.Line("self.invLife = rcp(max(w_life, " + F(kLastDraw) + "));");
+        in.Line("self.invLife = rcp(max(w_life, " + F(kShortestLife) + "));");
         in.Store("Enabled", "bool", "true");
 
         // --- evolve: where it is now, then how it looks ----------------------
@@ -989,8 +989,9 @@ private:
         // The complement as its own comparison: `lnot` is a bitwise not.
         ev.Let("w_live", "bool", was + " < " + lf);
         // The engine adds the next step to the ratio and drops what reaches 1
-        // unseen, so a living one stays a step short of it.
-        ev.Line("self.lifeRatio = select(w_live, min(w_t, 1.0 - " + F(kLastDraw) + " * rcp(max(" + lf + ", " + F(kLastDraw) + "))), 1.0);");
+        // unseen, so a living one stays a step and a half short of it.
+        ev.Let("w_short", "f32", "max(w_dt * 1.5, 0.02) * rcp(max(" + lf + ", " + F(kShortestLife) + "))");
+        ev.Line("self.lifeRatio = select(w_live, min(w_t, max(1.0 - w_short, 0.0)), 1.0);");
         ev.Line("self.kill(" + was + " >= " + lf + ");");
         ev.Let("w_scale", "f32", "Wc3.Attributes.Scale");
 

@@ -47,6 +47,9 @@ struct CornBuildContext {
     /// Copy the generated sources to `<stem>_fx/src/`, where they rebuild with
     /// cornsyrup.exe alone.
     bool keepSources = false;
+    /// Every effect of the model in one `<stem>.pkb`, those alike but for
+    /// numbers written once (`BuildCornEffects`).
+    bool oneEffectFile = false;
     /// Colour space and texture paths for the writer.
     M2CornOptions writer;
     /// Writes document texture @p texture beside the model (as the MDX's own
@@ -76,10 +79,28 @@ std::vector<std::optional<std::string>> BuildCornBundles(std::span<const CfxBund
                                                          const CornFallback& fallback,
                                                          ::whiteout::models::wem::Diagnostics& diagnostics);
 
-/// `BuildCornBundles` of @p plan's bundles against the `wow` library.
-std::vector<std::optional<std::string>> BuildM2CornBundles(const M2CornPlan& plan,
-                                                           const CornBuildContext& context,
-                                                           ::whiteout::models::wem::Diagnostics& diagnostics);
+/// A model's effects as built.
+struct CornEffects {
+    /// By bundle: what its nodes play, or nothing when it did not build.
+    std::vector<std::optional<CornEffectUse>> uses;
+    u32 built = 0; ///< Bundles that did.
+    u32 files = 0; ///< The files they are in.
+
+    /// `<n> PopcornFX effect(s)`, with the files where they share some.
+    std::string Report() const;
+};
+
+/// `BuildCornBundles`, in one file when @p context asks for it and as many as
+/// it takes otherwise: `TableCornEffects` and `PackCornEffects` first. What does
+/// not build together is taken apart, so an effect that does not build costs
+/// the others nothing.
+CornEffects BuildCornEffects(std::span<const CfxBundle> bundles, std::span<const CfxLibraryFile> library,
+                             const CornBuildContext& context, const CornFallback& fallback,
+                             ::whiteout::models::wem::Diagnostics& diagnostics);
+
+/// `BuildCornEffects` of @p plan's bundles against the `wow` library.
+CornEffects BuildM2CornEffects(const M2CornPlan& plan, const CornBuildContext& context,
+                               ::whiteout::models::wem::Diagnostics& diagnostics);
 
 /// The `io::MdxExportOptions::crossParticles` hook: every World of Warcraft
 /// emitter of @p staged the writer can spell becomes a CORN node naming a

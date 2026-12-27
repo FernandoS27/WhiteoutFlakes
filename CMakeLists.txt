@@ -2653,6 +2653,9 @@ add_library(WhiteoutFlakesConvert STATIC
     # WoW particle emitters as PopcornFX effects (M2_CORN_EMITTER_DESIGN.md):
     # building the effects the crossing plans, with the CornSyrup library.
     tools/editor/export/corn_effect_build.cpp
+    tools/editor/export/corn_effect_table.cpp
+    tools/editor/export/corn_effect_pack.cpp
+    tools/editor/export/cfx_tree.cpp
     tools/editor/export/cfx_text.cpp
     tools/editor/export/corn_lanes.cpp
     tools/editor/export/m2_corn_lanes.cpp

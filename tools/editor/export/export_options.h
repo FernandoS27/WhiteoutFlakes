@@ -112,6 +112,10 @@ struct MdxExportOptions {
     /// Keep the generated effect sources (`<model>_fx/src/`), which rebuild
     /// with cornsyrup.exe alone.
     bool keepEffectSources = false;
+    /// A model's PopcornFX effects in one `<model>_fx/<model>.pkb`, each
+    /// emitter naming its own by number, rather than a file an effect. Off
+    /// until it has been checked in the game.
+    bool oneEffectFile = false;
     /// The World of Warcraft skin profile written: Warcraft III draws every
     /// geoset it is given, so one profile crosses (`io::KeepOneSet`).
     u32 skinProfile = 0;
@@ -167,6 +171,7 @@ struct MdxExportOptions {
         v.field("hiveMdl", hiveMdl);
         v.field("particles", particles);
         v.field("keepEffectSources", keepEffectSources);
+        v.field("oneEffectFile", oneEffectFile);
         v.field("skinProfile", skinProfile);
         v.optional("lods", lods);
         v.optional("generateLods", generateLods);

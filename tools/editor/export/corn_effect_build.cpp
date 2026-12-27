@@ -1,5 +1,7 @@
 #include "corn_effect_build.h"
 
+#include "corn_effect_pack.h"
+#include "corn_effect_table.h"
 #include "sc2_corn_sheet.h"
 #include "texture_codec.h"
 
@@ -9,6 +11,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <cctype>
 #include <cmath>
 #include <fstream>
 #include <system_error>
@@ -83,6 +86,69 @@ fs::path TempTree() {
     fs::create_directories(dir, ec);
     return dir;
 }
+
+/// Bundles written beside their library and built, in a folder of our own that
+/// goes with this.
+struct BuiltTree {
+    fs::path dir = TempTree();
+    bool wrote = true;
+    /// By bundle: empty where its `.pkb` is there, otherwise why it is not.
+    std::vector<std::string> failures;
+
+    BuiltTree(std::span<const CfxBundle> bundles, std::span<const CfxLibraryFile> library);
+    BuiltTree(const BuiltTree&) = delete;
+    BuiltTree& operator=(const BuiltTree&) = delete;
+    ~BuiltTree() {
+        std::error_code ec;
+        fs::remove_all(dir, ec);
+    }
+
+    fs::path File(const CfxBundle& bundle, std::string_view extension) const {
+        return dir / FsPathFromUtf8(bundle.name + std::string(extension));
+    }
+};
+
+BuiltTree::BuiltTree(std::span<const CfxBundle> bundles, std::span<const CfxLibraryFile> library)
+    : failures(bundles.size()) {
+    // Sources: the library once, each bundle beside it.
+    for (const CfxLibraryFile& lib : library) {
+        wrote = WriteText(dir / "cfxlib" / fs::path(std::string(lib.path)), lib.text) && wrote;
+    }
+    for (const CfxBundle& bundle : bundles) {
+        for (const auto& [file, text] : bundle.files) {
+            wrote = WriteText(File(bundle, ".cfxb") / file, text) && wrote;
+        }
+    }
+    if (!wrote || bundles.empty()) {
+        return;
+    }
+
+    // A few builds at a time; each worker writes only its own slots.
+    const u32 cores = std::max(1u, std::thread::hardware_concurrency());
+    const u32 workers = std::min<u32>({8u, std::max(1u, cores / 2u), static_cast<u32>(bundles.size())});
+    std::vector<std::thread> threads;
+    for (u32 w = 0; w < workers; ++w) {
+        threads.emplace_back([&, w] {
+            for (std::size_t b = w; b < bundles.size(); b += workers) {
+                const fs::path pkb = File(bundles[b], ".pkb");
+                failures[b] = BuildCfxBundle(File(bundles[b], ".cfxb"), pkb);
+                std::error_code ec;
+                if (failures[b].empty() && !fs::is_regular_file(pkb, ec)) {
+                    failures[b] = "no .pkb written";
+                }
+            }
+        });
+    }
+    for (std::thread& t : threads) {
+        t.join();
+    }
+}
+
+/// What @p tree built of @p bundles, beside the model with its textures. Per
+/// bundle its archive-relative path, or nothing when it did not build.
+std::vector<std::optional<std::string>> DeliverBundles(const BuiltTree& tree, std::span<const CfxBundle> bundles,
+                                                       const CornBuildContext& context,
+                                                       const CornFallback& fallback, wem::Diagnostics& diagnostics);
 
 } // namespace
 
@@ -187,78 +253,35 @@ fs::path TempTree() {
     return t;
 }
 
-std::vector<std::optional<std::string>> BuildM2CornBundles(const M2CornPlan& plan,
-                                                           const CornBuildContext& context,
-                                                           wem::Diagnostics& diagnostics) {
-    return BuildCornBundles(plan.bundles, WowCfxLibrary(), context,
-                            {"every World of Warcraft particle stays a PRE2", "its emitters stay PRE2"},
-                            diagnostics);
-}
+namespace {
 
-std::vector<std::optional<std::string>> BuildCornBundles(std::span<const CfxBundle> bundles,
-                                                         std::span<const CfxLibraryFile> library,
-                                                         const CornBuildContext& context,
-                                                         const CornFallback& fallback,
-                                                         wem::Diagnostics& diagnostics) {
+std::vector<std::optional<std::string>> DeliverBundles(const BuiltTree& tree, std::span<const CfxBundle> bundles,
+                                                       const CornBuildContext& context,
+                                                       const CornFallback& fallback, wem::Diagnostics& diagnostics) {
     std::vector<std::optional<std::string>> effectPaths(bundles.size());
-    if (bundles.empty()) {
-        return effectPaths;
-    }
-
-    // Sources: the library once, each bundle beside it.
-    const fs::path tree = TempTree();
-    bool wrote = true;
-    for (const CfxLibraryFile& lib : library) {
-        wrote = WriteText(tree / "cfxlib" / fs::path(std::string(lib.path)), lib.text) && wrote;
-    }
-    for (const CfxBundle& bundle : bundles) {
-        for (const auto& [file, text] : bundle.files) {
-            wrote = WriteText(tree / (bundle.name + ".cfxb") / file, text) && wrote;
-        }
-    }
-    if (!wrote) {
+    if (!tree.wrote) {
         diagnostics.warn(wem::DiagCode::Unspecified,
-                         "the PopcornFX effect sources could not be written to '" + PathToUtf8(tree) + "'; " +
+                         "the PopcornFX effect sources could not be written to '" + PathToUtf8(tree.dir) + "'; " +
                              fallback.all);
-        std::error_code ec;
-        fs::remove_all(tree, ec);
         return effectPaths;
-    }
-
-    // A few builds at a time; each worker writes only its own slots.
-    std::vector<std::string> failures(bundles.size());
-    const u32 cores = std::max(1u, std::thread::hardware_concurrency());
-    const u32 workers = std::min<u32>({8u, std::max(1u, cores / 2u), static_cast<u32>(bundles.size())});
-    std::vector<std::thread> threads;
-    for (u32 w = 0; w < workers; ++w) {
-        threads.emplace_back([&, w] {
-            for (std::size_t b = w; b < bundles.size(); b += workers) {
-                const std::string& name = bundles[b].name;
-                failures[b] = BuildCfxBundle(tree / (name + ".cfxb"), tree / (name + ".pkb"));
-            }
-        });
-    }
-    for (std::thread& t : threads) {
-        t.join();
     }
 
     // Built effects beside the model, archive-relative, with their textures.
     const std::string fxFolder = context.modelStem + "_fx";
+    const fs::path folder = context.outputDir / FsPathFromUtf8(fxFolder);
     std::vector<CornGeneratedTexture> generated;
     for (std::size_t b = 0; b < bundles.size(); ++b) {
         const CfxBundle& bundle = bundles[b];
-        const fs::path pkb = tree / (bundle.name + ".pkb");
         std::error_code ec;
-        if (!failures[b].empty() || !fs::is_regular_file(pkb, ec)) {
+        if (!tree.failures[b].empty()) {
             diagnostics.warn(wem::DiagCode::LossyKindConversion,
-                             "the PopcornFX effect '" + bundle.name + "' did not build (" +
-                                 (failures[b].empty() ? std::string("no .pkb written") : failures[b]) + "); " +
-                                 fallback.one + " (" + CornSyrupName() + ")");
+                             "the PopcornFX effect '" + bundle.name + "' did not build (" + tree.failures[b] +
+                                 "); " + fallback.one + " (" + CornSyrupName() + ")");
             continue;
         }
-        const fs::path target = context.outputDir / fxFolder / (bundle.name + ".pkb");
-        fs::create_directories(target.parent_path(), ec);
-        fs::copy_file(pkb, target, fs::copy_options::overwrite_existing, ec);
+        const fs::path target = folder / FsPathFromUtf8(bundle.name + ".pkb");
+        fs::create_directories(folder, ec);
+        fs::copy_file(tree.File(bundle, ".pkb"), target, fs::copy_options::overwrite_existing, ec);
         if (ec) {
             diagnostics.warn(wem::DiagCode::Unspecified, "could not write '" + PathToUtf8(target) + "'; " +
                                                              fallback.one);
@@ -281,7 +304,7 @@ std::vector<std::optional<std::string>> BuildCornBundles(std::span<const CfxBund
     // The textures no source holds, once, where the effects name them.
     if (context.writeTexture) {
         for (const CornGeneratedTexture g : generated) {
-            const fs::path file = context.outputDir / fxFolder / CornGeneratedName(g);
+            const fs::path file = folder / CornGeneratedName(g);
             const EncodedTexture made = EncodeTextureAs(CornGeneratedPixels(g), ".dds");
             std::error_code wec;
             fs::create_directories(file.parent_path(), wec);
@@ -299,17 +322,142 @@ std::vector<std::optional<std::string>> BuildCornBundles(std::span<const CfxBund
 
     if (context.keepSources) {
         std::error_code ec;
-        const fs::path src = context.outputDir / fxFolder / "src";
+        const fs::path src = folder / "src";
         fs::create_directories(src, ec);
-        fs::copy(tree, src, fs::copy_options::recursive | fs::copy_options::overwrite_existing, ec);
+        fs::copy(tree.dir, src, fs::copy_options::recursive | fs::copy_options::overwrite_existing, ec);
         if (ec) {
             diagnostics.warn(wem::DiagCode::Unspecified,
                              "the PopcornFX effect sources were not copied to '" + PathToUtf8(src) + "'");
         }
     }
-    std::error_code ec;
-    fs::remove_all(tree, ec);
     return effectPaths;
+}
+
+/// What the file of a whole model is called: the model's name, unless one of
+/// its effects has it (a name Windows reads as the same counts).
+std::string PackName(const std::string& stem, std::span<const CfxBundle> bundles) {
+    const auto same = [](const std::string& a, const std::string& b) {
+        return std::equal(a.begin(), a.end(), b.begin(), b.end(), [](unsigned char x, unsigned char y) {
+            return std::tolower(x) == std::tolower(y);
+        });
+    };
+    std::string name = stem;
+    while (std::any_of(bundles.begin(), bundles.end(), [&](const CfxBundle& b) { return same(b.name, name); })) {
+        name += "_pack";
+    }
+    return name;
+}
+
+} // namespace
+
+std::vector<std::optional<std::string>> BuildCornBundles(std::span<const CfxBundle> bundles,
+                                                         std::span<const CfxLibraryFile> library,
+                                                         const CornBuildContext& context,
+                                                         const CornFallback& fallback,
+                                                         wem::Diagnostics& diagnostics) {
+    if (bundles.empty()) {
+        return {};
+    }
+    return DeliverBundles(BuiltTree(bundles, library), bundles, context, fallback, diagnostics);
+}
+
+std::string CornEffects::Report() const {
+    return std::to_string(built) + " PopcornFX effect(s)" +
+           (files < built ? " in " + std::to_string(files) + " file(s)" : std::string());
+}
+
+CornEffects BuildCornEffects(std::span<const CfxBundle> bundles, std::span<const CfxLibraryFile> library,
+                             const CornBuildContext& context, const CornFallback& fallback,
+                             wem::Diagnostics& diagnostics) {
+    CornEffects out;
+    out.uses.resize(bundles.size());
+    if (bundles.empty()) {
+        return out;
+    }
+    const CornLane lane =
+        context.oneEffectFile && bundles.size() > 1 ? PickCornRowLane(bundles) : CornLane::Count;
+    bool packs = lane != CornLane::Count;
+    // The effects known not to build with others. Each round below either adds
+    // some or gives up the pack, so there is a last one.
+    std::vector<bool> alone(bundles.size(), !packs);
+    for (;;) {
+        const CornTables tables = TableCornEffects(bundles, lane, alone);
+        const std::optional<CornPack> pack =
+            packs ? PackCornEffects(tables, lane, PackName(context.modelStem, bundles)) : std::nullopt;
+        std::vector<CfxBundle> files;
+        std::vector<u32> fileOf(tables.bundles.size(), 0);
+        if (pack) {
+            files.push_back(pack->bundle);
+        }
+        for (std::size_t t = 0; t < tables.bundles.size(); ++t) {
+            if (!pack || !pack->packed[t]) {
+                fileOf[t] = static_cast<u32>(files.size());
+                files.push_back(tables.bundles[t]);
+            }
+        }
+        const BuiltTree tree(files, library);
+
+        // Which tables do not build. One in a pack that fails is tried by itself.
+        std::vector<bool> fails(tables.bundles.size(), false);
+        const bool packFails = pack && !tree.failures[0].empty();
+        if (packFails) {
+            std::vector<CfxBundle> tried;
+            std::vector<std::size_t> which;
+            for (std::size_t t = 0; t < tables.bundles.size(); ++t) {
+                if (pack->packed[t]) {
+                    tried.push_back(tables.bundles[t]);
+                    which.push_back(t);
+                }
+            }
+            const BuiltTree each(tried, library);
+            for (std::size_t k = 0; k < which.size(); ++k) {
+                fails[which[k]] = !each.failures[k].empty();
+            }
+        }
+        for (std::size_t t = 0; t < tables.bundles.size(); ++t) {
+            if (!pack || !pack->packed[t]) {
+                fails[t] = !tree.failures[fileOf[t]].empty();
+            }
+        }
+        bool again = false;
+        for (std::size_t b = 0; b < bundles.size(); ++b) {
+            if (fails[tables.rows[b].bundle] && tables.rows[b].lane != CornLane::Count) {
+                alone[b] = true;
+                again = true;
+            }
+        }
+        if (packFails && !again) {
+            diagnostics.info(wem::DiagCode::LossyKindConversion,
+                             "the PopcornFX effects did not build as one file (" + tree.failures[0] +
+                                 ") and are written one by one (" + CornSyrupName() + ")");
+            packs = false;
+            again = true;
+        }
+        if (again && tree.wrote) {
+            continue;
+        }
+
+        const std::vector<std::optional<std::string>> paths =
+            DeliverBundles(tree, files, context, fallback, diagnostics);
+        for (const std::optional<std::string>& path : paths) {
+            out.files += path ? 1 : 0;
+        }
+        for (std::size_t b = 0; b < bundles.size(); ++b) {
+            const CornEffectRow& row = tables.rows[b];
+            if (const std::optional<std::string>& path = paths[fileOf[row.bundle]]) {
+                out.uses[b] = CornEffectUse{*path, row.lane, row.row};
+                ++out.built;
+            }
+        }
+        return out;
+    }
+}
+
+CornEffects BuildM2CornEffects(const M2CornPlan& plan, const CornBuildContext& context,
+                               wem::Diagnostics& diagnostics) {
+    return BuildCornEffects(plan.bundles, WowCfxLibrary(), context,
+                            {"every World of Warcraft particle stays a PRE2", "its emitters stay PRE2"},
+                            diagnostics);
 }
 
 void CrossM2EmittersToCorn(wem::Document& staged, const CornBuildContext& context,
@@ -338,22 +486,16 @@ void CrossM2EmittersToCorn(wem::Document& staged, const CornBuildContext& contex
     if (plan.bundles.empty()) {
         return;
     }
-    const std::vector<std::optional<std::string>> effectPaths =
-        BuildM2CornBundles(plan, context, diagnostics);
-    ApplyM2CornEmitters(staged, plan, effectPaths);
+    const CornEffects effects = BuildM2CornEffects(plan, context, diagnostics);
+    ApplyM2CornEmitters(staged, plan, effects.uses);
 
-    u32 built = 0;
-    for (const std::optional<std::string>& path : effectPaths) {
-        built += path ? 1 : 0;
-    }
     u32 nodes = 0;
     for (const M2CornNodePlan& np : plan.nodes) {
-        nodes += effectPaths[np.bundle] ? 1 : 0;
+        nodes += effects.uses[np.bundle] ? 1 : 0;
     }
     diagnostics.info(wem::DiagCode::LossyKindConversion,
                      std::to_string(nodes) + " World of Warcraft particle emitter(s) became " +
-                         std::to_string(built) + " PopcornFX effect(s); " +
-                         std::to_string(plan.refused + (plan.nodes.size() - nodes)) +
+                         effects.Report() + "; " + std::to_string(plan.refused + (plan.nodes.size() - nodes)) +
                          " stay PRE2 (" + CornSyrupName() + ")");
 }
 

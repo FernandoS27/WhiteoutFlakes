@@ -383,6 +383,14 @@ constexpr std::array kOptions = {
         }},
     Option{"--export-mdx-keep-fx-sources", "", "", Group::Conversion, "",
         "keep the PopcornFX effect sources beside the export", ROW_FLAG(convert.mdx.keepEffectSources)},
+    Option{"--export-mdx-fx-files", "", "s", Group::Conversion, "<each|one>",
+        "write each PopcornFX effect as a file of its own (default), or a model's effects in one",
+        [](CliOptions& o, Values v, std::vector<std::string>&) {
+            if (v[0] != "each" && v[0] != "one")
+                return Fail(1, "Unknown effect files: " + v[0] + " (each | one)\n");
+            o.convert.mdx.oneEffectFile = v[0] == "one";
+            return Status{};
+        }},
     Option{"--export-mdx-skin-profile", "", "i", Group::Conversion, "<n>",
         "the World of Warcraft skin profile written (0); Warcraft III draws every geoset it is given",
         [](CliOptions& o, Values v, std::vector<std::string>&) {

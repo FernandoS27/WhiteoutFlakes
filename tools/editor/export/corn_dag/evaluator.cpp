@@ -317,6 +317,8 @@ bool Evaluator::RunOnce(Fields& fields, const Scene& scene, Rng& rng) {
     generated_.clear();
     cursors_.clear();
     spreads_.clear();
+    away_.clear();
+    kickedAway_.clear();
     kicked_.clear();
     kickTimes_.clear();
     pending_.clear();
@@ -556,6 +558,12 @@ Value Evaluator::Eval(const DagNode& n, Fields& fields, const Scene& scene, Rng&
                 r = std::clamp(x, 0.0, 1.0);
             else if (m == "exp" || m == "fast.exp")
                 r = std::exp(x);
+            else if (m == "exp2")
+                r = std::exp2(x);
+            else if (m == "log2")
+                r = std::log2(x);
+            else if (m == "clamp")
+                r = std::min(std::max(x, y), Lane(c, k));
             else if (m == "sqrt")
                 r = std::sqrt(std::max(0.0, x));
             else if (m == "rsqrt")

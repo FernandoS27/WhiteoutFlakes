@@ -201,8 +201,6 @@ void PlanNode(HostPlan& host, u32 index) {
         plan.fate.stop = "its effect does not read: " + effect->second->error;
         return;
     }
-    for (const corn_read::Layer& source : effect->second->model->layers)
-        plan.fate.drawn += source.Drawn() ? 1 : 0;
     // The node's own values, where `PushAttributes` sends them. A keyed
     // multiplier is fitted at its peak and keyed over it per clip: every
     // keyed change the corpus holds is a step between 0 and 1 (D§14.3).
@@ -237,6 +235,7 @@ void PlanNode(HostPlan& host, u32 index) {
                              FitEffect(*effect->second->model, options))
                     .first;
     plan.fit = &known->second;
+    plan.fate.drawn = plan.fit->drawn;
     plan.guide = renderer::corn_effects::CornGuide::Parse(corn->animVisibilityGuide);
     bool again = plan.fit->framed &&
                  (options.frame = PlayedFrame(host, plan)) != FitOptions{}.frame;

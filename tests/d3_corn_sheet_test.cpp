@@ -11,6 +11,7 @@
 #include "renderer/particle/d3/d3_particle_material.h"
 
 #include <array>
+#include <cmath>
 #include <cstdlib>
 #include <map>
 #include <memory>
@@ -179,4 +180,86 @@ TEST_CASE("D3 sheet: a tile wider than it is tall makes the quad so", "[d3corn][
     m.layers[0].atlas = atlas;
     const D3CornSheetBake bake = BakeD3CornSheet(m, [&](i32) { return &quadrants; });
     CHECK(bake.sheet.aspect == 0.5f);
+}
+
+TEST_CASE("D3 sheet: a scroll takes the phases its fade needs", "[d3corn][sheet]") {
+    // A wave across the texture, @p swing deep around the middle grey.
+    const auto wave = [](f32 swing, u32 waves) {
+        tx::Texture t = tx::Texture::create2D(tx::PixelFormat::RGBA8, 64, 64, 1);
+        const std::span<u8> px = t.data();
+        for (std::size_t i = 0; i < px.size() / 4; ++i) {
+            const f32 x = (static_cast<f32>(i % 64) + 0.5f) / 64.0f;
+            const f32 v = 0.5f + 0.5f * swing * std::sin(6.2831853f * x * static_cast<f32>(waves));
+            for (std::size_t k = 0; k < 3; ++k)
+                px[i * 4 + k] = static_cast<u8>(std::lround(v * 255.0f));
+            px[i * 4 + 3] = 255;
+        }
+        return t;
+    };
+    pd3::MaterialDesc m;
+    m.layerCount = 1;
+    m.setLayer[0] = 0;
+    m.layers[0].textureSno = 3;
+    m.layers[0].uv.mode = io::D3UvMode::ScaleRotateScroll;
+    m.layers[0].uv.scrollPerSec = {0.5f, 0.0f};
+    const auto bake = [&](const tx::Texture& t) { return BakeD3CornSheet(m, [&](i32) { return &t; }); };
+
+    const D3CornSheetBake broad = bake(wave(1.0f, 1));
+    REQUIRE(broad.pixels);
+    const D3CornSheet& s = broad.sheet;
+    CHECK(s.phaseFade);
+    CHECK(s.phases > 4); // fewer average the wave away between two cells
+    CHECK(s.phases < 15);
+    CHECK(s.phasePeriod == 2.0f);
+    CHECK(s.columns * s.rows >= s.phases + 1);
+    // The last cell is the first again, for the last phase to fade into.
+    const u32 cell = broad.pixels->width() / s.columns;
+    const auto at = [&](const D3CornSheetBake& b, u32 k, u32 x) {
+        return Pixel(*b.pixels, (k % s.columns) * cell + x, (k / s.columns) * cell + 5);
+    };
+    for (const u32 x : {3u, 20u, 41u})
+        CHECK(at(broad, s.phases, x) == at(broad, 0, x));
+    CHECK_FALSE(Near(at(broad, 1, 3), at(broad, 0, 3)));
+
+    // A pattern too fine for sixteen cells to fade keeps them stepped.
+    const D3CornSheetBake fine = bake(wave(1.0f, 4));
+    CHECK_FALSE(fine.sheet.phaseFade);
+    CHECK(fine.sheet.phases == 16);
+    CHECK(fine.sheet.columns * fine.sheet.rows == 16);
+
+    // An add shows its alpha in the colour alone: a still mask of it, strong
+    // as it is, hides nothing of what the colour does.
+    m.blendEnable = true;
+    m.blendSrc = 5; // SrcAlpha
+    m.blendDst = 2; // One
+    tx::Texture masked = wave(1.0f, 4);
+    for (std::size_t i = 0; i < 64 * 64; ++i) {
+        for (std::size_t k = 0; k < 3; ++k)
+            masked.data()[i * 4 + k] = static_cast<u8>(masked.data()[i * 4 + k] / 4);
+        masked.data()[i * 4 + 3] = i / 64 < 32 ? 255 : 0;
+    }
+    CHECK_FALSE(bake(masked).sheet.phaseFade);
+    m.blendDst = 6; // InvSrcAlpha, whose mask covers the scene
+    CHECK(bake(masked).sheet.phaseFade);
+
+    // Hardly a wave at all: a still does.
+    const D3CornSheetBake flat = bake(wave(0.04f, 1));
+    CHECK(flat.sheet.phases == 1);
+    CHECK(flat.sheet.phasePeriod == 0.0f);
+    CHECK(flat.sheet.columns * flat.sheet.rows == 1);
+}
+
+TEST_CASE("D3 sheet: one that is another dimmed does with its file", "[d3corn][sheet]") {
+    const auto solid = [](u8 r, u8 g, u8 b, u8 a) { return Solid({r, g, b, a}); };
+    const tx::Texture bright = solid(200, 100, 50, 128);
+    const std::optional<f32> half = D3CornSheetGain(bright, solid(100, 50, 25, 128));
+    REQUIRE(half.has_value());
+    CHECK(std::abs(*half - 0.5f) < 1e-3f);
+    // Rounding apart, the same: no gain, so the effects stay alike too.
+    CHECK(D3CornSheetGain(bright, solid(200, 100, 51, 127)) == std::optional<f32>(1.0f));
+    // Brighter, another hue, another alpha, another size: a sheet of its own.
+    CHECK_FALSE(D3CornSheetGain(solid(100, 50, 25, 128), bright).has_value());
+    CHECK_FALSE(D3CornSheetGain(bright, solid(100, 50, 40, 128)).has_value());
+    CHECK_FALSE(D3CornSheetGain(bright, solid(100, 50, 25, 60)).has_value());
+    CHECK_FALSE(D3CornSheetGain(bright, Solid({200, 100, 50, 128}, 16)).has_value());
 }

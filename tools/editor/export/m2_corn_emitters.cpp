@@ -123,15 +123,14 @@ M2CornPlan PlanM2CornEmitters(const wem::Document& staged, const M2CornOptions& 
 }
 
 void ApplyM2CornEmitters(wem::Document& staged, const M2CornPlan& plan,
-                         std::span<const std::optional<std::string>> effectPaths) {
+                         std::span<const std::optional<CornEffectUse>> effects) {
     for (const M2CornNodePlan& np : plan.nodes) {
-        if (np.bundle >= effectPaths.size() || !effectPaths[np.bundle]) {
+        if (np.bundle >= effects.size() || !effects[np.bundle]) {
             continue;
         }
         wem::Node& node = staged.models[np.model].nodes.nodes[np.node];
         const auto rest = [&](CornLane lane) { return np.lanes.rest[static_cast<std::size_t>(lane)]; };
         wem::Wc3CornEmitterPayload corn;
-        corn.effect.path = *effectPaths[np.bundle];
         // The node's scale reaches the effect as `Game.Scale` (§5), and the
         // statics are the lanes' rest values: the game reads them only where a
         // lane has no track, which no lane the effect reads is left without.
@@ -141,6 +140,7 @@ void ApplyM2CornEmitters(wem::Document& staged, const M2CornPlan& plan,
         corn.speed = rest(CornLane::Speed);
         corn.color = {rest(CornLane::ColorX), rest(CornLane::ColorY), rest(CornLane::ColorZ)};
         corn.alpha = rest(CornLane::Alpha);
+        PlayCornEffect(corn, *effects[np.bundle]);
         // The game never samples KPPV, so the sequences the emitter is off in
         // have to be named for it.
         corn.animVisibilityGuide = np.visibilityGuide;

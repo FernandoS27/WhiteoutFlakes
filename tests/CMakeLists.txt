@@ -1111,6 +1111,12 @@ target_compile_definitions(corn_steps_test PRIVATE
 target_include_directories(corn_steps_test PRIVATE
                            "${WhiteoutFlakes_SOURCE_DIR}/src/renderer/corn_effects"
                            "${WhiteoutFlakes_SOURCE_DIR}/src/renderer/corn_effects/cornflakes/internal")
+# A model's effects as rows of one, and as one file (WOW_CORN_EFFECT_REUSE_PLAN.md).
+wdx_add_test(corn_effect_pack_test corn_effect_pack_test.cpp corn_sim.cpp)
+target_link_libraries(corn_effect_pack_test PRIVATE WhiteoutFlakesConvert)
+target_include_directories(corn_effect_pack_test PRIVATE
+                           "${WhiteoutFlakes_SOURCE_DIR}/src/renderer/corn_effects"
+                           "${WhiteoutFlakes_SOURCE_DIR}/src/renderer/corn_effects/cornflakes/internal")
 # Its recorder: what an effect drew, frame by frame (P0.3).
 wdx_add_test(corn_record_test corn_record_test.cpp corn_sim.cpp)
 target_link_libraries(corn_record_test PRIVATE WhiteoutFlakesConvert WhiteoutFlakesRecord)

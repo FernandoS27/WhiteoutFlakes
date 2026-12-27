@@ -75,6 +75,10 @@ bool BirthsFollowEmitter(const corn_read::EffectModel& model, const corn_read::L
 std::string SpawnersCalmed(const corn_read::EffectModel& model, const corn_read::Layer& layer,
                            u32 depth = 0);
 
+/// Marks dead what @p model's root leaves alone with the attributes it holds:
+/// the other effects of a file that packs several (`corn_effect_pack.h`).
+void LeaveUnstarted(corn_read::EffectModel& model);
+
 // What a spawner that kicks nothing is read as, standing and flying (a trail
 // by distance is read both ways, D§7.4).
 constexpr const char* kSpawnsNothingStill =

@@ -528,13 +528,20 @@ TEST_CASE("The MDX export takes the particle kind and the sources", "[viewer][cl
     // PRE2 until the CORN path has been checked in the game.
     CHECK(plain.particles == MdxParticles::Pre2);
     CHECK_FALSE(plain.keepEffectSources);
+    // A file an effect, until one file for them all has been.
+    CHECK_FALSE(plain.oneEffectFile);
 
     const MdxExportOptions set =
         Parse(std::vector<std::string>{"m.m2", "--export-mdx", "o.mdx", "--export-mdx-particles",
-                                       "popcorn", "--export-mdx-keep-fx-sources"})
+                                       "popcorn", "--export-mdx-keep-fx-sources",
+                                       "--export-mdx-fx-files", "one"})
             .options.convert.mdx;
     CHECK(set.particles == MdxParticles::PopcornFx);
     CHECK(set.keepEffectSources);
+    CHECK(set.oneEffectFile);
+    CHECK_FALSE(Parse(std::vector<std::string>{"m.m2", "--export-mdx-fx-files", "each"})
+                    .options.convert.mdx.oneEffectFile);
+    CHECK(Parse(std::vector<std::string>{"m.m2", "--export-mdx-fx-files", "all"}).exitCode.has_value());
     CHECK(Parse(std::vector<std::string>{"m.m2", "--export-mdx-particles", "pre2"})
               .options.convert.mdx.particles == MdxParticles::Pre2);
 

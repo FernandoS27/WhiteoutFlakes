@@ -235,6 +235,7 @@ struct LayerFit {
 };
 
 struct EffectFit {
+    u32 drawn = 0; ///< The drawn layers its root starts, crossed or not.
     std::vector<LayerFit> layers;
     /// The heads that draw nothing its layers ride (D§12.3): sprites that
     /// draw nothing, apart from `layers`, the drawn layers that cross.

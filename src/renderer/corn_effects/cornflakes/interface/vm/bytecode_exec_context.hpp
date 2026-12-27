@@ -234,8 +234,10 @@ struct BytecodeExecContext {
         u32 childBase = 0;
         bool valid = false;
     };
-    static constexpr std::size_t kMaxEventCacheEntries = 16U;
-    std::array<EventCacheEntry, kMaxEventCacheEntries> eventCaches{};
+    // Local fix: as many as the script generates, as the game's list grows
+    // (0x141BB64A0): an effect packed of a whole model's announces dozens from
+    // one root.
+    std::vector<EventCacheEntry> eventCaches;
 
     std::vector<f32> generatorCursors;
     std::vector<f32> generatorTimes;
@@ -260,9 +262,7 @@ struct BytecodeExecContext {
 
         builtPayloadIndex.valid = false;
 
-        for (auto& e : eventCaches) {
-            e.valid = false;
-        }
+        eventCaches.clear();
         for (auto& p : pendingPayloadElements) {
             p.valid = false;
         }
@@ -279,10 +279,11 @@ struct BytecodeExecContext {
 };
 
 inline constexpr std::size_t kBytecodeExecContextPoolBytes =
-    2U * sizeof(std::vector<f32>) + sizeof(std::vector<std::array<f32, 3>>);
+    2U * sizeof(std::vector<f32>) + sizeof(std::vector<std::array<f32, 3>>) +
+    sizeof(std::vector<BytecodeExecContext::EventCacheEntry>);
 // A thread runs script after script in one context. (The 64-bit layout.)
 static_assert(sizeof(void*) != 8 ||
-                  sizeof(BytecodeExecContext) - kBytecodeExecContextPoolBytes == 11224,
+                  sizeof(BytecodeExecContext) - kBytecodeExecContextPoolBytes == 10776,
               "A new field: what a run leaves in it must not reach the next one. Clear it in "
               "resetPerScopeRun(), or set it where LayerScripts binds the context.");
 
@@ -294,15 +295,10 @@ inline BytecodeExecContext::EventCacheEntry* allocEventCacheEntry(BytecodeExecCo
             return &e;
         }
     }
-    for (auto& e : ctx.eventCaches) {
-        if (!e.valid) {
-            e = BytecodeExecContext::EventCacheEntry{};
-            e.key = key;
-            e.valid = true;
-            return &e;
-        }
-    }
-    return nullptr;
+    BytecodeExecContext::EventCacheEntry& e = ctx.eventCaches.emplace_back();
+    e.key = key;
+    e.valid = true;
+    return &e;
 }
 
 inline void setPendingKickCount(BytecodeExecContext& ctx, u32 eventId, u32 count,

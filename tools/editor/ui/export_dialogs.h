@@ -178,6 +178,7 @@ private:
         i32 dialect = 0;     // 0 = Warcraft III, 1 = Hiveworkshop
         i32 particles = 0;    // MdxParticles: 0 PRE2, 1 PopcornFX (Reforged)
         bool keepEffectSources = false;
+        bool oneEffectFile = false;
         // A World of Warcraft model's skin profiles, which can be material
         // variations rather than levels of detail: one is written, and the
         // combo shows from two (ModelExportService::SkinProfileTriangles).

@@ -66,6 +66,12 @@ constexpr u32 kMaxCornVariants = 8;
 constexpr f32 kHeadroomQuantile = 0.995f;
 /// The most of a gain the vertex colour is asked to carry.
 constexpr f32 kMaxHeadroom = 16.0f;
+/// What a flat particle's first map may miss of the product (RMS, a share of
+/// what is drawn), and the grid, origins and cells that is measured over.
+constexpr f64 kFlatMiss = 0.05;
+constexpr u32 kFlatGrid = 24;
+constexpr u32 kFlatOrigins = 16;
+constexpr u32 kFlatCells = 8;
 /// The retail shader's alpha test, on the texture alpha after its gain.
 constexpr f32 kAlphaKeyRef = 0.501960814f;
 /// What a texel with less alpha than this is: nothing lit.
@@ -282,6 +288,41 @@ Vector2f RepresentativeRate(Vector2f mid, Vector2f range) {
     return {mid.x + r * range.x, mid.y + r * range.y};
 }
 
+Particle ParticleOf(const wem::M2ParticleEmitterPayload& m,
+                    const std::array<const tx::Texture*, 3>& maps, Target target) {
+    Particle p;
+    p.sheet = maps[0];
+    p.columns = std::max<u32>(m.columns, 1);
+    p.rows = std::max<u32>(m.rows, 1);
+    p.threeColors = Has(m.flags, Flag::MultitexUse3Colors);
+    p.modx4 = Has(m.flags, Flag::MultitexUseModx4);
+    p.colourWhole = target == Target::Premultiplied || target == Target::ColourAdd ||
+                    target == Target::Restated;
+    p.lifespan = std::max(m.lifespan, 1e-3f);
+    p.colorMult = m.colorMult;
+    const f32 scales[2] = {m.texture2Scale, m.texture3Scale};
+    const Vector2f rates[2] = {RepresentativeRate(m.texture2ScrollMid, m.texture2ScrollRange),
+                               RepresentativeRate(m.texture3ScrollMid, m.texture3ScrollRange)};
+    for (int l = 0; l < 2; ++l) {
+        p.layers[l].image = maps[1 + l];
+        p.layers[l].mean = MeanOf(*maps[1 + l]);
+        p.layers[l].scale = scales[l];
+        p.layers[l].rate = rates[l];
+    }
+    return p;
+}
+
+CellCurve HeadCells(const wem::M2ParticleEmitterPayload& m) {
+    const u32 count = std::max<u32>(m.columns, 1) * std::max<u32>(m.rows, 1);
+    return {::whiteout::models::cross::M2CellReader::Head(m),
+            m.headCells.empty() && count > 1 && Has(m.flags, Flag::ChooseRandomTexture), count};
+}
+
+CellCurve TailCells(const wem::M2ParticleEmitterPayload& m) {
+    return {::whiteout::models::cross::M2CellReader::Tail(m), false,
+            std::max<u32>(m.columns, 1) * std::max<u32>(m.rows, 1)};
+}
+
 /// The client's texColor and texAlpha (`particle_multitex.slang`) at quad
 /// point @p corner (0..1 across the cell) of cell @p cell, the layers
 /// scrolled @p age seconds from @p origins; unclamped. With @p ensemble the
@@ -445,33 +486,11 @@ std::optional<MultiTexParticleSheet> BakeMultiTexParticle(
         }
     }
 
-    Particle p;
-    p.sheet = maps[0];
-    p.columns = std::max<u32>(m.columns, 1);
-    p.rows = std::max<u32>(m.rows, 1);
-    p.threeColors = Has(m.flags, Flag::MultitexUse3Colors);
-    p.modx4 = Has(m.flags, Flag::MultitexUseModx4);
     const Target target = TargetOf(m.blend, settings.ownBlends);
-    p.colourWhole = target == Target::Premultiplied || target == Target::ColourAdd ||
-                    target == Target::Restated;
-    p.lifespan = std::max(m.lifespan, 1e-3f);
-    p.colorMult = m.colorMult;
+    const Particle p = ParticleOf(m, maps, target);
     const Cutoff cutoff(m);
-    const f32 scales[2] = {m.texture2Scale, m.texture3Scale};
-    const Vector2f rates[2] = {RepresentativeRate(m.texture2ScrollMid, m.texture2ScrollRange),
-                               RepresentativeRate(m.texture3ScrollMid, m.texture3ScrollRange)};
-    for (int l = 0; l < 2; ++l) {
-        p.layers[l].image = maps[1 + l];
-        p.layers[l].mean = MeanOf(*maps[1 + l]);
-        p.layers[l].scale = scales[l];
-        p.layers[l].rate = rates[l];
-    }
-
-    const u32 count = p.columns * p.rows;
-    CellCurve head{::whiteout::models::cross::M2CellReader::Head(m),
-                   m.headCells.empty() && count > 1 && Has(m.flags, Flag::ChooseRandomTexture),
-                   count};
-    CellCurve tail{::whiteout::models::cross::M2CellReader::Tail(m), false, count};
+    const CellCurve head = HeadCells(m);
+    const CellCurve tail = TailCells(m);
     const bool tailRun = Has(m.flags, Flag::TailStyle) && !SameCells(head, tail);
     const f32 middle = ::whiteout::models::cross::M2EmitterMiddleTime(m);
 
@@ -549,6 +568,9 @@ std::optional<MultiTexParticleSheet> BakeMultiTexParticle(
     f32 detailW = static_cast<f32>(std::max<u32>(p.sheet->width() / p.columns, 1));
     f32 detailH = static_cast<f32>(std::max<u32>(p.sheet->height() / p.rows, 1));
     for (const Layer& layer : p.layers) {
+        if (settings.flatLayers) {
+            break;
+        }
         detailW = std::max(detailW, static_cast<f32>(layer.image->width()) * layer.scale);
         detailH = std::max(detailH, static_cast<f32>(layer.image->height()) * layer.scale);
     }
@@ -786,11 +808,142 @@ std::optional<MultiTexParticleSheet> BakeMultiTexParticle(
     return sheet;
 }
 
+namespace {
+
+/// @p e without its two layers: what they read is in the texels or the curves
+/// by now (and the single-texture shader reads none of it).
+void DropLayers(wem::M2ParticleEmitterPayload& e) {
+    e.texture2 = kInvalidIndex;
+    e.texture3 = kInvalidIndex;
+    e.alphaCutoffTimes.clear();
+    e.alphaCutoffs.clear();
+    e.colorMult = 1.0f;
+    e.texture2Scale = 0.0f;
+    e.texture3Scale = 0.0f;
+    e.texture2ScrollMid = {0, 0};
+    e.texture3ScrollMid = {0, 0};
+    e.texture2ScrollRange = {0, 0};
+    e.texture3ScrollRange = {0, 0};
+}
+
+} // namespace
+
+std::optional<FlatLayers> FlatMultiTexLayers(
+    const wem::M2ParticleEmitterPayload& m, const std::array<const tx::Texture*, 3>& maps) {
+    const Target target = TargetOf(m.blend, true);
+    const bool cuts = std::any_of(m.alphaCutoffs.begin(), m.alphaCutoffs.end(),
+                                  [](f32 c) { return c > 0.0f; });
+    if (target == Target::AlphaKey || cuts || m.colors.empty() || m.alphas.empty()) {
+        return std::nullopt;
+    }
+    for (const tx::Texture* map : maps) {
+        if (map == nullptr || map->width() == 0 || map->height() == 0) {
+            return std::nullopt;
+        }
+    }
+    const Particle p = ParticleOf(m, maps, target);
+    // What the layers average to over the origins, with the combiner's gains.
+    const Rgba& two = p.layers[0].mean;
+    const Rgba& three = p.layers[1].mean;
+    Rgba flat{};
+    for (int c = 0; c < 3; ++c) {
+        flat[c] = two[c] * (p.threeColors ? three[c] * 4.0f : 2.0f) * p.colorMult;
+    }
+    flat[3] = two[3] * three[3] * (p.modx4 ? 4.0f : 2.0f);
+
+    Rgba top{};
+    const std::span<const u8> px = p.sheet->mipData(0);
+    for (std::size_t at = 0; at + 3 < px.size(); at += 4) {
+        for (std::size_t c = 0; c < 4; ++c) {
+            top[c] = std::max(top[c], static_cast<f32>(px[at + c]) / 255.0f);
+        }
+    }
+    // A blended colour may pass one, as a sheet's may: `floatCurves`.
+    const Rgba curve = CurveMax(m.colors);
+    bool insideOne = target == Target::ColourAdd || top[3] * flat[3] * CurveMax(m.alphas) <= 1.0f;
+    for (std::size_t c = 0; target != Target::Blend && c < 3; ++c) {
+        insideOne = insideOne && top[c] * flat[c] * curve[c] <= 1.0f;
+    }
+
+    // The cells it can show, or that many of them.
+    std::set<u32> shown;
+    const u32 count = p.columns * p.rows;
+    if (Has(m.flags, Flag::ChooseRandomTexture) || Has(m.flags, Flag::RandFlipbookStart)) {
+        for (u32 cell = 0; cell < count; ++cell) {
+            shown.insert(cell);
+        }
+    } else {
+        for (const CellCurve& cells : {HeadCells(m), TailCells(m)}) {
+            for (u32 k = 0; k < 256; ++k) {
+                shown.insert(cells.at((static_cast<f32>(k) + 0.5f) / 256.0f));
+            }
+        }
+    }
+    const std::vector<u32> cells(shown.begin(), shown.end());
+    const std::size_t looked = std::min<std::size_t>(cells.size(), kFlatCells);
+
+    // What reaches the target: the colour as the blend weighs it, and the
+    // alpha where it dims what is behind.
+    const auto drawn = [&](Rgba v) {
+        v[3] = std::min(v[3], 1.0f);
+        const f32 weight = ColourWeight(p, v[3]);
+        return Rgba{v[0] * weight, v[1] * weight, v[2] * weight,
+                    target == Target::Blend || target == Target::Premultiplied ? v[3] : 0.0f};
+    };
+    f64 miss = 0.0;
+    f64 light = 0.0;
+    for (std::size_t n = 0; n < looked; ++n) {
+        const u32 cell = cells[n * cells.size() / looked];
+        for (u32 y = 0; y < kFlatGrid; ++y) {
+            for (u32 x = 0; x < kFlatGrid; ++x) {
+                const Vector2f corner{(static_cast<f32>(x) + 0.5f) / kFlatGrid,
+                                      (static_cast<f32>(y) + 0.5f) / kFlatGrid};
+                Rgba one = SampleBilinear(
+                    *p.sheet,
+                    {(static_cast<f32>(cell % p.columns) + corner.x) / static_cast<f32>(p.columns),
+                     (static_cast<f32>(cell / p.columns) + corner.y) / static_cast<f32>(p.rows)},
+                    true, true);
+                for (int c = 0; c < 4; ++c) {
+                    one[c] *= flat[c];
+                }
+                const Rgba kept = drawn(one);
+                for (u32 k = 1; k <= kFlatOrigins; ++k) {
+                    Origins origins;
+                    origins.layer[0] = {Halton(k, 2), Halton(k, 3)};
+                    origins.layer[1] = {Halton(k, 5), Halton(k, 7)};
+                    const Rgba real = drawn(Shade(p, cell, corner, 0.0f, origins, false));
+                    for (int c = 0; c < 4; ++c) {
+                        const f64 d = real[c] - kept[c];
+                        miss += d * d;
+                        light += static_cast<f64>(real[c]) * real[c];
+                    }
+                }
+            }
+        }
+    }
+    if (light <= 0.0 || miss > kFlatMiss * kFlatMiss * light) {
+        return std::nullopt;
+    }
+    return FlatLayers{flat, insideOne};
+}
+
+void PlayFirstMap(wem::M2ParticleEmitterPayload& e, const std::array<f32, 4>& gain) {
+    const u32 cleared = static_cast<u32>(Flag::MultiTexture) |
+                        static_cast<u32>(Flag::MultitexUseModx4) |
+                        static_cast<u32>(Flag::MultitexUse3Colors);
+    e.flags = (e.flags & ~cleared) | static_cast<u32>(Flag::Unlit);
+    for (Vector3f& c : e.colors) {
+        c = {c.x * gain[0], c.y * gain[1], c.z * gain[2]};
+    }
+    for (f32& a : e.alphas) {
+        a *= gain[3];
+    }
+    DropLayers(e);
+}
+
 void PlayMultiTexSheet(wem::M2ParticleEmitterPayload& e, const MultiTexParticleSheet& sheet,
                        u32 texture) {
     e.texture = texture;
-    e.texture2 = kInvalidIndex;
-    e.texture3 = kInvalidIndex;
     // One map, its cells walked by the curve; the forced unlit stays.
     const u32 cleared =
         static_cast<u32>(Flag::MultiTexture) | static_cast<u32>(Flag::MultitexUseModx4) |
@@ -830,17 +983,8 @@ void PlayMultiTexSheet(wem::M2ParticleEmitterPayload& e, const MultiTexParticleS
     for (f32& a : e.alphas) {
         a = std::min(a * sheet.alphaScale, ceiling);
     }
-    // Baked into the frames: the cutoff at each frame's time, colorMult in
-    // the colour (and the single-texture shader reads neither).
-    e.alphaCutoffTimes.clear();
-    e.alphaCutoffs.clear();
-    e.colorMult = 1.0f;
-    e.texture2Scale = 0.0f;
-    e.texture3Scale = 0.0f;
-    e.texture2ScrollMid = {0, 0};
-    e.texture3ScrollMid = {0, 0};
-    e.texture2ScrollRange = {0, 0};
-    e.texture3ScrollRange = {0, 0};
+    // The cutoff is baked at each frame's time, colorMult in the colour.
+    DropLayers(e);
 }
 
 namespace {
@@ -892,6 +1036,20 @@ std::string BakeKey(const wem::M2ParticleEmitterPayload& m) {
     return key;
 }
 
+/// The key of a still that particles with flat layers share: whatever their
+/// layers are, @p gain is all of them that it holds.
+std::string FlatKey(wem::M2ParticleEmitterPayload m, const std::array<f32, 4>& gain) {
+    DropLayers(m);
+    m.flags &= ~(static_cast<u32>(Flag::MultitexUseModx4) |
+                 static_cast<u32>(Flag::MultitexUse3Colors));
+    m.lifespan = 1.0f;
+    std::string key = "flat:";
+    for (const f32 v : gain) {
+        key += std::to_string(std::lround(v * 100.0f)) + ',';
+    }
+    return key + BakeKey(m);
+}
+
 } // namespace
 
 void BakeMultiTexParticles(wem::Document& document, io::IContentProvider* provider,
@@ -938,6 +1096,11 @@ void BakeMultiTexParticles(wem::Document& document, io::IContentProvider* provid
         settings.floatCurves = true;
         settings.ownBlends = true;
     }
+    // Flat layers have nothing to move, to vary or to add detail with.
+    MultiTexParticleBakeSettings still = settings;
+    still.flipbook = false;
+    still.maxVariants = 1;
+    still.flatLayers = true;
     const std::string stem = document.name.empty() ? std::string("particle") : document.name;
 
     std::map<u32, std::optional<tx::Texture>> decoded;
@@ -960,19 +1123,29 @@ void BakeMultiTexParticles(wem::Document& document, io::IContentProvider* provid
     };
     std::map<std::string, Made> made;
     std::vector<std::string> order;
+    std::string flat;
+    u32 flatCount = 0;
     for (wem::Model& model : document.models) {
         for (wem::Node& node : model.nodes.nodes) {
             if (!multiTexture(node)) {
                 continue;
             }
             auto& emitter = std::get<wem::M2ParticleEmitterPayload>(node.payload);
-            const std::string key = BakeKey(emitter);
+            const std::array<const tx::Texture*, 3> maps{map(emitter.texture), map(emitter.texture2),
+                                                         map(emitter.texture3)};
+            const std::optional<FlatLayers> layers =
+                forCorn ? FlatMultiTexLayers(emitter, maps) : std::nullopt;
+            if (layers && layers->insideOne) {
+                PlayFirstMap(emitter, layers->gain);
+                flat = flatCount++ == 0 ? node.name : flat;
+                continue;
+            }
+            const std::string key = layers ? FlatKey(emitter, layers->gain) : BakeKey(emitter);
             auto hit = made.find(key);
             if (hit == made.end()) {
                 std::string whyNot;
-                std::optional<MultiTexParticleSheet> sheet = BakeMultiTexParticle(
-                    emitter, {map(emitter.texture), map(emitter.texture2), map(emitter.texture3)},
-                    settings, whyNot);
+                std::optional<MultiTexParticleSheet> sheet =
+                    BakeMultiTexParticle(emitter, maps, layers ? still : settings, whyNot);
                 if (!sheet) {
                     diagnostics.info(
                         wem::DiagCode::LossyKindConversion,
@@ -1007,6 +1180,15 @@ void BakeMultiTexParticles(wem::Document& document, io::IContentProvider* provid
         }
     }
 
+    if (flatCount > 0) {
+        std::string what = "particle emitter '" + flat + "'";
+        if (flatCount > 1) {
+            what += " (and " + std::to_string(flatCount - 1) + " more)";
+        }
+        what += ": its two scrolling textures come to one colour, so it draws its first texture and "
+                "needs no baked one";
+        diagnostics.info(wem::DiagCode::LossyKindConversion, what);
+    }
     for (const std::string& key : order) {
         const Made& entry = made.at(key);
         const MultiTexParticleSheet& sheet = entry.sheet;

@@ -15,6 +15,7 @@
 #include "whiteout/flakes/types.h"
 
 #include <whiteout/models/wem/document.h>
+#include <whiteout/models/wem/nodes/emitters.h>
 
 #include <string>
 #include <vector>
@@ -35,6 +36,18 @@ std::string CornLaneAttribute(CornLane lane);
 inline bool CornLaneIsColour(CornLane lane) {
     return lane == CornLane::ColorX || lane == CornLane::ColorY || lane == CornLane::ColorZ;
 }
+
+/// What a node plays: its file, archive-relative, and which of the file's
+/// effects, named by a row on @ref lane's static (`Count`: the file has one).
+struct CornEffectUse {
+    std::string path;
+    CornLane lane = CornLane::Count;
+    f32 row = 0.0f;
+};
+
+/// Points @p corn at @p use, over the statics it has: a row's lane is one that
+/// no track of the node is on.
+void PlayCornEffect(::whiteout::models::wem::Wc3CornEmitterPayload& corn, const CornEffectUse& use);
 
 /// The track target a CORN node's @p lane is keyed as.
 ::whiteout::models::wem::TrackTarget CornLaneTarget(u32 node, CornLane lane);

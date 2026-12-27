@@ -83,9 +83,9 @@ M2CornPlan PlanM2CornEmitters(const ::whiteout::models::wem::Document& staged,
                               const M2CornOptions& options);
 
 /// Turns every planned node whose bundle built into a `Wc3CornEmitter`
-/// naming `effectPaths[bundle]` (archive-relative), with its lanes; a bundle
-/// without a path leaves its nodes as they are. Pure.
+/// playing `effects[bundle]`, with its lanes; a bundle without one leaves its
+/// nodes as they are. Pure.
 void ApplyM2CornEmitters(::whiteout::models::wem::Document& staged, const M2CornPlan& plan,
-                         std::span<const std::optional<std::string>> effectPaths);
+                         std::span<const std::optional<CornEffectUse>> effects);
 
 } // namespace whiteout::flakes

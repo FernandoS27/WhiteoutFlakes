@@ -1252,6 +1252,9 @@ private:
         if (atlas) {
             renderers_.Line("Atlas.Source = 1;");
             renderers_.Line("Atlas.SubDiv = (" + std::to_string(sheet.columns) + ", " + std::to_string(sheet.rows) + ");");
+            // The game fades a cell into the next only where this is 1.
+            if (sheet.phaseFade)
+                renderers_.Line("Atlas.Blending = 1;");
         }
         if (sheet.softness > 0.0f)
             renderers_.Line("SoftParticles.SoftnessDistance = " + F(sheet.softness * sim) + ";");
@@ -1448,11 +1451,11 @@ private:
         if (s.phases > 1 && s.phasePeriod > 0.0f) {
             ev.Let("w_ph0", "f32", ev.Read("w_qs0", "f32") + " + " + ev.Read("w_qsp", "f32") + " * w_a1 / " + F(s.phasePeriod));
             ev.Let("w_ph", "f32", s.phaseClamped ? "clamp(w_ph0, 0.0, 0.9999)" : "frac(w_ph0 - floor(w_ph0))");
-            ev.Let("w_pk", "f32", "min(floor(w_ph * " + F(static_cast<f32>(s.phases)) + "), " +
-                                      F(static_cast<f32>(s.phases - 1)) + ")");
-            phase = "w_pk";
+            phase = "w_ph * " + F(static_cast<f32>(s.phases));
+            if (!s.phaseFade)
+                phase = "min(floor(" + phase + "), " + F(static_cast<f32>(s.phases - 1)) + ")";
         }
-        ev.Store("w_cell", "f32", frame + " * " + F(static_cast<f32>(s.phases)) + " + " + phase);
+        ev.Store("w_cell", "f32", frame + " * " + F(static_cast<f32>(s.PhaseCells())) + " + " + phase);
         return "w_cell";
     }
 

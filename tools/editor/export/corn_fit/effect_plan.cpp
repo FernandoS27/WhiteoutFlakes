@@ -18,6 +18,7 @@ EffectDraft::EffectDraft(const corn_read::EffectModel& source, const FitOptions&
         for (corn_read::Attribute& attribute : model.attributes)
             if (attribute.name == name)
                 attribute.value = value;
+    LeaveUnstarted(model);
     // With the node's multiplier keyed, the effect with it at 0, where the
     // effect reads it.
     if (options.gated)

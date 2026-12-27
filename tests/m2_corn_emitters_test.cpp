@@ -823,8 +823,8 @@ TEST_CASE("an emitter the writer cannot spell yet stays an M2 emitter", "[corn][
     CHECK(plan.refused == 2u);
     REQUIRE(plan.nodes.size() == 1u);
     CHECK(plan.nodes[0].node == ok);
-    const std::vector<std::optional<std::string>> paths(plan.bundles.size(), std::string("test_fx\\plain.pkb"));
-    ApplyM2CornEmitters(doc.document, plan, paths);
+    const std::vector<std::optional<CornEffectUse>> uses(plan.bundles.size(), CornEffectUse{"test_fx\\plain.pkb"});
+    ApplyM2CornEmitters(doc.document, plan, uses);
     const auto& nodes = doc.document.models[0].nodes.nodes;
     CHECK(nodes[b].kind == wem::NodeKind::M2ParticleEmitter);
     CHECK(nodes[t].kind == wem::NodeKind::M2ParticleEmitter);
@@ -836,7 +836,7 @@ TEST_CASE("an emitter the writer cannot spell yet stays an M2 emitter", "[corn][
     Doc failed;
     failed.AddEmitter("plain", PlaneEmitter());
     const M2CornPlan plan2 = PlanM2CornEmitters(failed.document, Options());
-    ApplyM2CornEmitters(failed.document, plan2, std::vector<std::optional<std::string>>(1));
+    ApplyM2CornEmitters(failed.document, plan2, std::vector<std::optional<CornEffectUse>>(1));
     CHECK(failed.document.models[0].nodes.nodes[0].kind == wem::NodeKind::M2ParticleEmitter);
 }
 
@@ -1276,8 +1276,8 @@ TEST_CASE("the re-labelled lanes come out of toMdx as KPP tracks on their loops"
     const u32 enabled = doc.AddChannel(node, M2CornTrack::Enabled);
     doc.Key(loop, enabled, wem::Interpolation::Step, {0.0f, 1.0f}, {1.0f, 0.0f});
     const M2CornPlan plan = PlanM2CornEmitters(doc.document, Options());
-    const std::vector<std::optional<std::string>> paths(plan.bundles.size(), std::string("fx\\e.pkb"));
-    ApplyM2CornEmitters(doc.document, plan, paths);
+    const std::vector<std::optional<CornEffectUse>> uses(plan.bundles.size(), CornEffectUse{"fx\\e.pkb"});
+    ApplyM2CornEmitters(doc.document, plan, uses);
     const wem::MdxConverter converter;
     auto mdx = converter.toMdx(doc.document, wem::ProfileId::Wc3Reforged, 1800);
     REQUIRE(mdx.ok());

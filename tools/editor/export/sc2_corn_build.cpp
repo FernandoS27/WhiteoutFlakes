@@ -1587,15 +1587,15 @@ void CrossSc2EmittersToCorn(wem::Document& staged, const wem::Document& source, 
     if (bundles.empty())
         return;
 
-    const std::vector<std::optional<std::string>> paths =
-        BuildCornBundles(bundles, Sc2CfxLibrary(), context,
+    const CornEffects built =
+        BuildCornEffects(bundles, Sc2CfxLibrary(), context,
                          {"every StarCraft II particle system and ribbon stays a helper", "its node stays a helper"},
                          diagnostics);
 
     // The nodes, in place (§4.1): the statics are the lanes' rests.
     u32 placed = 0;
     for (const Planned& p : planned) {
-        if (p.bundle >= paths.size() || !paths[p.bundle])
+        if (p.bundle >= built.uses.size() || !built.uses[p.bundle])
             continue;
         wem::NodeTree& tree = staged.models[p.model].nodes;
         u32 index = p.node;
@@ -1612,13 +1612,13 @@ void CrossSc2EmittersToCorn(wem::Document& staged, const wem::Document& source, 
         wem::Node& node = tree.nodes[index];
         const auto rest = [&](CornLane lane) { return p.lanes.rest[static_cast<std::size_t>(lane)]; };
         wem::Wc3CornEmitterPayload corn;
-        corn.effect.path = *paths[p.bundle];
         corn.popcornScaling = true;
         corn.lifespan = rest(CornLane::Lifespan);
         corn.emissionRate = rest(CornLane::EmissionRate);
         corn.speed = rest(CornLane::Speed);
         corn.color = {rest(CornLane::ColorX), rest(CornLane::ColorY), rest(CornLane::ColorZ)};
         corn.alpha = rest(CornLane::Alpha);
+        PlayCornEffect(corn, *built.uses[p.bundle]);
         // The game sends `Game.TeamColor` to replaceable 0 and 1; 1 says so.
         if (p.team)
             corn.replaceableId = 1;
@@ -1630,13 +1630,9 @@ void CrossSc2EmittersToCorn(wem::Document& staged, const wem::Document& source, 
         ApplySc2CornLanes(staged, p.model, index, p.lanes);
         ++placed;
     }
-    u32 built = 0;
-    for (const std::optional<std::string>& path : paths)
-        built += path ? 1 : 0;
     diagnostics.info(wem::DiagCode::LossyKindConversion,
                      std::to_string(placed) + " StarCraft II particle system(s) and ribbon(s) became " +
-                         std::to_string(built) +
-                         " PopcornFX effect(s); " + std::to_string(refused) + " refused (" + CornSyrupName() +
+                         built.Report() + "; " + std::to_string(refused) + " refused (" + CornSyrupName() +
                          ")");
 }
 

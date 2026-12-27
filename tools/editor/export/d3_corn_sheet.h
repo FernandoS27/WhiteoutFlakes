@@ -30,13 +30,20 @@ namespace whiteout::flakes {
 
 /// How a particle reads its sheet, and what the sheet leaves to the effect.
 struct D3CornSheet {
-    /// The grid, `columns × rows ≥ frames × phases`; cell `f·phases + k`.
+    /// The grid, `columns × rows ≥ frames × PhaseCells()`; phase `k` of frame
+    /// `f` is cell `f·PhaseCells() + k`.
     u32 columns = 1;
     u32 rows = 1;
     /// The flip-book's frames (one when no stage plays one).
     u32 frames = 1;
-    /// Phase samples of the moving stage over one period (one when none moves).
+    /// Phase samples of the moving stage over one period (one when none
+    /// moves). Where `phaseFade`, each fades into the next, and a frame's
+    /// last cell is the one its last phase fades into.
     u32 phases = 1;
+    bool phaseFade = false;
+    u32 PhaseCells() const {
+        return phaseFade ? phases + 1 : phases;
+    }
 
     /// The flip-book player (`Anim2D`, per particle): the first frame
     /// `base + rand % (range + 1)`, `rate + jitter · rand` frames a second, in
@@ -106,6 +113,12 @@ struct D3CornSheetBake {
 /// sheet is white, which is what an unbound D3 stage draws.
 D3CornSheetBake BakeD3CornSheet(const ::whiteout::flakes::renderer::particle::d3::MaterialDesc& material,
                                 const D3CornTextureFetch& texture);
+
+/// The gain, at most 1, that @p have's colour times gives @p want: every texel
+/// within one of 255 and the alpha as it is, so one file does for both. Nothing
+/// when no gain does.
+std::optional<f32> D3CornSheetGain(const ::whiteout::textures::Texture& have,
+                                   const ::whiteout::textures::Texture& want);
 
 /// The `Transparent.Type` the pass's blend reads as, the vertex colour's
 /// handling it needs, and a note when it is not exact.

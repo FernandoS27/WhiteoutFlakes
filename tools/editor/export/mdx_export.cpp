@@ -740,6 +740,7 @@ MdxExportReport ExportModelAsMdx(const MdxExportRequest& request) {
             context.outputDir = subject.outPath.parent_path();
             context.modelStem = io::PathToUtf8(subject.outPath.stem());
             context.keepSources = options.keepEffectSources;
+            context.oneEffectFile = options.oneEffectFile;
             // A `.pkb` names its textures with forward slashes (§15 P0.10).
             context.writer.texturePath = [&](u32 texture) {
                 return export_text::ForwardSlashes(
