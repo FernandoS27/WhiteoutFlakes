@@ -31,6 +31,9 @@ struct StripNode {
     Vector3f pos, tangent, up;
     f32 size, twist, v;
     Vector4f color;
+    /// A Heroes strip's V for UV 2 and for UV 3.
+    bool heroes = false;
+    Vector2f heroesV{0, 0};
 };
 
 /// The three-stop keys one node interpolates. A trail samples them off its
@@ -91,16 +94,16 @@ Vector3f Sc2GeometryTangent(usize i, usize count, PosAt&& posAt) {
 
 /// One strip vertex: position and shading frame, the node's colour, and the UV
 /// pair the per-layer mappings pick from — (ringU, V) and the explicit-UV-2/3
-/// swizzle (V, ringU) (`Ribbon.fx:229-233`).
+/// swizzle (V, ringU) (`Ribbon.fx:229-233`), or Heroes' two Vs over the ringU.
 M3WorldVertex StripVertex(const Vector3f& pos, const Vector3f& normal, const Vector3f& tangent,
-                          const Vector3f& binormal, const Vector4f& color, f32 u, f32 v) {
+                          const Vector3f& binormal, f32 u, const StripNode& n) {
     M3WorldVertex w;
     w.position = pos;
     w.normal = normal;
     w.tangent = {tangent.x, tangent.y, tangent.z, 0.0f};
     w.binormal = {binormal.x, binormal.y, binormal.z, 0.0f};
-    w.color = color;
-    w.uv = {u, v, v, u};
+    w.color = n.color;
+    w.uv = n.heroes ? Vector4f{u, n.v, n.heroesV.x, n.heroesV.y} : Vector4f{u, n.v, n.v, u};
     return w;
 }
 
@@ -114,8 +117,7 @@ i32 EmitFlatStrip(const std::vector<StripNode>& nodes, const Sc2Section& sec,
     struct Edge {
         Vector3f top, bot;
         vs::Frame frame;
-        Vector4f color;
-        f32 v;
+        const StripNode* node;
     };
     std::vector<Edge> ev;
     ev.reserve(nodes.size());
@@ -123,11 +125,11 @@ i32 EmitFlatStrip(const std::vector<StripNode>& nodes, const Sc2Section& sec,
         const vs::Frame f = vs::BuildFrame(static_cast<int>(sec.xsec), n.tangent, n.up,
                                            camDir, 1.0f, 1.0f, n.twist, sec.smoothPath);
         const Vector3f half = vs::Scale(f.offset, n.size);
-        ev.push_back({vs::Add(n.pos, half), vs::Sub(n.pos, half), f, n.color, n.v});
+        ev.push_back({vs::Add(n.pos, half), vs::Sub(n.pos, half), f, &n});
     }
     const auto vert = [](const Edge& e, bool top) {
         return StripVertex(top ? e.top : e.bot, e.frame.normal, e.frame.tangent, e.frame.binormal,
-                           e.color, top ? 0.0f : 1.0f, e.v);
+                           top ? 0.0f : 1.0f, *e.node);
     };
     for (usize i = 0; i + 1 < ev.size(); ++i) {
         const Edge& a = ev[i];
@@ -202,8 +204,7 @@ i32 EmitTubeStrip(const std::vector<StripNode>& nodes, const Sc2Section& sec,
                                  ? o
                                  : vs::SafeNormalize(vs::Add(vs::Scale(N, cs), vs::Scale(B, sn)),
                                                      Vector3f{0, 0, 1});
-        return StripVertex(vs::Add(n.pos, vs::Scale(o, n.size)), nrm, t, vs::Cross3(t, nrm), n.color,
-                           u, n.v);
+        return StripVertex(vs::Add(n.pos, vs::Scale(o, n.size)), nrm, t, vs::Cross3(t, nrm), u, n);
     };
     for (usize i = 0; i + 1 < nodes.size(); ++i) {
         Vector3f Na, Ba, Nb, Bb;
@@ -549,6 +550,8 @@ void RibbonEmitter::CollectNodesSc2(std::vector<RibbonElement>& elements,
         n.up = vs::SafeNormalize(n.up, Vector3f{0, 0, 1});
         n.src = index;
         n.birthU = e.birthU;
+        n.birthPos = e.birthPos;
+        n.travelled = e.travelled;
         nodes.push_back(n);
     };
     for (usize i = 0; i < elements.size(); ++i)
@@ -781,6 +784,26 @@ void RibbonEmitter::Sc2Nodes(std::vector<Sc2Node>& nodes, Sc2Cut& cut, bool true
     SampleAttributesSc2(elements, nodes);
 }
 
+namespace {
+
+/// Heroes' two Vs of a trail, @p nodes oldest first (0x10266DC30, ribbon.fx:
+/// 492-505). UV 2 falls from 1 at the oldest to 0 at the head, by the share of
+/// the length between births or of the segment count; UV 3 is the distance the
+/// emitter had gone, negated. The other techniques give UV 3 the plain pair
+/// turned round, which no shipped ribbon reads.
+void MapHeroesStrip(const std::vector<Sc2Node>& nodes, bool byLength, std::vector<StripNode>& strip) {
+    std::vector<f32> along(nodes.size(), 0.0f);
+    for (usize i = 1; i < nodes.size(); ++i)
+        along[i] = along[i - 1] + (byLength ? (nodes[i].birthPos - nodes[i - 1].birthPos).length() : 1.0f);
+    const f32 whole = !along.empty() && along.back() >= kArcEpsilon ? along.back() : 1.0f;
+    for (usize i = 0; i < nodes.size(); ++i) {
+        strip[i].heroes = true;
+        strip[i].heroesV = {1.0f - along[i] / whole, -nodes[i].travelled};
+    }
+}
+
+} // namespace
+
 i32 RibbonEmitter::BuildStripSc2(const RibbonBuildContext& ctx,
                                  std::vector<M3WorldVertex>& out) const {
     // A hidden bone stops a normal ribbon emitting (nodeActive) but its live
@@ -801,6 +824,8 @@ i32 RibbonEmitter::BuildStripSc2(const RibbonBuildContext& ctx,
     strip.reserve(nodes.size());
     for (const Sc2Node& n : nodes)
         strip.push_back({n.pos, n.tangent, n.up, n.size, n.twist, n.v, n.color});
+    if (s.heroesUv)
+        MapHeroesStrip(nodes, (static_cast<u32>(s.flags) & kUvByLengthFlag) != 0, strip);
     const Sc2Section section = Sc2SectionFor(s, UsesSmoothFrame(tech, false));
     return s.IsWorldSpace()
                ? EmitSc2Strip(strip, section, ctx.cameraDir, s.innerRadius, out)
@@ -1059,6 +1084,8 @@ i32 RibbonEmitter::BuildStripSplineSc2(const RibbonBuildContext& ctx,
         n.size = curve.halfWidths[u];
         n.color = curve.colours[u];
         n.v = 1.0f - static_cast<f32>(i) / (kSplineSamples - 1.0f);
+        n.heroes = s.heroesUv; // no twist, so UV 2's V is 1 (ribbon.fx:94)
+        n.heroesV = {1.0f, 0.0f};
         strip[u] = n;
     }
     return EmitLocalSc2Strip(strip, section, ctx.cameraDir, s.innerRadius, state_.transform, out);

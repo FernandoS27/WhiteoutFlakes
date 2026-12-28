@@ -770,6 +770,28 @@ public:
     void SetSc2Shadows(bool on) {
         sc2Shadows_.store(on);
     }
+    /// The game's FXAA over the finished picture.
+    bool Sc2Antialiasing() const {
+        return sc2Antialiasing_.load();
+    }
+    void SetSc2Antialiasing(bool on) {
+        sc2Antialiasing_.store(on);
+    }
+    /// The height fog of the map the chosen light belongs to.
+    bool Sc2Fog() const {
+        return sc2Fog_.load();
+    }
+    void SetSc2Fog(bool on) {
+        sc2Fog_.store(on);
+    }
+    /// The map covered in creep: rocks, floors and drifts take it on where their
+    /// material lets it grow.
+    bool Sc2Creep() const {
+        return sc2Creep_.load();
+    }
+    void SetSc2Creep(bool on) {
+        sc2Creep_.store(on);
+    }
     /// A level floor under the model that shows only what falls on it: the
     /// shadow, the local lights and the AO.
     bool Sc2Ground() const {
@@ -924,6 +946,14 @@ public:
     }
     void SetSc2TilesetLight(bool heroes, std::string id) {
         sc2TilesetLight_[heroes ? 1 : 0] = std::move(id);
+    }
+    /// The time the few of those lights that change over the day are taken at,
+    /// in minutes. A game starts at six.
+    u32 Sc2TimeOfDayMinutes() const {
+        return sc2TimeOfDay_;
+    }
+    void SetSc2TimeOfDayMinutes(u32 minutes) {
+        sc2TimeOfDay_ = minutes % 1440u;
     }
 
     // What lights a Diablo IV scene: a `Weather` by name (empty is
@@ -1197,6 +1227,9 @@ private:
     std::atomic<bool> sc2BloomEnabled_{true};
     std::atomic<bool> sc2Shadows_{true};
     std::atomic<bool> sc2Ground_{false};
+    std::atomic<bool> sc2Fog_{false};
+    std::atomic<bool> sc2Creep_{false};
+    std::atomic<bool> sc2Antialiasing_{false};
     std::atomic<D2rAntialiasing> d2rAntialiasing_{D2rAntialiasing::SmaaT2x};
     std::atomic<D4Antialiasing> d4Antialiasing_{D4Antialiasing::High};
     std::atomic<bool> d4RouteB_{false};
@@ -1216,6 +1249,7 @@ private:
     // Lighting + clear color.
     std::atomic<u8> lightingMode_{static_cast<u8>(LightingMode::InGame)};
     std::string sc2TilesetLight_[2];
+    u32 sc2TimeOfDay_ = 360;
     std::string d4Weather_, d3Weather_;
     u32 d4TimeOfDay_ = 720;
     std::atomic<u32> backgroundColor_{0x00453A35u};

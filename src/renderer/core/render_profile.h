@@ -70,6 +70,11 @@ inline constexpr TargetMask TargetBits(std::initializer_list<TargetSlot> slots) 
     return m;
 }
 
+/// A scene the frame's closing tonemap reads: a float format.
+constexpr bool IsHdrSceneFormat(gfx::Format f) {
+    return f == gfx::Format::R11G11B10_FLOAT || f == gfx::Format::R16G16B16A16_FLOAT;
+}
+
 struct TargetDesc {
     TargetSlot slot = TargetSlot::SceneColor;
     gfx::Format format = gfx::Format::R8G8B8A8_UNORM;
@@ -134,7 +139,8 @@ public:
     /// @brief Every target the chain needs, with its format and scale.
     virtual std::span<const TargetDesc> TargetSet() const = 0;
 
-    /// @brief UNORM for a gamma profile, R11G11B10F for a linear one.
+    /// @brief UNORM for a gamma profile, a float format for one that ends in a
+    ///        tonemap (IsHdrSceneFormat).
     virtual gfx::Format SceneColorFormat() const = 0;
 
     /// @brief True when shading happens in linear space and the chain ends in
@@ -219,7 +225,7 @@ public:
     ///        reads its alpha). Otherwise a gamma scene draws straight into the
     ///        back buffer.
     virtual bool OffscreenScene() const {
-        return SceneColorFormat() == gfx::Format::R11G11B10_FLOAT;
+        return IsHdrSceneFormat(SceneColorFormat());
     }
 
     /// @brief The shading models this profile can dispatch to. Binds a profile

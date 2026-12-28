@@ -18,6 +18,8 @@ struct Sc2EventData {
     io::Sc2LightCatalog lights[2];
     /// Sc2LightCatalog::Portraits of each, for a host to list.
     std::vector<std::string> portraitLights[2];
+    /// Sc2LightCatalog::Daily of each: they follow RenderSettings::Sc2TimeOfDayMinutes.
+    std::vector<std::string> dailyLights[2];
 };
 
 } // namespace whiteout::flakes::renderer::profiles::sc2_heroes

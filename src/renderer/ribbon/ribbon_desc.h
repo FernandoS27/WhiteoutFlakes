@@ -78,6 +78,9 @@ struct RibbonDesc {
         /// (draws route down the BLS path).
         i32 m3Surface = -1;
         i32 m3SurfaceCount = 1;
+        /// Heroes' vertex: UV 2 and UV 3 are coordinates of their own
+        /// (ribbon.fx:492-505), where StarCraft II repeats the strip's.
+        bool heroesUv = false;
         /// The table has no standard form for the material (a DIS_, VOL_ or
         /// TER_): the ribbon simulates and draws nothing.
         bool unresolved = false;

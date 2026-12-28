@@ -3146,10 +3146,15 @@ TEST_CASE("SC2 export: the hybrid nemesis's rim glow, lightning and tentacles", 
     if (const std::string skip = ExportFromStorage("hybrid_nemesis.m3", e); !skip.empty())
         SKIP(skip);
     u32 rims = 0;
+    u32 dark = 0;
     for (const mdx::Material& material : e.out.materials)
         for (const mdx::Layer& layer : material.layers) {
             if (layer.fresnelOpacity <= 0.0f)
                 continue;
+            if (layer.fresnelColor.x + layer.fresnelColor.y + layer.fresnelColor.z == 0.0f) {
+                ++dark; // what a solved surface wears against Reforged's own sheen
+                continue;
+            }
             ++rims;
             // (73, 216, 218) linear, at its peak. The ramp is 0.1 + 0.9 rim^1.5,
             // and the `Add` op weighs the colour by it twice: 0.8425 is what
@@ -3159,6 +3164,7 @@ TEST_CASE("SC2 export: the hybrid nemesis's rim glow, lightning and tentacles", 
             CHECK_THAT(layer.fresnelOpacity, WithinAbs(0.8425, 1e-3));
         }
     CHECK(rims == 1);
+    CHECK(dark == 1);
     // The ramp's 0.1 floor times the material's 3, the glow facing the camera,
     // is a map of its own.
     CHECK(std::any_of(e.out.textures.begin(), e.out.textures.end(),

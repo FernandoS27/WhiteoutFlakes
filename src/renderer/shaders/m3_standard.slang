@@ -93,6 +93,10 @@ struct M3PassData
     float4 localColor[kM3ForwardLights];    // .rgb diffuse; .w attenuation start
     float4 localSpecular[kM3ForwardLights]; // .rgb specular; .w cos hot
     float4 localSpot[kM3ForwardLights];     // .xyz direction; .w cos fall, < -1 omni
+    // The map's height fog: .rgb its colour, .w 1 where it shows; .x density,
+    // .y falloff, .z start height, .w game units a scene unit.
+    float4 fogColor;
+    float4 fogShape;
 }
 
 // Layer slots, in M3Surface order. Absent layers branch off on ctl.z and
@@ -127,6 +131,8 @@ static const uint kM3CasterLayers =
     (1u << kM3LayerNormal) | (1u << kM3LayerAlphaMask) | (1u << kM3LayerAlphaMask2) |
     (1u << kM3LayerNormalBlendMask) | (1u << kM3LayerNormalBlendMask2) |
     (1u << kM3LayerNormalBlendNormal) | (1u << kM3LayerNormalBlendNormal2);
+static const uint kM3CreepLayers = (1u << kM3LayerDiffuse) | (1u << kM3LayerSpecular) | (1u << kM3LayerNormal) |
+                                    (1u << kM3LayerNormalBlendNormal);
 static const uint kM3PrepassLayers = kM3CasterLayers | (1u << kM3LayerGloss);
 static const uint kM3ColorLayers =
     ((1u << kM3LayerCount) - 1u) & ~(1u << kM3LayerHeight);
@@ -155,7 +161,10 @@ struct M3DrawData
     //           32768 = those lights are per pixel and carry specular,
     //           65536 = a projector's splat laid on this geoset,
     //          131072 = a projector's splat on the ground: every layer reads
-    //                   the box UV (splat.fx:229), planar ones too.
+    //                   the box UV (splat.fx:229), planar ones too,
+    //          262144 = a CREP (M3CreepNormal), its noise's drift in
+    //                   displaceParams.x,
+    //          524288 = a blend that adds, which the fog fades out instead of in.
     float4 params0;
     // `.m3` UVs are i16/2048 declared R16G16B16A16_SNORM, so the sampled value
     // is raw/32767 and the true coordinate is sample * (32767 * uvMultiply) +
@@ -1037,6 +1046,98 @@ bool M3OpIsModFamily(uint op)
     return op == 0u || op == 1u || op == 3u;
 }
 
+// noisequad.fx's height pass: the creep's height under two drifts of its noise.
+// The host puts the height map on register 0 and the noise on 1.
+float M3CreepHeight(float2 uv, float2 dx, float2 dy)
+{
+    let drift = float2(draw.displaceParams.x, draw.displaceParams.x * 0.05);
+    let h = texPool0.SampleGrad(sampWrap3, uv, dx, dy);
+    let noise = texPool1.SampleGrad(sampWrap3, uv + drift, dx, dy).x +
+                texPool1.SampleGrad(sampWrap3, uv - drift, dx, dy).x - 1.0;
+    return h.x + noise * 2.0 * 0.45 * h.w;
+}
+
+// p_vCreepBaseTextureTiling (0x103BA136C), taken as game units a tile, and the
+// textures' 15 degree turn.
+static const float kM3CreepTile = 14.0;
+static const float2 kM3CreepTurn = float2(0.9659258, 0.2588190);
+
+// pscreep.fx over its three planes (GetCreepTextureUV), the base, the specular
+// and the edge map (registers 2 to 4) left in gTexel. The normal is the edge
+// map's own, giving way inside to the one noisequad.fx makes of the height map,
+// a 256th apart. @p edged is false until the edge map is in.
+float3 M3CreepSample(PSInput input, float3 nGeom, float cover, bool edged)
+{
+    let p = M3GameAxes(input.worldPos.xyz) * (draw.worldParams.x / kM3CreepTile);
+    let px = ddx(p);
+    let py = ddy(p);
+    let n = M3GameAxes(nGeom);
+    let weights = M3TriPlanarWeights(n).zyx;
+    let side = float3(n.x < 0.0 ? -1.0 : 1.0, n.y < 0.0 ? -1.0 : 1.0, n.z < 0.0 ? -1.0 : 1.0);
+    float4 base = float4(0.0, 0.0, 0.0, 0.0);
+    float4 spec = base;
+    float4 edge = base;
+    float3 normal = float3(0.0, 0.0, 0.0);
+    [loop]
+    for (uint k = 0u; k < 3u; ++k)
+    {
+        let w = weights[k];
+        if (w < 0.004)
+            continue;
+        let a = k == 0u ? float3(side.z, 0.0, 0.0) : k == 1u ? float3(-side.y, 0.0, 0.0) : float3(0.0, side.x, 0.0);
+        let b = k == 0u ? float3(0.0, -1.0, 0.0) : float3(0.0, 0.0, -1.0);
+        let u = kM3CreepTurn.x * a - kM3CreepTurn.y * b;
+        let v = kM3CreepTurn.y * a + kM3CreepTurn.x * b;
+        let uv = float2(dot(p, u), dot(p, v));
+        let dx = float2(dot(px, u), dot(px, v));
+        let dy = float2(dot(py, u), dot(py, v));
+        base += texPool2.SampleGrad(sampWrap3, uv, dx, dy) * w;
+        spec += texPool3.SampleGrad(sampWrap3, uv, dx, dy) * w;
+        let rim = edged ? texPool4.SampleGrad(sampWrap3, uv, dx, dy) : float4(0.5, 0.5, 1.0, 1.0);
+        edge += rim * w;
+        let h = M3CreepHeight(uv, dx, dy);
+        let d = clamp(float2(M3CreepHeight(uv + float2(1.0 / 256.0, 0.0), dx, dy) - h,
+                             M3CreepHeight(uv + float2(0.0, 1.0 / 256.0), dx, dy) - h) * 8.0, -1.0, 1.0);
+        let c = sqrt(1.0 - d * d);
+        let inner = normalize(float3(-d.x * c.y, -c.x * d.y, c.x * c.y));
+        let m = normalize(lerp(rim.rgb * 2.0 - 1.0, inner, saturate((cover - 0.75) * 4.0)));
+        let t = normalize(u - n * dot(n, u));
+        let s = normalize(v - n * dot(n, v));
+        normal += (t * m.x + s * m.y + n * m.z) * w;
+    }
+    gTexel[kM3LayerDiffuse] = base;
+    gTexel[kM3LayerSpecular] = spec;
+    gTexel[kM3LayerNormal] = edge;
+    normal = normalize(normal);
+    return float3(-normal.y, normal.x, normal.z);
+}
+
+// common.fx FogDensity: the height fog integrated from the eye to the surface.
+float M3FogDensity(float3 worldPos)
+{
+    let eye = M3SightStart(worldPos) * pass.fogShape.w;
+    let ray = worldPos * pass.fogShape.w - eye;
+    float fog = pass.fogShape.x * length(ray) * exp((pass.fogShape.z - eye.z) * pass.fogShape.y);
+    if (abs(ray.z) > 0.01)
+    {
+        let t = clamp(pass.fogShape.y * ray.z, -88.0, 88.0);
+        fog = t == 0.0 ? 0.0 : fog * (1.0 - exp(-t)) / t;
+    }
+    return saturate(fog);
+}
+
+// psfog.fx ApplyFog: an additive surface bends to the fog's colour, then to
+// nothing (or to what it covers of the fog, premultiplied); any other becomes it.
+float3 M3ApplyFog(float3 color, float alpha, float3 worldPos, uint flags)
+{
+    let fog = M3FogDensity(worldPos);
+    if ((flags & 524288u) == 0u)
+        return lerp(color, pass.fogColor.rgb, fog);
+    let lit = saturate(dot(color, color) * alpha);
+    let bent = lerp(color, pass.fogColor.rgb + color, fog * lit);
+    return lerp(bent, (flags & 128u) != 0u ? pass.fogColor.rgb * alpha : float3(0.0, 0.0, 0.0), fog * fog);
+}
+
 struct M3Shaded
 {
     float3 color;
@@ -1079,7 +1180,9 @@ M3Shaded ShadeM3(PSInput input, bool isFront, uint wanted)
     let toEye = normalize(M3TowardEye(input.worldPos.xyz));
     // Before any layer is read, the normal map's included (psmainshading.fx:136).
     gParallax = M3ParallaxOffset(input);
-    M3SampleLayers(input, wanted);
+    let creep = (flags & 262144u) != 0u;
+    // M3CreepSample takes the map's textures itself.
+    M3SampleLayers(input, creep ? wanted & ~kM3CreepLayers : wanted);
 
     // Shading normal, FIRST: every layer's fresnel term reads it, and retail
     // decodes it once at the top of mainShading for exactly that reason
@@ -1091,7 +1194,18 @@ M3Shaded ShadeM3(PSInput input, bool isFront, uint wanted)
     let nGeom = normalize(input.normalWS);
     float3 n = nGeom;
     let ctlNormal = draw.layerCtl[kM3LayerNormal];
-    if (ctlNormal.z == 1u)
+    // pscreep.fx's alpha: the mask, thinned by the edge map's own.
+    float creepAlpha = 1.0;
+    float creepEdge = 1.0;
+    if (creep)
+    {
+        if (draw.layerCtl[kM3LayerAlphaMask].z != 0u)
+            creepAlpha = M3LayerValue(kM3LayerAlphaMask, gTexel[kM3LayerAlphaMask], n, toEye).a;
+        n = M3CreepSample(input, nGeom, creepAlpha, ctlNormal.z == 1u);
+        creepEdge = gTexel[kM3LayerNormal].a;
+        creepAlpha *= creepEdge;
+    }
+    else if (ctlNormal.z == 1u)
     {
         // model.fx EmitModelBinormal: cross(normal, tangent) * sign(normal.w).
         //
@@ -1187,7 +1301,10 @@ M3Shaded ShadeM3(PSInput input, bool isFront, uint wanted)
     }
     float alpha = fade;
     let ctlMask = draw.layerCtl[kM3LayerAlphaMask];
-    if (ctlMask.z != 0u)
+    // Its opaque pass from 0.18, over a translucent one ramped 0.05 to 0.15.
+    if (creep)
+        alpha *= saturate((creepAlpha - 0.05) * 10.0);
+    else if (ctlMask.z != 0u)
         alpha *= M3LayerValue(kM3LayerAlphaMask,
                               gTexel[kM3LayerAlphaMask], n, toEye)
                      .a;
@@ -1213,6 +1330,8 @@ M3Shaded ShadeM3(PSInput input, bool isFront, uint wanted)
         specColor = M3LayerValue(kM3LayerSpecular,
                                  gTexel[kM3LayerSpecular], n, toEye)
                         .rgb;
+    if (creep)
+        specColor *= saturate(creepEdge * 5.0 - 0.5);
 
     // psmaterial.fx:579 MaterialSpecularity — a gloss (SpecularExponent) layer
     // scales the material's exponent by its alpha SQUARED; without one the
@@ -1525,6 +1644,13 @@ M3Shaded ShadeM3(PSInput input, bool isFront, uint wanted)
         color *= tint;
         o.albedo *= tint;
     }
+    // The translucent pass's p_cTransparentTintColor.
+    if (creep && creepAlpha < 0.18)
+    {
+        let thin = float3(1.0, 0.85, 0.75);
+        color *= thin;
+        o.albedo *= thin;
+    }
     color *= draw.modelTint.rgb;
     o.albedo *= draw.modelTint.rgb;
     if ((flags & 64u) != 0u)
@@ -1536,6 +1662,8 @@ M3Shaded ShadeM3(PSInput input, bool isFront, uint wanted)
         color = saturate(color);
         alpha = saturate(alpha);
     }
+    if (pass.fogColor.w > 0.5)
+        color = M3ApplyFog(color, alpha, input.worldPos.xyz, flags);
 
     o.color = color;
     o.alpha = alpha;
@@ -1960,9 +2088,10 @@ PSInput vsM3World(M3WorldVSInput input)
     // No SNORM fold (draw.uvTransform.x/.y): these are real coordinates. The
     // layer's own animated transform still applies, in M3LayerUV.
     // .xy and .zw are the producer's pair (a particle's flipbook cell and plain
-    // UV; a ribbon's (ringU, V) and (V, ringU)); each layer picks one.
+    // UV; a ribbon's (ringU, V) and (V, ringU)); each layer picks one. A Heroes
+    // ribbon's .z and .w are two more Vs over the same ringU.
     o.uv01 = input.uv;
-    o.uv23 = input.uv;
+    o.uv23 = input.uv.xzxw;
     // Particle.fx hands GenUV the world corner as the local position, in game
     // units, so planar local tiles it at 0.09375.
     o.localPos = worldPos.xyz * draw.worldParams.x;

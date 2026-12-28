@@ -8,6 +8,8 @@
 #include "print_colour.h"
 #include "print_draft.h"
 
+#include "../color_math.h"
+
 #include <algorithm>
 #include <array>
 #include <cctype>
@@ -266,18 +268,10 @@ bool SplitWhereColourVaries(gp::Surface& s, const Sampler& sampler, f32 detail) 
     return true;
 }
 
-f32 Linear(f32 c) {
-    return c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f);
-}
-
-/// sRGB to CIELAB (D65): where distances are what an eye sees.
+/// CIELAB of an sRGB colour.
 Vector3f ToLab(const Vector3f& srgb) {
-    const f32 r = Linear(srgb.x), g = Linear(srgb.y), b = Linear(srgb.z);
-    const f32 x = (0.4124f * r + 0.3576f * g + 0.1805f * b) / 0.95047f;
-    const f32 y = 0.2126f * r + 0.7152f * g + 0.0722f * b;
-    const f32 z = (0.0193f * r + 0.1192f * g + 0.9505f * b) / 1.08883f;
-    const auto f = [](f32 t) { return t > 0.008856f ? std::cbrt(t) : 7.787f * t + 16.0f / 116.0f; };
-    return {116.0f * f(y) - 16.0f, 500.0f * (f(x) - f(y)), 200.0f * (f(y) - f(z))};
+    return color::LinearToLab(
+        {color::SrgbToLinear(srgb.x), color::SrgbToLinear(srgb.y), color::SrgbToLinear(srgb.z)});
 }
 
 f32 Distance2(const Vector3f& a, const Vector3f& b) {

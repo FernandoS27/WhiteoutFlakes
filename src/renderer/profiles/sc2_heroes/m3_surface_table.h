@@ -52,6 +52,7 @@ inline constexpr u32 kM3LayerNormal = 5;
 inline constexpr u32 kM3LayerAlphaMask = 6;
 inline constexpr u32 kM3LayerAlphaMask2 = 8;
 inline constexpr u32 kM3LayerEnvironment = 9;
+inline constexpr u32 kM3LayerNormalBlendNormal = 15;
 inline constexpr u32 kM3LayerHeight = 17;
 /// A channel select past ColorChannelSelect's 0-5, the renderer's own: the
 /// texel's luminance on all four, which is how terrainblend.fx reads an STBM's
@@ -64,8 +65,8 @@ inline constexpr u8 kM3ChannelsLuminance = 6;
 enum class M3UvSource : u8 {
     Uv01Xy = 0,       ///< uv01.xy
     Uv01Zw = 1,       ///< uv01.zw
-    Uv23Xy = 2,       ///< uv23.xy (a geoset's UV set 2)
-    Uv23Zw = 3,       ///< uv23.zw (UV set 3)
+    Uv23Xy = 2,       ///< uv23.xy (a geoset's UV set 2; a world vertex's uv.xz)
+    Uv23Zw = 3,       ///< uv23.zw (UV set 3; a world vertex's uv.xw)
     RandomOffset = 4, ///< uv01.zw plus the particle's random offset (LAYR 0x2000)
     Screen = 5,       ///< the screen position, per vertex (vsuvmapping.fx GenUV)
     PlanarLocalX = 6, ///< PlanarLocalX/Y/Z: 6-8, from the bind-pose local position (a
@@ -82,7 +83,7 @@ enum class M3UvSource : u8 {
 
 /// The draws a surface row serves: a row's layers take their UV sources from
 /// what that producer's vertex carries.
-enum class M3Producer : u8 { Geoset, Particle, Ribbon };
+enum class M3Producer : u8 { Geoset, Particle, Ribbon, HeroesRibbon };
 
 /// @brief The UV source of a layer with @p mapping, drawn by @p producer.
 ///        Geosets: the four UV sets, planar local and world, screen,
@@ -90,7 +91,9 @@ enum class M3Producer : u8 { Geoset, Particle, Ribbon };
 ///        cell or the plain corner UV, the random offset, screen, and planar
 ///        mappings off the particle's world position (`particle.fx:170`), each
 ///        at its own rate.
-///        Ribbons: UV 0/1 the strip's (ringU, V), UV 2/3 its (V, ringU) swizzle.
+///        Ribbons: UV 0/1 the strip's (ringU, V), UV 2/3 its (V, ringU) swizzle;
+///        in Heroes UV 2 runs by the trail's length and UV 3 by the distance
+///        the emitter went (`ribbon::RibbonDesc::Sc2::heroesUv`).
 M3UvSource M3UvSourceFor(::whiteout::m3::UVMappingMode mapping, bool randomOffset,
                          M3Producer producer);
 
@@ -304,10 +307,16 @@ struct M3Surface {
     /// HeightMapScale (MAT_ parallaxHeight): how far the parallax march
     /// reaches into a textured height layer. 0 is off, as for every emitter row.
     f32 parallaxHeight = 0.0f;
-    /// A `TER_`, drawn over the stand-in ground (io::kM3TerrainStandInDiffuse).
-    /// Its diffuse is the dirt's mean colour while that texture is unresolved,
-    /// which it stays where no StarCraft II install serves it.
-    bool terrainStandIn = false;
+    /// A `TER_` or a `CREP`, drawn with the map's own textures
+    /// (io::Sc2MapTexture). Its diffuse is a mean colour while that texture is
+    /// unresolved, which it stays where no install serves it.
+    bool mapGround = false;
+    /// The `CREP`: the edge map on the Normal slot, the height on Height and its
+    /// noise on NormalBlendNormal, registers 0 and 1, the base, the specular and
+    /// the edge on 2 to 4.
+    bool creep = false;
+    /// Nothing but creep in the model, which draws whatever Sc2Creep says.
+    bool creepAlone = false;
     M3Layer layers[kM3LayerCount];
 };
 
@@ -424,10 +433,16 @@ private:
 ///        it draws. The two are separate because a composite material emits one
 ///        geoset per section over the same region. Returns an empty table
 ///        rather than null when the model has no divisions, so callers never
-///        branch on a null table.
+///        branch on a null table. @p heroesRibbons maps the ribbons' layers as
+///        Heroes does.
 std::unique_ptr<M3SurfaceTable> BuildM3SurfaceTable(const ::whiteout::m3::Model& model,
                                                     std::span<const std::size_t> emittedRegions,
-                                                    std::span<const u32> emittedMaterials);
+                                                    std::span<const u32> emittedMaterials,
+                                                    bool heroesRibbons = false);
+
+/// @brief Whether a ribbon of @p model asks for one of the coordinates only
+///        Heroes gives, which tells a model opened without its game apart.
+bool M3AsksHeroesRibbons(const ::whiteout::m3::Model& model);
 
 /// @brief The blend mode a draw uses, the material's promoted when it fades
 ///        (`0x1028BB670`): Opaque becomes AlphaBlend and Add becomes AlphaAdd

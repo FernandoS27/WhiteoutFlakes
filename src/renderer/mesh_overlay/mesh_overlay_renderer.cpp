@@ -3,6 +3,7 @@
 #include "renderer/assets/sampler_asset_manager.h"
 #include "renderer/bls/bls_frame.h" // PackBoneVertex
 #include "renderer/core/render_detail.h"
+#include "renderer/core/render_profile.h"
 #include "renderer/model/render_model.h"
 #include "renderer/render_pipeline.h"
 #include "renderer/render_service.h"
@@ -535,7 +536,7 @@ void MeshOverlayRenderer::Emit(gfx::IGFXCommandList* cmd, const OverlayDraw& dra
     // values it maps back onto their colours' hue; nothing else moves. Edges
     // and dots laid over the view are drawn into that scene as marks are.
     const bool linearColours = (marksOnly || draw.ghost || style.edgesOver || style.verticesOver) &&
-                               frame_.tonemap && draw.target.rtv == RenderPipeline::kHdrSceneFormat;
+                               frame_.tonemap && core::IsHdrSceneFormat(draw.target.rtv);
     const core::MeshOverlayColors colors =
         linearColours ? core::MeshOverlayColorsFor(colourView, view->teamColor, background_, curve_,
                                                    selected_, hovered_)

@@ -1276,6 +1276,8 @@ void ViewportMenu::BuildLighting() {
         ImGui::Separator();
         changed |= ui::SettingCheckbox(settings, settings::kSc2Shadows);
         changed |= ui::SettingCheckbox(settings, settings::kSc2Ground);
+        changed |= ui::SettingCheckbox(settings, settings::kSc2Creep);
+        changed |= ui::SettingCheckbox(settings, settings::kSc2Fog);
         changed |= ui::SettingCheckbox(settings, settings::kSc2Bloom);
         break;
     case ProductId::D3:

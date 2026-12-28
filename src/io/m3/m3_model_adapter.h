@@ -64,6 +64,7 @@
 // ============================================================================
 
 #include "io/m3/m3_animation.h"
+#include "io/sc2/sc2_terrain_data.h"
 #include "renderer/particle/base/emit_mesh.h"
 #include "whiteout/flakes/content_ref.h"
 #include "whiteout/flakes/model_source.h"
@@ -144,6 +145,9 @@ enum class M3LayerSlot : ::whiteout::u32 {
 struct M3TextureRef {
     std::string path; ///< NUL-trimmed, as authored (forward slashes).
     ::whiteout::u32 wrapFlags = 0; ///< Bit0 = repeat-U, bit1 = repeat-V.
+    /// @ref Sc2MapTextureId when the map the model stands on answers it, `path`
+    /// being what stands in; 0 otherwise.
+    ::whiteout::i32 mapTexture = 0;
     /// Wanted as a cubemap. Part of the dedupe key, not a property of the
     /// path: one `.dds` can be an environment map on one material and a flat
     /// layer on another, and those are two different GPU textures.
@@ -223,14 +227,12 @@ bool M3MaterialDraws(const ::whiteout::m3::Model& model, ::whiteout::u32 matmInd
 ///        first-seen order.
 std::vector<M3TextureRef> CollectM3Textures(const ::whiteout::m3::Model& model);
 
-/// The ground a `TER_` draws over in the viewer, which has no map to take the
-/// terrain's colours from: Agria's dirt (TerrainTexData `AgriaDirt`, the first
-/// tileset's first texture) and its DXT5nm normal map.
-inline constexpr const char* kM3TerrainStandInDiffuse = "Assets\\Textures\\Agria_Dirt.dds";
-inline constexpr const char* kM3TerrainStandInNormal = "Assets\\Textures\\Agria_DirtNormal.dds";
+/// @brief The key of @p texture in the surface table's index of
+///        CollectM3RenderTextures, which no file's can be.
+std::string M3MapTextureKey(Sc2MapTexture texture);
 
-/// @brief CollectM3Textures, then the terrain stand-in's two maps when a `TER_`
-///        draws: the order GetTextures hands the renderer and the surface
+/// @brief CollectM3Textures, then the map's own textures a `TER_` or a `CREP`
+///        draws with: the order GetTextures hands the renderer and the surface
 ///        table's ids index. A save copies only the model's own.
 std::vector<M3TextureRef> CollectM3RenderTextures(const ::whiteout::m3::Model& model);
 
@@ -332,6 +334,11 @@ public:
                                                 std::span<const ::whiteout::u8> bytes);
 
     explicit M3ModelAdapter(::whiteout::m3::Model model);
+
+    /// @brief Whether the path it was loaded from is a Heroes of the Storm mod's.
+    bool FromHeroes() const {
+        return fromHeroes_;
+    }
 
     // ---- IModelDataSource ----
     std::vector<renderer::model::MeshData> GetMeshes() override;
@@ -865,6 +872,8 @@ private:
     /// layout before any actor exists. Shared with every stage this adapter
     /// makes — the records are immutable, only the solver state is per actor.
     std::shared_ptr<const renderer::profiles::sc2_heroes::Sc2ClothBuild> cloth_;
+
+    bool fromHeroes_ = false;
 
     /// @brief Geoset -> the cloth piece whose particles skin it, `-1` for the
     ///        overwhelming majority that no cloth touches. Parallel to

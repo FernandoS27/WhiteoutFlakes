@@ -545,8 +545,8 @@ void FrameTicker::GatherSceneEvents(SceneManager& scene) {
 #if WDX_ENABLE_M3
     std::shared_ptr<const profiles::sc2_heroes::Sc2LightRig> light;
     scene.SetSc2PortraitLight(portrait ? portrait->sc2PortraitLight : std::string{});
-    // A light by id under the events' own: the host's pick of a portrait light,
-    // or with none picked the portrait's.
+    // A light by id under the events' own: the host's pick of a portrait light
+    // or of one that follows the time of day, or with none picked the portrait's.
     auto& rigs = rs_.Loader().Sc2LightRigs();
     std::string named;
     if (rs_.Settings().GetLightingMode() != LightingMode::Glue) {
@@ -554,14 +554,19 @@ void FrameTicker::GatherSceneEvents(SceneManager& scene) {
         const auto& tilesets = rigs.Tilesets(rigs.Heroes());
         if (pick.empty())
             named = scene.Sc2PortraitLight();
-        else if (std::find(tilesets.begin(), tilesets.end(), pick) == tilesets.end() && !tilesets.empty())
+        else if (rigs.Daily(pick) || (std::find(tilesets.begin(), tilesets.end(), pick) == tilesets.end() && !tilesets.empty()))
             named = pick;
     }
+    if (const auto* terrain = rigs.Terrain(rs_.Settings().GetLightingMode() == LightingMode::Glue
+                                               ? std::string_view{}
+                                               : std::string_view(rs_.Settings().Sc2TilesetLight(rigs.Heroes()))))
+        rs_.Replaceables().SetMapTextures(terrain->textures);
     if (lit || !named.empty()) {
         const profiles::sc2_heroes::Sc2EventData* data = rs_.Loader().Sc2Catalog().Events();
-        const auto* own = rigs.EventRig(named, data);
-        if (const auto* to = lit ? rigs.EventRig(lit->sc2LightTo, data) : nullptr) {
-            const auto* from = rigs.EventRig(lit->sc2LightFrom, data);
+        const u32 minutes = rs_.Settings().Sc2TimeOfDayMinutes();
+        const auto* own = rigs.EventRig(named, data, minutes);
+        if (const auto* to = lit ? rigs.EventRig(lit->sc2LightTo, data, minutes) : nullptr) {
+            const auto* from = rigs.EventRig(lit->sc2LightFrom, data, minutes);
             light = std::make_shared<const profiles::sc2_heroes::Sc2LightRig>(profiles::sc2_heroes::BlendSc2LightRigs(
                 from ? *from : own ? *own : rigs.Rig(rs_.Settings()), *to, lit->sc2LightBlend));
         } else if (own) {

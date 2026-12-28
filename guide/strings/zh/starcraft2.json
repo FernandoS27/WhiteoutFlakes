@@ -12,7 +12,8 @@
   "open.m3": "模型：单位、建筑、道具、投射物或肖像。",
   "open.p2": "游戏的每个模组和战役都有各自的文件。{{UI:menu.tools.storage_explorer}}把它们全部显示在一棵树里，并用标记说明文件来自哪里。",
 
-  "look.light": "选择{{UI:lighting.ingame}}时，模型的光照与游戏某个地形纹理集上的相同。{{UI:menu.settings}}中的{{UI:settings.general.sc2_light}}用来选择地形纹理集。",
+  "look.light": "选择{{UI:lighting.ingame}}时，模型的光照与游戏某个地形纹理集上的相同。{{UI:menu.settings}}中的{{UI:settings.general.sc2_light}}用来选择地形纹理集。肖像则使用其游戏数据指定的光照。",
+  "look.picture": "游戏画面的每个部分都有一个复选框。阴影和泛光默认开启。以下各项在您开启之前都是关闭的：光照所属地图的雾、可覆盖菌毯的模型上的菌毯、显示阴影的地面，以及抗锯齿。",
 
   "export.p1": "{{UI:menu.file}} ▸ {{UI:menu.file.export}}把 StarCraft II 模型写成 glTF、FBX、OBJ 或 WEM（<code>.wem</code>），或写成 Warcraft III 模型。",
   "export.save": "{{UI:menu.file.save_as}}重新写出 StarCraft II 文件，即 <code>.m3</code>。{{UI:dialog.m3save.merge_anims}}会把附加的动画放进去。",

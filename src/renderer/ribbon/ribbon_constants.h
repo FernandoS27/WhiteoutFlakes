@@ -60,6 +60,12 @@ inline constexpr f32 kEmitReactivated = 3.0f;
 /// `CRibbon+0x444` bit 1 — the "emitting" render flag UpdateEmit latches.
 inline constexpr u32 kEmittingFlag = 0x2u;
 
+/// Two `RIB_` flags only Heroes reads. By length: UV 2 runs evenly along the
+/// trail, not segment by segment (0x10266DC30). By distance: UV 3 runs by how
+/// far the emitter has gone, in game units (0x102674A60).
+inline constexpr u32 kUvByLengthFlag = 0x10000u;
+inline constexpr u32 kUvByDistanceFlag = 0x20000u;
+
 /// CatchUpEmission's fixed pre-roll step and its cap, and the tick count a
 /// length-mode ribbon falls back to when its launch speed is degenerate.
 inline constexpr u32 kCatchUpTickMs = 33u;

@@ -627,6 +627,9 @@ set(SHADER_ENTRIES
     "sc2_ssao.slang|vsSc2Ssao|vertex|kSc2SsaoVS"
     "sc2_ssao.slang|psSc2Ssao|fragment|kSc2SsaoPS"
     "sc2_ssao.slang|psSc2SsaoBlur|fragment|kSc2SsaoBlurPS"
+    # Its anti-aliasing, over the graded picture.
+    "sc2_fxaa.slang|vsSc2Fxaa|vertex|kSc2FxaaVS"
+    "sc2_fxaa.slang|psSc2Fxaa|fragment|kSc2FxaaPS"
     # Its depth of field (psdof.fx), a model camera's.
     "sc2_dof.slang|vsSc2Dof|vertex|kSc2DofVS"
     "sc2_dof.slang|psSc2DofScene|fragment|kSc2DofScenePS"
@@ -1832,6 +1835,7 @@ add_library(WhiteoutFlakesLib STATIC
     src/renderer/coordinate_system.cpp
     src/renderer/assets/sampler_asset_manager.cpp
     src/renderer/assets/texture_asset_manager.cpp
+    src/io/sc2/sc2_terrain_data.cpp
     src/renderer/assets/replaceable_texture_manager.cpp
     src/renderer/assets/asset_fetch.cpp
     src/renderer/assets/asset_manager.cpp
@@ -2064,6 +2068,7 @@ if(WDX_ENABLE_M3)
         src/renderer/profiles/sc2_heroes/sc2_ground.cpp
         src/renderer/sc2/m3_deferred_light_service.cpp
         src/renderer/sc2/sc2_dof_service.cpp
+        src/renderer/sc2/sc2_fxaa_service.cpp
         src/renderer/sc2/sc2_ssao_service.cpp
     )
     target_compile_definitions(WhiteoutFlakesLib PUBLIC WDX_ENABLE_M3=1)
@@ -2888,6 +2893,9 @@ if(WDX_ENABLE_M3)
     # "Export to M3A": plays the model's clips through that adapter to solve
     # them for another skeleton.
     target_sources(WhiteoutFlakesConvert PRIVATE tools/editor/export/m3a_export.cpp)
+    # A StarCraft II surface solved for Reforged: reads the light that adapter
+    # draws it in.
+    target_sources(WhiteoutFlakesConvert PRIVATE tools/editor/export/sc2_reforged_look.cpp)
 endif()
 # The `wow` CFX library the WoW particle crossing's effects import
 # (M2_CORN_EMITTER_DESIGN.md §2): real files, so they open in Mill and build

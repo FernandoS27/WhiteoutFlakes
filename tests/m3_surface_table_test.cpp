@@ -514,9 +514,8 @@ TEST_CASE("m3_surface_table: a composite stacks as the game enlists it") {
     model.compositeMaterials = {comp};
     model.divisions = {Division(5)};
 
-    // The adapter emits the sections that draw: the creep one does not.
     CHECK(wio::M3MaterialDraws(model, 2));
-    CHECK_FALSE(wio::M3MaterialDraws(model, 3));
+    CHECK(wio::M3MaterialDraws(model, 3));
     constexpr std::size_t kRegions[] = {0, 0, 0, 0};
     constexpr u32 kMaterials[] = {0, 1, 2, 4};
     const auto table = BuildM3SurfaceTable(model, kRegions, kMaterials);
@@ -2100,6 +2099,13 @@ TEST_CASE("m3_surface_table: each layer's UV source follows its mapping and its 
     CHECK(rib(U::ExplicitUV2) == S::Uv01Zw);
     CHECK(rib(U::ExplicitUV3) == S::Uv01Zw);
     CHECK(rib(U::PlanarLocalX) == S::PlanarLocalX);
+
+    // Heroes' UV 2 and UV 3 are coordinates of their own.
+    const auto storm = [](U m) { return M3UvSourceFor(m, false, M3Producer::HeroesRibbon); };
+    CHECK(storm(U::ExplicitUV0) == S::Uv01Xy);
+    CHECK(storm(U::ExplicitUV2) == S::Uv23Xy);
+    CHECK(storm(U::ExplicitUV3) == S::Uv23Zw);
+    CHECK(storm(U::PlanarLocalX) == S::PlanarLocalX);
 }
 
 TEST_CASE("m3_surface_table: a particle row maps its layers by the particle's vertex") {
@@ -2497,7 +2503,7 @@ TEST_CASE("m3_surface_table: a DIS_ reads its maps by their own mapping, transfo
     CHECK(mask(1).uvTransformId == wio::M3UvTransformId(3, wio::M3LayerSlot::AlphaMask));
 }
 
-TEST_CASE("m3_surface_table: a TER_ draws the stand-in dirt over world XY under its mask") {
+TEST_CASE("m3_surface_table: a TER_ draws the map's ground over world XY under its mask") {
     m3::Model model;
     m3::TerrainMaterial ter;
     ter.terrainMap = TexLayer("patch_mask.dds");
@@ -2507,15 +2513,16 @@ TEST_CASE("m3_surface_table: a TER_ draws the stand-in dirt over world XY under 
 
     CHECK(wio::M3MaterialDraws(model, 0));
     // The model's own textures are the mask alone, which a save copies; the
-    // renderer's list adds the dirt and its normal map.
+    // renderer's list adds the ground and its normal map, the map's to name.
     const auto own = wio::CollectM3Textures(model);
     REQUIRE(own.size() == 1);
     CHECK(own[0].linear);
     const auto texs = wio::CollectM3RenderTextures(model);
     REQUIRE(texs.size() == 3);
-    CHECK(texs[1].path == wio::kM3TerrainStandInDiffuse);
+    CHECK(texs[1].path == "Assets\\Textures\\Agria_Dirt.dds");
+    CHECK(texs[1].mapTexture == wio::Sc2MapTextureId(wio::Sc2MapTexture::GroundDiffuse));
     CHECK_FALSE(texs[1].linear);
-    CHECK(texs[2].path == wio::kM3TerrainStandInNormal);
+    CHECK(texs[2].mapTexture == wio::Sc2MapTextureId(wio::Sc2MapTexture::GroundNormal));
     CHECK(texs[2].linear);
 
     constexpr std::size_t kRegions[] = {0};
@@ -2526,7 +2533,7 @@ TEST_CASE("m3_surface_table: a TER_ draws the stand-in dirt over world XY under 
     REQUIRE(s != nullptr);
     CHECK(s->valid);
     CHECK(s->kind == M3SurfaceKind::Standard);
-    CHECK(s->terrainStandIn);
+    CHECK(s->mapGround);
     CHECK(s->opaqueBucket);
     CHECK(s->blendMode == m3::BlendMode::AlphaBlend);
     const auto& diffuse = s->layers[static_cast<u32>(wio::M3LayerSlot::Diffuse)];
@@ -2546,6 +2553,49 @@ TEST_CASE("m3_surface_table: a TER_ draws the stand-in dirt over world XY under 
     const auto bare = BuildM3SurfaceTable(model, kRegions, kMaterials);
     CHECK(bare->Surface(0)->blendMode == m3::BlendMode::Opaque);
     CHECK(bare->Surface(0)->layers[static_cast<u32>(wio::M3LayerSlot::AlphaMask)].mode == 0);
+}
+
+TEST_CASE("m3_surface_table: a CREP draws the map's creep, thinned by its mask") {
+    m3::Model model;
+    m3::CreepMaterial creep;
+    creep.maskMap = TexLayer("creep_mask.dds");
+    model.creepMaterials = {creep};
+    model.materialMaps = {Matm(m3::MaterialType::Creep, 0)};
+    model.divisions = {Division(1)};
+
+    CHECK(wio::M3MaterialDraws(model, 0));
+    const auto texs = wio::CollectM3RenderTextures(model);
+    REQUIRE(texs.size() == 6);
+    CHECK(texs[0].mapTexture == 0);
+
+    constexpr std::size_t kRegions[] = {0};
+    constexpr u32 kMaterials[] = {0};
+    const auto table = BuildM3SurfaceTable(model, kRegions, kMaterials);
+    const M3Surface* s = table->Surface(0);
+    REQUIRE(s != nullptr);
+    CHECK(s->valid);
+    CHECK(s->creep);
+    CHECK(s->creepAlone);
+    CHECK_FALSE(s->opaqueBucket);
+    CHECK(s->blendMode == m3::BlendMode::AlphaBlend);
+    CHECK(M3ClassifySurface(*s, 1.0f).solidCore);
+    const auto layer = [&](wio::M3LayerSlot slot) { return s->layers[static_cast<u32>(slot)]; };
+    const auto map = [&](wio::M3LayerSlot slot, wio::Sc2MapTexture texture) {
+        const i32 id = layer(slot).textureId;
+        return id >= 0 && texs[static_cast<std::size_t>(id)].mapTexture == wio::Sc2MapTextureId(texture);
+    };
+    CHECK(map(wio::M3LayerSlot::Diffuse, wio::Sc2MapTexture::CreepBase));
+    CHECK(map(wio::M3LayerSlot::Specular, wio::Sc2MapTexture::CreepSpecular));
+    CHECK(map(wio::M3LayerSlot::Normal, wio::Sc2MapTexture::CreepEdge));
+    CHECK(map(wio::M3LayerSlot::Height, wio::Sc2MapTexture::CreepHeight));
+    CHECK(map(wio::M3LayerSlot::NormalBlendNormal, wio::Sc2MapTexture::CreepNoise));
+    CHECK(layer(wio::M3LayerSlot::AlphaMask).textureId == 0);
+    // The five the shader reads without a register switch.
+    CHECK(layer(wio::M3LayerSlot::Height).reg == 0);
+    CHECK(layer(wio::M3LayerSlot::NormalBlendNormal).reg == 1);
+    CHECK(layer(wio::M3LayerSlot::Diffuse).reg == 2);
+    CHECK(layer(wio::M3LayerSlot::Specular).reg == 3);
+    CHECK(layer(wio::M3LayerSlot::Normal).reg == 4);
 }
 
 TEST_CASE("m3_surface_table: a REF_ mirror sees the scene through the actor's plane") {

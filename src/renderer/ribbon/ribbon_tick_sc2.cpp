@@ -130,6 +130,7 @@ RibbonElement RibbonEmitter::MakeSegmentSc2(f32 birthU) const {
     e.size3 = h.size3;
     e.rotation3 = h.rotation3;
     e.invMass = h.invMass;
+    e.travelled = sc2_->travelled;
     e.birthU = h.birthU;
     e.deathU = h.deathU;
     // Colour stops, with the alpha overlay wave added and clamped (the head
@@ -173,6 +174,8 @@ void RibbonEmitter::UpdateSc2At(i32 dtMs, i32 nowMs, i32 frameIndex) {
     // Inherit-parent-velocity smoothing: push this tick's emitter motion into
     // the 8-tap ring (no-op unless inheriting).
     UpdateSmoothedVelocitySc2(dt);
+    if ((static_cast<u32>(desc_.sc2.flags) & kUvByDistanceFlag) != 0 && posSet_ && state_.unitScale > 0.0f)
+        sc2_->travelled += (currPos_ - prevPos_).length() / state_.unitScale;
 
     // R5: a spawn or a ResetTrail is our structure-changed pass, the one place
     // SimulateInit arms the pre-roll — whatever `active` says, since each

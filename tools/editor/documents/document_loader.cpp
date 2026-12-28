@@ -60,6 +60,20 @@ void NamePath(DocumentState& state, renderer::SceneManager& scene, const fs::pat
     state.modelPath = path;
 }
 
+/// The game of a `.m3` @p provider reads out of a storage. Heroes and StarCraft
+/// II write one format at overlapping versions, so it is the game of the
+/// install it came out of (P8). `Count` for one no install holds.
+::whiteout::models::wem::ProfileId GameOfStoredM3(const io::IContentProvider* provider, const std::string& path) {
+    using ::whiteout::models::wem::ProfileId;
+    const auto* files = dynamic_cast<const io::FileContentProvider*>(provider);
+    if (!files || files->Game() != ProductId::Sc2 || io::GetLowerExtension(path) != ".m3")
+        return ProfileId::Count;
+    const std::string root = files->RootOf(path);
+    if (root.empty())
+        return ProfileId::Count;
+    return files->IsHeroesRoot(root) ? ProfileId::Heroes : ProfileId::Sc2;
+}
+
 } // namespace
 
 namespace model = renderer::model;
@@ -391,16 +405,10 @@ bool DocumentLoader::OpenStorageDocumentNow(const std::string& archivePath, bool
 
         service_.Loader().RequestClearAll();
         NamePath(doc.state, service_.Scene(), apath);
-        // Heroes and StarCraft II write one format at overlapping versions, so
-        // a `.m3` is the game of the install it came out of (P8).
-        if (!effect && io::GetLowerExtension(archivePath) == ".m3") {
-            const auto* fp = dynamic_cast<const io::FileContentProvider*>(provider.get());
-            if (!heroes && fp && fp->Game() == ProductId::Sc2)
-                if (const std::string root = fp->RootOf(archivePath); !root.empty())
-                    heroes = fp->IsHeroesRoot(root);
-            if (heroes)
-                doc.state.sourceGame = *heroes ? wem::ProfileId::Heroes : wem::ProfileId::Sc2;
-        }
+        if (!effect && io::GetLowerExtension(archivePath) == ".m3")
+            doc.state.sourceGame = !heroes   ? GameOfStoredM3(provider.get(), archivePath)
+                                   : *heroes ? wem::ProfileId::Heroes
+                                             : wem::ProfileId::Sc2;
         if (effect && IsD2rEffect(archivePath))
             EnterD2rProduct(service_);
 #if WDX_ENABLE_D4
@@ -573,6 +581,9 @@ bool DocumentLoader::LoadModelInto(Document& doc, const fs::path& path, bool ope
                          static_cast<int>(format->buildOption.size()), format->buildOption.data());
         return false;
     }
+    // A game's own path, from the CLI or File > Open; a loose file goes by its version.
+    if (opening && !fs::exists(path))
+        doc.state.sourceGame = GameOfStoredM3(&session_.Provider(), io::PathToUtf8(path));
     playback_.OnModelLoaded(doc.state, hero, path);
     return true;
 }

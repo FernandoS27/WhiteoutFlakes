@@ -35,6 +35,13 @@
 //     for out of the albedo and the albedo has to be raised by the same amount
 //     or the model comes back darker than it went in. The team mask lightens it
 //     in the same pass.
+//   * **or all of it is solved.** Those formulas each hold one quantity and the
+//     picture still comes out more colourful, and duller where it was glossy:
+//     the two games tone, grade and mix their light differently. An opaque
+//     surface for Reforged itself (`Sc2PbrBakeOptions::matchLook`) has its base
+//     colour, roughness, metalness and team mask found by drawing it as both
+//     games do (`sc2_reforged_look.h`), wears a black rim against the sheen
+//     Reforged gives every edge, and keeps its team-coloured glow.
 //   * **the base colour's alpha is REPLACED**, because in StarCraft II it is
 //     not opacity: it is the team-colour mask, and it has just been written
 //     into the ORM's alpha where Reforged reads one. What goes in its place is
@@ -86,6 +93,21 @@ struct Sc2PbrBakeResult {
     Sc2GlowShares glows;
 };
 
+/// What the maps are baked for.
+struct Sc2PbrBakeOptions {
+    /// The linear colour a team mask lerps the albedo toward. White for
+    /// Reforged, whose runtime multiplies its own swatch in; a target with no
+    /// team slot (glTF) passes the colour it wants.
+    Vector3f teamColor{1.0f, 1.0f, 1.0f};
+    /// Whether `CrossSc2LayerFades` runs after: a multiplier a clip drives is
+    /// then baked at the level its fade is written against, not at its rest,
+    /// which may be next to nothing.
+    bool fadesCross = false;
+    /// Solve the opaque surfaces for how StarCraft II's picture of them looks
+    /// under Reforged's own shader. For no other renderer.
+    bool matchLook = false;
+};
+
 /// @brief Give @p document a Warcraft III Reforged material set with its PBR
 ///        slots filled from StarCraft II's specular/gloss ones.
 ///
@@ -97,17 +119,10 @@ struct Sc2PbrBakeResult {
 ///
 /// @param provider  where a texture reference resolves. Null does nothing.
 /// @param normal    the two conventions the normal-map packing does not settle.
-/// @param teamColor the linear colour a team mask lerps the albedo toward. White
-///                  for Reforged, whose runtime multiplies its own swatch in; a
-///                  target with no team slot (glTF) passes the colour it wants.
-/// @param fadesCross  whether `CrossSc2LayerFades` runs after: a multiplier a
-///                  clip drives is then baked at the level its fade is written
-///                  against, not at its rest, which may be next to nothing.
 Sc2PbrBakeResult BakeSc2AsReforgedPbr(::whiteout::models::wem::Document& document,
                                       io::IContentProvider* provider,
                                       const ::whiteout::textures::pbr::NormalRestatement& normal,
                                       ::whiteout::models::wem::Diagnostics& out,
-                                      const Vector3f& teamColor = Vector3f{1.0f, 1.0f, 1.0f},
-                                      bool fadesCross = false);
+                                      const Sc2PbrBakeOptions& options = {});
 
 } // namespace whiteout::flakes

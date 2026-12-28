@@ -679,8 +679,7 @@ MdxExportReport ExportModelAsMdx(const MdxExportRequest& request) {
     if (wem::IsWc3Hd(options.profile) && fromStarCraft) {
         if (options.textures) {
             pbr = BakeSc2AsReforgedPbr(document, subject.provider, kNormalRestatement,
-                                       report.diagnostics, Vector3f{1.0f, 1.0f, 1.0f},
-                                       /*fadesCross=*/true);
+                                       report.diagnostics, {.fadesCross = true, .matchLook = true});
             BakeD3AsReforgedPbr(document, subject.provider, pbr.baked, report.diagnostics);
         } else if (document.carries(wem::ProfileId::Sc2) ||
                    document.carries(wem::ProfileId::Heroes)) {
@@ -864,6 +863,7 @@ MdxExportReport ExportModelAsMdx(const MdxExportRequest& request) {
         MdxExportRequest childRequest;
         childRequest.subject.source = &source;
         childRequest.subject.provider = subject.provider;
+        childRequest.subject.m3Profile = subject.m3Profile;
         childRequest.subject.outPath = subject.outPath.parent_path() / io::FsPathFromUtf8(file);
         childRequest.subject.modelName = io::PathToUtf8(io::FsPathFromUtf8(file).stem());
         childRequest.subject.onHost = subject.onHost;

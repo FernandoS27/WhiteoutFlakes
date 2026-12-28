@@ -12,7 +12,8 @@
   "open.m3": "A model: a hero, a mount, a minion, a building or a prop.",
   "open.p2": "The heroes are in <code>units/heroes</code>, with a folder for each look. Tyrael's first look is <code>storm_hero_tyrael_base</code>, and his robot one is <code>storm_hero_tyrael_mecha</code>.",
 
-  "look.light": "With {{UI:lighting.ingame}}, the model is lit as on one of the game's tilesets. {{UI:settings.general.heroes_light}}, in {{UI:menu.settings}}, picks the tileset.",
+  "look.light": "With {{UI:lighting.ingame}}, the model is lit as on one of the game's tilesets. {{UI:settings.general.heroes_light}}, in {{UI:menu.settings}}, picks the tileset. A portrait takes the light its own game data names.",
+  "look.picture": "Holds a box for each part of the game's picture. Shadows and bloom are on. Off until you ask for them: the fog of the light's map, creep on the models that take it, a floor that shows the shadow, and anti-aliasing.",
 
   "anim.p2": "Most of a hero's animations are in such files.",
 

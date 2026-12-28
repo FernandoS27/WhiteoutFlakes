@@ -80,6 +80,8 @@ struct SurfaceClass {
     // core ahead of every sorted transparent and then its back and front faces
     // in its own place (HairPart).
     bool hairLayers = false;
+    // StarCraft II's creep: its solid core, depth and all, then the whole of it.
+    bool solidCore = false;
     // StarCraft II's DecalLighting on a blended surface: a list of its own,
     // ahead of the sorted transparents.
     bool drawsFirst = false;

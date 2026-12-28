@@ -24,6 +24,7 @@
 #include "renderer/sc2/sc2_unproject.h"
 #include "renderer/sc2/sc2_world_vertex.h"
 #include "renderer/types.h"
+#include "sc2_heroes_profile.h"
 #include "sc2_light_rig.h"
 #include "sc2_local_lights.h"
 #include "sc2_shadow.h"
@@ -180,7 +181,8 @@ u32 SurfaceFlagBits(const M3Surface& surf, bool twoSided, bool vertexColors) {
     return (dblLambert ? 1u : 0u) | (twoSided ? 2u : 0u) | (surf.dimPerPixel ? 4u : 0u) |
            (surf.envReflect ? 8u : 0u) | (surf.envBlur ? 16u : 0u) | (clampOutput ? 32u : 0u) |
            (modAlpha ? 64u : 0u) | (blendAdd ? 128u : 0u) | (surf.vertexColor ? 256u : 0u) |
-           (surf.vertexAlpha ? 512u : 0u) | (vertexColors ? 1024u : 0u) | (receives ? 4096u : 0u);
+           (surf.vertexAlpha ? 512u : 0u) | (vertexColors ? 1024u : 0u) | (receives ? 4096u : 0u) |
+           (surf.creep ? 262144u : 0u) | (blend == 2u || blend == 3u || blendAdd ? 524288u : 0u);
 }
 
 // params0.w bit 2048: the vertex carries its own tangent and binormal (an
@@ -286,9 +288,9 @@ void WriteLayerConstants(DrawCb& c, const M3Surface& surf,
         // white texel through the DXT5nm decode is a garbage normal — so a
         // normal layer whose texture has not resolved (still loading, or a
         // corpus with no assets beside it) switches off instead. Flips on by
-        // itself the frame the texture lands. The terrain stand-in's dirt
-        // reads as its colour instead of white.
-        if (mode == 1 && (i == kM3LayerNormal || (i == 0 && surf.terrainStandIn))) {
+        // itself the frame the texture lands. The map's ground and creep
+        // read as their colour instead of white.
+        if (mode == 1 && (i == kM3LayerNormal || (i == 0 && surf.mapGround))) {
             const bool resolved = l.textureId >= 0 && textures &&
                                   textures->Get(l.textureId) != gfx::TextureHandle::Invalid;
             if (!resolved)
@@ -944,7 +946,7 @@ void M3StandardShading::BlurMirror(gfx::IGFXCommandList* cmd, Mirror& mirror, us
         mirror.image == gfx::TextureHandle::Invalid || linearDepth == gfx::TextureHandle::Invalid || width == 0 ||
         height == 0 || screenHeight == 0)
         return;
-    constexpr gfx::Format kFormat = RenderPipeline::kHdrSceneFormat;
+    constexpr gfx::Format kFormat = Sc2HeroesProfile::kSceneFormat;
     if (mirrorBlurPso_ == gfx::PipelineHandle::Invalid) {
         gfx::GraphicsPipelineDesc d;
         d.vs = vsMirrorBlur_;
@@ -1354,7 +1356,9 @@ gfx::PipelineHandle M3StandardShading::GetOrBuildPso(const PsoKey& key) {
         desc.blend = {};
         desc.depthStencil.depthWrite = true;
     } else if (key.pass == 2) {
-        desc.ps = psCaster_;
+        // The shader only discards, and one that can costs the early depth
+        // test: a spot inside a model fills its map many times over.
+        desc.ps = key.solid ? gfx::ShaderHandle::Invalid : psCaster_;
     } else if (key.pass == 3) {
         desc.ps = psDisplace_;
         desc.blend = M3BlendDesc(static_cast<u8>(BlendMode::AlphaBlend));
@@ -1559,6 +1563,19 @@ void M3StandardShading::WritePassCb(M3PassCb& c, const Matrix44f& view, const Ma
                               1.0f / static_cast<f32>(Sc2ScreenMaskService::kShadowResolution), 0.0f};
         }
     }
+    // The map's height fog (psfog.fx), in game units.
+    const Sc2LightRigs& rigs = rs_.Loader().Sc2LightRigs();
+    const io::Sc2Terrain* terrain = rs_.Settings().Sc2Fog() && mode != LightingMode::Glue &&
+                                            passSlot_ != core::PassSlot::ShadowMap
+                                        ? rigs.Terrain(rs_.Settings().Sc2TilesetLight(rigs.Heroes()))
+                                        : nullptr;
+    if (terrain && terrain->fog.enabled) {
+        const io::Sc2Fog& fog = terrain->fog;
+        c.fogColor = lin(fog.color.x, fog.color.y, fog.color.z, 1.0f);
+        c.fogColor.w = 1.0f;
+        c.fogShape = {fog.density, fog.falloff, fog.startHeight - io::kSc2StandardHeight,
+                      1.0f / rs_.Pipeline().ActiveProfile().WorldScale()};
+    }
     WriteLocalLights(c);
 }
 
@@ -1611,7 +1628,11 @@ void M3StandardShading::Draw(const render_detail::DrawItem& item, const core::Pa
     const bool caster = ctx.pass == core::PassSlot::ShadowMap;
     // Geometry the game shows nobody still casts. Selected in the editor it is
     // drawn, or there would be nothing to see of what is being edited.
-    if (surf->hidden && !caster &&
+    // Creep casts nothing, and off a creep-covered map there is none.
+    if (surf->creep && caster)
+        return;
+    const bool bare = surf->creep && !surf->creepAlone && !rs_.Settings().Sc2Creep();
+    if ((surf->hidden || bare) && !caster &&
         !(item.view->model &&
           (core::GeosetMarkOf(item.view->model->geosetMarks, geo.geosetId) & core::kMeshElementSelected) != 0))
         return;
@@ -1695,6 +1716,7 @@ void M3StandardShading::Draw(const render_detail::DrawItem& item, const core::Pa
         extra[0] = extra[1] = extra[2] = gfx::Format::Unknown;
         key.extraRtvCount = 0;
         key.pass = 2;
+        key.solid = M3AlphaRef(*surf, modelAlpha) <= 0.0f;
     } else if (displace) {
         key.rtv = DistortionFormat(rs_.GetDistortionService());
         extra[0] = extra[1] = extra[2] = gfx::Format::Unknown;
@@ -1807,6 +1829,10 @@ void M3StandardShading::Draw(const render_detail::DrawItem& item, const core::Pa
             c->displaceParams =
                 DisplaceParams(DisplaceStrength(*surf, item.view->model), modelAlpha, ctx.projection, worldScale);
         }
+        // The creep's noise drifts at 0.02 a second (pscreep's height pass).
+        if (surf->creep)
+            c->displaceParams = {static_cast<f32>(std::max(rs_.Scene().GetAnimationTime(), 0) % 1000000) * 2.0e-5f,
+                                 0.0f, 0.0f, 0.0f};
         if (volume)
             c->displaceParams = {item.view->model ? VolumeDensity(*surf, *item.view->model) : surf->volumeDensity,
                                  surf->volumeExponential ? 1.0f : 0.0f, 0.0f, 0.0f};

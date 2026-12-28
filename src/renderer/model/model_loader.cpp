@@ -2708,11 +2708,7 @@ Actor* ModelLoader::TrySpawnForeign(const ContentRef& ref, const Matrix44f& init
             catalog.Apply(*m3, ref);
             // The rigs it is lit by, from the same install: Heroes' own when
             // the model is a Heroes asset.
-            std::string lower = ref.IsPath() ? ref.path : std::string{};
-            for (char& c : lower)
-                c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-            const bool heroes = lower.find(".storm") != std::string::npos;
-            Sc2LightRigs().SetContentProvider(provider, heroes);
+            Sc2LightRigs().SetContentProvider(provider, m3->FromHeroes());
         }
         source = m3;
     }
@@ -2935,8 +2931,10 @@ void ModelLoader::FinishNativeActor(Actor& actor, const std::shared_ptr<IModelSo
         // not: a model whose every material is a terrain, flare or volume one
         // draws nothing here, as the game draws nothing standard for it, where
         // Unlit would draw its meshes as grey slabs.
+        const bool heroesRibbons =
+            m3->FromHeroes() || profiles::sc2_heroes::M3AsksHeroesRibbons(m3->SourceModel());
         auto table = profiles::sc2_heroes::BuildM3SurfaceTable(
-            m3->SourceModel(), m3->EmittedRegions(), m3->EmittedMaterials());
+            m3->SourceModel(), m3->EmittedRegions(), m3->EmittedMaterials(), heroesRibbons);
         const bool hasSurfaces = !table->Surfaces().empty();
 
         // The `RIB_` emitters register here rather than beside the WC3 loop:
@@ -2951,6 +2949,7 @@ void ModelLoader::FinishNativeActor(Actor& actor, const std::shared_ptr<IModelSo
         KeptEffects* kept = respawn_.handle == actor.handle ? respawn_.kept : nullptr;
         for (i32 i = 0; i < (i32)sc2Ribbons.size(); ++i) {
             ribbon::RibbonDesc desc = ribbon::DescFromSc2Config(sc2Ribbons[i]);
+            desc.sc2.heroesUv = heroesRibbons;
             const auto range = table->RibbonSurfaces(static_cast<usize>(i));
             if (range.count > 0) {
                 desc.sc2.m3Surface = range.first;

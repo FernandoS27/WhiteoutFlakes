@@ -54,6 +54,9 @@ struct RibbonElement {
     Vector4f color3[ColorStop::kCount] = {{1, 1, 1, 1}, {1, 1, 1, 1}, {1, 1, 1, 1}};
     Vector3f rotation3 = {0, 0, 0};
     f32 invMass = 1.0f;
+    /// How far the emitter had gone at its birth, in game units
+    /// (@ref kUvByDistanceFlag).
+    f32 travelled = 0.0f;
     /// Laid by the tick rather than by the rate (Warcraft III): for a host that
     /// shows what each lays. The build never reads it.
     bool byTick = false;
@@ -143,6 +146,9 @@ struct Sc2Node {
     /// The element's birth on the emitter's own clock, which fixes its wave
     /// phase (EDIT_MODE_SC2_EFFECTS_PLAN.md X0).
     f32 birthU = 0.0f;
+    /// Its element's birth place and travelled distance, for Heroes' UV 2 and 3.
+    Vector3f birthPos{0, 0, 0};
+    f32 travelled = 0.0f;
     /// The noise wobble already in `pos` (RIBBON_RE §4.3): the line before
     /// noise is `pos − noise`.
     Vector3f noise{0, 0, 0};

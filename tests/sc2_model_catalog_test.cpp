@@ -441,6 +441,7 @@ TEST_CASE("A portrait is lit by the light its entry names", "[sc2catalog][light]
   <CLight id="Adept"><EditorCategories value="LightGroup:PortraitsUnitsProtoss"/></CLight>
   <CLight id="PortraitTerran"><EditorCategories value="LightGroup:PortraitsUnitsTerran"/></CLight>
   <CLight id="Char"><EditorCategories value="LightGroup:Tilesets"/></CLight>
+  <CLight id="Dusk"><EditorCategories value="LightGroup:Tilesets"/><ToDInfoArray/><ToDInfoArray/></CLight>
 </Catalog>)";
     provider.files["mods/core.sc2mod/base.sc2data/gamedata/modeldata.xml"] = R"(<Catalog>
   <CModel default="1" id="Portrait"><Model value="Assets\Portraits\##id##\##id##.m3"/></CModel>
@@ -482,4 +483,5 @@ TEST_CASE("A portrait is lit by the light its entry names", "[sc2catalog][light]
     REQUIRE(data);
     CHECK(data->portraitLights[0] == std::vector<std::string>{"Adept", "PortraitTerran"});
     CHECK(data->portraitLights[1].empty());
+    CHECK(data->dailyLights[0] == std::vector<std::string>{"Dusk"});
 }

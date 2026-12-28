@@ -279,7 +279,7 @@ const gfx::IGFXDevice* RenderPipeline::Gfx() const {
 }
 
 bool RenderPipeline::SceneIsTonemapped() const {
-    return impl_->frameDebug_.tonemap && SceneTargetFormat() == kHdrSceneFormat;
+    return impl_->frameDebug_.tonemap && core::IsHdrSceneFormat(SceneTargetFormat());
 }
 
 gfx::TextureHandle RenderPipeline::FrameSoftDepth() const {
@@ -414,7 +414,7 @@ gfx::Format RenderPipeline::SceneTargetFormat() const {
     // this read before the latch existed.
     const bool sceneToHdr =
         impl_->frameProfile_
-            ? impl_->frameProfile_->SceneColorFormat() == kHdrSceneFormat
+            ? core::IsHdrSceneFormat(impl_->frameProfile_->SceneColorFormat())
             : (impl_->frameRenderMode_ == RenderMode::HD || rs_.EffectiveSceneHdrInSd());
     if (sceneToHdr)
         return kHdrSceneFormat;
@@ -455,7 +455,7 @@ mesh_overlay::MeshOverlayRenderer& RenderPipeline::MeshOverlay() {
 }
 
 gfx::Format RenderPipeline::CompositeColorFormat() {
-    return LoadTimeProfile().SceneColorFormat() == kHdrSceneFormat
+    return core::IsHdrSceneFormat(LoadTimeProfile().SceneColorFormat())
                ? gfx::Format::R8G8B8A8_UNORM_SRGB
                : kSdSceneFormat;
 }
@@ -2664,6 +2664,10 @@ void RenderPipeline::CleanupGFX() {
             impl_->sc2Ground_->Shutdown();
             impl_->sc2Ground_.reset();
         }
+        if (impl_->sc2Fxaa_) {
+            impl_->sc2Fxaa_->Shutdown();
+            impl_->sc2Fxaa_.reset();
+        }
         if (impl_->sc2Dof_) {
             impl_->sc2Dof_->Shutdown();
             impl_->sc2Dof_.reset();
@@ -3182,7 +3186,7 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
         rs_.Textures().GetOwned(kIblSplitSumLutName) == gfx::TextureHandle::Invalid)
         rs_.Textures().RegisterOwned(kIblSplitSumLutName, ibl::CreateSplitSumLutTexture(*impl_->gfx_));
     const bool useHdr = profile.LinearShading();
-    const bool sceneToHdr = profile.SceneColorFormat() == kHdrSceneFormat;
+    const bool sceneToHdr = core::IsHdrSceneFormat(profile.SceneColorFormat());
     // Offscreen is not HDR: a gamma scene the frame reads back (Diablo III's
     // bloom reads its alpha) draws into the offscreen target in its own format
     // and is copied out, never tonemapped.
@@ -4037,7 +4041,7 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
                 casting.push_back(i);
         }
         if (!plain.empty())
-            svc->Run(cmd, lit, proj, plain, kHdrSceneFormat, ao, none);
+            svc->Run(cmd, lit, proj, plain, target.hdrColorFormat, ao, none);
         for (const usize i : casting) {
             const Sc2LocalLight& from = sources[i];
             const auto frame = profiles::sc2_heroes::Sc2SpotShadowFrame(
@@ -4061,7 +4065,7 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
                     shadow.transparentColor = mask->TransparentShadowColor();
                 }
             }
-            svc->Run(cmd, lit, proj, {&all[i], 1}, kHdrSceneFormat, ao, shadow);
+            svc->Run(cmd, lit, proj, {&all[i], 1}, target.hdrColorFormat, ao, shadow);
         }
 #else
         (void)sceneColor;
@@ -4623,8 +4627,7 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
             v.width = target.width;
             v.height = target.height;
             v.linearDepth = target.linearDepth;
-            v.scratch = target.bloomScratchA;
-            v.format = kHdrSceneFormat;
+            v.format = target.hdrColorFormat;
             impl_->sc2Dof_->Run(cmd, v, target.hdrColor);
             return;
         }
@@ -4950,6 +4953,25 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
             RunTonemapPass(target, dst, true);
             return;
         }
+#if WDX_ENABLE_M3
+        // StarCraft II smooths the graded picture, which goes aside for it.
+        if (profile.Tonemap() == core::TonemapRule::Sc2 && rs_.Settings().Sc2Antialiasing() && dbg.tonemap &&
+            dbg.antialias && impl_->frameAntialias_) {
+            using Fxaa = renderer::sc2::Sc2FxaaService;
+            if (!impl_->sc2Fxaa_) {
+                impl_->sc2Fxaa_ = std::make_unique<Fxaa>();
+                impl_->sc2Fxaa_->Init(*impl_->gfx_, impl_->gfx_->GetApi());
+            }
+            const gfx::TextureHandle picture = impl_->sc2Fxaa_->Picture(target.outputWidth, target.outputHeight);
+            if (picture != gfx::TextureHandle::Invalid) {
+                RunTonemapPass(target, picture, false, Fxaa::kPictureFormat);
+                const gfx::Format format = DisplayFormat(target, finalColor);
+                impl_->sc2Fxaa_->Run(cmd, finalColor, format, impl_->depthStencilFormat_,
+                                     StripSrgb(format) != format);
+                return;
+            }
+        }
+#endif
         RunTonemapPass(target, finalColor, !dbg.tonemap);
     };
 
@@ -5364,8 +5386,23 @@ gfx::PipelineHandle RenderPipeline::ProfileTonemapPso(gfx::Format dstFormat) {
     return pso;
 }
 
+gfx::Format RenderPipeline::DisplayFormat(const RenderTarget& target, gfx::TextureHandle dstColor) const {
+    gfx::Format format =
+        (target.swap != gfx::SwapChainHandle::Invalid)
+            ? impl_->gfx_->GetSwapChainFormat(target.swap)
+            : (target.colorFormat != gfx::Format::Unknown ? target.colorFormat
+                                                         : kSdSceneFormat);
+    if (target.swap != gfx::SwapChainHandle::Invalid && dstColor == target.colorLinear)
+        format = StripSrgb(format);
+    // A captured gamma frame goes to a UNORM target, not to the back buffer.
+    if (const gfx::Format redirected = impl_->capture_.RedirectFormatOf(dstColor);
+        redirected != gfx::Format::Unknown)
+        format = redirected;
+    return format;
+}
+
 void RenderPipeline::RunTonemapPass(const RenderTarget& target, gfx::TextureHandle dstColor,
-                                    bool copyOnly) {
+                                    bool copyOnly, gfx::Format aside) {
     // Lazy-build the tonemap PSO against the destination view's real format.
     // Some backends only expose BGRA8 (Metal via MoltenVK, WebGPU/Dawn-D3D12),
     // others give RGBA8 — a single hardcoded rtvFormat at CreateShaders time
@@ -5373,17 +5410,7 @@ void RenderPipeline::RunTonemapPass(const RenderTarget& target, gfx::TextureHand
     // offscreen target is likewise whatever the host asked for and not always
     // kSdSceneFormat: the PSO's RTV format has to be the view's, or the
     // linear->sRGB encode the tonemap leaves to the RTV never happens.
-    gfx::Format dstFormat =
-        (target.swap != gfx::SwapChainHandle::Invalid)
-            ? impl_->gfx_->GetSwapChainFormat(target.swap)
-            : (target.colorFormat != gfx::Format::Unknown ? target.colorFormat
-                                                         : kSdSceneFormat);
-    if (target.swap != gfx::SwapChainHandle::Invalid && dstColor == target.colorLinear)
-        dstFormat = StripSrgb(dstFormat);
-    // A captured gamma frame goes to a UNORM target, not to the back buffer.
-    if (const gfx::Format redirected = impl_->capture_.RedirectFormatOf(dstColor);
-        redirected != gfx::Format::Unknown)
-        dstFormat = redirected;
+    const gfx::Format dstFormat = aside != gfx::Format::Unknown ? aside : DisplayFormat(target, dstColor);
 #if WDX_ENABLE_D4
     // Route B's tone map (P14): the game's display map, or ours, in place of
     // d4_tonemap.slang.
@@ -7084,6 +7111,10 @@ void RenderPipeline::RenderTransparentScene() {
             split.reserve(geo.lists.transparent.size());
             for (const render_detail::DrawItem& it : geo.lists.transparent) {
                 split.push_back(it);
+                if (it.solidCore) {
+                    split.back().hair = HairPart::Core;
+                    split.push_back(it);
+                }
                 if (!it.hairLayers)
                     continue;
                 split.back().hair = HairPart::Core;

@@ -691,6 +691,7 @@ Sc2ModelCatalog::Index Sc2ModelCatalog::ReadIndex(io::IContentProvider& provider
             add("sounddata.xml", data->sounds[heroes ? 1 : 0]);
             add("lightdata.xml", data->lights[heroes ? 1 : 0]);
             data->portraitLights[heroes ? 1 : 0] = data->lights[heroes ? 1 : 0].Portraits();
+            data->dailyLights[heroes ? 1 : 0] = data->lights[heroes ? 1 : 0].Daily();
         }
         for (auto& [key, named] : lights) {
             // An id no light has falls to DefaultLight in the game, which is what

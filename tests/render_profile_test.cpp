@@ -617,7 +617,8 @@ TEST_CASE("SC2 keeps its float chain and G-buffer but shades in gamma space") {
     whiteout::flakes::renderer::profiles::sc2_heroes::Sc2HeroesProfile sc2(settings);
     Wc3HdProfile hd(settings);
     REQUIRE(sc2.LinearShading());
-    REQUIRE(sc2.SceneColorFormat() == gfx::Format::R11G11B10_FLOAT);
+    REQUIRE(sc2.SceneColorFormat() == gfx::Format::R16G16B16A16_FLOAT);
+    REQUIRE(sc2.OffscreenScene());
     REQUIRE_FALSE(sc2.DecodesSrgbColors());
     REQUIRE_FALSE(ShadesLinearLight(sc2));
     REQUIRE(ShadesLinearLight(hd));

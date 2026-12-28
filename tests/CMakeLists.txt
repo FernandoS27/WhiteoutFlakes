@@ -1182,7 +1182,7 @@ set(WDX_CONVERT_HEADERS
     export_text.h export_texture_set.h gltf_export.h interchange_export.h fbx_export.h obj_export.h lod_simplify.h m2_corn_emitters.h
     m2_corn_lanes.h m2_corn_writer.h m3_export.h mdx_export.h multitex_layers.h refraction_particle_bake.h restated_particle_bake.h sc2_corn_build.h sc2_corn_lanes.h
     sc2_corn_gains.h sc2_corn_reads.h sc2_corn_sheet.h sc2_corn_writer.h sc2_loops.h sc2_passes.h
-    sc2_pbr_export.h
+    sc2_pbr_export.h sc2_reforged_look.h
     sc2_corn_surface.h sc2_layer_rest.h sc2_ribbon_writer.h sc2_sheet_layer.h
     texture_codec.h texture_io.h wc3_attachment_names.h wc3_to_sc2_export.h)
 if(WDX_ENABLE_M3)
@@ -1546,6 +1546,14 @@ if(WDX_ENABLE_D2R)
     target_include_directories(d2r_effect_test PRIVATE
                                "${WhiteoutFlakes_SOURCE_DIR}/src/renderer/corn_effects"
                                "${WhiteoutFlakes_SOURCE_DIR}/src/renderer/corn_effects/cornflakes/internal")
+endif()
+if(WDX_ENABLE_M3)
+    # StarCraft II's surfaces solved for Reforged's shader, from maps made here.
+    wdx_add_test(sc2_reforged_look_test sc2_reforged_look_test.cpp)
+    target_link_libraries(sc2_reforged_look_test PRIVATE WhiteoutFlakesConvert)
+    target_include_directories(sc2_reforged_look_test PRIVATE
+        "${WhiteoutFlakes_SOURCE_DIR}/tools/editor"
+        "${WhiteoutFlakes_SOURCE_DIR}/tools/common")
 endif()
 # Metallic-roughness materials written as Warcraft III's and StarCraft II's.
 wdx_add_test(pbr_encode_test pbr_encode_test.cpp)

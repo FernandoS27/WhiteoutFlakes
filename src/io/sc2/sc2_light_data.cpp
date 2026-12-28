@@ -108,6 +108,18 @@ void ApplyField(Sc2LightInfo& info, std::string_view key, const FieldValue& f) {
     }
 }
 
+// "HH:MM:SS", or the leading fields of it.
+i32 SecondsOf(std::string_view clock) {
+    i32 seconds = 0;
+    i32 unit = 3600;
+    for (usize at = 0; at <= clock.size() && unit > 0; unit /= 60) {
+        const usize colon = std::min(clock.find(':', at), clock.size());
+        seconds += static_cast<i32>(ToF(clock.substr(at, colon - at))) * unit;
+        at = colon + 1;
+    }
+    return std::clamp(seconds, 0, 86399);
+}
+
 Sc2DirectionalLight* LightNamed(Sc2LightInfo& info, std::string_view index) {
     if (index == "Key")
         return &info.key;
@@ -178,14 +190,15 @@ void Sc2LightCatalog::Add(std::string_view xml) {
             rec.isDefault = true;
             defaultId_ = std::string(*id);
         }
-        // An entry without index= is the definition's next one.
-        i32 ordinal = 0;
+        // An entry without index= is the one after the definition's last.
+        i32 next = 0;
         for (usize in = 0; auto child = NextTag(tag->body, in); in = child->end) {
             if (child->name == "ToDInfoArray") {
                 const auto index = Attr(child->attrs, "index");
-                const i32 slot = index ? static_cast<i32>(ToF(*index)) : ordinal++;
-                if (slot == 0)
-                    rec.entries.emplace_back(std::string(child->attrs), std::string(child->body));
+                const i32 entry = index ? static_cast<i32>(ToF(*index)) : next;
+                next = entry + 1;
+                if (entry >= 0)
+                    rec.bodies.push_back({entry, std::string(child->attrs), std::string(child->body)});
             } else if (child->name == "EditorCategories") {
                 const auto value = Attr(child->attrs, "value");
                 if (value && value->find("LightGroup:Tilesets") != kNpos)
@@ -195,35 +208,70 @@ void Sc2LightCatalog::Add(std::string_view xml) {
             } else {
                 // A CLight-level field (AmbientEnvironmentMap): the element
                 // itself, as a one-child body.
-                rec.entries.emplace_back(std::string{},
-                                         std::string(tag->body.substr(child->begin, child->end - child->begin)));
+                rec.bodies.push_back({Body::kEveryEntry, std::string{},
+                                      std::string(tag->body.substr(child->begin, child->end - child->begin))});
             }
         }
     }
 }
 
-void Sc2LightCatalog::ApplyChain(const std::string& id, Sc2LightInfo& info, int depth) const {
-    const auto it = records_.find(id);
-    if (it == records_.end() || depth > 32)
-        return;
-    const Record& rec = it->second;
-    std::string parent = rec.parent;
-    if (parent.empty() && !rec.isDefault)
-        parent = defaultId_;
-    if (!parent.empty() && parent != id)
-        ApplyChain(parent, info, depth + 1);
-    for (const auto& [attrs, body] : rec.entries)
-        ApplyEntry(info, attrs, body);
+std::vector<const Sc2LightCatalog::Record*> Sc2LightCatalog::Chain(const std::string& id) const {
+    std::vector<const Record*> chain;
+    std::string at = id;
+    for (auto it = records_.find(at); it != records_.end() && chain.size() <= 32; it = records_.find(at)) {
+        const Record& rec = it->second;
+        chain.push_back(&rec);
+        std::string parent = rec.parent.empty() && !rec.isDefault ? defaultId_ : rec.parent;
+        if (parent.empty() || parent == at)
+            break;
+        at = std::move(parent);
+    }
+    std::reverse(chain.begin(), chain.end());
+    return chain;
 }
 
-std::optional<Sc2LightInfo> Sc2LightCatalog::Resolve(std::string_view id) const {
+std::vector<i32> Sc2LightCatalog::Times(std::string_view id) const {
+    std::vector<i32> times;
+    for (const Record* rec : Chain(std::string(id))) {
+        for (const Body& body : rec->bodies) {
+            if (body.entry == Body::kEveryEntry)
+                continue;
+            // A stray index would ask for a light of as many entries.
+            constexpr i32 kMaxEntries = 64;
+            if (body.entry >= kMaxEntries)
+                continue;
+            if (static_cast<usize>(body.entry) >= times.size())
+                times.resize(static_cast<usize>(body.entry) + 1, 0);
+            const auto set = [&](std::string_view value) {
+                times[static_cast<usize>(body.entry)] = SecondsOf(value);
+            };
+            if (const auto time = Attr(body.attrs, "TimeOfDay"))
+                set(*time);
+            for (usize at = 0; auto tag = NextTag(body.children, at); at = tag->end)
+                if (const auto value = Attr(tag->attrs, "value"); value && tag->name == "TimeOfDay")
+                    set(*value);
+        }
+    }
+    return times;
+}
+
+std::vector<std::string> Sc2LightCatalog::Daily() const {
+    std::vector<std::string> ids = Tilesets();
+    std::erase_if(ids, [&](const std::string& id) { return Times(id).size() < 2; });
+    return ids;
+}
+
+std::optional<Sc2LightInfo> Sc2LightCatalog::Resolve(std::string_view id, u32 entry) const {
     const std::string key(id);
     if (records_.find(key) == records_.end())
         return std::nullopt;
     Sc2LightInfo info;
     for (const auto& [attrs, body] : base_)
         ApplyEntry(info, attrs, body);
-    ApplyChain(key, info, 0);
+    for (const Record* rec : Chain(key))
+        for (const Body& body : rec->bodies)
+            if (body.entry == Body::kEveryEntry || body.entry == static_cast<i32>(entry))
+                ApplyEntry(info, body.attrs, body.children);
     return info;
 }
 

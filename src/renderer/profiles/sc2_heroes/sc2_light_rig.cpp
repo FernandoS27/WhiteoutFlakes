@@ -198,6 +198,37 @@ Sc2LightRig BlendSc2LightRigs(const Sc2LightRig& a, const Sc2LightRig& b, f32 t)
     return r;
 }
 
+std::optional<Sc2LightRig> Sc2RigAt(const io::Sc2LightCatalog& catalog, std::string_view id, u32 minutes) {
+    const std::vector<i32> times = catalog.Times(id);
+    if (times.size() < 2) {
+        const auto only = catalog.Resolve(id);
+        return only ? std::optional(RigFromLightInfo(*only)) : std::nullopt;
+    }
+    constexpr i32 kDay = 86400;
+    const i32 now = static_cast<i32>(minutes % 1440u) * 60;
+    // The nearest entry each way round the clock; of two at one time, the first.
+    usize from = 0, to = 0;
+    i32 since = kDay, until = kDay + 1;
+    for (usize i = 0; i < times.size(); ++i) {
+        const i32 back = (now - times[i] + kDay) % kDay;
+        const i32 ahead = back == 0 ? kDay : kDay - back;
+        if (back < since) {
+            since = back;
+            from = i;
+        }
+        if (ahead < until) {
+            until = ahead;
+            to = i;
+        }
+    }
+    const auto a = catalog.Resolve(id, static_cast<u32>(from));
+    const auto b = catalog.Resolve(id, static_cast<u32>(to));
+    if (!a || !b)
+        return std::nullopt;
+    return BlendSc2LightRigs(RigFromLightInfo(*a), RigFromLightInfo(*b),
+                             static_cast<f32>(since) / static_cast<f32>(since + until));
+}
+
 std::string_view DefaultTileset(bool heroes) {
     return heroes ? "StormKingsCrestALL" : "DefaultLight";
 }
@@ -225,6 +256,8 @@ std::shared_ptr<const Sc2LightRigs::Set> Sc2LightRigs::ReadSet(io::IContentProvi
             set->ids.push_back(std::move(id));
         }
     }
+    set->daily = catalog.Daily();
+    set->terrains = io::ReadSc2TerrainCatalog(provider, heroes).All();
     return set;
 }
 
@@ -294,21 +327,20 @@ const Sc2LightRig& Sc2LightRigs::Rig(const RenderSettings& settings) const {
     return Rig(settings.GetLightingMode() == LightingMode::Glue, settings.Sc2TilesetLight(Heroes()));
 }
 
-const Sc2LightRig* Sc2LightRigs::EventRig(std::string_view id, const Sc2EventData* data) const {
+const Sc2LightRig* Sc2LightRigs::EventRig(std::string_view id, const Sc2EventData* data, u32 minutes) const {
     if (!data || id.empty())
         return nullptr;
-    if (eventData_ != data) {
+    if (eventData_ != data || eventMinutes_ != minutes) {
         eventRigs_.clear();
         eventData_ = data;
+        eventMinutes_ = minutes;
     }
     auto [it, fresh] = eventRigs_.try_emplace(std::string(id));
     if (fresh) {
         const usize game = Heroes() ? 1 : 0;
-        std::optional<io::Sc2LightInfo> info = data->lights[game].Resolve(id);
-        if (!info)
-            info = data->lights[1 - game].Resolve(id);
-        if (info)
-            it->second = RigFromLightInfo(*info);
+        it->second = Sc2RigAt(data->lights[game], id, minutes);
+        if (!it->second)
+            it->second = Sc2RigAt(data->lights[1 - game], id, minutes);
     }
     return it->second ? &*it->second : nullptr;
 }
@@ -323,6 +355,26 @@ const std::vector<std::string>& Sc2LightRigs::Tilesets(bool heroes) const {
     static const std::vector<std::string> kNone;
     const Set* set = install_ ? install_->games[heroes ? 1 : 0].get() : nullptr;
     return set ? set->ids : kNone;
+}
+
+const io::Sc2Terrain* Sc2LightRigs::Terrain(std::string_view lighting) const {
+    const Set* set = Served();
+    if (!set)
+        return nullptr;
+    const auto lit = [&](std::string_view by) -> const io::Sc2Terrain* {
+        for (const io::Sc2Terrain& terrain : set->terrains)
+            if (terrain.lighting == by)
+                return &terrain;
+        return nullptr;
+    };
+    const io::Sc2Terrain* found = lighting.empty() ? nullptr : lit(lighting);
+    // No map takes StarCraft II's DefaultLight; Agria is the first tileset.
+    return found ? found : lit(Heroes() ? DefaultTileset(true) : std::string_view("Agria"));
+}
+
+bool Sc2LightRigs::Daily(std::string_view id) const {
+    const Set* set = Served();
+    return set && std::find(set->daily.begin(), set->daily.end(), id) != set->daily.end();
 }
 
 } // namespace whiteout::flakes::renderer::profiles::sc2_heroes

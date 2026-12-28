@@ -118,6 +118,21 @@ void ReplaceableTextureManager::RereadFiles() {
     dirty_.store(true);
 }
 
+void ReplaceableTextureManager::SetMapTextures(const io::Sc2MapTextures& textures) {
+    if (textures == mapTextures_)
+        return;
+    mapTextures_ = textures;
+    for (auto& [id, e] : slots_) {
+        for (Slot& s : e.slots) {
+            if (!e.actor || !io::IsSc2MapTexture(s.replaceableId))
+                continue;
+            LookUpFiles(*e.actor, s);
+            StageFile(*e.actor, s);
+            dirty_.store(true);
+        }
+    }
+}
+
 void ReplaceableTextureManager::SetTileset(io::Tileset ts, AssetManager& assets) {
     if (ts == io::GetCurrentTileset())
         return;
@@ -214,6 +229,16 @@ void ReplaceableTextureManager::BakeSlot(Actor& mi, const Slot& slot) {
 }
 
 void ReplaceableTextureManager::LookUpFiles(const Actor& mi, Slot& slot) {
+    if (io::IsSc2MapTexture(slot.replaceableId)) {
+        const auto at = static_cast<usize>(slot.replaceableId - io::kSc2MapTextureFirst);
+        const std::string& standIn = io::Sc2StandInTextures()[at];
+        slot.files.clear();
+        if (!mapTextures_[at].empty() && mapTextures_[at] != standIn)
+            slot.files.push_back(mapTextures_[at]);
+        slot.files.push_back(standIn);
+        slot.file = 0;
+        return;
+    }
     io::ReplaceableScene scene = sceneOf_ ? sceneOf_(mi) : io::ReplaceableScene{};
     scene.modelPath = slot.use.modelPath;
     scene.modelName = slot.use.modelName;
@@ -232,6 +257,10 @@ void ReplaceableTextureManager::StageFile(Actor& mi, Slot& slot) {
         if (slot.settled)
             ++unsettled_;
         slot.settled = false;
+    } else if (io::IsSc2MapTexture(slot.replaceableId)) {
+        // Left missing: the material has a colour of its own for that.
+        st.sharedKey = slot.files.back();
+        slot.settled = true;
     } else {
         const auto pixel = StubPixelRGBA(slot.use.map == io::ReplaceableMap::Normal ? TextureChannelKind::Normal
                                          : slot.use.map == io::ReplaceableMap::Orm  ? TextureChannelKind::Orm

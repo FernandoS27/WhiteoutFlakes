@@ -32,6 +32,7 @@
 #include "renderer/profiles/sc2_heroes/sc2_ground.h"
 #include "renderer/profiles/sc2_heroes/sc2_shadow.h"
 #include "renderer/sc2/sc2_dof_service.h"
+#include "renderer/sc2/sc2_fxaa_service.h"
 #include "renderer/sc2/sc2_ssao_service.h"
 #endif
 #if WDX_ENABLE_D3
@@ -371,6 +372,8 @@ struct RenderPipeline::Impl {
     std::unique_ptr<profiles::sc2_heroes::Sc2ScreenMaskService> sc2ScreenMask_;
     std::unique_ptr<renderer::sc2::Sc2SsaoService> sc2Ssao_;
     std::unique_ptr<renderer::sc2::Sc2DofService> sc2Dof_;
+    // Made when it is first asked for.
+    std::unique_ptr<renderer::sc2::Sc2FxaaService> sc2Fxaa_;
     std::unique_ptr<profiles::sc2_heroes::Sc2Ground> sc2Ground_;
     profiles::sc2_heroes::Sc2ShadowFrame frameSc2Shadow_;
     f32 frameSc2ShadowRadius_ = 0.0f;

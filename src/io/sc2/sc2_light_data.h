@@ -17,7 +17,8 @@
 //   4. the record's own definitions, in mod load order. A later mod naming the
 //      same id edits it field by field (heroesdata.stormmod's DefaultLight).
 //
-// Only time-of-day entry 0 is resolved. A field is written as a child element
+// A record holds one entry per time of day it states; all but a few hold one.
+// A field is written as a child element
 // (`<Color value="r,g,b"/>`, or `X= Y= Z=` for some components) or as an
 // attribute of its parent element (`<DirectionalLight index="Fill" Color=…/>`).
 //
@@ -47,7 +48,7 @@ struct Sc2DirectionalLight {
     Vector3f direction{0.0f, 0.0f, 0.0f};
 };
 
-/// One CLight's time-of-day entry 0, resolved through every layer.
+/// One CLight's time-of-day entry, resolved through every layer.
 struct Sc2LightInfo {
     Vector3f ambientColor{0.0f, 0.0f, 0.0f};
     f32 ambientEnvironmentMultiplier = 1.0f;
@@ -74,7 +75,14 @@ public:
     /// One lightdata.xml, in mod load order.
     void Add(std::string_view xml);
 
-    std::optional<Sc2LightInfo> Resolve(std::string_view id) const;
+    /// Entry @p entry of @p id; one the record does not have is its defaults.
+    std::optional<Sc2LightInfo> Resolve(std::string_view id, u32 entry = 0) const;
+
+    /// When each entry of @p id holds, in seconds since midnight.
+    std::vector<i32> Times(std::string_view id) const;
+
+    /// Of Tilesets, those that change over the day: more than one entry.
+    std::vector<std::string> Daily() const;
 
     /// The ids the editor files under LightGroup:Tilesets, the lights a map
     /// is lit by, sorted.
@@ -90,18 +98,24 @@ public:
     }
 
 private:
+    /// A definition's body for one entry (its head tag's attributes and its
+    /// children), or a CLight-level one, which every entry takes.
+    struct Body {
+        static constexpr i32 kEveryEntry = -1;
+        i32 entry = kEveryEntry;
+        std::string attrs;
+        std::string children;
+    };
     struct Record {
         std::string parent;
         bool isDefault = false;
         bool tileset = false;
         bool portrait = false;
-        /// Each definition's CLight-level body and its entry-0 elements (head
-        /// tag + body), in the order they were read.
-        std::vector<std::string> bodies;
-        std::vector<std::pair<std::string, std::string>> entries;
+        std::vector<Body> bodies; ///< in the order they were read
     };
     std::vector<std::string> Filed(bool Record::*group) const;
-    void ApplyChain(const std::string& id, Sc2LightInfo& info, int depth) const;
+    /// @p id and what it inherits, root first.
+    std::vector<const Record*> Chain(const std::string& id) const;
 
     std::vector<std::pair<std::string, std::string>> base_; ///< <SLightInfo> bodies
     std::unordered_map<std::string, Record> records_;

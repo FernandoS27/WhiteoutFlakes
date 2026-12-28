@@ -111,6 +111,7 @@ struct DrawItem {
     // scene splits a hair's item into its parts.
     HairPart hair = HairPart::None;
     bool hairLayers = false;
+    bool solidCore = false;
     bool drawsFirst = false;
     bool laysLateDepth = false;
 };

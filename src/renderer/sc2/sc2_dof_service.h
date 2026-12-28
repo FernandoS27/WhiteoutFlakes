@@ -33,9 +33,8 @@ struct Sc2DofView {
     i32 width = 0;
     i32 height = 0;
     gfx::TextureHandle linearDepth = gfx::TextureHandle::Invalid;
-    /// Of the scene's size and format; the passes before the last draw there.
-    gfx::TextureHandle scratch = gfx::TextureHandle::Invalid;
-    gfx::Format format = gfx::Format::R11G11B10_FLOAT;
+    /// The scene's.
+    gfx::Format format = gfx::Format::R16G16B16A16_FLOAT;
 };
 
 Sc2DofConstants BuildSc2DofConstants(const Sc2DofView& view);
@@ -68,6 +67,8 @@ private:
     std::array<gfx::ShaderHandle, PassCount> ps_{};
     std::array<gfx::PipelineHandle, PassCount> pso_{};
     std::array<gfx::TextureHandle, TargetCount> targets_{};
+    /// Of the scene's size and format; the blend draws there.
+    gfx::TextureHandle scratch_ = gfx::TextureHandle::Invalid;
     gfx::SamplerHandle linear_ = gfx::SamplerHandle::Invalid;
     gfx::BufferHandle cb_ = gfx::BufferHandle::Invalid;
     gfx::Format format_ = gfx::Format::Unknown;

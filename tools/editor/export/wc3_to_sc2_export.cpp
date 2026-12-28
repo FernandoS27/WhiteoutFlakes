@@ -2037,9 +2037,8 @@ Wc3SetCrossing CrossMaterialsToWc3(wem::Document& document, wem::ProfileId profi
         // The `.mdx` export's restatement of a StarCraft II normal map.
         constexpr tx::pbr::NormalRestatement kNormal{/*swapXY=*/false, /*invertY=*/false};
         const u32 shared = static_cast<u32>(document.textures.size());
-        Sc2PbrBakeResult pbr =
-            BakeSc2AsReforgedPbr(document, provider, kNormal, diagnostics,
-                                 Vector3f{1.0f, 1.0f, 1.0f}, /*fadesCross=*/true);
+        Sc2PbrBakeResult pbr = BakeSc2AsReforgedPbr(document, provider, kNormal, diagnostics,
+                                                    {.fadesCross = true, .matchLook = true});
         glows = std::move(pbr.glows);
         if (definitive) {
             wem::RenameProfile(document, wem::ProfileId::Wc3Reforged, wem::ProfileId::Wc3Definitive);

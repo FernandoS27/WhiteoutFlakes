@@ -234,6 +234,53 @@ TEST_CASE("sc2 BuildStage emits a strip and one m3-surface draw record",
     }
 }
 
+TEST_CASE("sc2 a Heroes trail maps UV 2 by its length and UV 3 by the distance gone",
+          "[ribbon][sc2_ribbon]") {
+    const auto strip = [](u32 flags, bool heroes) {
+        RibbonDesc d = Sc2TimeDesc(10.0f);
+        d.sc2.additionalFlags = whiteout::m3::RibbonAdditionalFlag::WorldSpace;
+        d.sc2.flags = static_cast<whiteout::m3::RibbonFlag>(flags);
+        d.sc2.heroesUv = heroes;
+        RibbonEmitter e;
+        e.SetDesc(d);
+        // Speeding up, so the segments' lengths differ.
+        f32 x = 0.0f;
+        for (int i = 0; i < 120; ++i) {
+            x += 0.001f * static_cast<f32>(i);
+            e.SetState(Sc2FrameAt(x, 1.0f));
+            e.Update(1.0f / 60.0f);
+        }
+        std::vector<renderer::Vertex> verts;
+        std::vector<RibbonDrawList> draws;
+        std::vector<M3WorldVertex> out;
+        RibbonBuildContext ctx;
+        ctx.cameraDir = {0, 0, -1};
+        e.BuildStage(ctx, verts, draws, &out);
+        REQUIRE(out.size() > 12);
+        return std::pair{out, x};
+    };
+
+    const auto [plain, plainX] = strip(0, false);
+    CHECK(plain.front().uv.z == plain.front().uv.y);
+
+    const auto [both, bothX] = strip(kUvByLengthFlag | kUvByDistanceFlag, true);
+    CHECK(both.front().uv.z == Catch::Approx(1.0f)); // the oldest
+    CHECK(both.back().uv.z == Catch::Approx(0.0f).margin(1e-5)); // the head
+    // The first tick's own step starts nowhere, so nothing is gone before it.
+    CHECK(both.back().uv.w == Catch::Approx(-bothX).epsilon(1e-3));
+    CHECK(both.front().uv.w > both.back().uv.w);
+    // By length V follows the distance between births; by count it does not.
+    const f32 gone = both.front().uv.w - both.back().uv.w;
+    const auto [count, countX] = strip(0, true);
+    f32 worst = 0.0f;
+    for (usize i = 0; i < both.size(); ++i) {
+        CHECK(both[i].uv.z == Catch::Approx((both[i].uv.w - both.back().uv.w) / gone).margin(2e-3));
+        worst = (std::max)(worst, std::fabs(both[i].uv.z - count[i].uv.z));
+    }
+    CHECK(worst > 0.05f);
+    CHECK(count.back().uv.w == 0.0f);
+}
+
 TEST_CASE("sc2 BuildStage yields nothing for an unbuilt trail",
           "[ribbon][sc2_ribbon]") {
     RibbonEmitter e;

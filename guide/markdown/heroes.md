@@ -34,7 +34,8 @@ The ribbon's *Look* group says how the model is drawn:
 | Control | What it does |
 |---|---|
 | *Team* | The colour of the parts that wear the team's colour. |
-| *Lighting* | With *InGame*, the model is lit as on one of the game's tilesets. *Heroes light*, in *Settings*, picks the tileset. |
+| *Lighting* | With *InGame*, the model is lit as on one of the game's tilesets. *Heroes light*, in *Settings*, picks the tileset. A portrait takes the light its own game data names. |
+| *Settings* | Holds a box for each part of the game's picture. Shadows and bloom are on. Off until you ask for them: the fog of the light's map, creep on the models that take it, a floor that shows the shadow, and anti-aliasing. |
 
 <a id="animations"></a>
 ## Animations

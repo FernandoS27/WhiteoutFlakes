@@ -97,6 +97,9 @@ void Sc2DofService::DestroyTargets() {
             gfx_->Destroy(t);
         t = kNone;
     }
+    if (scratch_ != kNone)
+        gfx_->Destroy(scratch_);
+    scratch_ = kNone;
     width_ = height_ = 0;
 }
 
@@ -136,6 +139,7 @@ bool Sc2DofService::Ensure(const Sc2DofView& view) {
         return false;
     if (format_ != view.format) {
         DestroyPipelines();
+        DestroyTargets();
         const auto formatOf = [&](Pass pass) {
             switch (pass) {
             case Coc:
@@ -173,15 +177,16 @@ bool Sc2DofService::Ensure(const Sc2DofView& view) {
         for (u32 i = 0; i < TargetCount; ++i)
             targets_[i] = gfx_->CreateColorTarget(std::max(1, view.width / 4), std::max(1, view.height / 4),
                                                   FormatOf(static_cast<Target>(i)));
+        scratch_ = gfx_->CreateColorTarget(view.width, view.height, view.format);
         width_ = view.width;
         height_ = view.height;
     }
     return std::ranges::find(pso_, gfx::PipelineHandle::Invalid) == pso_.end() &&
-           std::ranges::find(targets_, kNone) == targets_.end();
+           std::ranges::find(targets_, kNone) == targets_.end() && scratch_ != kNone;
 }
 
 bool Sc2DofService::Run(gfx::IGFXCommandList* cmd, const Sc2DofView& view, gfx::TextureHandle scene) {
-    if (!cmd || !gfx_ || view.width <= 0 || view.height <= 0 || scene == kNone || view.scratch == kNone ||
+    if (!cmd || !gfx_ || view.width <= 0 || view.height <= 0 || scene == kNone ||
         view.linearDepth == kNone || view.focus.kind == CameraFocus::Kind::None || view.focus.amount <= 0.0f ||
         !Ensure(view))
         return false;
@@ -221,9 +226,9 @@ bool Sc2DofService::Run(gfx::IGFXCommandList* cmd, const Sc2DofView& view, gfx::
     draw(Medium, t[SceneA], {{0, t[SceneB]}, {1, depth}});
     draw(Depth, t[DepthA], {{1, depth}});
     draw(DepthBlur, t[DepthB], {{5, t[DepthA]}});
-    draw(Blend, view.scratch,
+    draw(Blend, scratch_,
          {{0, scene}, {1, depth}, {2, t[SceneA]}, {3, t[LargeB]}, {4, t[CocA]}, {5, t[DepthB]}});
-    draw(Copy, scene, {{0, view.scratch}});
+    draw(Copy, scene, {{0, scratch_}});
     return true;
 }
 

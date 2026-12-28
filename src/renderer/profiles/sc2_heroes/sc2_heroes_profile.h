@@ -46,9 +46,14 @@ public:
     // fixed camera and was not the conversion.
     static constexpr f32 kSc2UnitsToRendererUnits = 100.0f;
 
+    /// The game's. R11G11B10_FLOAT steps by whole display levels in the dark
+    /// half of this gamma-space scene, so gradients band and a background
+    /// colour does not come back.
+    static constexpr gfx::Format kSceneFormat = gfx::Format::R16G16B16A16_FLOAT;
+
     explicit Sc2HeroesProfile(RenderSettings& settings) : settings_(settings) {
         targets_ = {
-            TargetDesc{TargetSlot::SceneColor, gfx::Format::R11G11B10_FLOAT, 1.0f},
+            TargetDesc{TargetSlot::SceneColor, kSceneFormat, 1.0f},
             TargetDesc{TargetSlot::Depth, gfx::Format::D24_UNORM_S8_UINT, 1.0f},
             TargetDesc{TargetSlot::LinearDepth, gfx::Format::R32_FLOAT, 1.0f},
             TargetDesc{TargetSlot::Normal, gfx::Format::R8G8B8A8_UNORM, 1.0f},
@@ -165,7 +170,7 @@ public:
         return targets_;
     }
     gfx::Format SceneColorFormat() const override {
-        return gfx::Format::R11G11B10_FLOAT;
+        return kSceneFormat;
     }
     bool LinearShading() const override {
         return true;

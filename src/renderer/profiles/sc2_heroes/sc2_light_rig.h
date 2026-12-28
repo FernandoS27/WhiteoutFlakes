@@ -11,6 +11,7 @@
 
 #include "core/sc2_display.h"
 #include "io/install_ref.h"
+#include "io/sc2/sc2_terrain_data.h"
 #include "renderer/sc2/sc2_ssao_service.h"
 #include "whiteout/flakes/types.h"
 
@@ -24,6 +25,7 @@
 
 namespace whiteout::flakes::io {
 class IContentProvider;
+class Sc2LightCatalog;
 struct Sc2LightInfo;
 } // namespace whiteout::flakes::io
 
@@ -79,6 +81,11 @@ Sc2LightRig RigFromLightInfo(const io::Sc2LightInfo& info);
 /// ambient map) @p b's from halfway.
 Sc2LightRig BlendSc2LightRigs(const Sc2LightRig& a, const Sc2LightRig& b, f32 t);
 
+/// The rig @p id is @p minutes into the day: the entries on either side of it,
+/// blended by how far it stands between them, over midnight too. Nothing for an
+/// id @p catalog lacks.
+std::optional<Sc2LightRig> Sc2RigAt(const io::Sc2LightCatalog& catalog, std::string_view id, u32 minutes);
+
 struct Sc2EventData;
 
 /// The tileset light InGame shades with when the host names none. Heroes'
@@ -125,9 +132,10 @@ public:
         return event ? *event : Rig(settings);
     }
 
-    /// The rig an `Evt_Light` names: any CLight of @p data's (this game's
-    /// first), not only a tileset light; null for an id neither game has.
-    const Sc2LightRig* EventRig(std::string_view id, const Sc2EventData* data) const;
+    /// The rig an `Evt_Light` names, @p minutes into the day: any CLight of
+    /// @p data's (this game's first), not only a tileset light; null for an id
+    /// neither game has.
+    const Sc2LightRig* EventRig(std::string_view id, const Sc2EventData* data, u32 minutes) const;
 
     /// Whether the rigs are Heroes': the game asked for, or the other when
     /// the install has only that one.
@@ -136,6 +144,13 @@ public:
     /// A game's tileset lights in the install, sorted; empty when it has none
     /// of that game's.
     const std::vector<std::string>& Tilesets(bool heroes) const;
+
+    /// The textures and the fog of the map lit by @p lighting; with none, the
+    /// default ones. Null where the install has no maps of the game.
+    const io::Sc2Terrain* Terrain(std::string_view lighting) const;
+
+    /// Whether @p id is one of this game's that changes over the day.
+    bool Daily(std::string_view id) const;
 
     /// Whether Rig answers from the game's data rather than FallbackRig.
     bool FromGame() const noexcept {
@@ -148,6 +163,8 @@ private:
         Sc2LightRig inGame; ///< DefaultTileset's
         std::vector<std::string> ids;
         std::vector<Sc2LightRig> tilesets; ///< by ids' index
+        std::vector<std::string> daily;
+        std::vector<io::Sc2Terrain> terrains;
     };
     /// By game: [0] StarCraft II's, [1] Heroes'. Either may be absent.
     struct Install {
@@ -162,6 +179,7 @@ private:
     std::vector<std::pair<std::string, std::shared_ptr<const Install>>> cache_;
     // EventRig's answers, for the data they were read from.
     mutable const Sc2EventData* eventData_ = nullptr;
+    mutable u32 eventMinutes_ = 0;
     mutable std::unordered_map<std::string, std::optional<Sc2LightRig>> eventRigs_;
 };
 

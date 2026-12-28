@@ -1,6 +1,7 @@
 #include "m3_surface_table.h"
 
 #include "io/m3/m3_model_adapter.h"
+#include "renderer/ribbon/ribbon_constants.h"
 
 #include <algorithm>
 #include <cmath>
@@ -35,6 +36,7 @@ static_assert(kM3LayerAlphaMask == static_cast<u32>(M3LayerSlot::AlphaMask));
 static_assert(kM3LayerAlphaMask2 == static_cast<u32>(M3LayerSlot::AlphaMask2));
 static_assert(kM3LayerEnvironment == static_cast<u32>(M3LayerSlot::Environment));
 static_assert(kM3LayerSpecular == static_cast<u32>(M3LayerSlot::Specular));
+static_assert(kM3LayerNormalBlendNormal == static_cast<u32>(M3LayerSlot::NormalBlendNormal));
 static_assert(kM3LayerHeight == static_cast<u32>(M3LayerSlot::Height));
 static_assert(kM3RegisterPoolSize == sizeof(kM3RegisterPool));
 
@@ -112,9 +114,12 @@ void AssignRegisters(M3Surface& s) {
     u32 next = 0;
     if (s.layers[kM3LayerHeight].mode == 1)
         s.layers[kM3LayerHeight].reg = static_cast<u8>(next++);
+    // Creep's noise takes the one after, which M3CreepHeight reads the same way.
+    if (s.creep)
+        s.layers[kM3LayerNormalBlendNormal].reg = static_cast<u8>(next++);
     for (u32 slot = 0; slot < kM3LayerCount; ++slot) {
         M3Layer& l = s.layers[slot];
-        if (l.cube || slot == kM3LayerHeight || l.mode != 1)
+        if (l.cube || slot == kM3LayerHeight || l.mode != 1 || (s.creep && slot == kM3LayerNormalBlendNormal))
             continue;
         if (next < kM3RegisterPoolSize)
             l.reg = static_cast<u8>(next++);
@@ -415,14 +420,79 @@ void ResolveReflectionMaterial(const Model& model, u32 matmIndex,
 constexpr f32 kTerrainStandInTile = 4.0f;
 /// p_vTerrainTiling, which the shader's planar-world source already applies.
 constexpr f32 kTerrainTiling = 0.09375f;
+/// Creep.dds's mean colour.
+constexpr Vector4f kCreepStandInColor = {50.0f / 255.0f, 47.0f / 255.0f, 53.0f / 255.0f, 1.0f};
 /// Agria_Dirt.dds's mean colour, what the stand-in draws until it lands.
 constexpr Vector4f kTerrainStandInColor = {108.0f / 255.0f, 80.0f / 255.0f, 58.0f / 255.0f, 1.0f};
 
+// One of the map's textures over world XY, still under the model as the map's
+// ground would be, @p tile game units a repeat.
+void MapTextureLayer(M3Surface& s, M3LayerSlot slot, io::Sc2MapTexture texture, f32 tile,
+                     const std::unordered_map<std::string, i32>& textureIndex) {
+    M3Layer& out = s.layers[static_cast<u32>(slot)];
+    out.mode = 1;
+    if (const auto it = textureIndex.find(io::M3MapTextureKey(texture)); it != textureIndex.end())
+        out.textureId = it->second;
+    out.uvSource = static_cast<u8>(M3UvSourceFor(UVMappingMode::PlanarWorldZ, false, M3Producer::Geoset));
+    out.uvScale = 1.0f / (tile * kTerrainTiling);
+    out.channels = static_cast<u8>(ColorChannelSelect::RGB);
+}
+
+// The mask a TER_ or CREP is as opaque as, over the model's own UV.
+void GroundMaskLayer(M3Surface& s, const std::optional<TextureLayer>& mask,
+                     const std::unordered_map<std::string, i32>& textureIndex) {
+    if (!mask || !io::M3LayerActive(*mask))
+        return;
+    const TextureLayer& src = *mask;
+    M3Layer& out = s.layers[static_cast<u32>(M3LayerSlot::AlphaMask)];
+    out.mode = io::M3LayerHasTexture(src) ? u8{1} : u8{2};
+    if (out.mode == 1) {
+        const auto key = io::M3TextureKey(io::M3CleanPath(src.texturePath), false, true);
+        if (const auto it = textureIndex.find(key); it != textureIndex.end())
+            out.textureId = it->second;
+    }
+    out.uvMapping = static_cast<u8>(src.uvMapping);
+    out.uvSource = static_cast<u8>(M3UvSourceFor(src.uvMapping, false, M3Producer::Geoset));
+    out.channels =
+        static_cast<u8>(src.colorType == ColorChannelSelect::RGB ? ColorChannelSelect::Alpha : src.colorType);
+    out.wrapFlags = LayerWrapFlags(src);
+    LayerTint(src, out);
+    s.blendMode = BlendMode::AlphaBlend;
+}
+
+// A CREP (pscreep.fx): the map's creep over the world, where its mask and the
+// edge map's alpha leave it. The game draws it where the map has creep, which
+// most of these, rocks and floors, stand clear of; Sc2Creep is the viewer's map.
+void ResolveCreepMaterial(const Model& model, u32 matmIndex,
+                          const std::unordered_map<std::string, i32>& textureIndex, M3Surface& s) {
+    if (matmIndex >= model.materialMaps.size())
+        return;
+    const auto& map = model.materialMaps[matmIndex];
+    if (map.materialType != ::whiteout::m3::MaterialType::Creep || map.materialIndex >= model.creepMaterials.size())
+        return;
+    s = M3Surface{};
+    s.valid = true;
+    s.mapGround = true;
+    s.creep = true;
+    s.blendMode = BlendMode::AlphaBlend;
+    const auto put = [&](M3LayerSlot slot, io::Sc2MapTexture texture, ColorChannelSelect channels) {
+        MapTextureLayer(s, slot, texture, 1.0f, textureIndex);
+        s.layers[static_cast<u32>(slot)].channels = static_cast<u8>(channels);
+    };
+    put(M3LayerSlot::Diffuse, io::Sc2MapTexture::CreepBase, ColorChannelSelect::RGB);
+    put(M3LayerSlot::Specular, io::Sc2MapTexture::CreepSpecular, ColorChannelSelect::RGB);
+    put(M3LayerSlot::Normal, io::Sc2MapTexture::CreepEdge, ColorChannelSelect::RGBA);
+    put(M3LayerSlot::Height, io::Sc2MapTexture::CreepHeight, ColorChannelSelect::RGBA);
+    put(M3LayerSlot::NormalBlendNormal, io::Sc2MapTexture::CreepNoise, ColorChannelSelect::RGBA);
+    s.layers[static_cast<u32>(M3LayerSlot::Diffuse)].color = kCreepStandInColor;
+    GroundMaskLayer(s, model.creepMaterials[map.materialIndex].maskMap, textureIndex);
+    AssignRegisters(s);
+}
+
 // A TER_ (psterraindoodad.fx ShadeTerrain_TerrainBase): the map's terrain
 // diffuse and normal at the surface's world position, lit, at the alpha of its
-// mask layer. The viewer has no map, so Agria's dirt stands in over world XY,
-// still under the model as the map's ground would be. It enlists in the opaque
-// bucket, as a composite's first section shows.
+// mask layer. It enlists in the opaque bucket, as a composite's first section
+// shows.
 void ResolveTerrainMaterial(const Model& model, u32 matmIndex,
                             const std::unordered_map<std::string, i32>& textureIndex, M3Surface& s) {
     if (matmIndex >= model.materialMaps.size())
@@ -434,39 +504,13 @@ void ResolveTerrainMaterial(const Model& model, u32 matmIndex,
     const auto& ter = model.terrainMaterials[map.materialIndex];
     s = M3Surface{};
     s.valid = true;
-    s.terrainStandIn = true;
+    s.mapGround = true;
     s.opaqueBucket = true;
-    const auto ground = [&](M3LayerSlot slot, const char* path) {
-        M3Layer& out = s.layers[static_cast<u32>(slot)];
-        out.mode = 1;
-        const auto key = io::M3TextureKey(path, false, io::M3SlotIsLinear(slot));
-        if (const auto it = textureIndex.find(key); it != textureIndex.end())
-            out.textureId = it->second;
-        out.uvSource = static_cast<u8>(M3UvSourceFor(UVMappingMode::PlanarWorldZ, false, M3Producer::Geoset));
-        out.uvScale = 1.0f / (kTerrainStandInTile * kTerrainTiling);
-        // The terrain texture's alpha is its specular, not coverage.
-        out.channels = static_cast<u8>(ColorChannelSelect::RGB);
-    };
-    ground(M3LayerSlot::Diffuse, io::kM3TerrainStandInDiffuse);
-    ground(M3LayerSlot::Normal, io::kM3TerrainStandInNormal);
+    // The terrain texture's alpha is its specular, not coverage.
+    MapTextureLayer(s, M3LayerSlot::Diffuse, io::Sc2MapTexture::GroundDiffuse, kTerrainStandInTile, textureIndex);
+    MapTextureLayer(s, M3LayerSlot::Normal, io::Sc2MapTexture::GroundNormal, kTerrainStandInTile, textureIndex);
     s.layers[static_cast<u32>(M3LayerSlot::Diffuse)].color = kTerrainStandInColor;
-    if (ter.terrainMap && io::M3LayerActive(*ter.terrainMap)) {
-        const TextureLayer& src = *ter.terrainMap;
-        M3Layer& out = s.layers[static_cast<u32>(M3LayerSlot::AlphaMask)];
-        out.mode = io::M3LayerHasTexture(src) ? u8{1} : u8{2};
-        if (out.mode == 1) {
-            const auto key = io::M3TextureKey(io::M3CleanPath(src.texturePath), false, true);
-            if (const auto it = textureIndex.find(key); it != textureIndex.end())
-                out.textureId = it->second;
-        }
-        out.uvMapping = static_cast<u8>(src.uvMapping);
-        out.uvSource = static_cast<u8>(M3UvSourceFor(src.uvMapping, false, M3Producer::Geoset));
-        out.channels = static_cast<u8>(src.colorType == ColorChannelSelect::RGB ? ColorChannelSelect::Alpha
-                                                                                : src.colorType);
-        out.wrapFlags = LayerWrapFlags(src);
-        LayerTint(src, out);
-        s.blendMode = BlendMode::AlphaBlend;
-    }
+    GroundMaskLayer(s, ter.terrainMap, textureIndex);
     AssignRegisters(s);
 }
 
@@ -688,7 +732,8 @@ void PlaceCompositeSection(const Model& model, const ::whiteout::m3::CompositeMa
 
 std::unique_ptr<M3SurfaceTable> BuildM3SurfaceTable(const Model& model,
                                                     std::span<const std::size_t> emittedRegions,
-                                                    std::span<const u32> emittedMaterials) {
+                                                    std::span<const u32> emittedMaterials,
+                                                    bool heroesRibbons) {
     auto table = std::make_unique<M3SurfaceTable>();
     if (model.divisions.empty())
         return table;
@@ -699,7 +744,10 @@ std::unique_ptr<M3SurfaceTable> BuildM3SurfaceTable(const Model& model,
     std::unordered_map<std::string, i32> textureIndex;
     textureIndex.reserve(textures.size());
     for (std::size_t i = 0; i < textures.size(); ++i)
-        textureIndex.emplace(io::M3TextureKey(textures[i].path, textures[i].cube, textures[i].linear),
+        textureIndex.emplace(textures[i].mapTexture != 0
+                                 ? io::M3MapTextureKey(static_cast<io::Sc2MapTexture>(textures[i].mapTexture -
+                                                                                      io::kSc2MapTextureFirst))
+                                 : io::M3TextureKey(textures[i].path, textures[i].cube, textures[i].linear),
                              static_cast<i32>(i));
 
     // The region's first batch names its material, as the adapter reads it; a
@@ -743,6 +791,8 @@ std::unique_ptr<M3SurfaceTable> BuildM3SurfaceTable(const Model& model,
                 ResolveReflectionMaterial(model, emittedMaterials[g], textureIndex, s);
             if (!s.valid)
                 ResolveTerrainMaterial(model, emittedMaterials[g], textureIndex, s);
+            if (!s.valid)
+                ResolveCreepMaterial(model, emittedMaterials[g], textureIndex, s);
             if (const auto* composite = io::M3CompositeForMaterial(model, batchMaterial(emittedRegions[g]))) {
                 const M3Surface own = s;
                 PlaceCompositeSection(model, *composite, emittedMaterials[g], sectionCursor,
@@ -753,7 +803,7 @@ std::unique_ptr<M3SurfaceTable> BuildM3SurfaceTable(const Model& model,
             }
         }
 
-        // After the resolvers, which start a DIS_, VOL_, VON_, REF_ or TER_ afresh.
+        // After the resolvers, which start a DIS_, VOL_, VON_, REF_, TER_ or CREP afresh.
         if (region.getVersion() >= 5 && region.uvScale > 0.0f) {
             // The stored scale is in SNORM space: a stock v5 region carries
             // 16.0, and 16/32767 is the same 1/2048 older regions imply. This
@@ -763,6 +813,10 @@ std::unique_ptr<M3SurfaceTable> BuildM3SurfaceTable(const Model& model,
             s.uvOffset = region.uvOffset;
         }
     }
+    const bool creepAlone = std::all_of(surfaces.begin(), surfaces.end(),
+                                        [](const M3Surface& s) { return !s.valid || s.creep; });
+    for (M3Surface& s : surfaces)
+        s.creepAlone = s.creep && creepAlone;
 
     // The emitters' rows: a material only a ribbon or a particle emitter
     // references has no geoset and therefore no entry above, and both draw
@@ -804,7 +858,8 @@ std::unique_ptr<M3SurfaceTable> BuildM3SurfaceTable(const Model& model,
         return range;
     };
     for (const auto& rib : model.ribbonEmitters)
-        table->RibbonRanges().push_back(appendEmitter(rib.materialIndex, M3Producer::Ribbon));
+        table->RibbonRanges().push_back(
+            appendEmitter(rib.materialIndex, heroesRibbons ? M3Producer::HeroesRibbon : M3Producer::Ribbon));
     for (const auto& par : model.particleEmitters)
         table->ParticleRanges().push_back(appendEmitter(par.materialIndex, M3Producer::Particle));
     // A projector's splat reads one UV, which splat.fx hands every layer, so a
@@ -951,10 +1006,12 @@ M3UvSource M3UvSourceFor(UVMappingMode mapping, bool randomOffset, M3Producer pr
             return S::Zero;
         }
     case M3Producer::Ribbon:
+    case M3Producer::HeroesRibbon:
         switch (mapping) {
         case U::ExplicitUV2:
+            return producer == M3Producer::HeroesRibbon ? S::Uv23Xy : S::Uv01Zw;
         case U::ExplicitUV3:
-            return S::Uv01Zw;
+            return producer == M3Producer::HeroesRibbon ? S::Uv23Zw : S::Uv01Zw;
         case U::ExplicitUV0:
         case U::ExplicitUV1:
         case U::ParticleFlipbook:
@@ -964,6 +1021,12 @@ M3UvSource M3UvSourceFor(UVMappingMode mapping, bool randomOffset, M3Producer pr
         }
     }
     return S::Uv01Xy;
+}
+
+bool M3AsksHeroesRibbons(const Model& model) {
+    return std::any_of(model.ribbonEmitters.begin(), model.ribbonEmitters.end(), [](const auto& rib) {
+        return (static_cast<u32>(rib.flags) & (ribbon::kUvByLengthFlag | ribbon::kUvByDistanceFlag)) != 0;
+    });
 }
 
 core::SurfaceClass M3ClassifySurface(const M3Surface& surface, f32 modelAlpha) {
@@ -989,6 +1052,7 @@ core::SurfaceClass M3ClassifySurface(const M3Surface& surface, f32 modelAlpha) {
         c.needsDepthTwin = !c.hairLayers && has(MaterialFlag::DepthPrepass);
         c.drawsFirst = !c.hairLayers && has(MaterialFlag::DecalLighting);
         c.laysLateDepth = c.hairLayers || has(MaterialFlag::TransparentDepthEffects);
+        c.solidCore = surface.creep;
     }
     return c;
 }

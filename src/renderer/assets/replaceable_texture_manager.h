@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../gfx/gfx.h"
+#include "io/sc2/sc2_terrain_data.h"
 #include "io/wc3/replaceable_resolver.h"
 #include "model/model_instance.h"
 #include "whiteout/flakes/types.h"
@@ -62,6 +63,10 @@ public:
     // Looks every file-backed replaceable (ids 11 and up) up again: when the
     // tables or the files came after the actor, or its scene's say changed.
     void RereadFiles();
+
+    /// The files a StarCraft II map answers its materials with (io::Sc2MapTexture);
+    /// one that is empty or missing is the stand-in's.
+    void SetMapTextures(const io::Sc2MapTextures& textures);
 
     bool ConsumeDirty() {
         return dirty_.exchange(false);
@@ -136,6 +141,7 @@ private:
 
     io::IContentProvider* contentProvider_ = nullptr;
     std::function<io::ReplaceableScene(const model::Actor&)> sceneOf_;
+    io::Sc2MapTextures mapTextures_ = io::Sc2StandInTextures();
     // Slots with a file on its way: 0 leaves RebakeDirtyActors nothing to walk.
     usize unsettled_ = 0;
 

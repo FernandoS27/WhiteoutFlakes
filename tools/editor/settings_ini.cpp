@@ -135,6 +135,11 @@ void LoadSettingsIni(RenderService& service, bool& loopNonLoopingPolicy, bool& f
         service.Settings().SetSc2TilesetLight(false, *s);
     if (auto* s = ini.Get(KeyOf("HeroesTilesetLight")))
         service.Settings().SetSc2TilesetLight(true, *s);
+    if (auto* s = ini.Get(KeyOf("Sc2TimeOfDay"))) {
+        i32 v = 0;
+        if (ParseInt(*s, v) && v >= 0)
+            service.Settings().SetSc2TimeOfDayMinutes(static_cast<u32>(v));
+    }
     if (auto* s = ini.Get(KeyOf("D3Weather")))
         service.Settings().SetD3Weather(*s);
     if (auto* s = ini.Get(KeyOf("D4Weather")))
@@ -270,6 +275,9 @@ void LoadSettingsIni(RenderService& service, bool& loopNonLoopingPolicy, bool& f
     settings::Load(service.Settings(), ini, settings::kD3Bloom);
     settings::Load(service.Settings(), ini, settings::kSc2Shadows);
     settings::Load(service.Settings(), ini, settings::kSc2Ground);
+    settings::Load(service.Settings(), ini, settings::kSc2Creep);
+    settings::Load(service.Settings(), ini, settings::kSc2Fog);
+    settings::Load(service.Settings(), ini, settings::kSc2Antialiasing);
     settings::Load(service.Settings(), ini, settings::kSc2Bloom);
     settings::Load(service.Settings(), ini, settings::kD4RouteB);
     settings::Load(service.Settings(), ini, settings::kOwRouteB);
@@ -367,6 +375,7 @@ void SaveSettingsIni(const RenderService& service, bool loopNonLoopingPolicy, bo
             ToString(static_cast<u32>(held.lighting.value_or(service.Settings().GetLightingMode()))));
     ini.Set(KeyOf("Sc2TilesetLight"), service.Settings().Sc2TilesetLight(false));
     ini.Set(KeyOf("HeroesTilesetLight"), service.Settings().Sc2TilesetLight(true));
+    ini.Set(KeyOf("Sc2TimeOfDay"), ToString(static_cast<i32>(service.Settings().Sc2TimeOfDayMinutes())));
     ini.Set(KeyOf("D3Weather"), service.Settings().D3Weather());
     ini.Set(KeyOf("D4Weather"), service.Settings().D4Weather());
     ini.Set(KeyOf("D4TimeOfDay"), ToString(static_cast<i32>(service.Settings().D4TimeOfDayMinutes())));
@@ -417,6 +426,9 @@ void SaveSettingsIni(const RenderService& service, bool loopNonLoopingPolicy, bo
     settings::Save(service.Settings(), ini, settings::kD3Bloom);
     settings::Save(service.Settings(), ini, settings::kSc2Shadows);
     settings::Save(service.Settings(), ini, settings::kSc2Ground);
+    settings::Save(service.Settings(), ini, settings::kSc2Creep);
+    settings::Save(service.Settings(), ini, settings::kSc2Fog);
+    settings::Save(service.Settings(), ini, settings::kSc2Antialiasing);
     settings::Save(service.Settings(), ini, settings::kSc2Bloom);
     settings::Save(service.Settings(), ini, settings::kD4RouteB);
     settings::Save(service.Settings(), ini, settings::kOwRouteB);

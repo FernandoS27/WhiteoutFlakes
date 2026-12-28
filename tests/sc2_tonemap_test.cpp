@@ -445,6 +445,72 @@ TEST_CASE("A later mod edits a record field by field", "[sc2-tonemap][sc2-lights
     CHECK(catalog.Resolve("Child")->key.colorMultiplier == 0.25f);
 }
 
+TEST_CASE("A light with several times of day is blended between them", "[sc2-tonemap][sc2-lights]") {
+    wio::Sc2LightCatalog catalog;
+    // As KorhalTOD writes them: the first by index, the rest after it, out of order.
+    catalog.Add(R"(<Catalog>
+  <CLight default="1" id="default"><ToDInfoArray/></CLight>
+  <CLight id="Day">
+    <EditorCategories value="LightGroup:Tilesets"/>
+    <ToDInfoArray index="0" TimeOfDay="08:00:00" AmbientColor="0.4,0,0"/>
+    <ToDInfoArray TimeOfDay="06:00:00" AmbientColor="0.2,0,0" OperatorHDR="3"/>
+    <ToDInfoArray AmbientColor="0.8,0,0"><TimeOfDay value="20:00:00"/></ToDInfoArray>
+  </CLight>
+  <CLight id="Still"><EditorCategories value="LightGroup:Tilesets"/><ToDInfoArray AmbientColor="0.3,0,0"/></CLight>
+</Catalog>)");
+    CHECK(catalog.Times("Day") == std::vector<whiteout::i32>{8 * 3600, 6 * 3600, 20 * 3600});
+    CHECK(catalog.Daily() == std::vector<std::string>{"Day"});
+    const auto red = [&](whiteout::u32 minutes) {
+        return profiles::sc2_heroes::Sc2RigAt(catalog, "Day", minutes)->ambient.x;
+    };
+    CHECK(std::abs(red(6 * 60) - 0.2f) < 1e-5f);
+    CHECK(std::abs(red(7 * 60) - 0.3f) < 1e-5f);
+    CHECK(std::abs(red(8 * 60) - 0.4f) < 1e-5f);
+    CHECK(std::abs(red(14 * 60) - 0.6f) < 1e-5f);
+    CHECK(std::abs(red(20 * 60) - 0.8f) < 1e-5f);
+    // Ten hours from the last to the first, over midnight.
+    CHECK(std::abs(red(0) - 0.56f) < 1e-5f);
+    // What cannot be in between is the nearer one's.
+    CHECK(profiles::sc2_heroes::Sc2RigAt(catalog, "Day", 6 * 60 + 59)->tonemapOperator == 3);
+    CHECK(profiles::sc2_heroes::Sc2RigAt(catalog, "Day", 7 * 60)->tonemapOperator == 1);
+    CHECK(std::abs(profiles::sc2_heroes::Sc2RigAt(catalog, "Still", 900)->ambient.x - 0.3f) < 1e-5f);
+    CHECK_FALSE(profiles::sc2_heroes::Sc2RigAt(catalog, "Missing", 0));
+}
+
+TEST_CASE("A map's ground and creep come from its terrain record") {
+    wio::Sc2TerrainCatalog catalog;
+    catalog.Add(R"(<?xml version="1.0"?><Catalog>
+  <CTerrain default="1"><Lighting value="##id##"/><CreepBaseTexture value="Creep.dds"/><FogColor value="255,0,0,0"/></CTerrain>
+  <CTerrainTex default="1" id="Wiz"><Texture value="A\##texId##.dds"/><Normalmap value="A\##texId##Normal.dds"/></CTerrainTex>
+  <CTerrain id="Char">
+    <BlendTextures value="CharDirt"/><BlendTextures value="CharMud"/>
+    <FogEnabled value="1"/><FogColor value="255,255,51,0"/><FogDensity value="0.16"/><FogFalloff value="0.35"/>
+    <FogStartingHeight value="-0.9"/>
+  </CTerrain>
+  <CTerrain id="Ice" parent="Char"><BlendTextures index="0" value="IceSnow"/><Lighting value="Frost"/><CreepBaseTexture value="Blue.dds"/></CTerrain>
+  <CTerrainTex id="CharDirt"><Texture value="Char_Dirt.dds"/><Normalmap value="Char_DirtNormal.dds"/></CTerrainTex>
+  <CTerrainTex id="IceSnow" parent="Wiz" texId="Snow"/>
+  <CTerrain id="Bare"/>
+</Catalog>)");
+    const auto maps = catalog.All();
+    REQUIRE(maps.size() == 2);
+    const auto file = [](const wio::Sc2Terrain& t, wio::Sc2MapTexture which) {
+        return t.textures[static_cast<std::size_t>(which)];
+    };
+    CHECK(maps[0].lighting == "Char");
+    CHECK(file(maps[0], wio::Sc2MapTexture::GroundDiffuse) == "Char_Dirt.dds");
+    CHECK(file(maps[0], wio::Sc2MapTexture::CreepBase) == "Creep.dds");
+    CHECK(maps[0].fog.enabled);
+    CHECK(maps[0].fog.color.x == 1.0f);
+    CHECK(std::abs(maps[0].fog.color.y - 0.2f) < 1e-6f);
+    CHECK(maps[0].fog.startHeight == -0.9f);
+    CHECK(maps[1].lighting == "Frost");
+    CHECK(file(maps[1], wio::Sc2MapTexture::GroundDiffuse) == R"(A\Snow.dds)");
+    CHECK(file(maps[1], wio::Sc2MapTexture::GroundNormal) == R"(A\SnowNormal.dds)");
+    CHECK(file(maps[1], wio::Sc2MapTexture::CreepBase) == "Blue.dds");
+    CHECK(maps[1].fog.density == 0.16f);
+}
+
 TEST_CASE("A resolved record becomes the rig the frame uses", "[sc2-tonemap][sc2-lights]") {
     wio::Sc2LightCatalog catalog;
     catalog.Add(kCore);

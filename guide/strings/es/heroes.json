@@ -12,7 +12,8 @@
   "open.m3": "Un modelo: un héroe, una montura, un esbirro, un edificio o un objeto de decorado.",
   "open.p2": "Los héroes están en <code>units/heroes</code>, con una carpeta para cada aspecto. El primer aspecto de Tyrael es <code>storm_hero_tyrael_base</code>, y el de robot es <code>storm_hero_tyrael_mecha</code>.",
 
-  "look.light": "Con {{UI:lighting.ingame}}, el modelo se ilumina como en uno de los tilesets del juego. {{UI:settings.general.heroes_light}}, en {{UI:menu.settings}}, elige el tileset.",
+  "look.light": "Con {{UI:lighting.ingame}}, el modelo se ilumina como en uno de los tilesets del juego. {{UI:settings.general.heroes_light}}, en {{UI:menu.settings}}, elige el tileset. Un retrato recibe la luz que indican sus propios datos del juego.",
+  "look.picture": "Tiene una casilla para cada parte de la imagen del juego. Las sombras y el bloom están activados. Desactivados hasta que los pidas: la niebla del mapa de la luz, la biomateria en los modelos que la admiten, un suelo que muestra la sombra y el antialiasing.",
 
   "anim.p2": "La mayoría de las animaciones de un héroe están en archivos de este tipo.",
 

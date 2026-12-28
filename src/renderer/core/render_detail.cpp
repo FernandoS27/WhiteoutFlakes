@@ -228,6 +228,7 @@ CollectedDrawLists BuildDrawLists(
                         out.lists.transparent.push_back(d2);
                     }
                     t.hairLayers = sc.hairLayers;
+                    t.solidCore = sc.solidCore;
                     t.drawsFirst = sc.drawsFirst;
                     t.laysLateDepth = sc.laysLateDepth;
                     out.lists.transparent.push_back(t);

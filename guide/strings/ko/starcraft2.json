@@ -12,7 +12,8 @@
   "open.m3": "모델. 유닛, 건물, 소품, 투사체, 초상화 등입니다.",
   "open.p2": "게임의 모드와 캠페인은 저마다 자기 파일을 가지고 있습니다. {{UI:menu.tools.storage_explorer}}는 그 모두를 하나의 트리로 보여 주며, 파일이 어디에서 온 것인지 표시로 알려 줍니다.",
 
-  "look.light": "{{UI:lighting.ingame}}에서는 모델이 게임의 타일셋 하나 위에 있을 때와 같은 빛을 받습니다. 타일셋은 {{UI:menu.settings}}의 {{UI:settings.general.sc2_light}}에서 고릅니다.",
+  "look.light": "{{UI:lighting.ingame}}에서는 모델이 게임의 타일셋 하나 위에 있을 때와 같은 빛을 받습니다. 타일셋은 {{UI:menu.settings}}의 {{UI:settings.general.sc2_light}}에서 고릅니다. 초상화는 자신의 게임 데이터가 지정한 빛을 받습니다.",
+  "look.picture": "게임 화면을 이루는 부분마다 체크 상자가 있습니다. 그림자와 블룸은 처음부터 켜져 있습니다. 빛이 속한 맵의 안개, 점막을 받는 모델의 점막, 그림자를 보여 주는 지면, 안티에일리어싱은 켤 때까지 꺼져 있습니다.",
 
   "export.p1": "{{UI:menu.file}} ▸ {{UI:menu.file.export}}는 StarCraft II 모델을 glTF, FBX, OBJ, WEM(<code>.wem</code>)으로, 또는 Warcraft III 모델로 씁니다.",
   "export.save": "{{UI:menu.file.save_as}}은 StarCraft II 파일인 <code>.m3</code>로 다시 씁니다. {{UI:dialog.m3save.merge_anims}}은 연결된 애니메이션을 그 안에 넣습니다.",

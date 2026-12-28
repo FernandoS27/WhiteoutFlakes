@@ -12,7 +12,8 @@
   "open.m3": "モデル。ユニット、建物、小道具、飛び道具、ポートレートなどです。",
   "open.p2": "ゲームの Mod とキャンペーンは、それぞれ独自のファイルを持っています。{{UI:menu.tools.storage_explorer}}はそのすべてを 1 つのツリーに表示し、ファイルがどれのものかを印で示します。",
 
-  "look.light": "{{UI:lighting.ingame}}では、モデルはゲームのタイルセットの 1 つに置かれたときと同じ光を受けます。タイルセットは、{{UI:menu.settings}}の{{UI:settings.general.sc2_light}}で選びます。",
+  "look.light": "{{UI:lighting.ingame}}では、モデルはゲームのタイルセットの 1 つに置かれたときと同じ光を受けます。タイルセットは、{{UI:menu.settings}}の{{UI:settings.general.sc2_light}}で選びます。ポートレートは、そのゲームデータが指定するライトで照らされます。",
+  "look.picture": "ゲームの画面を作る要素ごとにチェックボックスがあります。影とブルームは最初からオンです。ライトの属するマップの霧、対応するモデルのクリープ、影を映す地面、アンチエイリアスは、オンにするまで表示されません。",
 
   "export.p1": "{{UI:menu.file}} ▸ {{UI:menu.file.export}}は、StarCraft II のモデルを glTF、FBX、OBJ、WEM（<code>.wem</code>）、または Warcraft III のモデルとして書き出します。",
   "export.save": "{{UI:menu.file.save_as}}は、StarCraft II のファイル（<code>.m3</code>）として書き戻します。{{UI:dialog.m3save.merge_anims}}を使うと、添付したアニメーションもその中に入ります。",

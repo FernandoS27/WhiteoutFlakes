@@ -126,6 +126,13 @@ inline constexpr BoolSetting kSc2Shadows = {"Sc2Shadows", "settings.general.sc2_
 inline constexpr BoolSetting kSc2Ground = {"Sc2Ground", "settings.general.sc2_ground",
                                            "settings.general.sc2_ground.tip", &RenderSettings::Sc2Ground,
                                            &RenderSettings::SetSc2Ground};
+inline constexpr BoolSetting kSc2Creep = {"Sc2Creep", "settings.general.sc2_creep", "settings.general.sc2_creep.tip",
+                                          &RenderSettings::Sc2Creep, &RenderSettings::SetSc2Creep};
+inline constexpr BoolSetting kSc2Fog = {"Sc2Fog", "settings.general.sc2_fog", "settings.general.sc2_fog.tip",
+                                        &RenderSettings::Sc2Fog, &RenderSettings::SetSc2Fog};
+inline constexpr BoolSetting kSc2Antialiasing = {"Sc2Antialiasing", "settings.general.sc2_aa",
+                                                 "settings.general.sc2_aa.tip", &RenderSettings::Sc2Antialiasing,
+                                                 &RenderSettings::SetSc2Antialiasing};
 inline constexpr BoolSetting kSc2Bloom = {"Sc2Bloom", "settings.general.sc2_bloom", "settings.general.sc2_bloom.tip",
                                           &RenderSettings::Sc2BloomEnabled, &RenderSettings::SetSc2BloomEnabled};
 

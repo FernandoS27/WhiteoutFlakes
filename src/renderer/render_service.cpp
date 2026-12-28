@@ -2034,7 +2034,7 @@ void RenderService::CreateDeviceAssetManagers(gfx::IGFXDevice& gfx) {
     // colour textures sample raw as well.
     impl_->assets_->SetGammaColorTexturesQuery([this]() {
         const core::IRenderProfile& profile = Pipeline().LoadTimeProfile();
-        return profile.SceneColorFormat() != RenderPipeline::kHdrSceneFormat ||
+        return !core::IsHdrSceneFormat(profile.SceneColorFormat()) ||
                !profile.DecodesSrgbColors();
     });
     // The second acquire-time latch: which art tier the acquiring scene reads

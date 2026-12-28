@@ -228,8 +228,8 @@ struct SimulateInputs {
     u32 collisionSpawnMin = 0;
     u32 collisionSpawnMax = 0;
     f32 collisionSpawnEnergy = 0.0f;
-    /// `splatProjectorIndex != -1`. The splat needs a projector the viewer does
-    /// not have; its chance draw and the death it causes are kept.
+    /// `splatProjectorIndex != -1`. The splat itself is not drawn (no shipped
+    /// model asks for one); its chance draw and the death it causes are kept.
     bool splat = false;
     f32 splatChance = 0.0f;
 };

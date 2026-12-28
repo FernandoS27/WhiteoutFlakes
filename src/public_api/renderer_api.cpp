@@ -398,8 +398,10 @@ void SettingsView::SetTonemapExposure(f32 e) {
 bool SettingsView::GetBloomEnabled() const {
     return Svc(impl_).Settings().BloomEnabled();
 }
+// StarCraft II's own with it, here and for the shadows: a host has one switch.
 void SettingsView::SetBloomEnabled(bool on) {
     Svc(impl_).Settings().SetBloomEnabled(on);
+    Svc(impl_).Settings().SetSc2BloomEnabled(on);
 }
 IblMode SettingsView::GetIblMode() const {
     return Svc(impl_).Settings().GetIblMode();
@@ -542,6 +544,7 @@ bool ShadowView::IsEnabled() const {
 void ShadowView::SetEnabled(bool on) {
     if (auto* s = Svc(impl_).GetShadowService())
         s->SetEnabled(on);
+    Svc(impl_).Settings().SetSc2Shadows(on);
 }
 ShadowParams ShadowView::Params() const {
     return IsValid() ? Svc(impl_).GetShadowService()->Params() : ShadowParams{};

@@ -12,7 +12,8 @@
   "open.m3": "模型：英雄、坐騎、小兵、建築或道具。",
   "open.p2": "英雄位於 <code>units/heroes</code>，每種外觀一個資料夾。泰瑞爾最初的外觀是 <code>storm_hero_tyrael_base</code>，機器人外觀是 <code>storm_hero_tyrael_mecha</code>。",
 
-  "look.light": "選擇{{UI:lighting.ingame}}時，模型的光照與遊戲某個地形貼圖上的相同。{{UI:menu.settings}}中的{{UI:settings.general.heroes_light}}可用來選擇地形貼圖。",
+  "look.light": "選擇{{UI:lighting.ingame}}時，模型的光照與遊戲某個地形貼圖上的相同。{{UI:menu.settings}}中的{{UI:settings.general.heroes_light}}可用來選擇地形貼圖。肖像則使用其遊戲資料指定的光照。",
+  "look.picture": "遊戲畫面的每個部分都有一個核取方塊。陰影和泛光預設開啟。以下各項在您開啟之前都是關閉的：光照所屬地圖的霧、可覆蓋蟲苔的模型上的蟲苔、顯示陰影的地面，以及反鋸齒。",
 
   "anim.p2": "英雄的大部分動畫都在這樣的檔案裡。",
 

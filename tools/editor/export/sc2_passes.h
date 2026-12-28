@@ -104,7 +104,8 @@ void DressSc2Composites(::whiteout::models::wem::Document& document,
                         ::whiteout::models::wem::ProfileId profile);
 
 /// How bright each of two emissives is in the one map they were summed into,
-/// by the model and the material's index.
+/// at the levels their fades are written against, by the model and the
+/// material's index.
 using Sc2GlowShares = std::map<std::pair<u32, u32>, std::array<f32, 2>>;
 
 /// @brief The standard material @p material of @p set with each multiplier a
@@ -117,6 +118,13 @@ using Sc2GlowShares = std::map<std::pair<u32, u32>, std::array<f32, 2>>;
 ::whiteout::models::wem::native::M3Standard AtSc2FadeLevels(
     const ::whiteout::models::wem::Document& document, u32 mi,
     const ::whiteout::models::wem::ProfileMaterialSet& set, u32 material);
+
+/// @brief How strong each emissive of material @p material is for most of the
+///        model's clips, of what it is at those levels: what a map two of them
+///        share holds them at, for one gain cannot fade them apart.
+std::array<f32, 2> UsualSc2Glows(const ::whiteout::models::wem::Document& document, u32 mi,
+                                 const ::whiteout::models::wem::ProfileMaterialSet& set,
+                                 u32 material);
 
 /// @brief Carry the fades no MDX layer track holds, StarCraft II's layer
 ///        multipliers and a composite's section weights, as the geoset colour

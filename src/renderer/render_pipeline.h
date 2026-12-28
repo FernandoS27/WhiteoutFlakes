@@ -462,9 +462,12 @@ private:
     bool CreatePipelines();
     bool CreateDefaultResources();
     void ReleaseModelGPU();
+    // The format the frame writes @p dstColor, its last target, with.
+    gfx::Format DisplayFormat(const RenderTarget& target, gfx::TextureHandle dstColor) const;
     // `copyOnly` replaces the tonemap with a straight copy (debug channel views).
+    // `aside` is @p dstColor's format where it is not the frame's last target.
     void RunTonemapPass(const RenderTarget& target, gfx::TextureHandle dstColor,
-                        bool copyOnly = false);
+                        bool copyOnly = false, gfx::Format aside = gfx::Format::Unknown);
     // The frame profile's own tonemap (StarCraft II's, Diablo II
     // Resurrected's) for @p dstFormat; Invalid when it runs Reforged's.
     gfx::PipelineHandle ProfileTonemapPso(gfx::Format dstFormat);

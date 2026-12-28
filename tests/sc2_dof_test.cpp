@@ -181,7 +181,6 @@ std::vector<u8> Draw(gfx::IGFXDevice& device, Image& scene, const std::vector<f3
     v.linearDepth = device.CreateTexture(d, depth.data());
     d.usage = U::ShaderResource | U::RenderTarget | U::CopySrc;
     d.format = v.format = gfx::Format::R8G8B8A8_UNORM; // what a readback takes
-    v.scratch = device.CreateTexture(d);
     const gfx::TextureHandle target = device.CreateTexture(d, bytes.data());
     std::vector<u8> out;
     {
@@ -192,7 +191,7 @@ std::vector<u8> Draw(gfx::IGFXDevice& device, Image& scene, const std::vector<f3
         device.WaitIdle();
         dof.Shutdown();
     }
-    for (gfx::TextureHandle t : {v.linearDepth, v.scratch, target})
+    for (gfx::TextureHandle t : {v.linearDepth, target})
         device.Destroy(t);
     REQUIRE(out.size() == bytes.size());
     if (!draws)

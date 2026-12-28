@@ -12,7 +12,8 @@
   "open.m3": "모델. 영웅, 탈것, 돌격병, 건물, 소품 등입니다.",
   "open.p2": "영웅은 <code>units/heroes</code>에 있으며 외형마다 폴더가 하나씩 있습니다. 티리엘의 첫 외형은 <code>storm_hero_tyrael_base</code>이고, 로봇 외형은 <code>storm_hero_tyrael_mecha</code>입니다.",
 
-  "look.light": "{{UI:lighting.ingame}}에서는 모델이 게임의 타일셋 하나 위에 있을 때와 같은 빛을 받습니다. 타일셋은 {{UI:menu.settings}}의 {{UI:settings.general.heroes_light}}에서 고릅니다.",
+  "look.light": "{{UI:lighting.ingame}}에서는 모델이 게임의 타일셋 하나 위에 있을 때와 같은 빛을 받습니다. 타일셋은 {{UI:menu.settings}}의 {{UI:settings.general.heroes_light}}에서 고릅니다. 초상화는 자신의 게임 데이터가 지정한 빛을 받습니다.",
+  "look.picture": "게임 화면을 이루는 부분마다 체크 상자가 있습니다. 그림자와 블룸은 처음부터 켜져 있습니다. 빛이 속한 맵의 안개, 점막을 받는 모델의 점막, 그림자를 보여 주는 지면, 안티에일리어싱은 켤 때까지 꺼져 있습니다.",
 
   "anim.p2": "영웅의 애니메이션은 대부분 이런 파일에 들어 있습니다.",
 

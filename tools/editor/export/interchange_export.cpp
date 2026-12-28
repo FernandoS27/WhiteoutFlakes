@@ -176,11 +176,10 @@ StagedInterchange StageInterchangeExport(const ExportSubject& subject,
         // the swatch to, in linear light like the albedo it lerps.
         const Vector3f& swatch =
             renderer::profiles::sc2_heroes::ResolveSc2TeamColor(options.teamColor).diffuse;
-        staged.baked = BakeSc2AsReforgedPbr(document, subject.provider,
-                                            tx::pbr::NormalRestatement{}, report.diagnostics,
-                                            Vector3f{color::SrgbToLinear(swatch.x),
-                                                     color::SrgbToLinear(swatch.y),
-                                                     color::SrgbToLinear(swatch.z)});
+        staged.baked = BakeSc2AsReforgedPbr(
+            document, subject.provider, tx::pbr::NormalRestatement{}, report.diagnostics,
+            {.teamColor = {color::SrgbToLinear(swatch.x), color::SrgbToLinear(swatch.y),
+                           color::SrgbToLinear(swatch.z)}});
     }
     // What the source composed at run time crosses as pixels, as a bake's do.
     for (auto& [texture, pixels] : media)

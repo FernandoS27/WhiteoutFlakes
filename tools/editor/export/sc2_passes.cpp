@@ -323,6 +323,10 @@ bool IsAdditiveOp(M3LayerBlendOp op) {
     return op == M3LayerBlendOp::Add || op == M3LayerBlendOp::AddNoAlpha;
 }
 
+bool IsTeamOp(M3LayerBlendOp op) {
+    return op == M3LayerBlendOp::TeamColorEmissiveAdd || op == M3LayerBlendOp::TeamColorDiffuseAdd;
+}
+
 bool IsActive(const std::optional<M3TextureLayer>& layer) {
     return layer.has_value() && (nat::hasFlag(layer->flags, nat::M3TextureLayerFlag::Color) ||
                                  !export_text::TrimFixedWidth(layer->texturePath).empty());
@@ -956,6 +960,11 @@ f32 GlowStrength(const M3TextureLayer& layer, M3LayerBlendOp op, f32 multiply, f
                            : weight);
 }
 
+/// Whether an emissive is light a Reforged emissive map can hold.
+bool Shines(const std::optional<M3TextureLayer>& layer, M3LayerBlendOp op) {
+    return IsActive(layer) && (IsAdditiveOp(op) || op == M3LayerBlendOp::Lerp || IsTeamOp(op));
+}
+
 /// One slot's fades as a Warcraft III material plays them.
 class SlotFades {
 public:
@@ -1010,8 +1019,9 @@ public:
         f32 gain = 1.0f;
     };
 
-    Value at(const wem::Clip& clip, f32 t) const {
-        f32 paint = 1.0f, cover = 1.0f;
+    /// How strong each emissive is, of what it is at the levels the fades are
+    /// written against.
+    std::array<f32, 2> glowsAt(const wem::Clip& clip, f32 t) const {
         std::array<f32, 2> multiply{}, alpha{};
         const std::array<const M3TextureLayer*, 2> layers = {
             IsActive(standard_.emissiveLayer1) ? &*standard_.emissiveLayer1 : nullptr,
@@ -1024,13 +1034,34 @@ public:
         std::array<f32, 2> multiplyLevel = multiply, alphaLevel = alpha;
         for (std::size_t f = 0; f < fades_.size(); ++f) {
             const LayerFade& fade = fades_[f];
+            if (fade.of != LayerFade::Of::Glow)
+                continue;
+            const std::size_t e = fade.layer == &nat::M3Standard::emissiveLayer1 ? 0 : 1;
+            const bool factor = fade.channel->target.channel == wem::Channel::Alpha;
+            (factor ? alpha : multiply)[e] = std::max(valueAt(clip, f, t), 0.0f);
+            (factor ? alphaLevel : multiplyLevel)[e] = levels_[f];
+        }
+        const std::array<M3LayerBlendOp, 2> ops = {standard_.emissiveBlendMode1,
+                                                   standard_.emissiveBlendMode2};
+        std::array<f32, 2> glows = {1.0f, 1.0f};
+        for (std::size_t e = 0; e < layers.size(); ++e) {
+            if (layers[e] == nullptr)
+                continue;
+            const f32 level = GlowStrength(*layers[e], ops[e], multiplyLevel[e], alphaLevel[e]);
+            if (level > 0.0f)
+                glows[e] = GlowStrength(*layers[e], ops[e], multiply[e], alpha[e]) / level;
+        }
+        return glows;
+    }
+
+    Value at(const wem::Clip& clip, f32 t) const {
+        f32 paint = 1.0f, cover = 1.0f;
+        for (std::size_t f = 0; f < fades_.size(); ++f) {
+            const LayerFade& fade = fades_[f];
             const f32 value = std::max(valueAt(clip, f, t), 0.0f);
-            if (fade.of == LayerFade::Of::Glow) {
-                const std::size_t e = fade.layer == &nat::M3Standard::emissiveLayer1 ? 0 : 1;
-                const bool factor = fade.channel->target.channel == wem::Channel::Alpha;
-                (factor ? alpha : multiply)[e] = value;
-                (factor ? alphaLevel : multiplyLevel)[e] = levels_[f];
-            } else if (fade.of == LayerFade::Of::Paint) {
+            if (fade.of == LayerFade::Of::Glow)
+                continue;
+            if (fade.of == LayerFade::Of::Paint) {
                 // The diffuse is added by its alpha, which the multiply scales too.
                 const f32 share = value / levels_[f];
                 paint *= fade.channel->target.channel == wem::Channel::Weight ? share * share : share;
@@ -1039,16 +1070,13 @@ public:
             }
         }
         f32 lit = 0.0f, full = 0.0f;
-        const std::array<M3LayerBlendOp, 2> ops = {standard_.emissiveBlendMode1,
-                                                   standard_.emissiveBlendMode2};
-        for (std::size_t e = 0; e < layers.size(); ++e) {
-            if (layers[e] == nullptr || (!IsAdditiveOp(ops[e]) && ops[e] != M3LayerBlendOp::Lerp))
-                continue;
-            const f32 level = GlowStrength(*layers[e], ops[e], multiplyLevel[e], alphaLevel[e]);
-            lit += glows_[e] *
-                   (level > 0.0f ? GlowStrength(*layers[e], ops[e], multiply[e], alpha[e]) / level
-                                 : 1.0f);
-            full += glows_[e];
+        const std::array<f32, 2> glows = glowsAt(clip, t);
+        const std::array<bool, 2> shines = {
+            Shines(standard_.emissiveLayer1, standard_.emissiveBlendMode1),
+            Shines(standard_.emissiveLayer2, standard_.emissiveBlendMode2)};
+        for (std::size_t e = 0; e < glows.size(); ++e) {
+            lit += shines[e] ? glows_[e] * glows[e] : 0.0f;
+            full += shines[e] ? glows_[e] : 0.0f;
         }
         const f32 glow = full > 0.0f ? lit / full : 1.0f;
 
@@ -1884,6 +1912,45 @@ nat::M3Standard AtSc2FadeLevels(const wem::Document& document, u32 mi,
     return held;
 }
 
+std::array<f32, 2> UsualSc2Glows(const wem::Document& document, u32 mi,
+                                 const wem::ProfileMaterialSet& set, u32 material) {
+    constexpr u32 kSamples = 16;         // of a clip
+    constexpr f32 kLeast = 1.0f / 16.0f; // what a glow that is mostly out is held at
+    std::array<f32, 2> usual = {1.0f, 1.0f};
+    u32 slot = 0;
+    while (slot < set.slotBindings.size() && MaterialIndexOf(set, slot) != material)
+        ++slot;
+    if (slot == set.slotBindings.size())
+        return usual;
+    const SlotFades fades(document, mi, set, slot, 0.0f, usual);
+    std::array<std::vector<std::pair<f32, f32>>, 2> seen; // strength, for how long
+    f32 whole = 0.0f;
+    for (const wem::Clip& clip : document.clips) {
+        if (clip.model != mi || !fades.playsIn(clip) || clip.duration <= 0.0f)
+            continue;
+        const f32 step = clip.duration / static_cast<f32>(kSamples);
+        for (u32 s = 0; s < kSamples; ++s) {
+            const std::array<f32, 2> glows =
+                fades.glowsAt(clip, (static_cast<f32>(s) + 0.5f) * step);
+            for (std::size_t e = 0; e < seen.size(); ++e)
+                seen[e].emplace_back(glows[e], step);
+        }
+        whole += clip.duration;
+    }
+    for (std::size_t e = 0; e < seen.size(); ++e) {
+        std::sort(seen[e].begin(), seen[e].end());
+        f32 passed = 0.0f;
+        for (const auto& [strength, time] : seen[e]) {
+            passed += time;
+            if (passed >= 0.5f * whole) {
+                usual[e] = std::max(strength, kLeast);
+                break;
+            }
+        }
+    }
+    return usual;
+}
+
 void CrossSc2LayerFades(wem::Document& document, wem::Diagnostics& out, wem::ProfileId into,
                         const Sc2GlowShares& glows) {
     for (u32 mi = 0; mi < document.models.size(); ++mi) {
@@ -1919,9 +1986,11 @@ void CrossSc2LayerFades(wem::Document& document, wem::Diagnostics& out, wem::Pro
                     gain = std::max(
                         {body->emissiveFactor.x, body->emissiveFactor.y, body->emissiveFactor.z});
             const auto shares = glows.find({mi, MaterialIndexOf(set, slot)});
+            const nat::M3Standard& standard = *Sc2StandardOf(*MaterialOf(set, slot));
+            const std::array<f32, 2> alone = {IsTeamOp(standard.emissiveBlendMode1) ? 0.0f : 1.0f,
+                                              IsTeamOp(standard.emissiveBlendMode2) ? 0.0f : 1.0f};
             const SlotFades fades(document, mi, set, slot, gain,
-                                  shares != glows.end() ? shares->second
-                                                        : std::array<f32, 2>{1.0f, 1.0f});
+                                  shares != glows.end() ? shares->second : alone);
 
             const auto channelFor = [&](wem::Channel channel, u32 sub, wem::geom::AttrType type) {
                 wem::AnimChannel& added = made.emplace_back();

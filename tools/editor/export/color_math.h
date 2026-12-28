@@ -2,7 +2,7 @@
 
 // ============================================================================
 // The colour arithmetic the bakes share: the sRGB transfer both ways, Rec. 709
-// luminance, and the clamp-and-quantise back to a byte.
+// luminance, CIELAB, and the clamp-and-quantise back to a byte.
 // ============================================================================
 
 #include "whiteout/flakes/types.h"
@@ -24,6 +24,21 @@ inline f32 LinearToSrgb(f32 v) {
 
 inline f32 Rec709Luminance(f32 r, f32 g, f32 b) {
     return 0.2126f * r + 0.7152f * g + 0.0722f * b;
+}
+inline f32 Luminance(const Vector3f& c) {
+    return Rec709Luminance(c.x, c.y, c.z);
+}
+inline f32 Peak(const Vector3f& c) {
+    return std::max({c.x, c.y, c.z});
+}
+
+/// CIELAB (D65) of a linear colour: where distances are what an eye sees.
+inline Vector3f LinearToLab(const Vector3f& c) {
+    const auto f = [](f32 t) { return t > 0.008856f ? std::cbrt(t) : 7.787f * t + 16.0f / 116.0f; };
+    const f32 x = f((0.4124f * c.x + 0.3576f * c.y + 0.1805f * c.z) / 0.95047f);
+    const f32 y = f(Luminance(c));
+    const f32 z = f((0.0193f * c.x + 0.1192f * c.y + 0.9505f * c.z) / 1.08883f);
+    return {116.0f * y - 16.0f, 500.0f * (x - y), 200.0f * (y - z)};
 }
 
 /// [0, 1] to a byte, rounded; out-of-range values clamp.

@@ -55,16 +55,12 @@ constexpr f32 kNoOcclusion = 0.98f;
 /// Less light than a byte's first step is none.
 constexpr f32 kNoLight = 1.0f / 12.92f / 255.0f;
 
+using color::Luminance;
+using color::Peak;
 using Rgba = std::array<u8, 4>;
 
 u8 Srgb(f32 linear) {
     return color::UnitToByte(color::LinearToSrgb(linear));
-}
-f32 Luminance(const Vector3f& c) {
-    return color::Rec709Luminance(c.x, c.y, c.z);
-}
-f32 Peak(const Vector3f& c) {
-    return std::max({c.x, c.y, c.z});
 }
 
 /// How a material meets what is behind it.

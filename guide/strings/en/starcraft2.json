@@ -12,7 +12,8 @@
   "open.m3": "A model: a unit, a building, a prop, a missile or a portrait.",
   "open.p2": "The game's mods and campaigns each keep files of their own. {{UI:menu.tools.storage_explorer}} shows all of them in one tree, with a mark that says which one a file is from.",
 
-  "look.light": "With {{UI:lighting.ingame}}, the model is lit as on one of the game's tilesets. {{UI:settings.general.sc2_light}}, in {{UI:menu.settings}}, picks the tileset.",
+  "look.light": "With {{UI:lighting.ingame}}, the model is lit as on one of the game's tilesets. {{UI:settings.general.sc2_light}}, in {{UI:menu.settings}}, picks the tileset. A portrait takes the light its own game data names.",
+  "look.picture": "Holds a box for each part of the game's picture. Shadows and bloom are on. Off until you ask for them: the fog of the light's map, creep on the models that take it, a floor that shows the shadow, and anti-aliasing.",
 
   "export.p1": "{{UI:menu.file}} ▸ {{UI:menu.file.export}} writes a StarCraft II model as glTF, FBX, OBJ or WEM (<code>.wem</code>), or as a Warcraft III model.",
   "export.save": "{{UI:menu.file.save_as}} writes a StarCraft II file again, an <code>.m3</code>. {{UI:dialog.m3save.merge_anims}} puts the attached animations into it.",

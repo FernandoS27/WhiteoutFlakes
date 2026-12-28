@@ -88,6 +88,10 @@ struct Sc2Runtime {
     std::vector<ReplaySeed> history;
     usize historyNext = 0, historyCount = 0;
 
+    /// How far the emitter has gone, in game units; kept under
+    /// @ref kUvByDistanceFlag alone.
+    f32 travelled = 0.0f;
+
     bool Emitting() const {
         return (emit.renderFlags & kEmittingFlag) != 0;
     }

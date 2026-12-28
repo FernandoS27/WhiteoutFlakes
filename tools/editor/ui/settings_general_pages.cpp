@@ -270,7 +270,13 @@ void SettingsWindow::BuildSc2Page() {
         ctx_.MarkSettingsDirty();
     if (ui::SettingCheckbox(render, settings::kSc2Shadows))
         ctx_.MarkSettingsDirty();
+    if (ui::SettingCheckbox(render, settings::kSc2Antialiasing))
+        ctx_.MarkSettingsDirty();
     if (ui::SettingCheckbox(render, settings::kSc2Ground))
+        ctx_.MarkSettingsDirty();
+    if (ui::SettingCheckbox(render, settings::kSc2Creep))
+        ctx_.MarkSettingsDirty();
+    if (ui::SettingCheckbox(render, settings::kSc2Fog))
         ctx_.MarkSettingsDirty();
     if (ui::SettingCheckbox(render, settings::kSc2Bloom))
         ctx_.MarkSettingsDirty();

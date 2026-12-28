@@ -298,6 +298,8 @@ private:
         Vector4f localColor[kForwardLights];    // .w attenuation start
         Vector4f localSpecular[kForwardLights]; // .w the cone's cos hot
         Vector4f localSpot[kForwardLights];     // .xyz direction, .w cos fall
+        Vector4f fogColor; // .w 1 where the map's fog shows
+        Vector4f fogShape; // .x density, .y falloff, .z start height, .w game units a scene unit
     };
     struct alignas(16) M3DrawCb {
         Matrix44f world;
@@ -376,6 +378,8 @@ private:
         bool debug = false;
         /// The depth half of a DepthPrepass pair: no colour, depth written.
         bool depthOnly = false;
+        /// A caster without an alpha test: no pixel shader.
+        bool solid = false;
         /// render_detail::HairPart, but LateDepth, which the prepass draws.
         u8 hair = 0;
         /// 0 the scene pass; 1 the prepass (linear depth and normal, D7);

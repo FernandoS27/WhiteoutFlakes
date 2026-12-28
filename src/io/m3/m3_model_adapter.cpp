@@ -477,7 +477,12 @@ std::shared_ptr<M3ModelAdapter> M3ModelAdapter::Load(const ContentRef& ref,
                      ref.Describe().c_str());
         return nullptr;
     }
-    return std::make_shared<M3ModelAdapter>(std::move(model));
+    auto adapter = std::make_shared<M3ModelAdapter>(std::move(model));
+    std::string path = ref.IsPath() ? ref.path : std::string{};
+    std::transform(path.begin(), path.end(), path.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    adapter->fromHeroes_ = path.find(".storm") != std::string::npos;
+    return adapter;
 }
 
 M3ModelAdapter::M3ModelAdapter(::whiteout::m3::Model model) : model_(std::move(model)) {
@@ -964,6 +969,8 @@ bool M3MaterialDraws(const ::whiteout::m3::Model& model, ::whiteout::u32 matmInd
         return map.materialIndex < model.reflectionMaterials.size();
     if (map.materialType == ::whiteout::m3::MaterialType::Terrain)
         return map.materialIndex < model.terrainMaterials.size();
+    if (map.materialType == ::whiteout::m3::MaterialType::Creep)
+        return map.materialIndex < model.creepMaterials.size();
     return map.materialType == ::whiteout::m3::MaterialType::Displacement &&
            map.materialIndex < model.displacementMaterials.size();
 }
@@ -1146,15 +1153,14 @@ std::vector<M3TextureRef> CollectM3Textures(const ::whiteout::m3::Model& model) 
             out.push_back(std::move(ref));
         }
     }
-    // A TER_'s mask, keyed as the AlphaMask slot it is drawn through.
-    for (const auto& terrain : model.terrainMaterials) {
-        const auto& layer = terrain.terrainMap;
+    // A TER_'s mask and a CREP's, keyed as the AlphaMask slot they draw through.
+    const auto groundMask = [&](const std::optional<::whiteout::m3::TextureLayer>& layer) {
         if (!layer || !M3LayerHasTexture(*layer))
-            continue;
+            return;
         const std::string path = M3CleanPath(layer->texturePath);
         std::string key = M3TextureKey(path, false, true);
         if (seen.contains(key))
-            continue;
+            return;
         seen.emplace(std::move(key), out.size());
         using ::whiteout::m3::TextureLayerFlag;
         const u32 f = static_cast<u32>(layer->flags);
@@ -1164,27 +1170,41 @@ std::vector<M3TextureRef> CollectM3Textures(const ::whiteout::m3::Model& model) 
                         ((f & static_cast<u32>(TextureLayerFlag::UVWrapY)) ? 0x2u : 0u);
         ref.linear = true;
         out.push_back(std::move(ref));
-    }
+    };
+    for (const auto& terrain : model.terrainMaterials)
+        groundMask(terrain.terrainMap);
+    for (const auto& creep : model.creepMaterials)
+        groundMask(creep.maskMap);
     return out;
 }
 
 std::vector<M3TextureRef> CollectM3RenderTextures(const ::whiteout::m3::Model& model) {
     std::vector<M3TextureRef> out = CollectM3Textures(model);
-    const bool terrain =
-        std::any_of(model.materialMaps.begin(), model.materialMaps.end(), [&](const auto& map) {
-            return map.materialType == ::whiteout::m3::MaterialType::Terrain &&
-                   map.materialIndex < model.terrainMaterials.size();
-        });
-    if (!terrain)
-        return out;
-    for (const bool linear : {false, true}) {
+    bool terrain = false, creep = false;
+    for (const auto& map : model.materialMaps) {
+        terrain = terrain || (map.materialType == ::whiteout::m3::MaterialType::Terrain &&
+                              map.materialIndex < model.terrainMaterials.size());
+        creep = creep || (map.materialType == ::whiteout::m3::MaterialType::Creep &&
+                          map.materialIndex < model.creepMaterials.size());
+    }
+    for (u32 i = 0; i < static_cast<u32>(Sc2MapTexture::Count); ++i) {
+        const auto texture = static_cast<Sc2MapTexture>(i);
+        const bool ground = texture == Sc2MapTexture::GroundDiffuse || texture == Sc2MapTexture::GroundNormal;
+        if (!(ground ? terrain : creep))
+            continue;
         M3TextureRef ref;
-        ref.path = linear ? kM3TerrainStandInNormal : kM3TerrainStandInDiffuse;
+        ref.path = Sc2StandInTextures()[i];
         ref.wrapFlags = 0x3u;
-        ref.linear = linear;
+        ref.linear = texture != Sc2MapTexture::GroundDiffuse && texture != Sc2MapTexture::CreepBase &&
+                     texture != Sc2MapTexture::CreepSpecular;
+        ref.mapTexture = Sc2MapTextureId(texture);
         out.push_back(std::move(ref));
     }
     return out;
+}
+
+std::string M3MapTextureKey(Sc2MapTexture texture) {
+    return "map:" + std::to_string(static_cast<u32>(texture));
 }
 
 ::whiteout::m3::Model M3ModelAdapter::AuthoredModel() const {
@@ -1320,7 +1340,9 @@ std::vector<renderer::model::TextureData> M3ModelAdapter::GetTextures() {
     for (std::size_t i = 0; i < refs.size(); ++i) {
         renderer::model::TextureData td;
         td.textureId = static_cast<i32>(i);
-        td.replaceableId = 0;
+        td.replaceableId = refs[i].mapTexture;
+        if (refs[i].mapTexture != 0 && refs[i].linear)
+            td.replaceable.map = ReplaceableMap::Normal;
         td.width = 0;
         td.height = 0;
         td.wrapFlags = refs[i].wrapFlags;

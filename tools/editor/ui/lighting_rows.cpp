@@ -260,6 +260,12 @@ bool Sc2TilesetRows([[maybe_unused]] renderer::RenderService& service, [[maybe_u
         const std::string_view fallback = heroes == rigs.Heroes() && !portrait.empty()
                                               ? std::string_view(portrait)
                                               : renderer::profiles::sc2_heroes::DefaultTileset(heroes);
+        static const std::vector<std::string> kNone;
+        const auto& daily = data ? data->dailyLights[heroes ? 1 : 0] : kNone;
+        std::vector<std::string> campaign;
+        std::copy_if(daily.begin(), daily.end(), std::back_inserter(campaign), [&](const std::string& id) {
+            return std::find(ids.begin(), ids.end(), id) == ids.end();
+        });
         char byDefault[160];
         std::snprintf(byDefault, sizeof(byDefault), "%s (%.*s)", i18n::tr("settings.general.sc2_light_default"),
                       static_cast<i32>(fallback.size()), fallback.data());
@@ -279,6 +285,11 @@ bool Sc2TilesetRows([[maybe_unused]] renderer::RenderService& service, [[maybe_u
                 }
             };
             list(ids);
+            // The campaigns' lights that change over the day.
+            if (!campaign.empty()) {
+                ImGui::SeparatorText(i18n::tr("settings.general.wow_time"));
+                list(campaign);
+            }
             if (data && !data->portraitLights[heroes ? 1 : 0].empty()) {
                 ImGui::SeparatorText(i18n::tr("settings.general.sc2_light.portraits"));
                 list(data->portraitLights[heroes ? 1 : 0]);
@@ -286,6 +297,15 @@ bool Sc2TilesetRows([[maybe_unused]] renderer::RenderService& service, [[maybe_u
             ImGui::EndCombo();
         }
         ImGui::SetItemTooltip("%s", i18n::tr("settings.general.sc2_light.tip"));
+        if (std::find(daily.begin(), daily.end(), render.Sc2TilesetLight(heroes)) != daily.end()) {
+            u32 minutes = render.Sc2TimeOfDayMinutes();
+            ImGui::PushID(heroes ? "heroes" : "sc2");
+            if (ClockRow("settings.general.sc2_time.tip", minutes)) {
+                render.SetSc2TimeOfDayMinutes(minutes);
+                changed = true;
+            }
+            ImGui::PopID();
+        }
     }
 #endif
     return changed;
