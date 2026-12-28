@@ -283,7 +283,7 @@ void M3ComposeEnvTransform(const Vector2f& offset, const Vector3f& angle, const 
                            Vector4f rows[3]);
 
 /// @brief What the game's loader rewrites in every model it reads
-///        (0x102A6C1C0): the vertex colour, vertex alpha and softness bits of
+///        (0x102A6C1C0): an old `MAT_` brought up to date, the vertex colour, vertex alpha and softness bits of
 ///        the materials that effects draw with, which layers walk a particle's
 ///        flipbook, and a surrounding mapping on a layer that cannot have one.
 /// @return Whether anything changed.

@@ -1635,6 +1635,27 @@ TEST_CASE("m3_surface_table: the loader's fix-ups") {
     CHECK_FALSE(wio::M3ApplyLoaderFixups(model));
 }
 
+TEST_CASE("m3_surface_table: an old material is drawn as the loader upgrades it") {
+    // 0x102A4A6F0. A v15 record's 0x400 is a shadow-only mesh, and its 0x800
+    // is not Simulate Roughness.
+    const auto drawn = [](u32 flags) {
+        m3::Model model;
+        m3::StandardMaterial mat;
+        REQUIRE(mat.setVersion(15));
+        mat.diffuseLayer = TexLayer("diff.dds");
+        mat.flags = static_cast<m3::MaterialFlag>(flags);
+        model.standardMaterials = {mat};
+        model.materialMaps = {Matm(m3::MaterialType::Standard, 0)};
+        model.divisions = {Division(0)};
+        CHECK(wio::M3ApplyLoaderFixups(model));
+        CHECK_FALSE(wio::M3ApplyLoaderFixups(model));
+        return *BuildM3SurfaceTable(model, kOneRegion, kMatm0)->Surface(0);
+    };
+    CHECK_FALSE(drawn(0x808u).hidden);
+    CHECK((drawn(0x808u).materialFlags & 0x800u) == 0u);
+    CHECK(drawn(0x400u).hidden);
+}
+
 TEST_CASE("m3_surface_table: a reflection's transform turns the vectors about the origin") {
     Vector4f rows[3];
     const auto apply = [&](const Vector3f& v) {

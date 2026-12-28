@@ -1332,8 +1332,17 @@ TEST_CASE("an SC2 layer is a texture or a colour, as the Art Tools' two maps are
     CHECK(bitmap.uvMapping == slot.mapping);
 }
 
-TEST_CASE("New on an SC2 model wears the model's style over its colour map", "[material_edits][sc2]") {
+TEST_CASE("New on an SC2 model is drawn at the Art Tools' defaults over its colour map", "[material_edits][sc2]") {
     wem::Document document = ConvertM3();
+    {
+        // The model's first material hidden and blended: New takes neither.
+        wem::native::M3Material block =
+            std::get<wem::native::M3Material>(document.models[0].setFor(wem::ProfileId::Sc2)->materials[0].Native());
+        auto& first = std::get<wem::native::M3Standard>(block.body);
+        first.flags = wem::native::M3MaterialFlag::TwoSided;
+        first.blendMode = wem::native::M3BlendMode::AlphaBlend;
+        REQUIRE_FALSE(edit::SetM3MaterialBlock(document, 0, wem::ProfileId::Sc2, 0, block).empty());
+    }
     const wem::Document was = document;
     const edit::MaterialAddEdit made = edit::AddMaterial(document, 0, 1);
     REQUIRE_FALSE(made.empty());
@@ -1342,7 +1351,10 @@ TEST_CASE("New on an SC2 model wears the model's style over its colour map", "[m
     const wem::native::M3Standard& fresh = StandardOf(document, 1);
     REQUIRE(fresh.diffuseLayer.has_value());
     CHECK(fresh.diffuseLayer->texturePath == document.textures[1].path);
-    CHECK(fresh.flags == StandardOf(document, 0).flags);
+    CHECK(fresh.flags == wem::native::M3MaterialFlag::GeometryVisible);
+    CHECK(fresh.blendMode == wem::native::M3BlendMode::Opaque);
+    CHECK(fresh.specularExponent == 20.0f);
+    CHECK(fresh.hdrEmissiveMultiplier == 1.0f);
     CHECK_FALSE(fresh.specularLayer.has_value());
     edit::Undo(document, made, 0);
     CHECK(wem::ReflectBytes(document) == wem::ReflectBytes(was));

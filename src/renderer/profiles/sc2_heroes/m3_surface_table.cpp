@@ -35,6 +35,7 @@ static_assert(kM3LayerNormal == static_cast<u32>(M3LayerSlot::Normal));
 static_assert(kM3LayerAlphaMask == static_cast<u32>(M3LayerSlot::AlphaMask));
 static_assert(kM3LayerAlphaMask2 == static_cast<u32>(M3LayerSlot::AlphaMask2));
 static_assert(kM3LayerEnvironment == static_cast<u32>(M3LayerSlot::Environment));
+static_assert(kM3LayerAmbientOcclusion == static_cast<u32>(M3LayerSlot::AmbientOcclusion));
 static_assert(kM3LayerSpecular == static_cast<u32>(M3LayerSlot::Specular));
 static_assert(kM3LayerNormalBlendNormal == static_cast<u32>(M3LayerSlot::NormalBlendNormal));
 static_assert(kM3LayerHeight == static_cast<u32>(M3LayerSlot::Height));

@@ -189,7 +189,7 @@ u32 AppendM3(wem::Document& document, u32 model, wem::ProfileId profile, u32 slo
     auto& standard = std::get<native::M3Standard>(block.body);
     standard.name = name;
     if (use == MaterialUse::Particles) {
-        // The model's style, drawn as WC3's Create draws a new emitter: added,
+        // The defaults, drawn as WC3's Create draws a new emitter: added,
         // unlit, and casting and taking no shadow.
         standard.blendMode = native::M3BlendMode::Add;
         using ::whiteout::m3::MaterialFlag;

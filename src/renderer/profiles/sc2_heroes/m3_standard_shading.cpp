@@ -280,10 +280,15 @@ void WriteLayerConstants(DrawCb& c, const M3Surface& surf,
                          const std::vector<model::RenderModel::TexAnimPaletteEntry>* texAnim,
                          const std::vector<f32>* mapAlphas,
                          const std::vector<model::RenderModel::LayerColorEntry>* colors,
-                         const FresnelFrame& frame) {
+                         const FresnelFrame& frame, bool dynamicAo) {
     for (u32 i = 0; i < kM3LayerCount; ++i) {
         const M3Layer& l = surf.layers[i];
         u32 mode = l.mode;
+        // The game's own SSAO replaces the painted map: with the `ssao` option
+        // on, the axis builder leaves the AO layer out of every lit draw
+        // (0x102B3649E), and psssao.fx reads the static AO but never uses it.
+        if (dynamicAo && i == kM3LayerAmbientOcclusion)
+            mode = 0u;
         // Every other slot degrades gracefully to the white default, but a
         // white texel through the DXT5nm decode is a garbage normal — so a
         // normal layer whose texture has not resolved (still loading, or a
@@ -1814,7 +1819,8 @@ void M3StandardShading::Draw(const render_detail::DrawItem& item, const core::Pa
         WriteLayerConstants(*c, *surf, item.view->textures, item.view->texAnimPalette,
                             item.view->layerMapAlphaPalette, item.view->layerColorPalette,
                             MakeFresnelFrame(ctx.view, item.view->worldTransform,
-                                             ctx.profile ? ctx.profile->WorldScale() : 1.0f));
+                                             ctx.profile ? ctx.profile->WorldScale() : 1.0f),
+                            rs_.Settings().AoEnabled());
         // The geoset's colour: white from a file, a host's tint in the editor
         // (a fracture's pieces, a frozen mesh's dimming).
         c->modelTint = {item.view->materialTint.x * geo.geosetColor.x, item.view->materialTint.y * geo.geosetColor.y,
@@ -2199,7 +2205,8 @@ void M3StandardShading::DrawWorldVertices(model::Actor& actor, i32 surfaceIndex,
         WriteLayerConstants(*c, *surf, actor.render.textures.get(), &actor.render.texAnimPalette,
                             &actor.render.layerMapAlphaPalette, &actor.render.layerColorPalette,
                             MakeFresnelFrame(frame.view, actor.ScaledWorldTransform(),
-                                             rs_.Pipeline().ActiveProfile().WorldScale()));
+                                             rs_.Pipeline().ActiveProfile().WorldScale()),
+                            rs_.Settings().AoEnabled());
         c->modelTint = {actor.materialTint.x, actor.materialTint.y, actor.materialTint.z, 1.0f};
         const f32 worldScale = rs_.Pipeline().ActiveProfile().WorldScale();
         const bool soft = surf->depthBlend && sceneDepth != gfx::TextureHandle::Invalid;
@@ -2342,7 +2349,8 @@ void M3StandardShading::DrawSplatOnGeoset(model::Actor& actor, i32 surfaceIndex,
         }
         WriteLayerConstants(*c, *surf, actor.render.textures.get(), &actor.render.texAnimPalette,
                             &actor.render.layerMapAlphaPalette, &actor.render.layerColorPalette,
-                            MakeFresnelFrame(view, rv.worldTransform, worldScale));
+                            MakeFresnelFrame(view, rv.worldTransform, worldScale),
+                            rs_.Settings().AoEnabled());
         c->modelTint = {actor.materialTint.x, actor.materialTint.y, actor.materialTint.z, 1.0f};
         c->worldParams = {worldScale > 0.0f ? 1.0f / worldScale : 1.0f, 0.0f, 0.0f, 0.0f};
         c->splatBox = toBox.transpose();

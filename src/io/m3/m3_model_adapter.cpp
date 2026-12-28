@@ -13,6 +13,7 @@
 #endif
 
 #include <whiteout/models/m3/engine_compat.h>
+#include <whiteout/models/m3/material_upgrade.h>
 #include <whiteout/models/m3/vertex_layout.h>
 
 #include <algorithm>
@@ -1230,6 +1231,8 @@ bool M3ApplyLoaderFixups(::whiteout::m3::Model& model) {
     using Mapping = ::whiteout::m3::UVMappingMode;
     using Extra = ::whiteout::m3::MaterialAdditionalFlag;
     bool changed = false;
+    for (StandardMaterial& mat : model.standardMaterials)
+        changed = ::whiteout::m3::UpgradeStandardMaterial(mat) || changed;
     const auto raise = [&](StandardMaterial& mat, u32 bits) {
         const u32 was = static_cast<u32>(mat.additionalFlags);
         mat.additionalFlags = static_cast<Extra>(was | bits);
