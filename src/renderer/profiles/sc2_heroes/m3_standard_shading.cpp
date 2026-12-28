@@ -1531,8 +1531,11 @@ void M3StandardShading::WriteLocalLights(M3PassCb& c) {
     if (!rs_.Settings().DeferredLightsEnabled())
         return;
     // The deferred pass's lights (render_pipeline.cpp collectM3Lights), in
-    // world space and in the same order: by actor handle.
+    // world space and in the same order: by actor handle. A transparent takes
+    // the scene light's specular multiplier alone (0x1028A4E90).
     const f32 worldScale = rs_.Pipeline().ActiveProfile().WorldScale();
+    const f32 specMul =
+        rs_.Loader().Sc2LightRigs().Rig(rs_.Settings(), rs_.Scene().Sc2EventLight()).hdrSpecMul;
     u32 n = 0;
     const auto push = [&](const Vector3f& pos, const Vector3f& color, const Vector3f& specular, f32 start,
                           f32 end, const Vector3f& dir, f32 cosHot, f32 cosFall) {
@@ -1540,7 +1543,7 @@ void M3StandardShading::WriteLocalLights(M3PassCb& c) {
             return;
         c.localPos[n] = {pos.x, pos.y, pos.z, end};
         c.localColor[n] = {color.x, color.y, color.z, start};
-        c.localSpecular[n] = {specular.x, specular.y, specular.z, cosHot};
+        c.localSpecular[n] = {specular.x * specMul, specular.y * specMul, specular.z * specMul, cosHot};
         c.localSpot[n] = {dir.x, dir.y, dir.z, cosFall};
         ++n;
     };

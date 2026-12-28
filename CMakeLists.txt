@@ -604,6 +604,9 @@ set(SHADER_ENTRIES
     # StarCraft II's tonemap (hdr.fx + pstonemap.fx), the Sc2Heroes frame's.
     "sc2_tonemap.slang|vsSc2Tonemap|vertex|kSc2TonemapVS"
     "sc2_tonemap.slang|psSc2Tonemap|fragment|kSc2TonemapPS"
+    # Its bloom's bright pass; gaussian_blur.slang and blit.slang do the rest.
+    "sc2_bloom.slang|vsSc2Bloom|vertex|kSc2BloomVS"
+    "sc2_bloom.slang|psSc2BloomDownscale|fragment|kSc2BloomDownscalePS"
     # Diablo II Resurrected's display transform (its SDR table), the Diablo2r frame's.
     "d2r_tonemap.slang|vsD2rTonemap|vertex|kD2rTonemapVS"
     "d2r_tonemap.slang|psD2rTonemap|fragment|kD2rTonemapPS"
@@ -1746,6 +1749,7 @@ add_library(WhiteoutFlakesLib STATIC
     src/renderer/profiles/wc3/wc3_debug_programs.cpp
     src/renderer/core/mesh_overlay.cpp
     src/renderer/core/d4_display.cpp
+    src/renderer/core/sc2_display.cpp
     src/renderer/core/weight_slots.cpp
     src/renderer/animation/live_skin.cpp
     src/renderer/mesh_overlay/mesh_overlay_renderer.cpp

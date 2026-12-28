@@ -531,6 +531,14 @@ struct RenderPipeline::Impl {
     gfx::TextureHandle d4Clut_ = gfx::TextureHandle::Invalid;
     /// The weather's grading it was made for; null for the identity.
     std::shared_ptr<const profiles::diablo4::D4Grading> d4ClutOf_;
+    // StarCraft II's colour maps (core/sc2_display.h), the lately used first:
+    // two tabs and a thumbnail can each have a light of their own.
+    struct Sc2GradeMap {
+        std::unique_ptr<core::Sc2GradeTable> table;
+        gfx::TextureHandle texture = gfx::TextureHandle::Invalid;
+    };
+    std::vector<Sc2GradeMap> sc2Grades_;
+    Sc2GradeMap& Sc2GradeFor(const core::Sc2Grade& grade);
     gfx::SamplerHandle tonemapSampler_ = gfx::SamplerHandle::Invalid;
 
     // ---- Optional frame capture (PNG / GIF export) ----

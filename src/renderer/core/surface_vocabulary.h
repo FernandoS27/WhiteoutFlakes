@@ -353,9 +353,10 @@ enum class ShadowRule : u8 { Wc3 = 0, Wow = 1, Sc2 = 2, D2r = 3, D4 = 4, Ow = 5 
 enum class TonemapRule : u8 { Bls = 0, Sc2 = 1, None = 2, D2r = 3, D4 = 4, Ow = 5, Linear = 6 };
 
 // Which bloom the Bloom slot runs: Reforged's threshold bloom on the float
-// scene, Diablo III's alpha-masked one (d3_postfx.slang), or Reforged's at the
-// values of Warcraft III's own file (profiles/wc3/wc3_post_config.h).
-enum class BloomRule : u8 { Reforged = 0, D3 = 1, Wc3 = 2 };
+// scene, Diablo III's alpha-masked one (d3_postfx.slang), Reforged's at the
+// values of Warcraft III's own file (profiles/wc3/wc3_post_config.h), or
+// StarCraft II's quarter-size one at its light's threshold (sc2_bloom.slang).
+enum class BloomRule : u8 { Reforged = 0, D3 = 1, Wc3 = 2, Sc2 = 3 };
 
 // What a shading model needs to know about the pass it is being asked to draw
 // into. Carries the slot because SC2 resolves a distinct compiled VS/PS *and*

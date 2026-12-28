@@ -8,6 +8,7 @@
 // tonemap changes.
 // ============================================================================
 
+#include "core/sc2_display.h"
 #include "gfx/gfx.h"
 #include "whiteout/flakes/types.h"
 
@@ -49,6 +50,7 @@ private:
         f32 exposure = 0.0f;
         u8 sc2Operator = 0;
         f32 sc2WhitePoint = 0.0f;
+        core::Sc2Grade sc2Grade;
         bool sc2SceneLinear = false;
         bool operator==(const Table&) const = default;
     };
@@ -65,7 +67,7 @@ private:
     std::vector<std::pair<PsoKey, gfx::PipelineHandle>> psos_;
     Table table_;
     bool tableBuilt_ = false;
-    f32 lut_[256] = {};
+    f32 lut_[256][4] = {}; ///< A grey, a channel each: a colour map can tint it.
 };
 
 } // namespace whiteout::flakes::renderer::debug

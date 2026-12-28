@@ -268,6 +268,8 @@ void LoadSettingsIni(RenderService& service, bool& loopNonLoopingPolicy, bool& f
     if (auto* s = ini.Get(KeyOf("Wc3Supersampling")))
         service.Settings().SetWc3Supersampling(std::atoi(s->c_str()));
     settings::Load(service.Settings(), ini, settings::kD3Bloom);
+    settings::Load(service.Settings(), ini, settings::kSc2Shadows);
+    settings::Load(service.Settings(), ini, settings::kSc2Bloom);
     settings::Load(service.Settings(), ini, settings::kD4RouteB);
     if (auto* s = ini.Get(KeyOf("D2rAntialiasing"))) {
         using Mode = RenderSettings::D2rAntialiasing;
@@ -411,6 +413,8 @@ void SaveSettingsIni(const RenderService& service, bool loopNonLoopingPolicy, bo
     settings::Save(service.Settings(), ini, settings::kWc3Antialiasing);
     ini.Set(KeyOf("Wc3Supersampling"), ToString(service.Settings().Wc3Supersampling()));
     settings::Save(service.Settings(), ini, settings::kD3Bloom);
+    settings::Save(service.Settings(), ini, settings::kSc2Shadows);
+    settings::Save(service.Settings(), ini, settings::kSc2Bloom);
     settings::Save(service.Settings(), ini, settings::kD4RouteB);
     ini.Set(KeyOf("D2rAntialiasing"), ToString(static_cast<i32>(service.Settings().GetD2rAntialiasing())));
     ini.Set(KeyOf("D4Antialiasing"), ToString(static_cast<i32>(service.Settings().GetD4Antialiasing())));

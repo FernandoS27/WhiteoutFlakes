@@ -522,11 +522,9 @@ void ResolveSurfaceMaterial(const Model& model, u32 matmIndex,
 
     // FakeEnergyConservingSpec (psmaterial.fx:203): dim the material
     // specular by a polynomial fit of the relative highlight area, so high
-    // exponents keep their energy and broad ones dim. The engine sets the
-    // axis to !(flags & SimulateRoughness) (CMaterial_ApplyForDraw,
-    // 0x1028bc1a0); 1.7% of StarCraft II's materials and 8.6% of Heroes'
-    // carry the flag, so almost everything dims — the 2-5x
-    // hdrSpecularMultiplier values are authored against it.
+    // exponents keep their energy and broad ones dim. SimulateRoughness turns
+    // it on (4.8 0x102B36ED7, Heroes 0x10289DF5B: flags >> 11 & 1); 1.7% of
+    // StarCraft II's materials and 8.6% of Heroes' carry the flag.
     //
     // Retail feeds it the SPECULARITY, which a gloss layer varies per
     // pixel (psmainshading.fx:154 -> MaterialSpecularity). Constant
@@ -535,13 +533,13 @@ void ResolveSurfaceMaterial(const Model& model, u32 matmIndex,
     // hand-off.
     const bool energyDim =
         (static_cast<u32>(mat->flags) &
-         static_cast<u32>(::whiteout::m3::MaterialFlag::SimulateRoughness)) == 0;
+         static_cast<u32>(::whiteout::m3::MaterialFlag::SimulateRoughness)) != 0;
     const TextureLayer* gloss = io::M3LayerForSlot(*mat, M3LayerSlot::Gloss);
     s.dimPerPixel = energyDim && gloss && io::M3LayerActive(*gloss);
-    // The same flag, read the other way: SimulateRoughness makes the gloss a
-    // roughness the environment reflection blurs by (the StarTools guide's
-    // "automatic mip bias of cube environment maps based on gloss").
-    s.envBlur = !energyDim && gloss && io::M3LayerActive(*gloss);
+    // The same flag makes the gloss a roughness the environment reflection
+    // blurs by (the StarTools guide's "automatic mip bias of cube environment
+    // maps based on gloss").
+    s.envBlur = energyDim && gloss && io::M3LayerActive(*gloss);
     if (energyDim && !s.dimPerPixel) {
         const f32 p = std::clamp(s.specularExponent, 1.0f, 512.0f);
         const f32 dim =

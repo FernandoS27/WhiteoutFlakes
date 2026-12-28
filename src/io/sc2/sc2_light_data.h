@@ -57,6 +57,8 @@ struct Sc2LightInfo {
     bool terrainUseBackLight = false;
     bool directionalLightShadows = true;
     bool correctGamma = false;
+    /// The grading's flag; its numbers are the `Colorization…` params.
+    bool colorize = false;
     Sc2DirectionalLight key, fill, back;
     /// <Param index="Name" value="v"/>, by name (HDRExposure, HDRWhitePoint, …).
     std::unordered_map<std::string, f32> params;

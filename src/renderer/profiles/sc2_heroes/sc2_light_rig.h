@@ -9,6 +9,7 @@
 // in gamma space. The multipliers apply after any de-gamma a linear profile
 // makes. Directions are the direction the light TRAVELS, z-up world.
 
+#include "core/sc2_display.h"
 #include "io/install_ref.h"
 #include "whiteout/flakes/types.h"
 
@@ -55,6 +56,8 @@ struct Sc2LightRig {
     f32 exposure = 1.0f;
     f32 whitePoint = 1.0f;
     f32 bloomThreshold = 1.0f;
+    // The colour map the frame ends in.
+    core::Sc2Grade grade;
     // Read for the phases that use them: CorrectGamma (off on every shipped
     // rig), the key's shadows, the screen-space AO, the ambient cube.
     bool correctGamma = false;
@@ -71,8 +74,8 @@ Sc2LightRig RigFromLightInfo(const io::Sc2LightInfo& info);
 
 /// @p t of the way from @p a to @p b, as an `Evt_Light` blends the scene: the
 /// values in between, a direction turned between the two, and what cannot be
-/// in between (the tonemap, the shadow switch, the ambient map) @p b's from
-/// halfway.
+/// in between (the operator, the grading's kind, the shadow switch, the
+/// ambient map) @p b's from halfway.
 Sc2LightRig BlendSc2LightRigs(const Sc2LightRig& a, const Sc2LightRig& b, f32 t);
 
 struct Sc2EventData;

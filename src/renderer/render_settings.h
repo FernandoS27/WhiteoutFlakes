@@ -754,6 +754,23 @@ public:
         d3BloomEnabled_.store(on);
     }
 
+    // ---- Bloom and shadows (StarCraft II, Heroes of the Storm) ----
+    // The games' own, at the light's threshold and penumbra. On by default:
+    // both are part of every frame the games draw. Separate from BloomEnabled
+    // and the shadow service's switch, which are Warcraft III's.
+    bool Sc2BloomEnabled() const {
+        return sc2BloomEnabled_.load();
+    }
+    void SetSc2BloomEnabled(bool on) {
+        sc2BloomEnabled_.store(on);
+    }
+    bool Sc2Shadows() const {
+        return sc2Shadows_.load();
+    }
+    void SetSc2Shadows(bool on) {
+        sc2Shadows_.store(on);
+    }
+
     // ---- Anti-aliasing (Diablo II Resurrected) ----
     // The game's Anti Aliasing setting, numbered as it is; its 1 (FXAA) is not
     // ported. SmaaT2x is the game's default.
@@ -1160,6 +1177,8 @@ private:
     std::atomic<bool> d3DistortionEnabled_{true};
     std::atomic<bool> d3DistortionDebugBuffer_{false};
     std::atomic<bool> d3BloomEnabled_{true};
+    std::atomic<bool> sc2BloomEnabled_{true};
+    std::atomic<bool> sc2Shadows_{true};
     std::atomic<D2rAntialiasing> d2rAntialiasing_{D2rAntialiasing::SmaaT2x};
     std::atomic<D4Antialiasing> d4Antialiasing_{D4Antialiasing::High};
     std::atomic<bool> d4RouteB_{false};

@@ -7,10 +7,12 @@
 // behind a user's background colour, and the mesh overlay's marks in HD.
 //
 // And StarCraft II's (sc2_tonemap.slang): pstonemap.fx's five operators on the
-// luminance, in the game's gamma space, then colour × mapped / source. Being on
-// luminance, its inverse is exact for any colour: d · T⁻¹(L_d) / L_d.
+// luminance, in the game's gamma space, then colour × mapped / source, then the
+// light's colour map (core/sc2_display.h). On luminance the curve's inverse is
+// exact for any colour; the map's is a search.
 
 #include "core/d4_display.h"
+#include "core/sc2_display.h"
 #include "whiteout/flakes/types.h"
 
 #include <algorithm>
@@ -77,9 +79,14 @@ inline void HdrSceneColorFor(f32 rgb[3], f32 exposure) {
 
 inline constexpr f32 kSc2LumR = 0.35f, kSc2LumG = 0.5f, kSc2LumB = 0.125f;
 inline constexpr f32 kSc2Gamma = 2.2f;
+/// The luminance past which every operator but Reinhard turns a colour to its
+/// grey (hdr.fx's b_iWhiteShift), by how far past it lies.
+inline constexpr f32 kSc2WhiteShift = 1.5f;
 
-// pstonemap.fx Tonemap() on a gamma-space luminance, with p_fContrast 1.
-inline f32 Sc2Tonemap(f32 L, u8 op, f32 exposure, f32 whitePoint) {
+// pstonemap.fx Tonemap() on a gamma-space luminance. Filmic takes no contrast.
+inline f32 Sc2Tonemap(f32 L, u8 op, f32 exposure, f32 whitePoint, f32 contrast = 1.0f) {
+    if (op < 4 && contrast != 1.0f)
+        L = std::pow(L, contrast);
     switch (op) {
     case 0: {
         const f32 t = L * exposure;
@@ -101,9 +108,11 @@ inline f32 Sc2Tonemap(f32 L, u8 op, f32 exposure, f32 whitePoint) {
 
 // The luminance Sc2Tonemap maps onto @p y. The exponential and Filmic curves
 // only approach 1, so y is held under it.
-inline f32 Sc2TonemapInverse(f32 y, u8 op, f32 exposure, f32 whitePoint) {
+inline f32 Sc2TonemapInverse(f32 y, u8 op, f32 exposure, f32 whitePoint, f32 contrast = 1.0f) {
     if (y <= 0.0f)
         return 0.0f;
+    if (op < 4 && contrast != 1.0f && contrast > 0.0f)
+        return std::pow(Sc2TonemapInverse(y, op, exposure, whitePoint), 1.0f / contrast);
     if (op == 1 || op == 4)
         y = y < 0.9999f ? y : 0.9999f;
     switch (op) {
@@ -265,6 +274,9 @@ struct DisplayCurve {
     f32 exposure = 1.0f;
     u8 sc2Operator = 1;
     f32 sc2WhitePoint = 1.0f;
+    f32 sc2Contrast = 1.0f;
+    /// The light's colour map, which the pipeline keeps; null for none.
+    const Sc2GradeTable* sc2Grade = nullptr;
     /// The scene holds linear light, raised to 1/2.2 before the operator. The
     /// game's, and so the Sc2 profile's, is gamma-space light (false).
     bool sc2SceneLinear = false;
@@ -286,13 +298,38 @@ inline f32 SrgbEncode(f32 f) {
     return f <= 0.0031308f ? 12.92f * f : 1.055f * std::pow(f, 1.0f / 2.4f) - 0.055f;
 }
 
-// The gamma-space colour Sc2's tonemap maps onto display colour @p d, as the
-// scene holds it.
-inline void Sc2SceneFor(const DisplayCurve& c, const f32 d[3], f32 out[3]) {
-    const f32 L = kSc2LumR * d[0] + kSc2LumG * d[1] + kSc2LumB * d[2];
-    const f32 k = L > 1e-6f ? Sc2TonemapInverse(L, c.sc2Operator, c.exposure, c.sc2WhitePoint) / L : 0.0f;
+// What goes into Sc2's colour map to come out as display colour @p d.
+inline void Sc2Ungrade(const DisplayCurve& c, const f32 d[3], f32 out[3]) {
+    if (c.sc2Grade)
+        c.sc2Grade->Invert(d, out);
+    else
+        std::copy(d, d + 3, out);
+}
+
+// The gamma-space colour Sc2's tone curve maps onto @p p, as the scene holds it.
+inline void Sc2SceneFor(const DisplayCurve& c, const f32 p[3], f32 out[3]) {
+    const f32 mapped = kSc2LumR * p[0] + kSc2LumG * p[1] + kSc2LumB * p[2];
+    if (mapped <= 1e-6f) {
+        out[0] = out[1] = out[2] = 0.0f;
+        return;
+    }
+    const auto source = [&](f32 y) {
+        return Sc2TonemapInverse(y, c.sc2Operator, c.exposure, c.sc2WhitePoint, c.sc2Contrast);
+    };
+    // The grey a bright colour shifts to is a little darker than it, the
+    // weights' sum being under 1, so the shift moves the luminance too.
+    constexpr f32 kLost = 1.0f - (kSc2LumR + kSc2LumG + kSc2LumB);
+    f32 L = source(mapped), shift = 0.0f;
+    if (c.sc2Operator != 0 && L > kSc2WhiteShift) {
+        for (i32 it = 0; it < 8; ++it) {
+            shift = (L - kSc2WhiteShift) / L;
+            L = source(mapped / (1.0f - kLost * shift));
+        }
+        shift = (L - kSc2WhiteShift) / L;
+    }
+    const f32 k = L * (1.0f - kLost * shift) / mapped;
     for (i32 i = 0; i < 3; ++i) {
-        const f32 g = d[i] * k;
+        const f32 g = std::max((p[i] * k - shift * L) / (1.0f - shift), 0.0f);
         out[i] = c.sc2SceneLinear ? std::pow(g, kSc2Gamma) : g;
     }
 }
@@ -364,8 +401,9 @@ inline void HdrClearColorFor(const DisplayCurve& c, f32 rgb[3]) {
             rgb[k] = c.filmic.Scene(rgb[k]) / std::max(c.exposure, 1e-6f);
         return;
     }
-    const f32 d[3] = {rgb[0], rgb[1], rgb[2]};
-    detail::Sc2SceneFor(c, d, rgb);
+    f32 p[3];
+    detail::Sc2Ungrade(c, rgb, p);
+    detail::Sc2SceneFor(c, p, rgb);
 }
 
 // HdrSceneColorFor through @p c: a mark's colour, dimmed (same hue) until no
@@ -400,7 +438,8 @@ inline void HdrMarkColorFor(const DisplayCurve& c, f32 rgb[3]) {
             rgb[k] = c.filmic.Scene(detail::SrgbEncode(lin[k] * scale)) * inv;
         return;
     }
-    const f32 d[3] = {rgb[0], rgb[1], rgb[2]};
+    f32 d[3];
+    detail::Sc2Ungrade(c, rgb, d);
     auto brightest = [&](f32 s) {
         const f32 ds[3] = {d[0] * s, d[1] * s, d[2] * s};
         f32 out[3];

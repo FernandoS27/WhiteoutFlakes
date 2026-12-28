@@ -257,6 +257,10 @@ void SettingsWindow::BuildSc2Page() {
     RenderSettings& render = ctx_.app.Service().Settings();
     if (ui::SettingCheckbox(render, settings::kPhysicsSubstepping))
         ctx_.MarkSettingsDirty();
+    if (ui::SettingCheckbox(render, settings::kSc2Shadows))
+        ctx_.MarkSettingsDirty();
+    if (ui::SettingCheckbox(render, settings::kSc2Bloom))
+        ctx_.MarkSettingsDirty();
     if (ui::Sc2TilesetRows(ctx_.app.Service()))
         ctx_.MarkSettingsDirty();
 }

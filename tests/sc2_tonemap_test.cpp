@@ -9,6 +9,7 @@
 #include "renderer/render_settings.h"
 #include "whiteout/flakes/content_provider.h"
 
+#include <algorithm>
 #include <cmath>
 #include <map>
 #include <string>
@@ -34,9 +35,50 @@ void Resolve(const core::DisplayCurve& c, const f32 scene[3], f32 out[3]) {
     for (int k = 0; k < 3; ++k)
         g[k] = c.sc2SceneLinear ? std::pow(scene[k], 1.0f / core::kSc2Gamma) : scene[k];
     const f32 L = core::kSc2LumR * g[0] + core::kSc2LumG * g[1] + core::kSc2LumB * g[2];
-    const f32 m = core::Sc2Tonemap(L, c.sc2Operator, c.exposure, c.sc2WhitePoint);
+    const f32 grey = c.sc2Operator != 0 ? std::max(L - core::kSc2WhiteShift, 0.0f) / L : 0.0f;
+    const f32 m = core::Sc2Tonemap(L, c.sc2Operator, c.exposure, c.sc2WhitePoint, c.sc2Contrast);
+    f32 p[3];
     for (int k = 0; k < 3; ++k)
-        out[k] = g[k] * m / L;
+        p[k] = (g[k] + (L - g[k]) * grey) * m / L;
+    if (c.sc2Grade)
+        c.sc2Grade->Apply(p, out);
+    else
+        std::copy(p, p + 3, out);
+}
+
+// The gradings of the lights the viewer falls back to, and one that uses
+// every other field.
+core::Sc2Grade DefaultLightGrade() {
+    core::Sc2Grade g;
+    g.colorize = true;
+    g.contrast = 1.06f;
+    g.hue = 0.08f;
+    g.saturation = 0.22f;
+    g.blend = 0.3f;
+    return g;
+}
+
+core::Sc2Grade KingsCrestGrade() {
+    core::Sc2Grade g;
+    g.colorize = true;
+    g.inputHigh = 0.975f;
+    g.blend = 0.0f;
+    return g;
+}
+
+core::Sc2Grade MadeGrade() {
+    core::Sc2Grade g;
+    g.inputLow = 0.05f;
+    g.inputHigh = 0.9f;
+    g.inputGamma = 0.95f;
+    g.outputLow = 0.02f;
+    g.outputHigh = 0.97f;
+    g.brightness = 1.1f;
+    g.contrast = 1.2f;
+    g.hue = 0.9f;
+    g.saturation = -0.1f;
+    g.lightness = 0.03f;
+    return g;
 }
 
 } // namespace
@@ -83,6 +125,93 @@ TEST_CASE("A background colour clears to what the resolve hands back as itself",
             CHECK_THAT(display[0], WithinAbs(0.25f, 1e-4));
             CHECK_THAT(display[1], WithinAbs(0.4f, 1e-4));
             CHECK_THAT(display[2], WithinAbs(0.6f, 1e-4));
+        }
+    }
+}
+
+TEST_CASE("The contrast bends the luminance ahead of every operator but Filmic", "[sc2-tonemap]") {
+    for (u8 op = 0; op < 5; ++op) {
+        INFO("operator " << int(op));
+        const f32 bent = core::Sc2Tonemap(0.4f, op, 1.6f, 1.85f, 1.3f);
+        CHECK_THAT(bent, WithinAbs(core::Sc2Tonemap(op < 4 ? std::pow(0.4f, 1.3f) : 0.4f, op, 1.6f, 1.85f), 1e-6));
+        CHECK_THAT(core::Sc2TonemapInverse(bent, op, 1.6f, 1.85f, 1.3f), WithinAbs(0.4f, 1e-4));
+    }
+}
+
+TEST_CASE("A light's grading makes the game's colour map", "[sc2-tonemap]") {
+    // From the game's own fill (sc2.i64 4.8, 0x102837B40), worked in float64:
+    // a colour through the function, and through the map the shader reads.
+    const f32 in[6][3] = {{0.0f, 0.0f, 0.0f}, {0.5f, 0.5f, 0.5f}, {0.8f, 0.3f, 0.1f},
+                          {0.2f, 0.4f, 0.7f}, {1.0f, 1.0f, 1.0f}, {0.05f, 0.6f, 0.55f}};
+    struct Want {
+        core::Sc2Grade grade;
+        f32 color[6][3];
+        f32 map[6][3];
+    };
+    const Want wants[] = {
+        {DefaultLightGrade(),
+         {{0.0f, 0.0f, 0.0f}, {0.51129f, 0.47837f, 0.44798f}, {0.6908f, 0.32773f, 0.1671f},
+          {0.29045f, 0.39445f, 0.56745f}, {1.0f, 1.0f, 1.0f}, {0.14391f, 0.48295f, 0.43098f}},
+         {{0.0f, 0.0f, 0.0f}, {0.51373f, 0.47843f, 0.45098f}, {0.6938f, 0.32947f, 0.16784f},
+          {0.29176f, 0.39602f, 0.56941f}, {0.94118f, 0.93725f, 0.93333f}, {0.1451f, 0.48549f, 0.43209f}}},
+        {KingsCrestGrade(),
+         {{0.0f, 0.0f, 0.0f}, {0.51282f, 0.51282f, 0.51282f}, {0.82051f, 0.30769f, 0.10256f},
+          {0.20513f, 0.41026f, 0.71795f}, {1.0f, 1.0f, 1.0f}, {0.05128f, 0.61538f, 0.5641f}},
+         {{0.0f, 0.0f, 0.0f}, {0.51373f, 0.51373f, 0.51373f}, {0.82275f, 0.30902f, 0.10275f},
+          {0.20596f, 0.41123f, 0.72188f}, {0.96471f, 0.96471f, 0.96471f}, {0.0502f, 0.61804f, 0.56706f}}},
+        {MadeGrade(),
+         {{0.04025f, 0.04025f, 0.04025f}, {0.40087f, 0.40087f, 0.40087f}, {0.56297f, 0.10812f, 0.25107f},
+          {0.18269f, 0.48841f, 0.48841f}, {1.0f, 1.0f, 1.0f}, {0.0501f, 0.34465f, 0.14115f}},
+         {{0.03922f, 0.03922f, 0.03922f}, {0.40392f, 0.40392f, 0.40392f}, {0.56737f, 0.1098f, 0.25324f},
+          {0.18275f, 0.48238f, 0.48238f}, {1.0f, 1.0f, 1.0f}, {0.05129f, 0.34698f, 0.14268f}}},
+    };
+    for (const Want& want : wants) {
+        const core::Sc2GradeTable table(want.grade);
+        for (int i = 0; i < 6; ++i) {
+            f32 color[3], map[3];
+            core::Sc2GradeColor(want.grade, in[i], color);
+            table.Apply(in[i], map);
+            for (int k = 0; k < 3; ++k) {
+                INFO("colour " << i << " channel " << k);
+                CHECK_THAT(color[k], WithinAbs(want.color[i][k], 2e-5));
+                CHECK_THAT(map[k], WithinAbs(want.map[i][k], 2e-5));
+            }
+        }
+    }
+    // Ungraded, a colour leaves as it came, but nothing past 240.
+    const core::Sc2GradeTable plain{core::Sc2Grade{}};
+    f32 white[3], mid[3];
+    plain.Apply(in[4], white);
+    plain.Apply(in[3], mid);
+    CHECK_THAT(white[0], WithinAbs(240.0 / 255.0, 1e-6));
+    for (int k = 0; k < 3; ++k)
+        CHECK_THAT(mid[k], WithinAbs(in[3][k], 0.004));
+}
+
+TEST_CASE("A background colour comes back through every light's grading", "[sc2-tonemap]") {
+    // The viewer's own backgrounds, dark to light, and a tinted one.
+    const f32 picks[][3] = {{0.0f, 0.0f, 0.0f}, {0.11f, 0.11f, 0.12f}, {0.2f, 0.22f, 0.27f}, {0.25f, 0.4f, 0.6f},
+                            {0.5f, 0.5f, 0.5f}, {0.7f, 0.7f, 0.7f},    {0.9f, 0.9f, 0.9f}};
+    for (const core::Sc2Grade& grade : {core::Sc2Grade{}, DefaultLightGrade(), KingsCrestGrade()}) {
+        const core::Sc2GradeTable table(grade);
+        for (u8 op = 0; op < 5; ++op) {
+            core::DisplayCurve c;
+            c.kind = core::DisplayCurve::Kind::Sc2;
+            c.exposure = 1.6f;
+            c.sc2Operator = op;
+            c.sc2WhitePoint = 1.85f;
+            c.sc2Contrast = grade.contrast;
+            c.sc2Grade = &table;
+            for (const auto& pick : picks) {
+                INFO("operator " << int(op) << " pick " << pick[0] << " " << pick[1] << " " << pick[2]);
+                f32 scene[3] = {pick[0], pick[1], pick[2]};
+                core::HdrClearColorFor(c, scene);
+                f32 display[3] = {};
+                if (scene[0] + scene[1] + scene[2] > 0.0f)
+                    Resolve(c, scene, display);
+                for (int k = 0; k < 3; ++k)
+                    CHECK_THAT(display[k], WithinAbs(pick[k], 0.5 / 255.0));
+            }
         }
     }
 }
@@ -218,6 +347,8 @@ constexpr const char* kCore = R"(<?xml version="1.0" encoding="us-ascii"?>
     <CLight id="Plain">
         <ToDInfoArray AmbientColor="0.4,0.5,0.6" Colorize="1">
             <Param index="HDRExposure" value="1.500000"/>
+            <Param index="ColorizationContrast" value="1.250000"/>
+            <Param index="ColorizationHue" value="0.600000"/>
             <DirectionalLight index="Key">
                 <Color value="0.9,0.8,0.7"/>
                 <Direction value="0.1,0.2,-0.9"/>
@@ -260,6 +391,7 @@ TEST_CASE("A record resolves through every layer below it", "[sc2-tonemap][sc2-l
     CHECK(plain->directionalLightShadows);
     CHECK_FALSE(plain->correctGamma);
     CHECK(plain->ambientEnvironmentMultiplier == 1.0f);
+    CHECK(plain->colorize);
     CHECK(plain->back.color.x == 0.0f);
     // <SLightInfo>, under the record.
     CHECK(plain->key.colorMultiplier == 0.8f);
@@ -314,6 +446,21 @@ TEST_CASE("A resolved record becomes the rig the frame uses", "[sc2-tonemap][sc2
     CHECK_FALSE(rig.correctGamma);
     // The multipliers <SLightInfo> leaves unnamed take its shipped 1.
     CHECK(rig.hdrSpecMul == 1.0f);
+    CHECK(rig.grade.colorize);
+    CHECK(rig.grade.contrast == 1.25f);
+    CHECK(rig.grade.hue == 0.6f);
+    CHECK(rig.grade.inputHigh == 1.0f);
+    CHECK(rig.grade.blend == 0.5f);
+}
+
+TEST_CASE("An Evt_Light's blend passes through the grading between", "[sc2-tonemap][sc2-lights]") {
+    profiles::sc2_heroes::Sc2LightRig a, b;
+    b.grade = DefaultLightGrade();
+    const auto third = profiles::sc2_heroes::BlendSc2LightRigs(a, b, 0.25f);
+    CHECK_THAT(third.grade.contrast, WithinAbs(1.015, 1e-6));
+    CHECK_THAT(third.grade.saturation, WithinAbs(0.055, 1e-6));
+    CHECK_FALSE(third.grade.colorize);
+    CHECK(profiles::sc2_heroes::BlendSc2LightRigs(a, b, 1.0f).grade == b.grade);
 }
 
 TEST_CASE("No install lights with the transcribed core rigs", "[sc2-tonemap][sc2-lights]") {
@@ -322,12 +469,14 @@ TEST_CASE("No install lights with the transcribed core rigs", "[sc2-tonemap][sc2
     CHECK_FALSE(rigs.FromGame());
     CHECK(rigs.Rig(false).exposure == 1.6f);
     CHECK(rigs.Rig(false).tonemapOperator == 1);
+    CHECK(rigs.Rig(false).grade == DefaultLightGrade());
     CHECK(rigs.Rig(true).keyMul == 1.799f);
     // Heroes' is King's Crest: a key from high above, not DefaultLight's.
     rigs.SetContentProvider(nullptr, true);
     CHECK(rigs.Heroes());
     CHECK(rigs.Rig(false).tonemapOperator == 4);
     CHECK(rigs.Rig(false).keyDir.z == -0.750919f);
+    CHECK(rigs.Rig(false).grade == KingsCrestGrade());
     CHECK(rigs.Tilesets(true).empty());
 }
 

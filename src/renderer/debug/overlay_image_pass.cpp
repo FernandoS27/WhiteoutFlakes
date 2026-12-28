@@ -31,9 +31,9 @@ struct ImageCb {
     Matrix44f projection;
     f32 params[4];
     f32 gridColor[4];
-    f32 lut[256];
+    f32 lut[256][4];
 };
-static_assert(sizeof(ImageCb) == 64 * 2 + 16 * 2 + 1024);
+static_assert(sizeof(ImageCb) == 64 * 2 + 16 * 2 + 4096);
 
 constexpr f32 kGridLinePx = 1.0f;
 /// Anisotropic taps: a sheet seen at a slant in a perspective view.
@@ -148,6 +148,8 @@ void OverlayImagePass::UpdateTable() {
         want.exposure = curve.exposure;
         want.sc2Operator = curve.sc2Operator;
         want.sc2WhitePoint = curve.sc2WhitePoint;
+        if (curve.sc2Grade)
+            want.sc2Grade = curve.sc2Grade->grade;
         want.sc2SceneLinear = curve.sc2SceneLinear;
     }
     if (tableBuilt_ && want == table_)
@@ -160,7 +162,7 @@ void OverlayImagePass::UpdateTable() {
         // takes for light.
         if (want.tonemapped)
             core::HdrMarkColorFor(curve, rgb);
-        lut_[i] = rgb[0];
+        std::copy(rgb, rgb + 3, lut_[i]);
     }
 }
 

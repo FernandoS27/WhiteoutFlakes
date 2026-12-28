@@ -319,6 +319,21 @@ profiles::diablo4::D4LightRig RenderPipeline::D4Rig() {
 }
 #endif
 
+RenderPipeline::Impl::Sc2GradeMap& RenderPipeline::Impl::Sc2GradeFor(const core::Sc2Grade& grade) {
+    constexpr usize kKept = 4;
+    auto at = std::find_if(sc2Grades_.begin(), sc2Grades_.end(),
+                           [&](const Sc2GradeMap& kept) { return kept.table->grade == grade; });
+    if (at == sc2Grades_.end()) {
+        if (sc2Grades_.size() >= kKept) {
+            gfx_->Destroy(sc2Grades_.back().texture);
+            sc2Grades_.pop_back();
+        }
+        at = sc2Grades_.insert(sc2Grades_.end(), {std::make_unique<core::Sc2GradeTable>(grade)});
+    }
+    std::rotate(sc2Grades_.begin(), at, at + 1);
+    return sc2Grades_.front();
+}
+
 core::DisplayCurve RenderPipeline::FrameDisplayCurve() {
     const f32 exposure = rs_.Settings().GetTonemapExposure();
     core::DisplayCurve c = core::DisplayCurve::Aces(exposure);
@@ -358,6 +373,8 @@ core::DisplayCurve RenderPipeline::FrameDisplayCurve() {
         c.exposure = rig.exposure * exposure;
         c.sc2Operator = rig.tonemapOperator;
         c.sc2WhitePoint = rig.whitePoint;
+        c.sc2Contrast = rig.grade.contrast;
+        c.sc2Grade = impl_->Sc2GradeFor(rig.grade).table.get();
         c.sc2SceneLinear = core::ShadesLinearLight(profile);
     }
 #endif
@@ -2506,6 +2523,9 @@ void RenderPipeline::CleanupGFX() {
         impl_->profileTonemapCb_ = gfx::BufferHandle::Invalid;
         impl_->gfx_->Destroy(impl_->d4Clut_);
         impl_->d4Clut_ = gfx::TextureHandle::Invalid;
+        for (const auto& grade : impl_->sc2Grades_)
+            impl_->gfx_->Destroy(grade.texture);
+        impl_->sc2Grades_.clear();
         impl_->gfx_->Destroy(impl_->debugCopyVs_);
         impl_->gfx_->Destroy(impl_->debugCopyPs_);
         impl_->debugCopyVs_ = gfx::ShaderHandle::Invalid;
@@ -3832,6 +3852,10 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
             return len > 0.0f ? Vector3f{v.x / len, v.y / len, v.z / len} : Vector3f{0.0f, 0.0f, -1.0f};
         };
         const f32 worldScale = profile.WorldScale();
+        // The scene light's HDR multipliers scale a model's own lights too
+        // (0x1028A7D80), a scripted one's as well.
+        const auto& rig = rs_.Loader().Sc2LightRigs().Rig(rs_.Settings(), rs_.Scene().Sc2EventLight());
+        const auto scaled = [](const Vector3f& c, f32 m) { return Vector3f{c.x * m, c.y * m, c.z * m}; };
         const auto& actors = rs_.Scene().Actors().All();
         std::vector<u32> handles;
         handles.reserve(actors.size());
@@ -3849,9 +3873,9 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
                     continue;
                 renderer::sc2::M3DeferredLightService::Light l;
                 l.posVS = toView(ls.worldPos);
-                l.color = ls.diffuse;
+                l.color = scaled(ls.diffuse, rig.hdrDiffuseMul);
                 if (ls.useSpecular)
-                    l.specular = ls.specular;
+                    l.specular = scaled(ls.specular, rig.hdrSpecMul);
                 l.attenStart = ls.attenStart * worldScale;
                 l.attenEnd = ls.attenEnd * worldScale;
                 l.dirVS = dirToView(ls.worldDir);
@@ -3863,11 +3887,11 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
         if (rs_.Settings().DebugPointLightEnabled()) {
             renderer::sc2::M3DeferredLightService::Light l;
             l.posVS = toView(rs_.Settings().DebugPointLightPos());
-            l.color = rs_.Settings().DebugPointLightColor();
             // A scripted viewer light, so it carries no LITE record to read a
             // specular colour off — its own colour is the sensible stand-in,
             // and it keeps the gate's DebugLight arm exercising the highlight.
-            l.specular = l.color;
+            l.color = scaled(rs_.Settings().DebugPointLightColor(), rig.hdrDiffuseMul);
+            l.specular = scaled(rs_.Settings().DebugPointLightColor(), rig.hdrSpecMul);
             l.attenStart = 0.0f;
             l.attenEnd = rs_.Settings().DebugPointLightRange();
             lights.push_back(l);
@@ -4648,6 +4672,17 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
             }
             return;
         }
+#if WDX_ENABLE_M3
+        if (profile.Bloom() == core::BloomRule::Sc2) {
+            if (auto* pp = rs_.GetPostProcessService()) {
+                WDX_CPU_ZONE("Bloom");
+                WDX_GPU_ZONE(cmd, "Bloom");
+                const auto& rig = rs_.Loader().Sc2LightRigs().Rig(rs_.Settings(), rs_.Scene().Sc2EventLight());
+                pp->RunSc2Bloom(cmd, target, rig.bloomThreshold, clearColor);
+            }
+            return;
+        }
+#endif
         if (auto* pp = rs_.GetPostProcessService()) {
             const RenderSettings& settings = rs_.Settings();
             post_process::BloomParams bp;
@@ -5223,10 +5258,25 @@ void RenderPipeline::RunTonemapPass(const RenderTarget& target, gfx::TextureHand
     } else if (profilePso != gfx::PipelineHandle::Invalid) {
         const core::DisplayCurve curve = FrameDisplayCurve();
         const bool d4 = curve.kind == core::DisplayCurve::Kind::D4;
+        gfx::TextureHandle map = d4 ? impl_->d4Clut_ : gfx::TextureHandle::Invalid;
+        if (curve.sc2Grade) {
+            auto& grade = impl_->Sc2GradeFor(curve.sc2Grade->grade);
+            if (grade.texture == gfx::TextureHandle::Invalid) {
+                gfx::TextureDesc desc;
+                desc.width = core::kSc2GradeSize;
+                desc.height = core::kSc2GradeSize;
+                desc.arraySize = core::kSc2GradeSize;
+                desc.format = gfx::Format::R8G8B8A8_UNORM;
+                desc.usage = gfx::TextureUsage::ShaderResource;
+                grade.texture = impl_->gfx_->CreateTexture(desc, grade.table->texels.data());
+            }
+            map = grade.texture;
+        }
         if (void* mapped = impl_->gfx_->MapBuffer(impl_->profileTonemapCb_)) {
             // sc2_tonemap.slang's, d2r_tonemap.slang's and d4_tonemap.slang's
             // block: the D2R program reads the exposure and the sRGB flag
             // alone, the D4 one its white level and bloom-preserve colour too.
+            // The contrast is StarCraft II's.
             const f32 encodes = StripSrgb(dstFormat) != dstFormat ? 1.0f : 0.0f;
             const core::FilmicCurve& f = curve.filmic;
             const f32 filmic[12] = {curve.exposure, f.white, encodes, f.power, f.a, f.b, f.c, f.d, f.e, f.f};
@@ -5235,7 +5285,7 @@ void RenderPipeline::RunTonemapPass(const RenderTarget& target, gfx::TextureHand
                                d4 ? core::kD4BloomPreserve : static_cast<f32>(curve.sc2Operator),
                                curve.sc2SceneLinear ? 1.0f : 0.0f,
                                encodes,
-                               0.0f,
+                               curve.sc2Contrast,
                                0.0f,
                                0.0f};
             // The game's `ssaa` samples a quarter of an output pixel off its
@@ -5253,8 +5303,8 @@ void RenderPipeline::RunTonemapPass(const RenderTarget& target, gfx::TextureHand
             impl_->gfx_->UnmapBuffer(impl_->profileTonemapCb_);
         }
         cmd->BindConstantBuffer(gfx::ShaderStage::Pixel, 0, impl_->profileTonemapCb_);
-        if (d4)
-            cmd->BindShaderResource(gfx::ShaderStage::Pixel, 1, impl_->d4Clut_);
+        if (map != gfx::TextureHandle::Invalid)
+            cmd->BindShaderResource(gfx::ShaderStage::Pixel, 1, map);
         cmd->BindShaderResource(gfx::ShaderStage::Pixel, 0, target.hdrColor);
         cmd->BindSampler(gfx::ShaderStage::Pixel, 0, impl_->tonemapSampler_);
         cmd->Draw(3, 0);
@@ -5497,11 +5547,11 @@ core::IRenderProfile& RenderPipeline::ProfileForMode(RenderMode mode) {
 #if WDX_ENABLE_M3
         auto sc2 = std::make_unique<profiles::sc2_heroes::Sc2HeroesProfile>(rs_.Settings());
         sc2->SetShadingModels({impl_->m3Shading_.get(), impl_->unlitShading_.get()});
-        // Bloom gates on its service, like HD's — the profile is handed the
-        // predicate rather than reaching for it. DoF stays declared off in the
-        // profile itself.
-        sc2->SetPassPredicate(core::PassSlot::Bloom,
-                              [this] { return rs_.GetPostProcessService() != nullptr; });
+        // The bloom and the shadows are the games' own, so their settings are
+        // too. DoF stays declared off in the profile itself.
+        sc2->SetPassPredicate(core::PassSlot::Bloom, [this] {
+            return rs_.GetPostProcessService() != nullptr && rs_.Settings().Sc2BloomEnabled();
+        });
         // The prepass and the mask run whenever the mask can: its halves
         // are 1 when their source is off. GTAO's own toggles live in its pass.
         auto sc2Mask = [this] {
@@ -5515,8 +5565,7 @@ core::IRenderProfile& RenderPipeline::ProfileForMode(RenderMode mode) {
             return rs_.GetDistortionService() != nullptr && rs_.Settings().D3DistortionEnabled();
         });
         sc2->SetPassPredicate(core::PassSlot::ShadowMap, [this] {
-            auto* svc = rs_.GetShadowService();
-            return impl_->sc2ScreenMask_ != nullptr && svc && svc->IsEnabled();
+            return impl_->sc2ScreenMask_ != nullptr && rs_.Settings().Sc2Shadows();
         });
         const auto vsc2 = core::ValidateProfile(*sc2);
         if (!vsc2.ok)

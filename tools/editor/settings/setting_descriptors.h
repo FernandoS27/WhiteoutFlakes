@@ -119,6 +119,13 @@ inline constexpr BoolSetting kD3LazyAnimations = {{}, "settings.general.d3_lazy_
 inline constexpr BoolSetting kD3Bloom = {"D3Bloom", "settings.general.d3_bloom", "settings.general.d3_bloom.tip",
                                          &RenderSettings::D3BloomEnabled, &RenderSettings::SetD3BloomEnabled};
 
+// ---- StarCraft II and Heroes page ----
+inline constexpr BoolSetting kSc2Shadows = {"Sc2Shadows", "settings.general.sc2_shadows",
+                                            "settings.general.sc2_shadows.tip", &RenderSettings::Sc2Shadows,
+                                            &RenderSettings::SetSc2Shadows};
+inline constexpr BoolSetting kSc2Bloom = {"Sc2Bloom", "settings.general.sc2_bloom", "settings.general.sc2_bloom.tip",
+                                          &RenderSettings::Sc2BloomEnabled, &RenderSettings::SetSc2BloomEnabled};
+
 // ---- Diablo IV page ----
 /// Its row is a two-choice combo of its own, not a checkbox.
 inline constexpr BoolSetting kD4RouteB = {"D4RouteB", "settings.general.d4_shading", "settings.general.d4_shading.tip",

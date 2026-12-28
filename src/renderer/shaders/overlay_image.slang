@@ -23,8 +23,8 @@ struct OverlayImageData
     float4 params;
     // .a 0: no grid.
     float4 gridColor;
-    // Display value i/255 to what the target holds, entry i at lut[i/4][i%4].
-    float4 lut[64];
+    // Display grey i/255 to what the target holds, a channel each.
+    float4 lut[256];
 }
 
 // Both stages read it, so it stays on the vertex slot (m2_decal.slang).
@@ -61,23 +61,13 @@ float LinearToSrgb(float c)
     return c <= 0.0031308 ? c * 12.92 : 1.055 * pow(c, 1.0 / 2.4) - 0.055;
 }
 
-float LutAt(uint i)
-{
-    let entry = image.lut[i >> 2];
-    let k = i & 3u;
-    return k == 0u ? entry.x : (k == 1u ? entry.y : (k == 2u ? entry.z : entry.w));
-}
-
-float ToTarget(float display)
-{
-    let x = saturate(display) * 255.0;
-    let i = min(uint(x), 254u);
-    return lerp(LutAt(i), LutAt(i + 1u), x - float(i));
-}
-
 float3 ToTarget3(float3 display)
 {
-    return float3(ToTarget(display.x), ToTarget(display.y), ToTarget(display.z));
+    let x = saturate(display) * 255.0;
+    let i = min(uint3(x), uint3(254u, 254u, 254u));
+    let a = float3(image.lut[i.x].x, image.lut[i.y].y, image.lut[i.z].z);
+    let b = float3(image.lut[i.x + 1u].x, image.lut[i.y + 1u].y, image.lut[i.z + 1u].z);
+    return lerp(a, b, x - float3(i));
 }
 
 // How much of a line of @p widthPx pixels covers this pixel, for lines where

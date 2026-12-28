@@ -88,21 +88,31 @@ void DebugRenderer::RenderGrid() {
     auto* cmd = rs_.Pipeline().Gfx()->GetImmediateContext();
     cmd->BindPipeline(rs_.Pipeline().CurrentLinePSO());
     const core::DisplayCurve curve = rs_.Pipeline().FrameDisplayCurve();
-    if (curve.kind == core::DisplayCurve::Kind::D4 && curve.exposure > 0.0f && rs_.Pipeline().SceneIsTonemapped()) {
-        // Every weather has its own exposure and grading. The ground is the
-        // viewer's, so it shows as weather_default would show it under them all.
-        const f32 exposure = core::kD4WeatherExposure * rs_.Settings().GetTonemapExposure();
+    const bool d4 = curve.kind == core::DisplayCurve::Kind::D4;
+    if ((d4 || curve.kind == core::DisplayCurve::Kind::Sc2) && curve.exposure > 0.0f &&
+        rs_.Pipeline().SceneIsTonemapped()) {
+        // Every weather, and every light of StarCraft II's, has its own
+        // exposure and grading. The ground is the viewer's, so it shows as
+        // weather_default, or DefaultLight ungraded, would show it under them all.
+        constexpr f32 kSc2DefaultExposure = 1.6f;
+        const f32 exposure = (d4 ? core::kD4WeatherExposure : kSc2DefaultExposure) * rs_.Settings().GetTonemapExposure();
         std::vector<OverlayVertex> lines = gridLines_;
         Vector4f from{-1.0f, -1.0f, -1.0f, -1.0f};
         Vector4f to = from;
         for (OverlayVertex& v : lines) {
             if (v.color.x != from.x || v.color.y != from.y || v.color.z != from.z) {
                 from = v.color;
-                const f32 x[3] = {from.x * exposure, from.y * exposure, from.z * exposure};
-                f32 rgb[3];
-                core::D4Display(x, rgb);
-                for (f32& c : rgb)
-                    c = core::detail::SrgbEncode(c);
+                f32 rgb[3] = {from.x, from.y, from.z};
+                if (d4) {
+                    const f32 x[3] = {from.x * exposure, from.y * exposure, from.z * exposure};
+                    core::D4Display(x, rgb);
+                    for (f32& c : rgb)
+                        c = core::detail::SrgbEncode(c);
+                } else {
+                    const f32 L = core::kSc2LumR * from.x + core::kSc2LumG * from.y + core::kSc2LumB * from.z;
+                    for (f32& c : rgb)
+                        c *= L > 0.0f ? core::Sc2Tonemap(L, 1, exposure, 1.0f) / L : 0.0f;
+                }
                 core::HdrClearColorFor(curve, rgb);
                 to = {rgb[0], rgb[1], rgb[2], from.w};
             }

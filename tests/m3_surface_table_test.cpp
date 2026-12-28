@@ -296,11 +296,9 @@ TEST_CASE("m3_surface_table: layer slots resolve, including the fallbacks") {
     CHECK(spec.mode == 1);
     // SpecularMode::AlphaOnly folds into the channel select.
     CHECK(spec.channels == static_cast<u8>(m3::ColorChannelSelect::Alpha));
-    // The energy-conserving dim (retail's FakeEnergyConservingSpec, on for
-    // every material without SimulateRoughness) is the spec layer's post
-    // scale, not its tint: p=64 -> -4.444e-6*p^2 + 4.333e-3*p + 2.0834e-3.
+    // No SimulateRoughness: the specular is as bright as authored.
     CHECK_THAT(spec.tint.x, Catch::Matchers::WithinAbs(1.0f, 1e-6f));
-    CHECK_THAT(spec.postScale, Catch::Matchers::WithinAbs(0.26120f, 1e-4f));
+    CHECK_THAT(spec.postScale, Catch::Matchers::WithinAbs(1.0f, 1e-6f));
 
     const auto& emissive1 = s->layers[3];
     CHECK(emissive1.mode == 0);
@@ -900,6 +898,41 @@ TEST_CASE("m3_surface_table: a restored env layer projects as its fragment says"
     CHECK(mat.environmentLayer->uvMapping == m3::UVMappingMode::ReflectSphericalEnvio);
     // Blurred is the converter's word for SimulateRoughness.
     CHECK(hasFlag(mat.flags, m3::MaterialFlag::SimulateRoughness));
+}
+
+TEST_CASE("m3_surface_table: SimulateRoughness dims the specular by its exponent") {
+    // Retail's FakeEnergyConservingSpec at p = 64:
+    // -4.444e-6 p^2 + 4.333e-3 p + 2.0834e-3.
+    m3::Model model;
+    m3::StandardMaterial mat;
+    mat.flags = m3::MaterialFlag::SimulateRoughness;
+    mat.specularExponent = 64.0f;
+    mat.hdrSpecularMultiplier = 1.0f;
+    mat.diffuseLayer = TexLayer("d.dds");
+    mat.specularLayer = TexLayer("s.dds");
+    model.standardMaterials = {mat};
+    model.materialMaps = {Matm(m3::MaterialType::Standard, 0)};
+    model.divisions = {Division(0)};
+    const auto specular = [&]() {
+        const auto table = BuildM3SurfaceTable(model, kOneRegion, kMatm0);
+        REQUIRE(table->Count() == 1);
+        return *table->Surface(0);
+    };
+    const M3Surface plain = specular();
+    CHECK_THAT(plain.layers[2].postScale, Catch::Matchers::WithinAbs(0.26120f, 1e-4f));
+    CHECK_FALSE(plain.dimPerPixel);
+    CHECK_FALSE(plain.envBlur);
+    // A gloss layer varies the exponent, so the shader dims, and blurs the
+    // reflection by it.
+    model.standardMaterials[0].glossLayer = TexLayer("g.dds");
+    const M3Surface glossy = specular();
+    CHECK_THAT(glossy.layers[2].postScale, Catch::Matchers::WithinAbs(1.0f, 1e-6f));
+    CHECK(glossy.dimPerPixel);
+    CHECK(glossy.envBlur);
+    model.standardMaterials[0].flags = {};
+    const M3Surface without = specular();
+    CHECK_FALSE(without.dimPerPixel);
+    CHECK_FALSE(without.envBlur);
 }
 
 TEST_CASE("m3_surface_table: a converted DIS_ comes back as a displacement") {

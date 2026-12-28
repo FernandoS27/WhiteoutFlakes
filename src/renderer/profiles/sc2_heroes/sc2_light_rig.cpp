@@ -33,6 +33,11 @@ const Sc2LightRig kDefaultLight = [] {
     r.exposure = 1.6f;
     r.whitePoint = 1.85f;
     r.bloomThreshold = 1.5f;
+    r.grade.colorize = true;
+    r.grade.contrast = 1.06f;
+    r.grade.hue = 0.08f;
+    r.grade.saturation = 0.22f;
+    r.grade.blend = 0.3f;
     return r;
 }();
 
@@ -55,6 +60,9 @@ const Sc2LightRig kGlueBackground = [] {
     r.exposure = 1.45f;
     r.whitePoint = 2.0f;
     r.bloomThreshold = 0.345f;
+    r.grade.colorize = true;
+    r.grade.contrast = 1.044f;
+    r.grade.blend = 0.0f;
     return r;
 }();
 
@@ -78,6 +86,9 @@ const Sc2LightRig kKingsCrest = [] {
     r.exposure = 1.6f;
     r.whitePoint = 1.85f;
     r.bloomThreshold = 0.9f;
+    r.grade.colorize = true;
+    r.grade.inputHigh = 0.975f;
+    r.grade.blend = 0.0f;
     return r;
 }();
 
@@ -106,6 +117,18 @@ Sc2LightRig RigFromLightInfo(const io::Sc2LightInfo& info) {
     r.exposure = info.Param("HDRExposure", 2.35f);
     r.whitePoint = info.Param("HDRWhitePoint", 2.0f);
     r.bloomThreshold = info.Param("HDRBloomThreshold", 1.0f);
+    r.grade.colorize = info.colorize;
+    r.grade.inputLow = info.Param("ColorizationInputLow", 0.0f);
+    r.grade.inputHigh = info.Param("ColorizationInputHigh", 1.0f);
+    r.grade.inputGamma = info.Param("ColorizationInputGamma", 1.0f);
+    r.grade.outputLow = info.Param("ColorizationOutputLow", 0.0f);
+    r.grade.outputHigh = info.Param("ColorizationOutputHigh", 1.0f);
+    r.grade.brightness = info.Param("ColorizationBrightness", 1.0f);
+    r.grade.contrast = info.Param("ColorizationContrast", 1.0f);
+    r.grade.hue = info.Param("ColorizationHue", 0.0f);
+    r.grade.saturation = info.Param("ColorizationSaturation", 0.0f);
+    r.grade.lightness = info.Param("ColorizationLightness", 0.0f);
+    r.grade.blend = info.Param("ColorizationBlend", 0.5f);
     r.correctGamma = info.correctGamma;
     r.keyShadows = info.directionalLightShadows;
     r.shadowPenumbraSize = info.Param("ShadowPenumbraSize", 0.05f);
@@ -153,6 +176,11 @@ Sc2LightRig BlendSc2LightRigs(const Sc2LightRig& a, const Sc2LightRig& b, f32 t)
     r.aoNoOcclusion = mix(a.aoNoOcclusion, b.aoNoOcclusion);
     r.aoPower = mix(a.aoPower, b.aoPower);
     r.ambientEnvMul = mix(a.ambientEnvMul, b.ambientEnvMul);
+    for (const auto field :
+         {&core::Sc2Grade::inputLow, &core::Sc2Grade::inputHigh, &core::Sc2Grade::inputGamma, &core::Sc2Grade::outputLow,
+          &core::Sc2Grade::outputHigh, &core::Sc2Grade::brightness, &core::Sc2Grade::contrast, &core::Sc2Grade::hue,
+          &core::Sc2Grade::saturation, &core::Sc2Grade::lightness, &core::Sc2Grade::blend})
+        r.grade.*field = mix(a.grade.*field, b.grade.*field);
     return r;
 }
 

@@ -1273,6 +1273,9 @@ void ViewportMenu::BuildLighting() {
             return false;
 #endif
         });
+        ImGui::Separator();
+        changed |= ui::SettingCheckbox(settings, settings::kSc2Shadows);
+        changed |= ui::SettingCheckbox(settings, settings::kSc2Bloom);
         break;
     case ProductId::D3:
         ImGui::Separator();

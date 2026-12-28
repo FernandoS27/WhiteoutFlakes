@@ -14,9 +14,9 @@
 // checked against the complicated case as well as the simple one.
 //
 // Consequence, stated up front because it changes what the gate asserts: the
-// P10 golden is *tonemapped* white, not #FFFFFF. A linear 1.0 through the
-// tonemap and bloom chain does not land at 1.0. That is why the definition of
-// done says "flat untextured constant colour" rather than "white".
+// P10 golden is *tonemapped* white, not #FFFFFF. A scene value of 1.0 through
+// the tonemap and bloom chain does not land at 1.0. That is why the definition
+// of done says "flat untextured constant colour" rather than "white".
 
 #include "core/render_profile.h"
 #include "renderer/render_settings.h"
@@ -57,15 +57,12 @@ public:
             // frames never declare it and keep their attachment count.
             TargetDesc{TargetSlot::GBufferDiffuse, gfx::Format::R8G8B8A8_UNORM, 1.0f},
             TargetDesc{TargetSlot::AmbientOcclusion, gfx::Format::R8G8B8A8_UNORM, 1.0f},
-            TargetDesc{TargetSlot::Bloom, gfx::Format::R11G11B10_FLOAT, 0.5f},
+            TargetDesc{TargetSlot::Bloom, gfx::Format::R16G16B16A16_FLOAT, 0.25f},
             TargetDesc{TargetSlot::ShadowMap, gfx::Format::D32_FLOAT, 1.0f},
             // (key shadow, AO): the screen mask the M3 material reads at t12.
             TargetDesc{TargetSlot::ShadowMask, gfx::Format::R8G8B8A8_UNORM, 1.0f},
             TargetDesc{TargetSlot::Backbuffer, gfx::Format::R8G8B8A8_UNORM, 1.0f},
         };
-        // No ShadowMap pass or target: nothing casts one yet, and declaring a
-        // target nobody writes is what ValidateProfile exists to reject.
-        //
         // The G-buffer pass declares all five attachments even though only
         // M3StandardShading's MRT permutation fills the last three — the
         // declaration describes the *pass*, and Emits is where "this model
@@ -140,12 +137,10 @@ public:
                            TargetBits({TargetSlot::SceneColor, TargetSlot::LinearDepth}),
                            0,
                            TargetBit(TargetSlot::SceneColor)});
-        // Bloom stays live: it reads SceneColor only, so it is well-defined on
-        // an unlit frame, and it is half of why the golden is tonemapped white
-        // rather than white.
+        // hdr.fx's, ahead of the tone curve. The predicate is the pipeline's.
         passes_.push_back({PassSlot::Bloom,
-                           [this] { return settings_.BloomEnabled(); },
-                           TargetBit(TargetSlot::SceneColor),
+                           [this] { return settings_.Sc2BloomEnabled(); },
+                           TargetBits({TargetSlot::SceneColor, TargetSlot::LinearDepth}),
                            0,
                            TargetBit(TargetSlot::Bloom)});
         passes_.push_back({PassSlot::Tonemap,
@@ -185,6 +180,9 @@ public:
     }
     core::ShadowRule Shadows() const override {
         return core::ShadowRule::Sc2;
+    }
+    core::BloomRule Bloom() const override {
+        return core::BloomRule::Sc2;
     }
     core::UnlitLightingModel UnlitLighting() const override {
         // Per-pixel Lambert — the diffuse half of WoW's Blinn-Phong, chosen

@@ -621,6 +621,7 @@ TEST_CASE("SC2 keeps its float chain and G-buffer but shades in gamma space") {
     REQUIRE_FALSE(sc2.DecodesSrgbColors());
     REQUIRE_FALSE(ShadesLinearLight(sc2));
     REQUIRE(ShadesLinearLight(hd));
+    REQUIRE(sc2.Bloom() == BloomRule::Sc2);
 }
 #endif
 

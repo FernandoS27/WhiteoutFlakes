@@ -267,8 +267,9 @@ struct M3Surface {
     /// squared (psmaterial.fx MaterialSpecularity), so this is the ceiling
     /// rather than the value whenever `layers[Gloss]` is on.
     f32 specularExponent = 20.0f;
-    /// FakeEnergyConservingSpec could not be folded into the specular tint —
-    /// the gloss layer makes the exponent, and therefore the dim, per-pixel.
+    /// FakeEnergyConservingSpec (SimulateRoughness) could not be folded into
+    /// the specular tint: the gloss layer makes the exponent, and so the dim,
+    /// per-pixel.
     bool dimPerPixel = false;
     /// The environment layer looks the cube up along the REFLECTED view
     /// vector rather than along the normal — UVMappingMode Reflect*Envio

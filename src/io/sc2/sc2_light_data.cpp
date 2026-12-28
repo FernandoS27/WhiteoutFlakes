@@ -101,6 +101,8 @@ void ApplyField(Sc2LightInfo& info, std::string_view key, const FieldValue& f) {
         SetFlag(info.directionalLightShadows, f);
     } else if (key == "CorrectGamma") {
         SetFlag(info.correctGamma, f);
+    } else if (key == "Colorize") {
+        SetFlag(info.colorize, f);
     }
 }
 

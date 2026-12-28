@@ -44,6 +44,17 @@ static_assert(sizeof(BlurCb) == 15 * 16, "BlurCb must be 240 bytes");
 
 constexpr i32 kBlurSampleCount = 15;
 
+// sc2_bloom.slang's `Sc2BloomCB`.
+struct Sc2BloomCb {
+    f32 source[4];   // one texel of the scene in UV, its size in texels
+    f32 backdrop[4]; // what the backdrop leaves past the threshold, the threshold
+};
+
+// hdr.fx's blur of a quarter-size target: 17 taps, each two next to one
+// another read as one between them.
+constexpr i32 kSc2BlurHalf = 8;
+constexpr f32 kSc2BlurSigma = static_cast<f32>(kSc2BlurHalf) / 3.0f;
+
 // Engine's GBuffer::ComputeGaussian (IDA 0x140436c20). The exact prefactor
 // is `1 / sqrt(2π·θ)` (not the usual `1/(σ√(2π))`) — but every weight is
 // normalised by `totalWeights` afterwards so the prefactor cancels.
@@ -142,7 +153,13 @@ void PostProcessService::Init(gfx::IGFXDevice& gfx, gfx::GfxApi api,
     d3BlurHPs_ = mk(gfx::ShaderStage::Pixel, WDX_D3_POSTFX(D3BloomBlurHPS));
     d3BlurVPs_ = mk(gfx::ShaderStage::Pixel, WDX_D3_POSTFX(D3BloomBlurVPS));
     d3SoftFocusPs_ = mk(gfx::ShaderStage::Pixel, WDX_D3_POSTFX(D3SoftFocusPS));
+    sc2Vs_ = mk(gfx::ShaderStage::Vertex, WDX_D3_POSTFX(Sc2BloomVS));
+    sc2DownscalePs_ = mk(gfx::ShaderStage::Pixel, WDX_D3_POSTFX(Sc2BloomDownscalePS));
 #undef WDX_D3_POSTFX
+    sc2Cb_ = gfx_->CreateBuffer({
+        .size = sizeof(Sc2BloomCb),
+        .usage = gfx::BufferUsage::Constant | gfx::BufferUsage::CpuWritable,
+    });
     d3Cb_ = gfx_->CreateBuffer({
         .size = sizeof(f32) * 4,
         .usage = gfx::BufferUsage::Constant | gfx::BufferUsage::CpuWritable,
@@ -211,6 +228,22 @@ void PostProcessService::Shutdown() {
     d3Cb_ = gfx::BufferHandle::Invalid;
     d3SceneFmt_ = gfx::Format::Unknown;
     d3W_ = d3H_ = 0;
+    for (gfx::PipelineHandle* p : {&sc2DownscalePso_, &sc2BlurPso_, &sc2AddPso_}) {
+        gfx_->Destroy(*p);
+        *p = gfx::PipelineHandle::Invalid;
+    }
+    for (gfx::ShaderHandle* s : {&sc2Vs_, &sc2DownscalePs_}) {
+        gfx_->Destroy(*s);
+        *s = gfx::ShaderHandle::Invalid;
+    }
+    for (gfx::TextureHandle& t : sc2Quarter_) {
+        gfx_->Destroy(t);
+        t = gfx::TextureHandle::Invalid;
+    }
+    gfx_->Destroy(sc2Cb_);
+    sc2Cb_ = gfx::BufferHandle::Invalid;
+    sc2SceneFmt_ = gfx::Format::Unknown;
+    sc2W_ = sc2H_ = 0;
     if (extractPso_ != gfx::PipelineHandle::Invalid)
         gfx_->Destroy(extractPso_);
     if (blurPso_ != gfx::PipelineHandle::Invalid)
@@ -580,6 +613,119 @@ void PostProcessService::RunD3Bloom(gfx::IGFXCommandList* cmd, const RenderTarge
     cmd->BindShaderResource(gfx::ShaderStage::Pixel, 0, d3Full_);
     cmd->BindSampler(gfx::ShaderStage::Pixel, 0, linearSampler_);
     cmd->Draw(3, 0);
+    cmd->EndRenderPass();
+}
+
+void PostProcessService::EnsureSc2(const RenderTarget& target) {
+    constexpr gfx::Format kQuarterFmt = gfx::Format::R16G16B16A16_FLOAT;
+    if (target.hdrColorFormat != sc2SceneFmt_) {
+        for (const gfx::PipelineHandle p : {sc2DownscalePso_, sc2BlurPso_, sc2AddPso_})
+            gfx_->Destroy(p);
+        const auto pso = [&](gfx::ShaderHandle vs, gfx::ShaderHandle ps, gfx::Format rtv, bool add) {
+            gfx::GraphicsPipelineDesc d;
+            d.vs = vs;
+            d.ps = ps;
+            d.topology = gfx::PrimitiveTopology::TriangleList;
+            d.blend.enable = add;
+            d.blend.srcColor = gfx::BlendFactor::One;
+            d.blend.dstColor = gfx::BlendFactor::One;
+            d.blend.srcAlpha = gfx::BlendFactor::Zero;
+            d.blend.dstAlpha = gfx::BlendFactor::One;
+            d.depthStencil.depthTest = false;
+            d.depthStencil.depthWrite = false;
+            d.rasterizer.cull = gfx::CullMode::None;
+            d.rasterizer.frontCCW = true;
+            d.rtvFormat = rtv;
+            // A clearing pass gets a depth buffer on WebGPU (EnsurePsos), one
+            // that keeps what is there does not.
+            d.dsvFormat = add ? gfx::Format::Unknown : gfx::Format::D24_UNORM_S8_UINT;
+            return gfx_->CreateGraphicsPipeline(d);
+        };
+        sc2DownscalePso_ = pso(sc2Vs_, sc2DownscalePs_, kQuarterFmt, false);
+        sc2BlurPso_ = pso(blurVs_, blurPs_, kQuarterFmt, false);
+        sc2AddPso_ = pso(blitVs_, blitPs_, target.hdrColorFormat, true);
+        sc2SceneFmt_ = target.hdrColorFormat;
+    }
+    if (target.width != sc2W_ || target.height != sc2H_) {
+        for (gfx::TextureHandle& t : sc2Quarter_) {
+            gfx_->Destroy(t);
+            t = gfx_->CreateColorTarget(std::max(1, target.width / 4), std::max(1, target.height / 4), kQuarterFmt);
+        }
+        sc2W_ = target.width;
+        sc2H_ = target.height;
+    }
+}
+
+void PostProcessService::RunSc2Bloom(gfx::IGFXCommandList* cmd, const RenderTarget& target, f32 threshold,
+                                     const f32 backdrop[3]) {
+    if (!gfx_ || !cmd || target.hdrColor == gfx::TextureHandle::Invalid ||
+        target.linearDepth == gfx::TextureHandle::Invalid || target.width <= 0 || target.height <= 0 ||
+        sc2Vs_ == gfx::ShaderHandle::Invalid || sc2DownscalePs_ == gfx::ShaderHandle::Invalid ||
+        blurVs_ == gfx::ShaderHandle::Invalid || blurPs_ == gfx::ShaderHandle::Invalid ||
+        blitVs_ == gfx::ShaderHandle::Invalid || blitPs_ == gfx::ShaderHandle::Invalid)
+        return;
+    EnsureSc2(target);
+    if (sc2DownscalePso_ == gfx::PipelineHandle::Invalid || sc2BlurPso_ == gfx::PipelineHandle::Invalid ||
+        sc2AddPso_ == gfx::PipelineHandle::Invalid || sc2Quarter_[0] == gfx::TextureHandle::Invalid ||
+        sc2Quarter_[1] == gfx::TextureHandle::Invalid)
+        return;
+
+    const f32 w = static_cast<f32>(target.width), h = static_cast<f32>(target.height);
+    const f32 qw = static_cast<f32>(std::max(1, target.width / 4)), qh = static_cast<f32>(std::max(1, target.height / 4));
+    threshold = std::max(threshold, 0.0f);
+    if (void* mapped = gfx_->MapBuffer(sc2Cb_)) {
+        Sc2BloomCb cb{{1.0f / w, 1.0f / h, w, h}, {0.0f, 0.0f, 0.0f, threshold}};
+        for (i32 k = 0; k < 3; ++k)
+            cb.backdrop[k] = std::max(backdrop[k] - threshold, 0.0f);
+        std::memcpy(mapped, &cb, sizeof(cb));
+        gfx_->UnmapBuffer(sc2Cb_);
+    }
+    const auto draw = [&](gfx::PipelineHandle pso, gfx::BufferHandle cb, gfx::TextureHandle from) {
+        cmd->BindPipeline(pso);
+        cmd->BindConstantBuffer(gfx::ShaderStage::Pixel, 0, cb);
+        cmd->BindShaderResource(gfx::ShaderStage::Pixel, 0, from);
+        cmd->BindSampler(gfx::ShaderStage::Pixel, 0, linearSampler_);
+        cmd->Draw(3, 0);
+    };
+    const f32 clear[4] = {0.0f, 0.0f, 0.0f, 1.0f};
+    cmd->BeginRenderPass(sc2Quarter_[0], gfx::TextureHandle::Invalid, clear, 1.0f, 0);
+    cmd->SetViewport({0, 0, qw, qh, 0, 1});
+    cmd->BindShaderResource(gfx::ShaderStage::Pixel, 1, target.linearDepth);
+    draw(sc2DownscalePso_, sc2Cb_, target.hdrColor);
+    cmd->EndRenderPass();
+
+    // Along X, then along Y.
+    for (const i32 axis : {0, 1}) {
+        BlurCb cb{};
+        const f32 texel = 1.0f / (axis == 0 ? qw : qh);
+        f32 total = cb.data[0][2] = ComputeGaussian(0.0f, kSc2BlurSigma);
+        for (i32 pair = 0; pair < kSc2BlurHalf / 2; ++pair) {
+            const f32 near = static_cast<f32>(2 * pair + 1), far = near + 1.0f;
+            const f32 wNear = ComputeGaussian(near, kSc2BlurSigma), wFar = ComputeGaussian(far, kSc2BlurSigma);
+            const f32 weight = wNear + wFar;
+            for (const i32 side : {0, 1}) {
+                f32* tap = cb.data[1 + 2 * pair + side];
+                tap[axis] = (side == 0 ? 1.0f : -1.0f) * (near * wNear + far * wFar) / weight * texel;
+                tap[2] = weight;
+            }
+            total += 2.0f * weight;
+        }
+        for (auto& tap : cb.data)
+            tap[2] /= total;
+        cb.data[0][3] = static_cast<f32>(kSc2BlurHalf + 1);
+        if (void* mapped = gfx_->MapBuffer(blurCb_)) {
+            std::memcpy(mapped, &cb, sizeof(cb));
+            gfx_->UnmapBuffer(blurCb_);
+        }
+        cmd->BeginRenderPass(sc2Quarter_[1 - axis], gfx::TextureHandle::Invalid, clear, 1.0f, 0);
+        cmd->SetViewport({0, 0, qw, qh, 0, 1});
+        draw(sc2BlurPso_, blurCb_, sc2Quarter_[axis]);
+        cmd->EndRenderPass();
+    }
+
+    cmd->BeginRenderPassLoad(target.hdrColor, gfx::TextureHandle::Invalid, 1.0f, 0);
+    cmd->SetViewport({0, 0, w, h, 0, 1});
+    draw(sc2AddPso_, sc2Cb_, sc2Quarter_[0]);
     cmd->EndRenderPass();
 }
 

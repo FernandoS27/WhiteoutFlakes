@@ -104,7 +104,16 @@ public:
     // The half-size pair is RGBA16F (engine format 25) and owned here.
     void RunD3Bloom(gfx::IGFXCommandList* cmd, const RenderTarget& target);
 
+    // StarCraft II's bloom (hdr.fx) on `target.hdrColor`:
+    //   1. Downscale: scene -> quarter A, less @p threshold a channel, and
+    //      less what the flat @p backdrop alone would leave (sc2_bloom.slang).
+    //   2. Blur: quarter A -> quarter B (H), quarter B -> quarter A (V).
+    //   3. Quarter A added onto the scene.
+    // The quarter-size pair is RGBA16F and owned here.
+    void RunSc2Bloom(gfx::IGFXCommandList* cmd, const RenderTarget& target, f32 threshold, const f32 backdrop[3]);
+
 private:
+    void EnsureSc2(const RenderTarget& target);
     void EnsureD3(const RenderTarget& target);
     void EnsurePsos(gfx::Format hdrFmt);
     void PackBloomExtractCb();
@@ -169,6 +178,19 @@ private:
     gfx::Format d3SceneFmt_ = gfx::Format::Unknown;
     i32 d3W_ = 0;
     i32 d3H_ = 0;
+
+    // StarCraft II's: its bright pass, the shared blur and blit at its
+    // formats, and its targets, sized to the last scene it ran on.
+    gfx::ShaderHandle sc2Vs_ = gfx::ShaderHandle::Invalid;
+    gfx::ShaderHandle sc2DownscalePs_ = gfx::ShaderHandle::Invalid;
+    gfx::PipelineHandle sc2DownscalePso_ = gfx::PipelineHandle::Invalid;
+    gfx::PipelineHandle sc2BlurPso_ = gfx::PipelineHandle::Invalid;
+    gfx::PipelineHandle sc2AddPso_ = gfx::PipelineHandle::Invalid;
+    gfx::BufferHandle sc2Cb_ = gfx::BufferHandle::Invalid;
+    gfx::TextureHandle sc2Quarter_[2] = {gfx::TextureHandle::Invalid, gfx::TextureHandle::Invalid};
+    gfx::Format sc2SceneFmt_ = gfx::Format::Unknown;
+    i32 sc2W_ = 0;
+    i32 sc2H_ = 0;
 };
 
 } // namespace whiteout::flakes::renderer::post_process
