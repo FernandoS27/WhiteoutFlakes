@@ -45,6 +45,7 @@ std::vector<Sc2LocalLight> CollectSc2LocalLights(RenderService& rs) {
             l.transparent = state.lightsTransparent;
             l.highlight = state.useSpecular;
             l.occluded = state.takesAo;
+            l.casts = state.castsShadow && l.Spot();
             out.push_back(l);
         }
     }

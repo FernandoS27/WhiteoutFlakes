@@ -1089,6 +1089,10 @@ struct FrameState {
     /// client's own `SetGeometryVisible` takes the submesh out of the draw list
     /// instead, which is what this is.
     std::vector<u8> geosetHidden;
+    /// Per-geoset sort point in model space, for a format whose transparents
+    /// sort by a bone rather than by the geometry (`.m3`: the region's root
+    /// bone). Empty: every geoset sorts by its centroid.
+    std::vector<Vector3f> geosetSortPoints;
     /// Per node: the clip poses this one itself, and a simulation that would swing it
     /// leaves it alone. Empty for none.
     std::vector<u8> heldNodes;
@@ -1463,6 +1467,8 @@ struct FrameState {
         ///        point-shadow slot ahead of every other caster.
         bool shadowPriority = false;
         bool enabled = true;
+        /// @brief `LITE.flags` 0x1: it casts shadows.
+        bool castsShadow = false;
         /// @brief `LITE.flags` 0x4: the scene's AO darkens this light too.
         bool takesAo = false;
         /// @brief A spot's cone, as the cosines of its half angles along

@@ -29,6 +29,7 @@
 #endif
 #if WDX_ENABLE_M3
 #include "renderer/profiles/sc2_heroes/m3_standard_shading.h"
+#include "renderer/profiles/sc2_heroes/sc2_ground.h"
 #include "renderer/profiles/sc2_heroes/sc2_shadow.h"
 #include "renderer/sc2/sc2_dof_service.h"
 #include "renderer/sc2/sc2_ssao_service.h"
@@ -370,7 +371,14 @@ struct RenderPipeline::Impl {
     std::unique_ptr<profiles::sc2_heroes::Sc2ScreenMaskService> sc2ScreenMask_;
     std::unique_ptr<renderer::sc2::Sc2SsaoService> sc2Ssao_;
     std::unique_ptr<renderer::sc2::Sc2DofService> sc2Dof_;
+    std::unique_ptr<profiles::sc2_heroes::Sc2Ground> sc2Ground_;
     profiles::sc2_heroes::Sc2ShadowFrame frameSc2Shadow_;
+    f32 frameSc2ShadowRadius_ = 0.0f;
+    f32 frameSc2ShadowBias_ = 0.0f;
+    // The particles and ribbons that cast, built facing the light: a stream a
+    // shadow map, so more ring slots than a frame's own streams.
+    gfx::BufferHandle sc2CasterVB_ = gfx::BufferHandle::Invalid;
+    i32 sc2CasterVBSize_ = 0;
     bool frameSc2Prepass_ = false;
     bool frameSc2ShadowOn_ = false;
     bool frameSc2TransparentShadow_ = false;

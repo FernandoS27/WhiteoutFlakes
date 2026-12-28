@@ -56,6 +56,10 @@ struct TickFrame {
     Matrix44f boneMatrix = Matrix44f::identity();
     Vector3f worldPos{0, 0, 0};
 
+    /// The scene's wind in the space the elements live in, game units a second
+    /// (`SceneWind`); `PAR_.windMultiplier` scales it. Zero blows nothing.
+    Vector3f wind{0, 0, 0};
+
     /// Renderer units per SC2 unit (100 for an SC2 actor), in which the
     /// transforms, `PARC` bones and ground query arrive. `TickEmitter` divides
     /// it out of every host-space input and BUILD multiplies it back onto the

@@ -135,6 +135,12 @@ public:
                            TargetBits({TargetSlot::SceneColor, TargetSlot::LinearDepth}),
                            0,
                            TargetBit(TargetSlot::SceneColor)});
+        // Nothing to draw without a lit flare, which the pass finds out itself.
+        passes_.push_back({PassSlot::LensFlares,
+                           nullptr,
+                           TargetBit(TargetSlot::SceneColor),
+                           0,
+                           TargetBit(TargetSlot::SceneColor)});
         // hdr.fx's, ahead of the tone curve. The predicate is the pipeline's.
         passes_.push_back({PassSlot::Bloom,
                            [this] { return settings_.Sc2BloomEnabled(); },
@@ -172,6 +178,9 @@ public:
     }
     f32 WorldScale() const override {
         return kSc2UnitsToRendererUnits;
+    }
+    core::DrawSortRule DrawSort() const override {
+        return core::DrawSortRule::Sc2;
     }
     core::TonemapRule Tonemap() const override {
         return core::TonemapRule::Sc2;

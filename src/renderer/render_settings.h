@@ -770,6 +770,14 @@ public:
     void SetSc2Shadows(bool on) {
         sc2Shadows_.store(on);
     }
+    /// A level floor under the model that shows only what falls on it: the
+    /// shadow, the local lights and the AO.
+    bool Sc2Ground() const {
+        return sc2Ground_.load();
+    }
+    void SetSc2Ground(bool on) {
+        sc2Ground_.store(on);
+    }
 
     // ---- Anti-aliasing (Diablo II Resurrected) ----
     // The game's Anti Aliasing setting, numbered as it is; its 1 (FXAA) is not
@@ -1188,6 +1196,7 @@ private:
     std::atomic<bool> d3BloomEnabled_{true};
     std::atomic<bool> sc2BloomEnabled_{true};
     std::atomic<bool> sc2Shadows_{true};
+    std::atomic<bool> sc2Ground_{false};
     std::atomic<D2rAntialiasing> d2rAntialiasing_{D2rAntialiasing::SmaaT2x};
     std::atomic<D4Antialiasing> d4Antialiasing_{D4Antialiasing::High};
     std::atomic<bool> d4RouteB_{false};

@@ -76,6 +76,16 @@ struct SurfaceClass {
     // World of Warcraft's `flags2 & 2` batch, which 12.1 never draws as
     // geometry. Not a blend class: it is in neither colour list.
     bool decal = false;
+    // StarCraft II's HairLayerSorting: three draws of the surface, its solid
+    // core ahead of every sorted transparent and then its back and front faces
+    // in its own place (HairPart).
+    bool hairLayers = false;
+    // StarCraft II's DecalLighting on a blended surface: a list of its own,
+    // ahead of the sorted transparents.
+    bool drawsFirst = false;
+    // StarCraft II: the lens sees this transparent's depth, not the depth of
+    // what is behind it (hair and TransparencyDepthEffects).
+    bool laysLateDepth = false;
 };
 
 // ---------------------------------------------------------------------------
@@ -147,6 +157,9 @@ enum class PassSlot : u8 {
     /// Overwatch's solid surfaces into a G-buffer of their own, ahead of the
     /// scene pass, which lights them from there (ow_gbuffer.h).
     OwGBuffer = 24,
+    /// StarCraft II's lens flares, over the finished scene and its lens, ahead
+    /// of the bloom (4.8 `0x10289AB60`).
+    LensFlares = 25,
 
     Count,
 };
@@ -339,8 +352,9 @@ enum class UnlitLightingModel : u8 { Flat = 0, Lambert = 1, BlinnPhong = 2 };
 
 // Which client's comparators order the scene's draw lists, chosen by the
 // profile: Warcraft III's distance sort, WoW 12.1's keyed one
-// (render_detail::M2Before), or Diablo III's phase order (render_detail::D3Before).
-enum class DrawSortRule : u8 { Wc3 = 0, M2 = 1, D3 = 2 };
+// (render_detail::M2Before), Diablo III's phase order (render_detail::D3Before),
+// or StarCraft II's lists and keys (render_detail::Sc2Before).
+enum class DrawSortRule : u8 { Wc3 = 0, M2 = 1, D3 = 2, Sc2 = 3 };
 
 // Which client's shadow map the ShadowMap slot runs: Warcraft III's cascades
 // (shadow::ShadowPass), WoW 12.1's (profiles/wow/wow_shadow), StarCraft II's

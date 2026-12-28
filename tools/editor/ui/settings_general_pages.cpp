@@ -270,6 +270,8 @@ void SettingsWindow::BuildSc2Page() {
         ctx_.MarkSettingsDirty();
     if (ui::SettingCheckbox(render, settings::kSc2Shadows))
         ctx_.MarkSettingsDirty();
+    if (ui::SettingCheckbox(render, settings::kSc2Ground))
+        ctx_.MarkSettingsDirty();
     if (ui::SettingCheckbox(render, settings::kSc2Bloom))
         ctx_.MarkSettingsDirty();
     if (ui::Sc2TilesetRows(ctx_.app.Service()))

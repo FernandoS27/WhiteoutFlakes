@@ -8,6 +8,7 @@
 #include "renderer/profiles/sc2_heroes/sc2_light_rig.h"
 #include "renderer/render_settings.h"
 #include "whiteout/flakes/content_provider.h"
+#include "whiteout/flakes/util/coordinate_system.h"
 
 #include <algorithm>
 #include <cmath>
@@ -453,6 +454,14 @@ TEST_CASE("A resolved record becomes the rig the frame uses", "[sc2-tonemap][sc2
     CHECK(rig.whitePoint == 3.0f);
     CHECK(rig.keyMul == 0.8f);
     CHECK(rig.fillMul == 0.5f);
+    // A direction turns with the models, which the renderer puts on its own axes.
+    const auto child = catalog.Resolve("Child");
+    for (const auto& [game, ours] : {std::pair{child->key.direction, rig.keyDir}, std::pair{child->fill.direction, rig.fillDir}}) {
+        const auto d = CoordinateSystem::ConvertDirection(CoordSpace::Sc2, CoordSpace::Blizzard, game);
+        CHECK(ours.x == d.x);
+        CHECK(ours.y == d.y);
+        CHECK(ours.z == d.z);
+    }
     CHECK_FALSE(rig.keyShadows);
     CHECK_FALSE(rig.correctGamma);
     // The multipliers <SLightInfo> leaves unnamed take its shipped 1.

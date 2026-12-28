@@ -829,6 +829,8 @@ private:
     };
     std::vector<LensFlareSource> lensFlareSources_;
     std::vector<::whiteout::u32> geosetRegionFlags_;
+    /// @brief FrameState::geosetSortPoints off the frame's posed bones.
+    void EvaluateSortPoints(renderer::model::FrameState& fs) const;
     /// @brief Geoset -> the bone whose visibility gates its draw, `0xFFFF` for
     ///        "always drawn". Parallel to @ref emittedRegions_.
     ///

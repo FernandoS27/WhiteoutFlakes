@@ -116,7 +116,7 @@ namespace {
 // an effect stream changes size every frame, and exact-size growth churned a
 // fresh buffer each time. Nothing to upload leaves the buffer as it was.
 void UploadGrowing(gfx::IGFXDevice& dev, gfx::BufferHandle& vb, i32& capacity, const void* data,
-                   i32 count, u32 stride, i32 floor, i32 ceiling) {
+                   i32 count, u32 stride, i32 floor, i32 ceiling, u32 ringSlots = 4) {
     if (count <= 0)
         return;
     if (vb == gfx::BufferHandle::Invalid || count > capacity) {
@@ -126,7 +126,7 @@ void UploadGrowing(gfx::IGFXDevice& dev, gfx::BufferHandle& vb, i32& capacity, c
         gfx::BufferDesc bd;
         bd.size = static_cast<u32>(stride * static_cast<u32>(size));
         bd.usage = gfx::BufferUsage::Vertex | gfx::BufferUsage::CpuWritable;
-        bd.ringSlotsHint = 4;
+        bd.ringSlotsHint = ringSlots;
         vb = dev.CreateBuffer(bd);
         capacity = size;
     }
@@ -135,6 +135,20 @@ void UploadGrowing(gfx::IGFXDevice& dev, gfx::BufferHandle& vb, i32& capacity, c
         dev.UnmapBuffer(vb);
     }
 }
+
+#if WDX_ENABLE_M3
+// Whether a view-space sphere reaches into @p proj's sides (its near and far
+// ends are not asked).
+bool SphereInView(const Matrix44f& proj, const Vector3f& center, f32 radius) {
+    const auto outside = [&](i32 axis, f32 sign) {
+        const auto k = [&](i32 row) { return proj.data[row][3] + sign * proj.data[row][axis]; };
+        const Vector3f n{k(0), k(1), k(2)};
+        const f32 len = std::sqrt(n.x * n.x + n.y * n.y + n.z * n.z);
+        return n.x * center.x + n.y * center.y + n.z * center.z + k(3) < -radius * len;
+    };
+    return !outside(0, 1.0f) && !outside(0, -1.0f) && !outside(1, 1.0f) && !outside(1, -1.0f);
+}
+#endif
 
 // The camera 12.1's sort keys read, in @p storage, or null when the profile
 // sorts the Warcraft III way.
@@ -280,6 +294,8 @@ RenderPipeline::KeyShadowCascade RenderPipeline::FrameKeyShadow() const {
         c.map = impl_->sc2ScreenMask_->ShadowMap();
         c.worldToShadow = f.view * f.proj;
         c.halfExtent = f.halfExtent;
+        c.radius = impl_->frameSc2ShadowRadius_;
+        c.bias = impl_->frameSc2ShadowBias_;
     }
 #endif
 #if WDX_ENABLE_D2R
@@ -680,10 +696,8 @@ void RenderPipeline::DrawParticleEmitter(const particle::EmitterDrawList& dl,
     // own format and attachment count, and no SC2 emitter reaches it —
     // refraction is WoW's `CMultiTexParticle`, which never resolves a surface.
     if (shading == particle::ParticleShading::M3Surface && impl_->m3Shading_) {
-        // A DIS_ emitter draws only into the distortion buffer, and nothing
-        // else draws there.
-        if (distortionTarget != dl.material.m3Distortion)
-            return;
+        // A DIS_ row draws only into the distortion buffer, and nothing else
+        // draws there (DrawWorldVertices).
         if (Actor* owner = rs_.Scene().Actors().Find(dl.model)) {
             for (i32 k = 0; k < (std::max)(dl.material.m3SurfaceCount, 1); ++k)
                 impl_->m3Shading_->DrawWorldVertices(
@@ -979,15 +993,21 @@ void RenderPipeline::RenderSc2ScreenParticles(const std::vector<particle::Emitte
             cmd->EndRenderPass();
         }
     }
-    if (scene.colorCount > 1)
-        cmd->BeginRenderPassLoadMrt(scene.colors, scene.colorCount, scene.depth, /*loadDepth=*/true);
-    else
-        cmd->BeginRenderPassLoad(scene.colors[0], scene.depth, 1.0f, 0, /*loadDepth=*/true);
-    cmd->SetViewport(viewport);
+    ResumeScenePass();
 #else
     (void)draws;
     (void)frame;
 #endif
+}
+
+void RenderPipeline::ResumeScenePass() {
+    auto* cmd = impl_->gfx_->GetImmediateContext();
+    const Impl::ScenePassTargets& scene = impl_->frameScenePass_;
+    if (scene.colorCount > 1)
+        cmd->BeginRenderPassLoadMrt(scene.colors, scene.colorCount, scene.depth, /*loadDepth=*/true);
+    else
+        cmd->BeginRenderPassLoad(scene.colors[0], scene.depth, 1.0f, 0, /*loadDepth=*/true);
+    cmd->SetViewport({0, 0, static_cast<f32>(scene.width), static_cast<f32>(scene.height), 0, 1});
 }
 
 namespace {
@@ -1021,7 +1041,38 @@ bool DisplacementStrip(const RibbonDrawUnit& u) {
     const auto* surf = table ? table->Surface(static_cast<u32>(u.m3Surface)) : nullptr;
     return surf && surf->kind == profiles::sc2_heroes::M3SurfaceKind::Displacement;
 }
+
+// What an effect's surface rows, a composite's sections, ask of the queue.
+struct Sc2EffectRows {
+    bool colour = false;
+    bool haze = false;
+    bool hazeFirst = false;
+    bool decalLit = false; // DecalLighting on a blended row: SurfaceClass::drawsFirst
+};
+Sc2EffectRows Sc2RowsOf(const Actor* owner, i32 first, i32 count) {
+    Sc2EffectRows rows;
+    const auto* table =
+        owner ? core::SurfaceTableCast<profiles::sc2_heroes::M3SurfaceTable>(owner->render.surfaceTable.get())
+              : nullptr;
+    for (i32 k = 0; table && k < (std::max)(count, 1); ++k) {
+        const auto* surf = table->Surface(static_cast<u32>(first + k));
+        if (!surf)
+            continue;
+        const core::SurfaceClass c = profiles::sc2_heroes::M3ClassifySurface(*surf);
+        rows.hazeFirst |= c.needsDistortion && !rows.colour;
+        (c.needsDistortion ? rows.haze : rows.colour) = true;
+        rows.decalLit |= c.drawsFirst;
+    }
+    return rows;
+}
 #endif
+
+// The unit direction @p cam looks along.
+Vector3f ViewForward(const Camera& cam) {
+    const Vector3f f = cam.GetTarget() - cam.GetSource();
+    const f32 len = std::sqrt(f.x * f.x + f.y * f.y + f.z * f.z);
+    return len > 0.0f ? Vector3f{f.x / len, f.y / len, f.z / len} : f;
+}
 } // namespace
 
 bool RenderPipeline::RenderSplatsBls() {
@@ -1806,6 +1857,10 @@ bool RenderPipeline::InitBlsShaders(gfx::GfxApi api) {
     if (!impl_->sc2Ssao_) {
         impl_->sc2Ssao_ = std::make_unique<renderer::sc2::Sc2SsaoService>();
         impl_->sc2Ssao_->Init(*impl_->gfx_, impl_->gfx_->GetApi());
+    }
+    if (!impl_->sc2Ground_) {
+        impl_->sc2Ground_ = std::make_unique<profiles::sc2_heroes::Sc2Ground>();
+        impl_->sc2Ground_->Init(*impl_->gfx_, impl_->gfx_->GetApi());
     }
     if (!impl_->sc2Dof_) {
         impl_->sc2Dof_ = std::make_unique<renderer::sc2::Sc2DofService>();
@@ -2605,6 +2660,10 @@ void RenderPipeline::CleanupGFX() {
             impl_->sc2Ssao_->Shutdown();
             impl_->sc2Ssao_.reset();
         }
+        if (impl_->sc2Ground_) {
+            impl_->sc2Ground_->Shutdown();
+            impl_->sc2Ground_.reset();
+        }
         if (impl_->sc2Dof_) {
             impl_->sc2Dof_->Shutdown();
             impl_->sc2Dof_.reset();
@@ -2700,6 +2759,11 @@ void RenderPipeline::CleanupGFX() {
         impl_->particleServiceVBSize_ = 0;
         impl_->gfx_->Destroy(impl_->particleSc2VB_);
         impl_->particleSc2VB_ = gfx::BufferHandle::Invalid;
+#if WDX_ENABLE_M3
+        impl_->gfx_->Destroy(impl_->sc2CasterVB_);
+        impl_->sc2CasterVB_ = gfx::BufferHandle::Invalid;
+        impl_->sc2CasterVBSize_ = 0;
+#endif
         impl_->particleSc2VBSize_ = 0;
 
         impl_->gfx_->Destroy(impl_->splatServiceVB_);
@@ -3461,6 +3525,43 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
     };
 
 #if WDX_ENABLE_M3
+    // The ground under a StarCraft II model (D7), from above only. A hair below
+    // the grid, whose lines would fight it for the depth.
+    const f32 sc2GroundZ = (physics::kGroundZ - 0.02f) * profile.WorldScale();
+    const bool sc2Ground = useHdr && !mirror && profile.Shadows() == core::ShadowRule::Sc2 && impl_->sc2Ground_ &&
+                           rs_.Settings().Sc2Ground() && !dbg.Active() && FrameCamera().GetSource().z > sc2GroundZ;
+    const auto sc2GroundView = [&](const Matrix44f& groundView, const Matrix44f& groundProj) {
+        profiles::sc2_heroes::Sc2GroundView v;
+        const Vector3f eye = FrameCamera().GetSource();
+        v.viewProj = groundView * groundProj;
+        v.center = {eye.x, eye.y, sc2GroundZ};
+        v.halfExtent = 1.0e4f * profile.WorldScale();
+        v.aoDistance = 1.5f * (eye - FrameCamera().GetTarget()).length();
+        v.lens = profiles::sc2_heroes::Sc2GroundLens(groundView, groundProj, eye, sc2GroundZ);
+        v.width = target.width;
+        v.height = target.height;
+        // Up in the prepass's view, facing the camera as the models' normals do.
+        const Matrix44f& m = groundView;
+        Vector3f up =
+            Vector3f{m.data[2][0], m.data[2][1], DepthCopyViewAxis(groundView, groundProj, eye).z}.normalized();
+        if (up.z > 0.0f)
+            up = up * -1.0f;
+        v.normal = {up.x * 0.5f + 0.5f, up.y * 0.5f + 0.5f, up.z * 0.5f + 0.5f, 0.0f};
+        // What the scene light lays on a level floor: only its shares matter.
+        if (rs_.Settings().GetLightingMode() == LightingMode::Dynamic) {
+            v.ambient = {0.35f, 0.35f, 0.35f};
+            v.key = {0.65f, 0.65f, 0.65f};
+        } else {
+            const auto& rig = rs_.Loader().Sc2LightRigs().Rig(rs_.Settings(), rs_.Scene().Sc2EventLight());
+            v.ambient = rig.ambient * rig.hdrAmbientMul;
+            v.key = rig.keyColor * (rig.keyMul * rig.hdrDiffuseMul * std::max(-rig.keyDir.z, 0.0f));
+            v.rest = rig.fillColor * (rig.fillMul * rig.hdrDiffuseMul * std::max(-rig.fillDir.z, 0.0f));
+        }
+        v.mask = impl_->frameShadowMask_ != gfx::TextureHandle::Invalid ? impl_->frameShadowMask_
+                                                                        : rs_.Textures().GetDefaults().White;
+        return v;
+    };
+
     // StarCraft II's key-light cascade (D7), around what the camera looks at,
     // along the rig's key: only when the rig casts directional shadows.
     auto runSc2ShadowPass = [&] {
@@ -3484,12 +3585,21 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
         if (camera.GetMode() == Camera::Mode::Orbital)
             radius = std::max(50.0f, camera.GetDistance() * 0.6f);
         actorsSphere(center, radius);
-        const auto frame = profiles::sc2_heroes::Sc2KeyShadowFrame(center, radius, rig.keyDir);
+        const auto frame = profiles::sc2_heroes::Sc2KeyShadowFrame(center, radius, rig.keyDir,
+                                                                   sc2Ground ? &sc2GroundZ : nullptr);
         bool drawn = false;
-        impl_->frameSc2TransparentShadow_ = RenderSc2ShadowCasters(frame.view, frame.proj, map, drawn);
+        impl_->frameSc2TransparentShadow_ =
+            RenderSc2ShadowCasters(frame.view, frame.proj, map, /*orthographic=*/true, /*colored=*/true, drawn);
         if (!drawn)
             return;
         impl_->frameSc2Shadow_ = frame;
+        // The rig's ShadowPenumbraSize in game units, capped by what the camera
+        // sees across where it looks; the bias a fiftieth of a game unit.
+        const f32 lensX = camera.ProjectionLH(static_cast<f32>(target.width) / std::max(target.height, 1)).data[0][0];
+        const f32 across = lensX > 0.0f ? (camera.IsOrthographic() ? 2.0f : 2.0f * camera.GetDistance()) / lensX : 0.0f;
+        impl_->frameSc2ShadowRadius_ = profiles::sc2_heroes::Sc2KeyShadowRadius(
+            rig.shadowPenumbraSize * profile.WorldScale(), across, frame.halfExtent);
+        impl_->frameSc2ShadowBias_ = 0.02f * profile.WorldScale() / frame.depthRange;
         impl_->frameSc2ShadowOn_ = true;
     };
 
@@ -3506,11 +3616,8 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
         if (v.shadows) {
             const auto& f = impl_->frameSc2Shadow_;
             v.viewToShadow = Matrix44f::inverse(view) * f.view * f.proj;
-            const auto& rig = rs_.Loader().Sc2LightRigs().Rig(rs_.Settings(), rs_.Scene().Sc2EventLight());
-            // ShadowPenumbraSize in game units, as a radius on the map; the
-            // bias a fiftieth of a game unit, in the cascade's 0..1 depth.
-            v.tapRadius = rig.shadowPenumbraSize * profile.WorldScale() / (2.0f * f.halfExtent);
-            v.depthBias = 0.02f * profile.WorldScale() / (4.0f * f.halfExtent);
+            v.tapRadius = impl_->frameSc2ShadowRadius_;
+            v.depthBias = impl_->frameSc2ShadowBias_;
             v.shadowMap = mask->ShadowMap();
             if (impl_->frameSc2TransparentShadow_) {
                 v.transparentDepth = mask->TransparentShadowDepth();
@@ -3664,6 +3771,10 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
             cmd->BeginRenderPass(colors, 2, target.depth, clears, 1.0f, 0);
             cmd->SetViewport({0, 0, (f32)target.width, (f32)target.height, 0, 1});
             RenderSc2Prepass();
+            if (sc2Ground)
+                impl_->sc2Ground_->DrawPrepass(
+                    cmd, sc2GroundView(view, proj),
+                    {kLinearDepthFormat, {kNormalBufferFormat}, 1, impl_->depthStencilFormat_});
             cmd->EndRenderPass();
             impl_->frameSc2Prepass_ = true;
             return;
@@ -3852,7 +3963,8 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
 
     // The `.m3` local lights the opaques take, in view space.
 #if WDX_ENABLE_M3
-    auto collectM3Lights = [&] {
+    using Sc2LocalLight = profiles::sc2_heroes::Sc2LocalLight;
+    auto collectM3Lights = [&](std::vector<Sc2LocalLight>* sources = nullptr) {
         std::vector<renderer::sc2::M3DeferredLightService::Light> lights;
         if (!rs_.GetM3DeferredLightService())
             return lights;
@@ -3882,6 +3994,8 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
             l.coneCosFall = from.coneCosFall;
             l.occluded = from.occluded;
             lights.push_back(l);
+            if (sources)
+                sources->push_back(from);
         }
         return lights;
     };
@@ -3891,15 +4005,64 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
     auto runM3DeferredLights = [&](gfx::TextureHandle sceneColor) {
 #if WDX_ENABLE_M3
         auto* svc = rs_.GetM3DeferredLightService();
-        const auto lights = collectM3Lights();
-        if (!svc || lights.empty())
+        std::vector<Sc2LocalLight> sources;
+        const auto all = collectM3Lights(&sources);
+        if (!svc || all.empty())
             return;
         WDX_CPU_ZONE("M3DeferredLights");
         WDX_GPU_ZONE(cmd, "M3DeferredLights");
         RenderTarget lit = target;
         lit.hdrColor = sceneColor;
-        svc->Run(cmd, lit, proj, lights, kHdrSceneFormat,
-                 impl_->frameSc2Ao_ ? target.aoBuffer : rs_.Textures().GetDefaults().White);
+        const gfx::TextureHandle ao = impl_->frameSc2Ao_ ? target.aoBuffer : rs_.Textures().GetDefaults().White;
+        // The game draws a casting spot's map just before the light itself
+        // (0x1028A7D80), however many there are. One whose light reaches
+        // nothing in view needs none.
+        auto* mask = impl_->sc2ScreenMask_.get();
+        const gfx::TextureHandle spotMap =
+            mask && rs_.Settings().Sc2Shadows() && !mirror &&
+                    std::any_of(sources.begin(), sources.end(), [](const Sc2LocalLight& l) { return l.casts; })
+                ? mask->SpotShadowMap()
+                : gfx::TextureHandle::Invalid;
+        const gfx::TextureHandle noMap = mask ? mask->FallbackDepth() : gfx::TextureHandle::Invalid;
+        renderer::sc2::M3DeferredLightService::Shadow none;
+        none.map = none.transparentDepth = noMap;
+        none.transparentColor = rs_.Textures().GetDefaults().White;
+        none.compare = rs_.Samplers().ShadowComparison();
+        std::vector<renderer::sc2::M3DeferredLightService::Light> plain;
+        std::vector<usize> casting;
+        for (usize i = 0; i < all.size(); ++i) {
+            if (spotMap == gfx::TextureHandle::Invalid || !sources[i].casts)
+                plain.push_back(all[i]);
+            else if (SphereInView(proj, all[i].posVS, all[i].attenEnd))
+                casting.push_back(i);
+        }
+        if (!plain.empty())
+            svc->Run(cmd, lit, proj, plain, kHdrSceneFormat, ao, none);
+        for (const usize i : casting) {
+            const Sc2LocalLight& from = sources[i];
+            const auto frame = profiles::sc2_heroes::Sc2SpotShadowFrame(
+                from.position, from.direction, from.coneCosFall, from.end, profile.WorldScale());
+            auto shadow = none;
+            // The trace's own place in the frame, which the casters' pass resets.
+            const auto traced = debug::DrawTraceRecorder::Instance().Context();
+            // A light the transparents take shines through them too.
+            shadow.colored = RenderSc2ShadowCasters(frame.view, frame.proj, spotMap, /*orthographic=*/false,
+                                                    from.transparent, shadow.on);
+            debug::DrawTraceRecorder::Instance().Context() = traced;
+            if (shadow.on) {
+                shadow.viewToShadow = Matrix44f::inverse(view) * frame.view * frame.proj;
+                shadow.mapSize = static_cast<f32>(profiles::sc2_heroes::Sc2ScreenMaskService::kShadowResolution);
+                shadow.radius = profiles::sc2_heroes::kSc2SpotShadowRadius;
+                shadow.texel = 2.0f * frame.halfExtent / shadow.mapSize;
+                shadow.bias = 0.02f * profile.WorldScale();
+                shadow.map = spotMap;
+                if (shadow.colored) {
+                    shadow.transparentDepth = mask->TransparentShadowDepth();
+                    shadow.transparentColor = mask->TransparentShadowColor();
+                }
+            }
+            svc->Run(cmd, lit, proj, {&all[i], 1}, kHdrSceneFormat, ao, shadow);
+        }
 #else
         (void)sceneColor;
 #endif
@@ -4230,6 +4393,18 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
         WDX_GPU_ZONE(cmd, "GeosetsOpaque");
         RenderGeosets(GeosetBucket::Opaque);
     }
+#if WDX_ENABLE_M3
+    if (sc2Ground) {
+        WDX_GPU_ZONE(cmd, "Sc2Ground");
+        profiles::sc2_heroes::Sc2Ground::Target layout;
+        layout.color = SceneTargetFormat();
+        layout.extraCount = SceneExtraRtvFormats(layout.extra);
+        layout.depth = impl_->depthStencilFormat_;
+        if (layout.extraCount == 3)
+            impl_->sc2Ground_->Draw(
+                cmd, sc2GroundView(FrameCamera().GetViewMatrix(), FrameCamera().ProjectionRH(aspect)), layout);
+    }
+#endif
     if (gridLater)
         drawGrid();
     if (rs_.Settings().ShowEvents() && dbg.effects) {
@@ -4365,8 +4540,9 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
         RenderTransparentScene();
     }
 #if WDX_ENABLE_M3
-    // StarCraft II's lens flares, over everything the scene drew.
-    if (impl_->m3Shading_ && dbg.effects && !mirror)
+    // StarCraft II's lens flares, over everything the scene drew. Its own
+    // frame draws them later (PassSlot::LensFlares).
+    if (impl_->m3Shading_ && dbg.effects && !mirror && !(useHdr && profile.Shadows() == core::ShadowRule::Sc2))
         impl_->m3Shading_->DrawLensFlares(cmd, FrameCamera().GetViewMatrix(),
                                           FrameCamera().ProjectionRH(aspect), FrameCamera().GetSource(),
                                           target.width, target.height, impl_->frameSoftDepth_);
@@ -4440,6 +4616,7 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
             // The game's own, by the lens of the model's camera alone.
             WDX_CPU_ZONE("DepthOfField");
             WDX_GPU_ZONE(cmd, "DepthOfField");
+            RenderSc2LateDepth(target.linearDepth, target.normalBuffer, target.depth);
             renderer::sc2::Sc2DofView v;
             v.focus = FrameCamera().Focus();
             v.worldScale = profile.WorldScale();
@@ -4966,6 +5143,20 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
         case core::PassSlot::Dof:
             if (dbg.dof)
                 runDofPass();
+            break;
+        case core::PassSlot::LensFlares:
+#if WDX_ENABLE_M3
+            if (dbg.effects && useHdr && impl_->m3Shading_ && impl_->m3Shading_->AnyLensFlares()) {
+                WDX_GPU_ZONE(cmd, "LensFlares");
+                cmd->BeginRenderPassLoad(sceneTarget, gfx::TextureHandle::Invalid, 1.0f, 0);
+                cmd->SetViewport({0, 0, (f32)target.width, (f32)target.height, 0, 1});
+                impl_->m3Shading_->DrawLensFlares(cmd, FrameCamera().GetViewMatrix(),
+                                                  FrameCamera().ProjectionRH(frameAspect), FrameCamera().GetSource(),
+                                                  target.width, target.height, impl_->frameSoftDepth_,
+                                                  /*ownPass=*/true);
+                cmd->EndRenderPass();
+            }
+#endif
             break;
         case core::PassSlot::Refraction:
             if (dbg.refraction)
@@ -5997,6 +6188,42 @@ void RenderPipeline::RenderSc2Prepass() {
 #endif
 }
 
+void RenderPipeline::RenderSc2LateDepth(gfx::TextureHandle linearDepth, gfx::TextureHandle normals,
+                                        gfx::TextureHandle depth) {
+    using render_detail::HairPart;
+    const render_detail::CollectedDrawLists& lists = impl_->transparentLists_;
+    std::vector<render_detail::DrawItem> items;
+    for (const render_detail::DrawItem& it : lists.lists.transparent)
+        if (it.laysLateDepth && it.depthFill != bls::DepthFill::Depth &&
+            (it.hair == HairPart::None || it.hair == HairPart::Core)) {
+            items.push_back(it);
+            items.back().hair = HairPart::LateDepth;
+        }
+    auto* cmd = impl_->gfx_->GetImmediateContext();
+    if (items.empty() || !cmd->SupportsMrtLoad())
+        return;
+    const gfx::TextureHandle colors[2] = {linearDepth, normals};
+    cmd->BeginRenderPassLoadMrt(colors, 2, depth, /*loadDepth=*/true);
+    cmd->SetViewport({0, 0, static_cast<f32>(Width()), static_cast<f32>(Height()), 0, 1});
+    core::PassContext ctx;
+    ctx.pass = core::PassSlot::Normals;
+    ctx.viewportWidth = Width();
+    ctx.viewportHeight = Height();
+    ctx.cameraPos = FrameCamera().GetSource();
+    // The transparents' own camera, for depths equal to those they were tested at.
+    ctx.view = FrameCamera().GetViewMatrix();
+    ctx.projection = FrameCamera().ProjectionRH(Height() > 0 ? static_cast<f32>(Width()) / static_cast<f32>(Height())
+                                                             : 1.0f);
+    ctx.profile = &ActiveProfile();
+    auto& traceCtx = debug::DrawTraceRecorder::Instance().Context();
+    traceCtx = {};
+    traceCtx.pass = debug::TracePassSlot::DepthPrepass;
+    shading::SurfacePass pass(impl_->shadingModels_);
+    pass.Run(items, ctx, lists);
+    traceCtx = {};
+    cmd->EndRenderPass();
+}
+
 bool RenderPipeline::RenderKeyShadowCasters(core::ShadingModelId model, u32 shadowSlot, i32 resolution,
                                             const Matrix44f& view, const Matrix44f& proj, gfx::TextureHandle map) {
     auto* cmd = impl_->gfx_ ? impl_->gfx_->GetImmediateContext() : nullptr;
@@ -6478,8 +6705,26 @@ void RenderPipeline::RenderD4ScreenVectors(gfx::TextureHandle color, gfx::Textur
 #endif
 }
 
+#if WDX_ENABLE_M3
+namespace {
+
+/// One draw of a particle emitter or a ribbon into a shadow map.
+struct Sc2EffectCaster {
+    model::Actor* actor = nullptr;
+    i32 surface = -1;
+    i32 offset = 0;
+    i32 count = 0;
+    f32 depth = 0.0f; ///< From the light.
+    profiles::sc2_heroes::M3WorldVertexKind kind = profiles::sc2_heroes::M3WorldVertexKind::Particle;
+    i32 emitter = -1;
+    bool unshaded = false;
+};
+
+} // namespace
+#endif
+
 bool RenderPipeline::RenderSc2ShadowCasters(const Matrix44f& view, const Matrix44f& proj, gfx::TextureHandle map,
-                                            bool& drawn) {
+                                            bool orthographic, bool colored, bool& drawn) {
     drawn = false;
 #if WDX_ENABLE_M3
     auto* cmd = impl_->gfx_ ? impl_->gfx_->GetImmediateContext() : nullptr;
@@ -6515,6 +6760,96 @@ bool RenderPipeline::RenderSc2ShadowCasters(const Matrix44f& view, const Matrix4
     ctx.projection = proj;
     ctx.profile = &ActiveProfile();
 
+    // The effects', built facing the light: they cast by their material, as a
+    // model does (0x10297DDF0).
+    using M3Shading = profiles::sc2_heroes::M3StandardShading;
+    const auto casts = [&](const model::Actor& actor, i32 surface, Stage stage) {
+        const auto* table = core::SurfaceTableCast<profiles::sc2_heroes::M3SurfaceTable>(actor.render.surfaceTable.get());
+        const auto* surf = table && surface >= 0 ? table->Surface(static_cast<u32>(surface)) : nullptr;
+        return surf && surf->valid && surf->kind != profiles::sc2_heroes::M3SurfaceKind::Displacement &&
+               M3Shading::CastsShadow(*surf, actor.parentVisibility, stage);
+    };
+    const auto castsAny = [&](const model::Actor& actor, i32 surface) {
+        return casts(actor, surface, Stage::Main) || (colored && casts(actor, surface, Stage::TransparentDepth));
+    };
+    std::vector<Sc2EffectCaster> effects;
+    if (impl_->frameDebug_.effects) {
+        const Vector3f along = Vector3f{view.data[0][2], view.data[1][2], view.data[2][2]}.normalized();
+        const auto depthOf = [&](const Vector3f& p) {
+            return p.x * view.data[0][2] + p.y * view.data[1][2] + p.z * view.data[2][2];
+        };
+        const auto keep = [&](model::Actor& actor, Sc2EffectCaster c) {
+            c.actor = &actor;
+            if (castsAny(actor, c.surface))
+                effects.push_back(c);
+        };
+        std::vector<renderer::sc2::M3WorldVertex> verts;
+        std::vector<Vertex> unused;
+        if (rs_.Settings().ShowParticles() && rs_.Particles().EmitterCount() > 0) {
+            std::vector<particle::EmitterDrawList> draws;
+            particle::ParticleStreams streams{unused, draws};
+            streams.sc2 = &verts;
+            streams.parallelView = orthographic;
+            streams.sc2Only = [&](particle::ModelId id, const particle::ParticleMaterialDesc& m) {
+                const model::Actor* a = rs_.Scene().Actors().Find(id);
+                for (i32 k = 0; a && k < (std::max)(m.m3SurfaceCount, 1); ++k)
+                    if (castsAny(*a, m.m3Surface + k))
+                        return true;
+                return false;
+            };
+            // The quads face a right-handed view.
+            Matrix44f facing = view;
+            for (auto& row : facing.data)
+                row[2] = -row[2];
+            rs_.Particles().BuildGeometry(facing, streams);
+            for (const particle::EmitterDrawList& dl : draws) {
+                model::Actor* a = rs_.Scene().Actors().Find(dl.model);
+                if (!a || dl.sc2ScreenLayer != renderer::sc2::Sc2ScreenLayer::None)
+                    continue;
+                for (i32 k = 0; k < (std::max)(dl.material.m3SurfaceCount, 1); ++k)
+                    keep(*a, {nullptr, dl.material.m3Surface + k, dl.vertexOffset, dl.vertexCount,
+                              depthOf(dl.worldOrigin), profiles::sc2_heroes::M3WorldVertexKind::Particle, dl.emitterId,
+                              dl.material.unshaded});
+            }
+        }
+        if (rs_.Settings().ShowRibbons()) {
+            std::vector<u32> handles;
+            for (const auto& [h, a] : rs_.Scene().Actors().All())
+                if (rs_.Ribbons().HasEmittersForModel(h) && a->parentVisibility > 0.02f)
+                    handles.push_back(h);
+            std::sort(handles.begin(), handles.end());
+            ribbon::RibbonBuildContext build;
+            build.cameraDir = along;
+            for (const u32 h : handles) {
+                model::Actor& a = *rs_.Scene().Actors().Find(h);
+                const usize first = verts.size(), firstEffect = effects.size();
+                std::vector<ribbon::RibbonDrawList> draws;
+                rs_.Ribbons().BuildGeometry(h, build, unused, draws, &verts);
+                for (const ribbon::RibbonDrawList& dl : draws)
+                    if (dl.sc2Stream && dl.m3Surface >= 0)
+                        keep(a, {nullptr, dl.m3Surface, dl.vertexOffset, dl.vertexCount, depthOf(dl.worldOrigin),
+                                 profiles::sc2_heroes::M3WorldVertexKind::Ribbon, -1, false});
+                if (effects.size() == firstEffect)
+                    verts.resize(first);
+            }
+        }
+        if (!effects.empty())
+            UploadGrowing(*impl_->gfx_, impl_->sc2CasterVB_, impl_->sc2CasterVBSize_, verts.data(),
+                          static_cast<i32>(verts.size()), sizeof(renderer::sc2::M3WorldVertex), 512, 64 * 1024,
+                          /*ringSlots=*/64);
+        // Back to front from the light, as their colours blend.
+        std::stable_sort(effects.begin(), effects.end(),
+                         [](const Sc2EffectCaster& a, const Sc2EffectCaster& b) { return a.depth > b.depth; });
+    }
+    bls::FrameInputs lightFrame;
+    lightFrame.view = view;
+    lightFrame.projection = proj;
+    const auto submitEffects = [&] {
+        for (const Sc2EffectCaster& c : effects)
+            m3->DrawWorldVertices(*c.actor, c.surface, impl_->sc2CasterVB_, c.offset, c.count, lightFrame, c.kind,
+                                  c.emitter, c.unshaded, false, 0, false, /*caster=*/true);
+    };
+
     auto& traceCtx = debug::DrawTraceRecorder::Instance().Context();
     const auto submit = [&](const std::vector<render_detail::DrawItem>& items) {
         shading::SurfacePass pass(impl_->shadingModels_);
@@ -6532,10 +6867,11 @@ bool RenderPipeline::RenderSc2ShadowCasters(const Matrix44f& view, const Matrix4
     m3->SetShadowStage(Stage::Main);
     submit(collected.lists.opaque);
     submit(collected.lists.transparent);
+    submitEffects();
     cmd->EndRenderPass();
 
     // The transparent maps, only while something casts into them.
-    const auto colored = [&](const render_detail::DrawItem& item) {
+    const auto shines = [&](const render_detail::DrawItem& item) {
         if (item.key.model != core::ShadingModelId::M3Standard || !item.view || !item.view->geosets ||
             item.geoIdx < 0 || static_cast<usize>(item.geoIdx) >= item.view->geosets->size())
             return false;
@@ -6549,7 +6885,11 @@ bool RenderPipeline::RenderSc2ShadowCasters(const Matrix44f& view, const Matrix4
     };
     auto* mask = impl_->sc2ScreenMask_.get();
     const bool any =
-        mask && std::any_of(collected.lists.transparent.begin(), collected.lists.transparent.end(), colored);
+        mask && colored &&
+        (std::any_of(collected.lists.transparent.begin(), collected.lists.transparent.end(), shines) ||
+         std::any_of(effects.begin(), effects.end(), [&](const Sc2EffectCaster& c) {
+             return casts(*c.actor, c.surface, Stage::TransparentDepth);
+         }));
     const gfx::TextureHandle depth = any ? mask->TransparentShadowDepth() : gfx::TextureHandle::Invalid;
     const gfx::TextureHandle color = any ? mask->TransparentShadowColor() : gfx::TextureHandle::Invalid;
     bool transparent = false;
@@ -6558,6 +6898,7 @@ bool RenderPipeline::RenderSc2ShadowCasters(const Matrix44f& view, const Matrix4
         cmd->SetViewport(viewport);
         m3->SetShadowStage(Stage::TransparentDepth);
         submit(collected.lists.transparent);
+        submitEffects();
         cmd->EndRenderPass();
         // Their colour over white, lit from the light and unshadowed, behind
         // nothing the main map holds.
@@ -6568,6 +6909,7 @@ bool RenderPipeline::RenderSc2ShadowCasters(const Matrix44f& view, const Matrix4
         cmd->SetViewport(viewport);
         m3->SetShadowStage(Stage::TransparentColor);
         submit(collected.lists.transparent);
+        submitEffects();
         cmd->EndRenderPass();
         transparent = true;
     }
@@ -6578,6 +6920,8 @@ bool RenderPipeline::RenderSc2ShadowCasters(const Matrix44f& view, const Matrix4
     (void)view;
     (void)proj;
     (void)map;
+    (void)orthographic;
+    (void)colored;
     return false;
 #endif
 }
@@ -6696,6 +7040,7 @@ void RenderPipeline::RenderTransparentScene() {
     render_detail::M2SortCamera m2Camera;
     const render_detail::M2SortCamera* m2Sort =
         M2SortCameraFor(ActiveProfile(), FrameCamera(), m2Camera);
+    const bool sc2Sort = ActiveProfile().DrawSort() == core::DrawSortRule::Sc2;
 
     // --- Geosets: collect + classify + sort. The pass-global binds now happen
     // inside the model's BeginPass, which SurfacePass triggers on the first
@@ -6732,6 +7077,23 @@ void RenderPipeline::RenderTransparentScene() {
                                             &impl_->shadingModels_, m2Sort, render_detail::DrawCull::View);
         if (ActiveProfile().DrawSort() == core::DrawSortRule::D3)
             render_detail::SortD3(geo, camPos);
+        if (sc2Sort) {
+            // A hair is three draws: its solid core, then its back and front.
+            using render_detail::HairPart;
+            std::vector<render_detail::DrawItem> split;
+            split.reserve(geo.lists.transparent.size());
+            for (const render_detail::DrawItem& it : geo.lists.transparent) {
+                split.push_back(it);
+                if (!it.hairLayers)
+                    continue;
+                split.back().hair = HairPart::Core;
+                for (const HairPart part : {HairPart::Back, HairPart::Front}) {
+                    split.push_back(it);
+                    split.back().hair = part;
+                }
+            }
+            geo.lists.transparent = std::move(split);
+        }
     }
 #if WDX_ENABLE_D3
     // Phase 15 leaves both queues: into the layer, or nowhere (D3ProjectedLayer).
@@ -7041,6 +7403,83 @@ void RenderPipeline::RenderTransparentScene() {
         return k;
     };
 
+    // StarCraft II's keys: planar depths, of the model's own node and of the
+    // element (render_detail::Sc2SortKey).
+    using render_detail::Sc2SortKey;
+    const Vector3f forward = ViewForward(FrameCamera());
+    const auto viewDepth = [&](const Vector3f& p) {
+        return (p.x - camPos.x) * forward.x + (p.y - camPos.y) * forward.y + (p.z - camPos.z) * forward.z;
+    };
+    const auto originOf = [](const Matrix44f& m) { return Vector3f{m.data[3][0], m.data[3][1], m.data[3][2]}; };
+    const auto sc2GeosetKey = [&](const render_detail::DrawItem& it) {
+        Sc2SortKey k;
+        const render_detail::RenderableView& v = *it.view;
+        k.stage = it.hair == render_detail::HairPart::Core      ? Sc2SortKey::HairCore
+                  : it.depthFill == bls::DepthFill::Depth       ? Sc2SortKey::DepthLay
+                  : it.drawsFirst                               ? Sc2SortKey::DecalLit
+                                                                : Sc2SortKey::Sorted;
+        k.part = it.hair == render_detail::HairPart::Front ? 1 : 0;
+        k.model = v.handle;
+        k.index = static_cast<u32>(it.geoIdx);
+        k.modelDepth = viewDepth(originOf(v.worldTransform));
+        const usize g = static_cast<usize>(it.geoIdx);
+        const bool posed = v.model && g < v.model->geosetSortPoints.size();
+        k.elementDepth = viewDepth(posed ? whiteout::transform_point(v.model->geosetSortPoints[g], v.worldTransform)
+                                         : render_detail::GeosetCentroidWS(v, (*v.geosets)[g]));
+        return k;
+    };
+    const auto sc2EffectKey = [&](const Actor* owner, const Vector3f& point, u32 index, bool decalLit) {
+        Sc2SortKey k;
+        k.stage = decalLit ? Sc2SortKey::DecalLit : Sc2SortKey::Sorted;
+        k.kind = Sc2SortKey::Effect;
+        k.index = index;
+        k.elementDepth = viewDepth(point);
+        if (owner) {
+            k.model = owner->handle;
+            k.modelDepth = viewDepth(originOf(owner->ScaledWorldTransform()));
+        }
+        return k;
+    };
+    // A particle system sorts by the centre of its model's box.
+    const auto sc2ParticleKey = [&](const particle::EmitterDrawList& d, u32 index, bool decalLit) {
+        const Actor* owner = rs_.Scene().Actors().Find(d.model);
+        Vector3f point = d.worldOrigin;
+        if (owner && owner->bounds.valid) {
+            const Vector3f &lo = owner->bounds.min, &hi = owner->bounds.max;
+            point = whiteout::transform_point(
+                {(lo.x + hi.x) * 0.5f, (lo.y + hi.y) * 0.5f, (lo.z + hi.z) * 0.5f}, owner->ScaledWorldTransform());
+        }
+        Sc2SortKey k = sc2EffectKey(owner, point, index, decalLit);
+        if (d.sc2GroundFirst)
+            k.modelDepth = k.elementDepth = FLT_MAX;
+        return k;
+    };
+
+    // A StarCraft II heat haze takes its place in the queue: it bends what was
+    // drawn before it and nothing after. Where the scene pass cannot be left
+    // and resumed, the Distortion pass bends the finished scene with them all.
+    std::vector<render_detail::DrawItem> hazeGeo;
+    auto* haze = sc2Sort ? rs_.GetDistortionService() : nullptr;
+    const Impl::ScenePassTargets& scenePass = impl_->frameScenePass_;
+#if WDX_ENABLE_M3
+    if (haze) {
+        distortion::DistortionParams dp = haze->Params();
+        dp.enabled = rs_.Settings().D3DistortionEnabled();
+        dp.debugShowBuffer = rs_.Settings().D3DistortionDebugBuffer();
+        dp.strength = profiles::sc2_heroes::M3StandardShading::kDistortionGain;
+        dp.wideBuffer = true;
+        dp.wc3Resolve = false;
+        haze->SetParams(dp);
+        if (!haze->IsEnabled() || dp.debugShowBuffer || impl_->mirrorPass_ || !impl_->frameDebug_.distortion ||
+            impl_->distortionMirrorDst_ != gfx::TextureHandle::Invalid ||
+            scenePass.colors[0] == gfx::TextureHandle::Invalid || scenePass.depth == gfx::TextureHandle::Invalid ||
+            (scenePass.colorCount > 1 && !cmd->SupportsMrtLoad()))
+            haze = nullptr;
+    }
+#else
+    haze = nullptr;
+#endif
+
     std::vector<render_detail::TransparentDraw> entries;
     entries.reserve((haveGeo ? geo.lists.transparent.size() : 0) + partDraws.size() +
                     ribbonUnits.size() + cornUnits.size() + splatUnits.size());
@@ -7050,6 +7489,17 @@ void RenderPipeline::RenderTransparentScene() {
                                geo.lists.transparent[i].priorityPlane,
                                render_detail::TransparentKind::Geoset, i,
                                geo.lists.transparent[i].m2});
+    if (haveGeo && sc2Sort) {
+        for (render_detail::TransparentDraw& e : entries)
+            e.sc2 = sc2GeosetKey(geo.lists.transparent[e.unit]);
+        if (haze)
+            hazeGeo = std::exchange(geo.lists.distortion, {});
+        for (u32 i = 0; i < hazeGeo.size(); ++i) {
+            entries.push_back({hazeGeo[i].sqDist, hazeGeo[i].priorityPlane, render_detail::TransparentKind::Geoset, i});
+            entries.back().sc2 = sc2GeosetKey(hazeGeo[i]);
+            entries.back().haze = true;
+        }
+    }
     // A Diablo III DISTORTION emitter belongs to the Distortion pass, not to
     // this one — the same split refraction makes, one level lower. Its quads
     // carry a screen-space offset field, and drawing that here would paint the
@@ -7076,11 +7526,29 @@ void RenderPipeline::RenderTransparentScene() {
                 continue;
             }
 #endif
-            // An SC2 DIS_ emitter, likewise.
-            if (partDraws[i].material.m3Distortion) {
-                impl_->distortionParticles_.push_back(partDraws[i]);
+#if WDX_ENABLE_M3
+            // An SC2 emitter's DIS_ rows, likewise, or in their place here.
+            if (sc2Sort && partDraws[i].material.Shading() == particle::ParticleShading::M3Surface) {
+                const Sc2EffectRows rows = Sc2RowsOf(rs_.Scene().Actors().Find(partDraws[i].model),
+                                                     partDraws[i].material.m3Surface,
+                                                     partDraws[i].material.m3SurfaceCount);
+                const auto enlist = [&](bool hazes) {
+                    entries.push_back({sqDistTo(partDraws[i].worldOrigin), partDraws[i].priorityPlane,
+                                       render_detail::TransparentKind::Particle, i});
+                    entries.back().sc2 = sc2ParticleKey(partDraws[i], i, !hazes && rows.decalLit);
+                    entries.back().haze = hazes;
+                };
+                if (rows.haze && !haze)
+                    impl_->distortionParticles_.push_back(partDraws[i]);
+                if (rows.haze && haze && rows.hazeFirst)
+                    enlist(true);
+                if (rows.colour || !rows.haze)
+                    enlist(false);
+                if (rows.haze && haze && !rows.hazeFirst)
+                    enlist(true);
                 continue;
             }
+#endif
 #if WDX_ENABLE_D4
             // And a Diablo IV one of the layers that move the scene
             // (RenderD4ScreenVectors), or a trail's later pass there, off the
@@ -7108,31 +7576,53 @@ void RenderPipeline::RenderTransparentScene() {
                                render_detail::TransparentKind::Particle, i});
             if (m2Sort)
                 entries.back().m2 = m2ParticleKey(partDraws[i]);
+            if (sc2Sort)
+                entries.back().sc2 = sc2ParticleKey(partDraws[i], i, false);
         }
     impl_->distortionRibbons_.clear();
     impl_->distortionRibbonFrame_ = ribbonFrame;
     for (u32 i = 0; i < ribbonUnits.size(); ++i) {
 #if WDX_ENABLE_M3
-        if (DisplacementStrip(ribbonUnits[i])) {
+        const bool hazes = DisplacementStrip(ribbonUnits[i]);
+        if (hazes && !haze) {
             impl_->distortionRibbons_.push_back(ribbonUnits[i]);
             continue;
         }
+#else
+        const bool hazes = false;
 #endif
         entries.push_back({sqDistTo(ribbonUnits[i].origin), ribbonUnits[i].priorityPlane,
                            render_detail::TransparentKind::Ribbon, i});
         if (m2Sort)
             entries.back().m2 = m2RibbonKey(ribbonUnits[i]);
+        if (sc2Sort) {
+            bool decalLit = false;
+#if WDX_ENABLE_M3
+            decalLit = ribbonUnits[i].m3Surface >= 0 && Sc2RowsOf(ribbonUnits[i].actor, ribbonUnits[i].m3Surface, 1).decalLit;
+#endif
+            // The file's particles come before its ribbons.
+            entries.back().sc2 = sc2EffectKey(ribbonUnits[i].actor, ribbonUnits[i].origin,
+                                              static_cast<u32>(partDraws.size()) + i, decalLit);
+            entries.back().haze = hazes;
+        }
     }
-    for (u32 i = 0; i < splatUnits.size(); ++i)
+    for (u32 i = 0; i < splatUnits.size(); ++i) {
         entries.push_back({sqDistTo(splatUnits[i].origin), splatUnits[i].priorityPlane,
                            render_detail::TransparentKind::Splat, i});
+        entries.back().sc2.stage = Sc2SortKey::Splat;
+        entries.back().sc2.index = i;
+    }
     for (u32 i = 0; i < cornUnits.size(); ++i) {
         Vector3f origin = {0, 0, 0};
-        if (Actor* owner = rs_.Scene().Actors().Find(cornUnits[i].model))
+        const Actor* owner = rs_.Scene().Actors().Find(cornUnits[i].model);
+        if (owner)
             origin = whiteout::transform_point({0, 0, 0}, owner->worldTransform);
         entries.push_back(
             {sqDistTo(origin), cornUnits[i].priorityPlane, render_detail::TransparentKind::Corn, i});
         entries.back().cornOrder = cornUnits[i].drawOrder;
+        if (sc2Sort)
+            entries.back().sc2 =
+                sc2EffectKey(owner, origin, static_cast<u32>(partDraws.size() + ribbonUnits.size()) + i, false);
     }
     // The game's lists 14 and 15 come after the opaque ones and the reflections,
     // before the transparents (`sub_102970590`).
@@ -7149,6 +7639,8 @@ void RenderPipeline::RenderTransparentScene() {
     if (m2Sort) {
         std::stable_sort(entries.begin(), entries.end(), render_detail::M2TransparentDrawOrder);
         render_detail::M2RegroupAdditive(entries);
+    } else if (sc2Sort) {
+        std::stable_sort(entries.begin(), entries.end(), render_detail::Sc2TransparentDrawOrder);
     } else {
         std::sort(entries.begin(), entries.end(), render_detail::TransparentDrawOrder);
     }
@@ -7173,6 +7665,51 @@ void RenderPipeline::RenderTransparentScene() {
 #endif
         layerPending = false;
     };
+    // One haze: into the buffer, tested against the scene's depth, then the
+    // scene so far bent through it. Past kMaxHazes, each of which copies the
+    // screen twice, the rest bend the finished scene together.
+    constexpr u32 kMaxHazes = 8;
+    u32 hazes = 0;
+    const auto drawHaze = [&](const render_detail::TransparentDraw& e) {
+        using render_detail::TransparentKind;
+        if (hazes++ >= kMaxHazes) {
+            if (e.kind == TransparentKind::Geoset)
+                geo.lists.distortion.push_back(hazeGeo[e.unit]);
+            else if (e.kind == TransparentKind::Particle)
+                impl_->distortionParticles_.push_back(partDraws[e.unit]);
+            else
+                impl_->distortionRibbons_.push_back(ribbonUnits[e.unit]);
+            return;
+        }
+        WDX_GPU_ZONE(cmd, "Haze");
+        pass.Finish(geoCtx);
+        cmd->EndRenderPass();
+        const gfx::TextureHandle buffer = haze->BeginBuffer(cmd, Width(), Height(), SceneTargetFormat());
+        if (buffer != gfx::TextureHandle::Invalid) {
+            cmd->BeginRenderPassLoad(buffer, scenePass.depth, 1.0f, 0, /*loadDepth=*/true);
+            cmd->SetViewport({0, 0, static_cast<f32>(Width()), static_cast<f32>(Height()), 0, 1});
+            if (e.kind == TransparentKind::Geoset) {
+                core::PassContext ctx = geoCtx;
+                ctx.pass = core::PassSlot::Distortion;
+                shading::SurfacePass hazePass(impl_->shadingModels_);
+                hazePass.Submit(hazeGeo[e.unit], ctx, geo);
+                hazePass.Finish(ctx);
+            } else if (e.kind == TransparentKind::Particle) {
+                DrawParticleEmitter(partDraws[e.unit], partFrame, /*distortionTarget=*/true);
+            } else {
+                DrawRibbonStrip(ribbonUnits[e.unit], ribbonFrame, /*distortionTarget=*/true);
+            }
+            cmd->EndRenderPass();
+            haze->MarkWritten();
+            distortion::DistortionFrameInputs fi;
+            fi.sceneColor = scenePass.colors[0];
+            fi.sceneFormat = fi.outputFormat = SceneTargetFormat();
+            fi.width = Width();
+            fi.height = Height();
+            haze->Run(cmd, fi);
+        }
+        ResumeScenePass();
+    };
     for (u32 ei = 0; ei < entries.size(); ++ei) {
         const auto& e = entries[ei];
 #if WDX_ENABLE_D3
@@ -7185,6 +7722,12 @@ void RenderPipeline::RenderTransparentScene() {
                         .sortOrder = (i32)ei,
                         .sqDist = e.sqDist,
                         .priorityPlane = e.priorityPlane};
+            if (e.haze)
+                traceCtx.pass = debug::TracePassSlot::Distortion;
+        }
+        if (e.haze) {
+            drawHaze(e);
+            continue;
         }
         switch (e.kind) {
         case render_detail::TransparentKind::Geoset:

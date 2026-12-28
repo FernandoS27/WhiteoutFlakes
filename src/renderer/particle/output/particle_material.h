@@ -135,9 +135,6 @@ struct ParticleMaterialDesc {
     ///        or TER_): it simulates and draws nothing, rather than falling to
     ///        the BLS approximation.
     bool sc2Unresolved = false;
-    /// @brief An SC2 emitter whose surface is a DIS_: it draws into the
-    ///        distortion buffer, in the Distortion pass, and nowhere else.
-    bool m3Distortion = false;
 
     /// @brief The program this draw asks for, derived and never stored, in the
     ///        dispatcher's precedence: multi-texture, SC2 surface, D3 chain, D4

@@ -35,7 +35,7 @@ void M3DeferredLightService::Init(gfx::IGFXDevice& gfx, gfx::GfxApi api) {
     ps_ = mk(gfx::ShaderStage::Pixel, WDX_M3DL_BLOB(M3DeferredLightPS));
 #undef WDX_M3DL_BLOB
 
-    // One write per group of lights.
+    // One write per group of lights, and one per light that casts.
     cb_ = gfx_->CreateBuffer({
         .size = sizeof(Cb),
         .usage = gfx::BufferUsage::Constant | gfx::BufferUsage::CpuWritable,
@@ -106,7 +106,7 @@ void M3DeferredLightService::EnsurePso(gfx::Format hdrFmt) {
 
 void M3DeferredLightService::Run(gfx::IGFXCommandList* cmd, RenderTarget& target,
                                  const Matrix44f& proj, std::span<const Light> lights,
-                                 gfx::Format hdrFmt, gfx::TextureHandle ao) {
+                                 gfx::Format hdrFmt, gfx::TextureHandle ao, const Shadow& shadow) {
     if (!IsReady() || !cmd || lights.empty())
         return;
     EnsurePso(hdrFmt);
@@ -121,7 +121,11 @@ void M3DeferredLightService::Run(gfx::IGFXCommandList* cmd, RenderTarget& target
     cmd->BindShaderResource(gfx::ShaderStage::Pixel, 1, target.normalBuffer);
     cmd->BindShaderResource(gfx::ShaderStage::Pixel, 2, target.gbufDiffuse);
     cmd->BindShaderResource(gfx::ShaderStage::Pixel, 3, ao);
+    cmd->BindShaderResource(gfx::ShaderStage::Pixel, 4, shadow.map);
+    cmd->BindShaderResource(gfx::ShaderStage::Pixel, 5, shadow.transparentDepth);
+    cmd->BindShaderResource(gfx::ShaderStage::Pixel, 6, shadow.transparentColor);
     cmd->BindSampler(gfx::ShaderStage::Pixel, 0, pointSampler_);
+    cmd->BindSampler(gfx::ShaderStage::Pixel, 1, shadow.compare);
     for (usize first = 0; first < lights.size(); first += kGroup) {
         const auto group = lights.subspan(first, std::min<usize>(lights.size() - first, kGroup));
         auto* c = static_cast<Cb*>(gfx_->MapBuffer(cb_));
@@ -137,10 +141,16 @@ void M3DeferredLightService::Run(gfx::IGFXCommandList* cmd, RenderTarget& target
             c->lightSpot[i] = {l.dirVS.x, l.dirVS.y, l.dirVS.z, l.coneCosFall};
             c->lightMore[i] = {l.occluded ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f};
         }
+        c->viewToShadow = shadow.viewToShadow.transpose();
+        c->shadow = {shadow.on ? 1.0f : 0.0f, shadow.radius, shadow.mapSize, shadow.colored ? 1.0f : 0.0f};
+        c->shadowBias = {shadow.texel, shadow.bias, 0.0f, 0.0f};
         gfx_->UnmapBuffer(cb_);
         cmd->BindConstantBuffer(gfx::ShaderStage::Pixel, 0, cb_);
         cmd->Draw(3, 0);
     }
+    // The maps are drawn into again for the next light.
+    for (const u32 slot : {4u, 5u, 6u})
+        cmd->BindShaderResource(gfx::ShaderStage::Pixel, slot, gfx::TextureHandle::Invalid);
     cmd->EndRenderPass();
 }
 

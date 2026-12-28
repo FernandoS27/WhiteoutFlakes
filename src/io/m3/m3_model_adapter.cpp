@@ -2225,6 +2225,7 @@ renderer::model::FrameState M3ModelAdapter::Evaluate(const PoseRequest& req) con
     }
 
     EvaluateGeosetVisibility(layers, visible, fs);
+    EvaluateSortPoints(fs);
     fs.compositeWeights.clear();
     for (const auto& composite : model_.compositeMaterials)
         for (const auto& section : composite.sections)
@@ -2695,6 +2696,27 @@ void M3ModelAdapter::EvaluateGeosetVisibility(std::span<const M3Layer> layers,
     }
 }
 
+void M3ModelAdapter::EvaluateSortPoints(renderer::model::FrameState& fs) const {
+    // 0x1028AB350: the region's root bone, but the bounds' centre, which a
+    // geoset's centroid is, for a model with relative bounds.
+    fs.geosetSortPoints.clear();
+    if (divisionIndex_ >= model_.divisions.size() ||
+        (static_cast<::whiteout::u32>(model_.flags) &
+         static_cast<::whiteout::u32>(::whiteout::m3::ModelFlag::RelativeBounds)) != 0)
+        return;
+    const auto& regions = model_.divisions[divisionIndex_].regions;
+    fs.geosetSortPoints.reserve(emittedRegions_.size());
+    for (const auto r : emittedRegions_) {
+        const usize bone = r < regions.size() ? regions[r].rootBone : fs.boneWorldMatrices.size();
+        if (bone >= fs.boneWorldMatrices.size()) {
+            fs.geosetSortPoints.clear();
+            return;
+        }
+        const Matrix44f& m = fs.boneWorldMatrices[bone];
+        fs.geosetSortPoints.push_back({m.data[3][0], m.data[3][1], m.data[3][2]});
+    }
+}
+
 void M3ModelAdapter::EvaluateLights(std::span<const M3Layer> layers,
                                     std::span<const ::whiteout::u8> visible,
                                     const Matrix44f& world,
@@ -2733,6 +2755,7 @@ void M3ModelAdapter::EvaluateLights(std::span<const M3Layer> layers,
         };
         st.lightsOpaque = states(::whiteout::m3::LightFlag::LightOpaque);
         st.lightsTransparent = states(::whiteout::m3::LightFlag::LightTransparent);
+        st.castsShadow = states(::whiteout::m3::LightFlag::Shadows);
         st.takesAo = states(::whiteout::m3::LightFlag::AmbientOcclusion);
         // 0x10289F470: the team's diffuse colour in the file's one's place.
         st.teamColored = states(::whiteout::m3::LightFlag::TeamColor);

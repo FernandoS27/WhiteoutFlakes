@@ -26,6 +26,8 @@ void RenderModel::ApplyGeosetStates(const FrameState& state) {
     for (i32 i = 0; i < (i32)state.geosetHidden.size() && i < (i32)gpuGeosets.size(); i++)
         gpuGeosets[i].hidden = state.geosetHidden[i] != 0;
 
+    geosetSortPoints = state.geosetSortPoints;
+
     // A geoset the state colours nothing (an `.m3` has no geoset colour) is
     // white again each frame: the host's scales below multiply this value.
     for (i32 i = 0; i < (i32)gpuGeosets.size(); i++)

@@ -123,6 +123,9 @@ inline constexpr BoolSetting kD3Bloom = {"D3Bloom", "settings.general.d3_bloom",
 inline constexpr BoolSetting kSc2Shadows = {"Sc2Shadows", "settings.general.sc2_shadows",
                                             "settings.general.sc2_shadows.tip", &RenderSettings::Sc2Shadows,
                                             &RenderSettings::SetSc2Shadows};
+inline constexpr BoolSetting kSc2Ground = {"Sc2Ground", "settings.general.sc2_ground",
+                                           "settings.general.sc2_ground.tip", &RenderSettings::Sc2Ground,
+                                           &RenderSettings::SetSc2Ground};
 inline constexpr BoolSetting kSc2Bloom = {"Sc2Bloom", "settings.general.sc2_bloom", "settings.general.sc2_bloom.tip",
                                           &RenderSettings::Sc2BloomEnabled, &RenderSettings::SetSc2BloomEnabled};
 

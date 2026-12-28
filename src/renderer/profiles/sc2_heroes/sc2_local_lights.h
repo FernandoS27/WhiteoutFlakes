@@ -30,6 +30,7 @@ struct Sc2LocalLight {
     bool transparent = true; ///< `LITE.flags & 0x10`: the transparents may.
     bool highlight = true;   ///< `LITE.flags & 0x2`. The deferred pass alone asks.
     bool occluded = false;   ///< `LITE.flags & 0x4`: the scene's AO darkens it.
+    bool casts = false;      ///< `LITE.flags & 0x1`. A spot's alone is drawn (0x102B48760).
 
     bool Spot() const {
         return coneCosFall >= -1.0f;

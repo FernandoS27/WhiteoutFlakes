@@ -227,6 +227,9 @@ CollectedDrawLists BuildDrawLists(
                         d2.m2.twin = true;
                         out.lists.transparent.push_back(d2);
                     }
+                    t.hairLayers = sc.hairLayers;
+                    t.drawsFirst = sc.drawsFirst;
+                    t.laysLateDepth = sc.laysLateDepth;
                     out.lists.transparent.push_back(t);
                 }
             };

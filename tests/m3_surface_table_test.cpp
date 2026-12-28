@@ -10,6 +10,7 @@
 // ============================================================================
 
 #include "io/m3/m3_model_adapter.h"
+#include "renderer/core/draw_list.h"
 #include "renderer/profiles/sc2_heroes/m3_surface_table.h"
 #include "renderer/sc2/sc2_lens_flare.h"
 #include "renderer/sc2/sc2_mirror.h"
@@ -1212,6 +1213,70 @@ TEST_CASE("m3_surface_table: a transparent DepthPrepass surface asks for a depth
     s.blendMode = m3::BlendMode::AlphaBlend;
     s.materialFlags = 0;
     CHECK_FALSE(M3ClassifySurface(s).needsDepthTwin);
+}
+
+TEST_CASE("m3_surface_table: hair, decal lighting and depth effects place a transparent") {
+    const auto of = [](m3::MaterialFlag flags, m3::BlendMode blend) {
+        M3Surface s;
+        s.valid = true;
+        s.materialFlags = static_cast<u32>(flags);
+        s.blendMode = blend;
+        return M3ClassifySurface(s);
+    };
+    using F = m3::MaterialFlag;
+    const auto hair = of(F::HairLayerSorting | F::DepthPrepass, m3::BlendMode::AlphaBlend);
+    CHECK(hair.hairLayers);
+    CHECK(hair.laysLateDepth);
+    CHECK_FALSE(hair.needsDepthTwin); // its core is what lays depth
+    CHECK_FALSE(of(F::HairLayerSorting, m3::BlendMode::Opaque).hairLayers);
+    const auto decal = of(F::DecalLighting, m3::BlendMode::Mod);
+    CHECK(decal.drawsFirst);
+    CHECK_FALSE(decal.laysLateDepth);
+    CHECK_FALSE(of(F::DecalLighting, m3::BlendMode::Opaque).drawsFirst);
+    CHECK(of(F::TransparentDepthEffects, m3::BlendMode::AlphaBlend).laysLateDepth);
+}
+
+TEST_CASE("sc2 transparents: the game's lists, then model, priority, element, kind and file order") {
+    using namespace renderer::render_detail;
+    using K = Sc2SortKey;
+    struct E {
+        K key;
+        i32 priority;
+    };
+    const auto key = [](K::Stage stage, f32 modelDepth, u32 model, f32 elementDepth, K::Kind kind, u32 index) {
+        K k;
+        k.stage = stage;
+        k.modelDepth = modelDepth;
+        k.model = model;
+        k.elementDepth = elementDepth;
+        k.kind = kind;
+        k.index = index;
+        return k;
+    };
+    // In the order the game draws them.
+    std::vector<E> want = {
+        {key(K::HairCore, 1.0f, 9, 1.0f, K::Geoset, 0), 50},
+        {key(K::DepthLay, 1.0f, 9, 1.0f, K::Geoset, 1), 50},
+        {key(K::DecalLit, 1.0f, 9, 9.0f, K::Geoset, 2), -1}, // by priority, whatever its depth
+        {key(K::DecalLit, 99.0f, 1, 99.0f, K::Geoset, 0), 3},
+        {key(K::Sorted, 3.0e38f, 5, 3.0e38f, K::Effect, 0), 100}, // laid on the ground
+        {key(K::Sorted, 20.0f, 3, 1.0f, K::Geoset, 7), 100},      // the farther model whole, first
+        {key(K::Sorted, 10.0f, 2, 5.0f, K::Geoset, 4), 0},
+        {key(K::Sorted, 10.0f, 2, 8.0f, K::Geoset, 1), 1}, // its priority ahead of its depth
+        {key(K::Sorted, 10.0f, 2, 6.0f, K::Geoset, 9), 1},
+        {key(K::Sorted, 10.0f, 2, 6.0f, K::Effect, 0), 1}, // a mesh ahead of an effect
+        {key(K::Sorted, 10.0f, 2, 6.0f, K::Effect, 3), 1},
+        {key(K::Sorted, 10.0f, 4, 9.0f, K::Geoset, 0), 0},
+    };
+    for (std::size_t i = 0; i < want.size(); ++i)
+        for (std::size_t j = 0; j < want.size(); ++j) {
+            INFO(i << " before " << j);
+            CHECK(Sc2Before(want[i].key, want[i].priority, want[j].key, want[j].priority) == (i < j));
+        }
+    K back = key(K::Sorted, 1.0f, 1, 1.0f, K::Geoset, 0), front = back;
+    front.part = 1;
+    CHECK(Sc2Before(back, 0, front, 0));
+    CHECK_FALSE(Sc2Before(front, 0, back, 0));
 }
 
 TEST_CASE("m3_surface_table: the LAYR colour reaches only a solid layer, as its sample") {

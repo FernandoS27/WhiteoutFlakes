@@ -33,6 +33,8 @@ class RenderSettings;
 
 namespace whiteout::flakes::renderer::profiles::sc2_heroes {
 
+/// A scene light of the game. The directions are where the light travels, on
+/// the renderer's axes.
 struct Sc2LightRig {
     Vector3f ambient{0.0f, 0.0f, 0.0f};
     Vector3f keyDir{0.0f, 0.0f, -1.0f};

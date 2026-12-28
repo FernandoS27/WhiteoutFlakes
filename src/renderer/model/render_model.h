@@ -700,6 +700,8 @@ struct RenderModel {
     std::vector<f32> compositeWeights;
     std::vector<f32> volumeDensities;
     std::vector<f32> displaceStrengths;
+    /// `FrameState::geosetSortPoints`, this frame's.
+    std::vector<Vector3f> geosetSortPoints;
     std::vector<FrameState::ReflectionState> reflections;
     std::vector<FrameState::VolumeNoiseState> volumeNoises;
     std::vector<FrameState::LensFlareState> activeLensFlares;

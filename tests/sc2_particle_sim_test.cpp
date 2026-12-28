@@ -1685,6 +1685,37 @@ TEST_CASE("FOR_ fields reach the frame state as CForceField samples them",
     CHECK(desc->sc2.motion.localFields == std::vector<u16>{0, 1});
 }
 
+TEST_CASE("the default wind carries the particles that ask for it", "[sc2_particle][service][wind]") {
+    // What the wind moved each particle by, over the same flight without one.
+    const auto run = [](f32 multiplier, bool world) {
+        effects::Sc2ParticleEmitterConfig c = ForcedConfig(0u, 0u);
+        c.windMultiplier = multiplier;
+        if (world)
+            c.additionalFlags |= 0x8u;
+        particle::Emitter2 em;
+        em.SetDesc(particle::DescFromSc2ParticleConfig(c, {}));
+        em.QueueBurst(0, 1);
+        for (int k = 0; k < 10; ++k) {
+            em.ApplyState(StateSc2(0, 0.0f));
+            em.Update(0.016f, 1.0f);
+        }
+        const auto& store = em.InspectSc2()->store;
+        REQUIRE(store.list.head >= 0);
+        return store.elements[static_cast<usize>(store.list.head)].position;
+    };
+    const Vector3f still = run(0.0f, true), blown = run(2.0f, true), twice = run(4.0f, true);
+    const Vector3f by{blown.x - still.x, blown.y - still.y, blown.z - still.z};
+    CHECK(by.length() > 0.05f);
+    CHECK((twice - still - by * 2.0f).length() < 1e-3f);
+    // Steady along x, its turbulence small beside that at the start of a scene.
+    const Vector3f wind = element::SceneWind(0);
+    f32 n[3];
+    element::GlobalNoiseTable().Sample(0.0f, 0.5f, n);
+    CHECK(wind.x == 0.75f + 2.0f * n[0]);
+    CHECK(wind.y == 2.0f * n[1]);
+    CHECK(wind.z == 2.0f * n[2]);
+}
+
 TEST_CASE("an SC2 emitter's particles feel the scene's fields through the service",
           "[sc2_particle][service][forces]") {
     // A world channel in both pairs: the fallback arms the collection and

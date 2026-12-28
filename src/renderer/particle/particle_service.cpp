@@ -275,6 +275,8 @@ void ParticleService::BuildGeometry(const Matrix44f& worldToView, const Particle
                      const Vector3f& origin) {
         if (h.material->d4Unresolved || h.material->d4Stage != out.d4Stage)
             return;
+        if (out.sc2Only && (h.material->m3Surface < 0 || !out.sc2Only(model, *h.material)))
+            return;
         if (h.refraction) {
             if (!out.refraction)
                 return;
@@ -296,8 +298,10 @@ void ParticleService::BuildGeometry(const Matrix44f& worldToView, const Particle
             const i32 vcount = e.BuildGeometry(sc2In, unused);
             if (vcount > 0) {
                 out.draws.push_back(MakeDraw(h, model, id, offset, vcount, origin));
-                if (const Emitter2* e2 = e.AsEmitter2())
+                if (const Emitter2* e2 = e.AsEmitter2()) {
                     out.draws.back().sc2ScreenLayer = e2->ScreenSpaceSc2(out.draws.back().sc2Screen);
+                    out.draws.back().sc2GroundFirst = e2->GroundOrientedSc2();
+                }
             }
             return;
         }

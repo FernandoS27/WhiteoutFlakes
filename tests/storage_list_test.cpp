@@ -1275,6 +1275,8 @@ TEST_CASE("A path of Overwatch's listfile says what the file is", "[smart][overw
     CHECK(listed.role == "basecolor_02");
     CHECK(RoleOf(listed.role) == "Colour");
     CHECK(of("heroes/ana/textures/ana_body_map_0eee7bae.txtr").role == "map_0eee7bae");
+    CHECK(of("heroes/ana/textures/ana_body_m02_graph07.txtr").role == "graph07");
+    CHECK(RoleOf(of("heroes/ana/textures/ana_body_detailmask.txtr").role) == "Mask");
     CHECK(of("heroes/npc/titan/titan_body.model").of == Listed::Of::Npc);
     CHECK(of("heroes/npc/titan/titan_body.model").place == "titan");
 

@@ -269,6 +269,7 @@ void LoadSettingsIni(RenderService& service, bool& loopNonLoopingPolicy, bool& f
         service.Settings().SetWc3Supersampling(std::atoi(s->c_str()));
     settings::Load(service.Settings(), ini, settings::kD3Bloom);
     settings::Load(service.Settings(), ini, settings::kSc2Shadows);
+    settings::Load(service.Settings(), ini, settings::kSc2Ground);
     settings::Load(service.Settings(), ini, settings::kSc2Bloom);
     settings::Load(service.Settings(), ini, settings::kD4RouteB);
     settings::Load(service.Settings(), ini, settings::kOwRouteB);
@@ -415,6 +416,7 @@ void SaveSettingsIni(const RenderService& service, bool loopNonLoopingPolicy, bo
     ini.Set(KeyOf("Wc3Supersampling"), ToString(service.Settings().Wc3Supersampling()));
     settings::Save(service.Settings(), ini, settings::kD3Bloom);
     settings::Save(service.Settings(), ini, settings::kSc2Shadows);
+    settings::Save(service.Settings(), ini, settings::kSc2Ground);
     settings::Save(service.Settings(), ini, settings::kSc2Bloom);
     settings::Save(service.Settings(), ini, settings::kD4RouteB);
     settings::Save(service.Settings(), ini, settings::kOwRouteB);

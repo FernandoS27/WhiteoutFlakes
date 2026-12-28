@@ -479,6 +479,42 @@ TEST_CASE("sc2 a scaled emitter widens its spline and its wobble", "[ribbon][sc2
     CHECK(wobble > 0.01f);
 }
 
+TEST_CASE("sc2 an unevenly scaled emitter stretches the finished strip", "[ribbon][sc2_ribbon]") {
+    // `Ribbon.fx:590-597` widens a local strip in its own space, faced to the
+    // camera there, and puts the result through the matrix. So under a matrix M
+    // it is the strip of an unscaled emitter, seen along the same local
+    // direction, times M.
+    using whiteout::Matrix44f;
+    const auto build = [](whiteout::m3::RibbonType type, const Matrix44f& m, const whiteout::Vector3f& camera) {
+        RibbonEmitter e;
+        e.SetDesc(Sc2SplineDesc(type));
+        RibbonState st = Sc2SplineFrame();
+        st.transform = m;
+        st.sc2.splineNodeTransform = st.sc2.splineNodeTransform * m; // the far end rides along
+        e.SetState(st);
+        e.Update(1.0f / 60.0f);
+        RibbonBuildContext ctx;
+        ctx.cameraDir = camera;
+        std::vector<renderer::Vertex> verts;
+        std::vector<RibbonDrawList> draws;
+        REQUIRE(e.BuildStage(ctx, verts, draws) > 0);
+        return verts;
+    };
+    const whiteout::Vector3f local{0.0f, -1.0f, 0.0f};
+    for (const auto type : {whiteout::m3::RibbonType::Billboard, whiteout::m3::RibbonType::Cylinder})
+        for (const whiteout::Vector3f scale : {whiteout::Vector3f{1.0f, 2.0f, 3.0f}, whiteout::Vector3f{1.0f, 1.0f, -1.0f}}) {
+            const Matrix44f m = Matrix44f::scaling(scale);
+            const auto plain = build(type, Matrix44f::identity(), local);
+            const auto scaled = build(type, m, whiteout::transform_normal(local, m));
+            REQUIRE(plain.size() == scaled.size());
+            f32 worst = 0.0f;
+            for (std::size_t i = 0; i < plain.size(); ++i)
+                worst = (std::max)(worst, (whiteout::transform_point(plain[i].position, m) - scaled[i].position).length());
+            INFO("scale " << scale.y << ", " << scale.z);
+            CHECK(worst < 2e-3f);
+        }
+}
+
 TEST_CASE("sc2 a turned emitter turns its spline's wobble", "[ribbon][sc2_ribbon]") {
     const auto curve = [](bool turned) {
         RibbonDesc d = Sc2SplineDesc();

@@ -55,6 +55,32 @@ struct M2SortKey {
     u32 index = 0; // batch, ribbon or emitter index
 };
 
+// One element of StarCraft II's transparent lists (comparator `0x10296F2B0`,
+// keys `0x1028AB350`): a list drawn ahead of the sorted one goes by priority
+// alone. Depths are planar, along the view.
+struct Sc2SortKey {
+    enum Stage : u8 {
+        Splat,     // on the models that accept it, before anything blends
+        HairCore,  // list 12
+        DepthLay,  // list 16: a DepthPrepass surface's own depth
+        DecalLit,  // list 11
+        Sorted,    // list 20
+    };
+    // The game's type bytes: a particle and a ribbon share one.
+    enum Kind : u8 { Geoset = 3, Effect = 5 };
+
+    u8 stage = Sorted;
+    u8 kind = Geoset;
+    u8 part = 0;            // a hair's back faces ahead of its front ones
+    f32 modelDepth = 0.0f;  // of the model's own node
+    f32 elementDepth = 0.0f; // of the region's root bone, the bounds' centre or the ribbon's node
+    u32 model = 0;          // the actor handle, for the pointer the game compares
+    u32 index = 0;          // the file's order, which settles every tie
+};
+
+// Which of a hair surface's draws an item is.
+enum class HairPart : u8 { None = 0, Core = 1, Back = 2, Front = 3, LateDepth = 4 };
+
 // One draw: a whole geoset (all its visible layers, drawn in layer order so a
 // base layer precedes any additive detail on top). Drawing whole geosets
 // matches per-layer splitting visually and fits both the SD and the HD
@@ -81,6 +107,12 @@ struct DrawItem {
     // (EDIT_MODE_MESH_DESIGN.md §4.3): the product binds it, draws no layer and
     // emits the overlay. Only Warcraft III's products ever see one.
     bool ghost = false;
+    // StarCraft II (SurfaceClass's fields of the same names); the transparent
+    // scene splits a hair's item into its parts.
+    HairPart hair = HairPart::None;
+    bool hairLayers = false;
+    bool drawsFirst = false;
+    bool laysLateDepth = false;
 };
 
 /// @brief Diablo III's `SurfaceKey::sortOrder`: this draw's sub-object also
@@ -179,6 +211,9 @@ struct TransparentDraw {
     // where those interleave with geosets, it settles the effects at one depth,
     // which a model's all are.
     i32 cornOrder = 0;
+    Sc2SortKey sc2;
+    // StarCraft II: a heat haze, which bends what the queue drew before it.
+    bool haze = false;
 };
 
 inline bool TransparentDrawOrder(const TransparentDraw& a, const TransparentDraw& b) {
@@ -259,6 +294,34 @@ inline bool M2Before(const M2SortKey& a, i32 pa, const M2SortKey& b, i32 pb) {
     if (a.textureCount != b.textureCount)
         return a.textureCount < b.textureCount;
     return a.index < b.index;
+}
+
+// StarCraft II's transparent comparator. Its material compare only groups a
+// particle's or a ribbon's equal depths by state, which the file's order
+// stands in for here.
+inline bool Sc2Before(const Sc2SortKey& a, i32 pa, const Sc2SortKey& b, i32 pb) {
+    if (a.stage != b.stage)
+        return a.stage < b.stage;
+    const bool sorted = a.stage == Sc2SortKey::Sorted;
+    if (sorted && a.modelDepth != b.modelDepth)
+        return a.modelDepth > b.modelDepth;
+    if (sorted && a.model != b.model)
+        return a.model < b.model;
+    if (pa != pb)
+        return pa < pb;
+    if (sorted && a.elementDepth != b.elementDepth)
+        return a.elementDepth > b.elementDepth;
+    if (sorted && a.kind != b.kind)
+        return a.kind < b.kind;
+    if (a.model != b.model)
+        return a.model < b.model;
+    if (a.index != b.index)
+        return a.index < b.index;
+    return a.part < b.part;
+}
+
+inline bool Sc2TransparentDrawOrder(const TransparentDraw& a, const TransparentDraw& b) {
+    return Sc2Before(a.sc2, a.priorityPlane, b.sc2, b.priorityPlane);
 }
 
 inline bool M2TransparentOrder(const DrawItem& a, const DrawItem& b) {

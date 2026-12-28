@@ -516,6 +516,13 @@ const NoiseTable& GlobalNoiseTable() {
     return table;
 }
 
+Vector3f SceneWind(i32 ms) {
+    constexpr f32 kSteady = 0.75f, kTurbulencePower = 2.0f, kTurbulenceSpeed = 0.05f;
+    f32 n[3];
+    GlobalNoiseTable().Sample(0.01f * kTurbulenceSpeed * static_cast<f32>(ms), 0.5f, n);
+    return {kSteady + kTurbulencePower * n[0], kTurbulencePower * n[1], kTurbulencePower * n[2]};
+}
+
 void ConvertColorNode(f32 keys[3], f32 midTime) {
     const f32 inv = 1.0f - midTime;
     keys[1] = (keys[1] - (((midTime * midTime) * keys[2]) + ((inv * inv) * keys[0]))) /

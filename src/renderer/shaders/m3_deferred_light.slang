@@ -18,11 +18,16 @@
 // squared attenuation, and a highlight tinted by the light's OWN specular
 // colour rather than by its diffuse (deferredlight.fx:218-220).
 //
+// A spot light that casts comes alone, with the shadow map drawn for it
+// (deferredlight.fx:145-152): the same soft kernel, turned by the map's own
+// texels, and coloured where the light also shines through transparents.
+//
 // `LITE.decay` is the range, not an exponent (0x10289E000); the host sends it
 // as the attenuation end.
 // ============================================================================
 
 import m3_sidecar;
+import sc2_shadow_kernel;
 
 static const int kM3MaxDeferredLights = 16;
 
@@ -37,6 +42,14 @@ struct M3DeferredLightData
     float4 lightSpecular[kM3MaxDeferredLights]; // .rgb specular colour x multiplier; .w cos hot
     float4 lightSpot[kM3MaxDeferredLights];     // .xyz spot direction (view); .w cos fall, < -1 omni
     float4 lightMore[kM3MaxDeferredLights];     // .x 1 where the AO darkens it (b_iAffectedByAO)
+    // The view space to the casting spot's clip space, row vectors.
+    float4x4 viewToShadow;
+    // .x 1 with a shadow; .y the kernel radius in map UV; .z the map's size in
+    // texels; .w 1 with the transparent casters' maps.
+    float4 shadow;
+    // .x a map texel's width at depth 1, view units; .y the bias toward the
+    // light, view units.
+    float4 shadowBias;
 }
 
 #if defined(WGSL_TARGET) || defined(METAL_TARGET)
@@ -58,7 +71,11 @@ static const int WF_PS_BIND_OFFSET = 16;
 [[vk::binding(WF_PS_BIND_OFFSET + 1, 1)]] Texture2D<float4> g_normalSpec  : register(t1);
 [[vk::binding(WF_PS_BIND_OFFSET + 2, 1)]] Texture2D<float2> g_diffuseSpec : register(t2);
 [[vk::binding(WF_PS_BIND_OFFSET + 3, 1)]] Texture2D<float>  g_ao          : register(t3);
+[[vk::binding(WF_PS_BIND_OFFSET + 4, 1)]] DepthTexture2DArray g_shadow : register(t4);
+[[vk::binding(WF_PS_BIND_OFFSET + 5, 1)]] DepthTexture2DArray g_throughDepth : register(t5);
+[[vk::binding(WF_PS_BIND_OFFSET + 6, 1)]] Texture2D<float4> g_throughColor : register(t6);
 [[vk::binding(WF_PS_BIND_OFFSET + 0, 2)]] SamplerState g_sampler : register(s0);
+[[vk::binding(WF_PS_BIND_OFFSET + 1, 2)]] SamplerComparisonState g_compare : register(s1);
 
 // Past this, LinearDepth still holds its 1e5 clear — no opaque draw landed.
 static const float kDepthSentinel = 9.0e4;
@@ -80,12 +97,35 @@ VsOut vsM3DeferredLight(uint vid : SV_VertexID)
     return o;
 }
 
+// The shadow of the light alone in this draw, at (map uv, depth), whose
+// derivatives came with it.
+float3 M3SpotShadow(float3 at, float3 dx, float3 dy)
+{
+    if (any(at.xy <= 0.0) || any(at.xy >= 1.0) || at.z <= 0.0 || at.z >= 1.0)
+        return float3(1.0, 1.0, 1.0);
+    let slope = Sc2ShadowSlope(dx, dy);
+    let turn = Sc2ShadowTurn(at.xy * cb.shadow.z);
+    float sum = 0.0;
+    [unroll]
+    for (int i = 0; i < kSc2ShadowTapCount; ++i)
+    {
+        let o = Sc2ShadowTap(i, turn) * cb.shadow.y;
+        sum += g_shadow.SampleCmpLevelZero(g_compare, float3(at.xy + o, 0.0), at.z + dot(slope, o));
+    }
+    float3 shadow = sum / float(kSc2ShadowTapCount);
+    if (cb.shadow.w > 0.5 && g_throughDepth.SampleCmpLevelZero(g_compare, float3(at.xy, 0.0), at.z) < 1.0)
+    {
+        uint w, h;
+        g_throughColor.GetDimensions(w, h);
+        shadow *= g_throughColor.Load(int3(int2(at.xy * float2(w, h)), 0)).rgb;
+    }
+    return shadow;
+}
+
 [shader("pixel")]
 float4 psM3DeferredLight(VsOut input) : SV_Target0
 {
     let viewZ = g_linearDepth.SampleLevel(g_sampler, input.uv, 0);
-    if (viewZ >= kDepthSentinel)
-        return float4(0.0, 0.0, 0.0, 0.0);
 
     // Reconstruct the view-space position: clip.xy = view.xy * proj diag,
     // w = viewZ, so view.xy = ndc.xy * viewZ / diag. Orthographic, w is 1.
@@ -97,6 +137,19 @@ float4 psM3DeferredLight(VsOut input) : SV_Target0
     float3 n = normalize(normalSpec.xyz * 2.0 - 1.0);
     let specPower = max(M3UnpackExponent(normalSpec.w), 1.0e-4);
     let colors = g_diffuseSpec.SampleLevel(g_sampler, input.uv, 0);
+    // The receiver in the casting spot's map, off its own surface by a few of
+    // the map's texels. Ahead of every branch: WGSL allows ddx/ddy only in
+    // uniform control flow.
+    let fromSpot = viewPos - cb.lightPos[0].xyz;
+    let spotDepth = dot(fromSpot, cb.lightSpot[0].xyz);
+    let lifted = viewPos + n * (1.5 * cb.shadowBias.x * max(spotDepth, 0.0)) - normalize(fromSpot) * cb.shadowBias.y;
+    let spotClip = mul(float4(lifted, 1.0), cb.viewToShadow);
+    let spotNdc = spotClip.xyz / max(spotClip.w, 1e-6);
+    let spotAt = float3(spotNdc.x * 0.5 + 0.5, 0.5 - spotNdc.y * 0.5, spotNdc.z);
+    let spotDx = ddx(spotAt);
+    let spotDy = ddy(spotAt);
+    if (viewZ >= kDepthSentinel)
+        return float4(0.0, 0.0, 0.0, 0.0);
     let albedo = M3UnpackColor(colors.x);
     let specular = M3UnpackColor(colors.y);
     let ao = g_ao.SampleLevel(g_sampler, input.uv, 0);
@@ -144,5 +197,7 @@ float4 psM3DeferredLight(VsOut input) : SV_Target0
         c += specular * pow(saturate(dot(n, h)), specPower) *
              cb.lightSpecular[i].rgb * atten;
     }
+    if (cb.shadow.x > 0.5 && any(c > 0.0))
+        c *= M3SpotShadow(spotAt, spotDx, spotDy);
     return float4(c, 0.0);
 }

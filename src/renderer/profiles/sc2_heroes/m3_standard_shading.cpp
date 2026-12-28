@@ -200,7 +200,9 @@ constexpr u32 kSplatOnGround = 131072u;
 // and per vertex without (the axis builder, 0x102B370DA). Ours are per pixel
 // either way; the vertex arm only loses its specular.
 u32 ForwardLightBits(const M3Surface& surf) {
-    if ((surf.materialFlags & static_cast<u32>(MaterialFlag::TransparentLocalLights)) == 0)
+    // Hair always takes them (0x102B370D2).
+    if ((surf.materialFlags & (static_cast<u32>(MaterialFlag::TransparentLocalLights) |
+                               static_cast<u32>(MaterialFlag::HairLayerSorting))) == 0)
         return 0u;
     return 8192u | ((surf.materialFlags & static_cast<u32>(MaterialFlag::PixelForwardLighting)) ? 32768u : 0u);
 }
@@ -1094,20 +1096,24 @@ void M3StandardShading::CompositeScreenParticles(gfx::IGFXCommandList* cmd, gfx:
     cmd->Draw(3, 0);
 }
 
-void M3StandardShading::DrawLensFlares(gfx::IGFXCommandList* cmd, const Matrix44f& view,
-                                       const Matrix44f& proj, const Vector3f& cameraPos, u32 width,
-                                       u32 height, gfx::TextureHandle sceneDepth) {
-    // Runs on every frame of every game: only a lit flare pays for Init,
-    // which makes every StarCraft II shader.
-    const auto lit = [](const auto& entry) {
+bool M3StandardShading::AnyLensFlares() const {
+    const auto& actors = rs_.Scene().Actors().All();
+    return std::any_of(actors.begin(), actors.end(), [](const auto& entry) {
         const auto& actor = entry.second;
         const auto* table =
             actor ? core::SurfaceTableCast<M3SurfaceTable>(actor->render.surfaceTable.get()) : nullptr;
         return table && !table->LensFlares().empty() && !actor->render.activeLensFlares.empty();
-    };
-    const auto& actors = rs_.Scene().Actors().All();
-    if (std::none_of(actors.begin(), actors.end(), lit))
+    });
+}
+
+void M3StandardShading::DrawLensFlares(gfx::IGFXCommandList* cmd, const Matrix44f& view,
+                                       const Matrix44f& proj, const Vector3f& cameraPos, u32 width,
+                                       u32 height, gfx::TextureHandle sceneDepth, bool ownPass) {
+    // Runs on every frame of every game: only a lit flare pays for Init,
+    // which makes every StarCraft II shader.
+    if (!AnyLensFlares())
         return;
+    const auto& actors = rs_.Scene().Actors().All();
     Init();
     auto* gfxDev = rs_.Pipeline().Gfx();
     if (!cmd || !gfxDev || vsFlare_ == gfx::ShaderHandle::Invalid ||
@@ -1197,9 +1203,11 @@ void M3StandardShading::DrawLensFlares(gfx::IGFXCommandList* cmd, const Matrix44
     // does: alpha-add, no depth, both sides.
     PsoKey key;
     key.rtv = rs_.Pipeline().SceneTargetFormat();
-    key.dsv = rs_.Pipeline().DepthStencilFormat();
     gfx::Format extra[3] = {gfx::Format::Unknown, gfx::Format::Unknown, gfx::Format::Unknown};
-    key.extraRtvCount = rs_.Pipeline().SceneExtraRtvFormats(extra);
+    if (!ownPass) {
+        key.dsv = rs_.Pipeline().DepthStencilFormat();
+        key.extraRtvCount = rs_.Pipeline().SceneExtraRtvFormats(extra);
+    }
     key.extra0 = extra[0];
     key.extra1 = extra[1];
     key.extra2 = extra[2];
@@ -1400,6 +1408,19 @@ gfx::PipelineHandle M3StandardShading::GetOrBuildPso(const PsoKey& key) {
         desc.rasterizer.cull = gfx::CullMode::Front;
     else if (key.pass == 9)
         desc.rasterizer.cull = gfx::CullMode::Back;
+    // Hair (0x1028B91C0): its solid texels as an opaque, depth and all, then
+    // the rest behind and in front, tested LESS so that the solid ones, which
+    // lie at the same depth, are not drawn again.
+    if (key.hair == static_cast<u8>(render_detail::HairPart::Core)) {
+        desc.blend = {};
+        desc.depthStencil.depthWrite = true;
+        desc.rasterizer.cull = gfx::CullMode::None;
+    } else if (key.hair != 0) {
+        desc.depthStencil.depthWrite = false;
+        desc.depthStencil.depthCompare = gfx::CompareOp::Less;
+        desc.rasterizer.cull = key.hair == static_cast<u8>(render_detail::HairPart::Back) ? gfx::CullMode::Front
+                                                                                         : gfx::CullMode::Back;
+    }
     desc.rasterizer.frontCCW = true;
     desc.rtvFormat = key.rtv;
     desc.dsvFormat = key.dsv;
@@ -1530,14 +1551,11 @@ void M3StandardShading::WritePassCb(M3PassCb& c, const Matrix44f& view, const Ma
         c.backLightDiffuse =
             lin(rig.backColor.x, rig.backColor.y, rig.backColor.z, rig.backMul * diffuse);
 
-        // The cascade's kernel as the screen mask has it: ShadowPenumbraSize
-        // in game units as a radius, the bias a fiftieth of a game unit.
+        // The cascade's kernel as the screen mask has it.
         const auto cascade = rs_.Pipeline().FrameKeyShadow();
         if (cascade.map != gfx::TextureHandle::Invalid && cascade.halfExtent > 0.0f) {
-            const f32 ws = rs_.Pipeline().ActiveProfile().WorldScale();
             c.worldToShadow = cascade.worldToShadow.transpose();
-            c.shadowKernel = {rig.shadowPenumbraSize * ws / (2.0f * cascade.halfExtent),
-                              0.02f * ws / (4.0f * cascade.halfExtent),
+            c.shadowKernel = {cascade.radius, cascade.bias,
                               1.0f / static_cast<f32>(Sc2ScreenMaskService::kShadowResolution), 0.0f};
         }
     }
@@ -1597,7 +1615,9 @@ void M3StandardShading::Draw(const render_detail::DrawItem& item, const core::Pa
         !(item.view->model &&
           (core::GeosetMarkOf(item.view->model->geosetMarks, geo.geosetId) & core::kMeshElementSelected) != 0))
         return;
-    if (prepass && !M3BlendWritesDepth(M3EffectiveBlend(*surf, modelAlpha)))
+    using render_detail::HairPart;
+    const bool lateDepth = item.hair == HairPart::LateDepth;
+    if (prepass && !lateDepth && !M3BlendWritesDepth(M3EffectiveBlend(*surf, modelAlpha)))
         return;
     // A DepthPrepass twin is the scene's; its surface casts through the item
     // that draws it.
@@ -1702,6 +1722,8 @@ void M3StandardShading::Draw(const render_detail::DrawItem& item, const core::Pa
     // The depth half of a DepthPrepass pair: the same shader and alpha test,
     // depth written, no colour.
     key.depthOnly = item.depthFill == bls::DepthFill::Depth;
+    if (key.pass == 0)
+        key.hair = static_cast<u8>(item.hair);
     // The sidecar entry whenever the sidecar attachment is bound and the
     // surface is opaque. NOT keyed on ctx.pass: the pipeline dispatches the
     // scene block's opaque bucket as OpaqueColor even under a G-buffer
@@ -1735,9 +1757,16 @@ void M3StandardShading::Draw(const render_detail::DrawItem& item, const core::Pa
     // A shadow's colour is the material lit from the light, unshadowed.
     if (shadowColor)
         flagBits &= ~4096u;
+    // A hair's core keeps its opaque texels alone; its other draws, and what a
+    // transparent lays for the lens, leave out the empty ones.
+    f32 alphaRef = M3AlphaRef(*surf, modelAlpha);
+    if (item.hair == HairPart::Core)
+        alphaRef = 254.5f / 255.0f;
+    else if (item.hair != HairPart::None)
+        alphaRef = (std::max)(alphaRef, 1.0f / 255.0f);
     if (auto* c = static_cast<M3DrawCb*>(gfxDev->MapBuffer(drawCb_))) {
         c->world = item.view->worldTransform.transpose();
-        c->params0 = {M3AlphaRef(*surf, modelAlpha), unshaded ? 1.0f : 0.0f,
+        c->params0 = {alphaRef, unshaded ? 1.0f : 0.0f,
                       surf->specularExponent, static_cast<f32>(flagBits)};
         // The shader samples SNORM (raw/32767); fold the decode back so the
         // authored `uv = i16 * mul + add` comes out. .z rides the material's
@@ -1866,7 +1895,7 @@ void M3StandardShading::Draw(const render_detail::DrawItem& item, const core::Pa
         cmd->BindShaderResource(gfx::ShaderStage::Pixel, kSceneDepthRegister, mirror->blurred);
     if (passDebug_.drawSurfaces)
         DrawSurface(item, ctx, *surf, geo, key);
-    if (!key.depthOnly && key.pass == 0)
+    if (!key.depthOnly && key.pass == 0 && (item.hair == HairPart::None || item.hair == HairPart::Front))
         EmitOverlay(item, ctx, key);
 }
 
@@ -1980,6 +2009,17 @@ gfx::PipelineHandle M3StandardShading::GetOrBuildWorldVertexPso(const WorldVerte
         desc.blend.colorWrite = key.screenList != 15;
         desc.depthStencil.depthWrite = false;
     }
+    // GetOrBuildPso's passes 2 and 6.
+    if (key.shadow == 1) {
+        desc.ps = psCaster_;
+        desc.blend = {};
+        desc.blend.colorWrite = false;
+        desc.blend.alphaWrite = false;
+        desc.depthStencil.depthWrite = true;
+    } else if (key.shadow == 2) {
+        desc.blend.alphaWrite = false;
+        desc.depthStencil.depthWrite = false;
+    }
     desc.depthStencil.depthCompare = gfx::CompareOp::LessEqual;
     desc.rasterizer.cull = key.twoSided ? gfx::CullMode::None : gfx::CullMode::Back;
     desc.rasterizer.frontCCW = true;
@@ -2004,7 +2044,7 @@ void M3StandardShading::DrawWorldVertices(model::Actor& actor, i32 surfaceIndex,
                                           gfx::BufferHandle vb, i32 vertexOffset, i32 vertexCount,
                                           const bls::FrameInputs& frame, M3WorldVertexKind kind,
                                           i32 emitterId, bool forceUnshaded, bool distortion,
-                                          u8 screenList, bool localLights) {
+                                          u8 screenList, bool localLights, bool caster) {
     Init();
     if (vsWorld_ == gfx::ShaderHandle::Invalid || ps_ == gfx::ShaderHandle::Invalid ||
         vertexCount <= 0 || vb == gfx::BufferHandle::Invalid)
@@ -2038,6 +2078,8 @@ void M3StandardShading::DrawWorldVertices(model::Actor& actor, i32 surfaceIndex,
             return;
         modelAlpha *= weight;
     }
+    if (caster && !CastsShadow(*surf, modelAlpha, shadowStage_))
+        return;
     key.blend = M3EffectiveBlend(*surf, modelAlpha);
     // Dual-sided regardless of the material's TwoSided flag, and for both
     // producers: a camera-facing billboard flips winding as the camera orbits,
@@ -2053,6 +2095,13 @@ void M3StandardShading::DrawWorldVertices(model::Actor& actor, i32 surfaceIndex,
         key.extra0 = key.extra1 = key.extra2 = gfx::Format::Unknown;
         key.extraRtvCount = 0;
         key.displace = true;
+    } else if (caster) {
+        const bool colored = shadowStage_ == ShadowStage::TransparentColor;
+        key.rtv = colored ? Sc2ScreenMaskService::kTransparentColorFormat : gfx::Format::Unknown;
+        key.dsv = gfx::Format::D32_FLOAT;
+        key.extra0 = key.extra1 = key.extra2 = gfx::Format::Unknown;
+        key.extraRtvCount = 0;
+        key.shadow = colored ? 2 : 1;
     } else if (screenList != 0) {
         key.extra0 = key.extra1 = key.extra2 = gfx::Format::Unknown;
         key.extraRtvCount = 0;
@@ -2067,17 +2116,31 @@ void M3StandardShading::DrawWorldVertices(model::Actor& actor, i32 surfaceIndex,
     // rig — a lit strip or particle must light, not shade against zero and go
     // black (which is exactly what an empty CB did).
     if (auto* c = static_cast<M3PassCb*>(gfxDev->MapBuffer(worldPassCb_))) {
-        WritePassCb(*c, frame.view, frame.projection, rs_.Pipeline().FrameCamera().GetSource(),
+        Vector3f eye = rs_.Pipeline().FrameCamera().GetSource();
+        if (caster) {
+            const Matrix44f back = Matrix44f::inverse(frame.view);
+            eye = {back.data[3][0], back.data[3][1], back.data[3][2]};
+        }
+        WritePassCb(*c, frame.view, frame.projection, eye,
                     core::ShadesLinearLight(rs_.Pipeline().ActiveProfile()));
         // A ribbon or a particle meets the grid as it would the terrain; a
         // splat is laid on it.
-        c->ground = SoftGround(rs_, kind != M3WorldVertexKind::Splat && !mirrorPass_);
+        c->ground = SoftGround(rs_, kind != M3WorldVertexKind::Splat && !mirrorPass_ && !caster);
         gfxDev->UnmapBuffer(worldPassCb_);
     }
 
     const bool unshaded =
         forceUnshaded || (surf->materialFlags & static_cast<u32>(MaterialFlag::Unshaded)) != 0;
-    const gfx::TextureHandle sceneDepth = rs_.Pipeline().FrameSoftDepth();
+    const gfx::TextureHandle sceneDepth =
+        caster ? gfx::TextureHandle::Invalid : rs_.Pipeline().FrameSoftDepth();
+    // A lit one stands in the key's shadow, as a transparent geoset does. The
+    // colour a caster throws is lit without it.
+    const auto cascade = rs_.Pipeline().FrameKeyShadow();
+    const bool ownShadow = !caster && !distortion && screenList == 0 && cascade.map != gfx::TextureHandle::Invalid;
+    u32 flagBits = SurfaceFlagBits(*surf, surf->twoSided, true) | (ownShadow ? kOwnShadow : 0u) |
+                   (localLights ? ForwardLightBits(*surf) : 0u);
+    if (caster)
+        flagBits &= ~4096u;
 
     if (auto* c = static_cast<M3DrawCb*>(gfxDev->MapBuffer(drawCb_))) {
         *c = M3DrawCb{};
@@ -2088,8 +2151,7 @@ void M3StandardShading::DrawWorldVertices(model::Actor& actor, i32 surfaceIndex,
         // The back-face flip is the material's TwoSided; the cull stays off.
         // Never in the G-buffer, so never under the deferred lights either.
         c->params0 = {M3AlphaRef(*surf, modelAlpha), unshaded ? 1.0f : 0.0f, surf->specularExponent,
-                      static_cast<f32>(SurfaceFlagBits(*surf, surf->twoSided, true) | kExplicitFrame |
-                                       (localLights ? ForwardLightBits(*surf) : 0u) |
+                      static_cast<f32>(flagBits | kExplicitFrame |
                                        (kind == M3WorldVertexKind::Splat ? kSplatOnGround : 0u))};
         // No SNORM fold for the uv (.x/.y unused by this VS); .z the
         // emissive multiplier, .w the AlphaFactor coverage (parent visibility).
@@ -2138,7 +2200,7 @@ void M3StandardShading::DrawWorldVertices(model::Actor& actor, i32 surfaceIndex,
         cmd->BindSampler(gfx::ShaderStage::Pixel, w, rs_.Samplers().WrapVariant(w));
     cmd->BindShaderResource(gfx::ShaderStage::Pixel, kSceneDepthRegister,
                             sceneDepth != gfx::TextureHandle::Invalid ? sceneDepth : defaults.White);
-    cmd->BindShaderResource(gfx::ShaderStage::Pixel, kScreenMaskRegister, defaults.White);
+    cmd->BindShaderResource(gfx::ShaderStage::Pixel, kScreenMaskRegister, ownShadow ? cascade.map : defaults.White);
 
     if (debug::DrawTraceEnabled()) {
         debug::TraceDraw d;

@@ -677,7 +677,10 @@ set(SHADER_ENTRIES
     # StarCraft II's screen mask: the key's filtered shadow and the AO.
     "sc2_screen_mask.slang|vsSc2ScreenMask|vertex|kSc2ScreenMaskVS"
     "sc2_screen_mask.slang|psSc2ScreenMask|fragment|kSc2ScreenMaskPS"
-    "sc2_screen_mask.slang|psSc2ScreenMaskBlur|fragment|kSc2ScreenMaskBlurPS"
+    # The ground a StarCraft II model stands on: its shadow, AO and local lights.
+    "sc2_ground.slang|vsSc2Ground|vertex|kSc2GroundVS"
+    "sc2_ground.slang|psSc2GroundPrepass|fragment|kSc2GroundPrepassPS"
+    "sc2_ground.slang|psSc2Ground|fragment|kSc2GroundPS"
     # StarCraft II's lens flares: CPU-built sprites, after the transparents.
     "sc2_lens_flare.slang|vsSc2LensFlare|vertex|kSc2LensFlareVS"
     "sc2_lens_flare.slang|psSc2LensFlare|fragment|kSc2LensFlarePS"
@@ -747,8 +750,8 @@ foreach(entry IN LISTS SHADER_ENTRIES)
     set(entry_spv_flags "")
     set(entry_deps "${SHADER_SRC_DIR}/common.slang" "${SHADER_SRC_DIR}/debug_view.slang"
         "${SHADER_SRC_DIR}/wow_light.slang")
-    if(src_file MATCHES "^m3_")
-        list(APPEND entry_deps "${SHADER_SRC_DIR}/m3_sidecar.slang")
+    if(src_file MATCHES "^m3_|^sc2_")
+        list(APPEND entry_deps "${SHADER_SRC_DIR}/m3_sidecar.slang" "${SHADER_SRC_DIR}/sc2_shadow_kernel.slang")
     endif()
     list(LENGTH parts part_count)
     if(part_count GREATER 4)
@@ -783,7 +786,7 @@ foreach(entry IN LISTS SHADER_ENTRIES)
             set(entry_flags -warnings-disable 39001)
             list(APPEND entry_deps "${SHADER_SRC_DIR}/mesh_overlay.slang"
                 "${SHADER_SRC_DIR}/m2_combiners.slang" "${SHADER_SRC_DIR}/m3_standard.slang"
-                "${SHADER_SRC_DIR}/m3_sidecar.slang"
+                "${SHADER_SRC_DIR}/m3_sidecar.slang" "${SHADER_SRC_DIR}/sc2_shadow_kernel.slang"
                 "${SHADER_SRC_DIR}/d3_standard.slang" "${SHADER_SRC_DIR}/unlit.slang"
                 "${SHADER_SRC_DIR}/wmo_uber.slang" "${SHADER_SRC_DIR}/ow_nodes.slang"
                 "${SHADER_SRC_DIR}/ow_light.slang" "${SHADER_SRC_DIR}/ow_sky.slang"
@@ -2058,6 +2061,7 @@ if(WDX_ENABLE_M3)
         src/renderer/profiles/sc2_heroes/sc2_local_lights.cpp
         src/renderer/profiles/sc2_heroes/sc2_model_catalog.cpp
         src/renderer/profiles/sc2_heroes/sc2_shadow.cpp
+        src/renderer/profiles/sc2_heroes/sc2_ground.cpp
         src/renderer/sc2/m3_deferred_light_service.cpp
         src/renderer/sc2/sc2_dof_service.cpp
         src/renderer/sc2/sc2_ssao_service.cpp

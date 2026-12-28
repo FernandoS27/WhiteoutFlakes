@@ -250,6 +250,10 @@ public:
         gfx::TextureHandle map = gfx::TextureHandle::Invalid;
         Matrix44f worldToShadow = Matrix44f::identity();
         f32 halfExtent = 0.0f;
+        // StarCraft II's soft kernel, as a radius in the map's UV, and its bias
+        // in the map's depth.
+        f32 radius = 0.0f;
+        f32 bias = 0.0f;
     };
     KeyShadowCascade FrameKeyShadow() const;
     /// @brief The `.bls` bundle cache, or null while there is no device.
@@ -481,12 +485,13 @@ private:
     // StarCraft II's prepass (D7): the M3 opaque surfaces' linear depth and
     // normal, through the left-handed camera GTAO reads.
     void RenderSc2Prepass();
-    // The key light's casters into its cascade @p map, then the transparent
-    // casters into their depth and colour maps (the Ultra preset's transparent
-    // shadows). Returns whether the transparent maps were drawn; @p drawn
-    // whether the main map was (false when the backend cannot begin a pass).
+    // A light's casters into its @p map, the models', the particles' and the
+    // ribbons', then where @p colored the transparent ones into their depth and
+    // colour maps (the Ultra preset's transparent shadows). Returns whether the
+    // transparent maps were drawn; @p drawn whether the main map was (false
+    // when the backend cannot begin a pass).
     bool RenderSc2ShadowCasters(const Matrix44f& view, const Matrix44f& proj, gfx::TextureHandle map,
-                                bool& drawn);
+                                bool orthographic, bool colored, bool& drawn);
     // @p model's surfaces into a key light's @p map, @p resolution texels a
     // side (Diablo II Resurrected's and Diablo IV's), with @p shadowSlot, where
     // the model's colour draws read the map, emptied first. False when nothing
@@ -540,6 +545,13 @@ private:
     /// scene pass and resumes it (sc2/sc2_screen_particles.h).
     void RenderSc2ScreenParticles(const std::vector<particle::EmitterDrawList>& draws,
                                   const bls::FrameInputs& frame);
+    /// The scene pass again with everything it had (Impl::frameScenePass_),
+    /// after a pass the transparent scene ran in its middle.
+    void ResumeScenePass();
+    /// What StarCraft II's lens has to see of the transparents, the hair and
+    /// what asks for TransparencyDepthEffects, into the frame's linear depth
+    /// (the game's list 22).
+    void RenderSc2LateDepth(gfx::TextureHandle linearDepth, gfx::TextureHandle normals, gfx::TextureHandle depth);
     /// Diablo III's phase 15 into the projected layer, the scene pass paused
     /// around it (profiles/diablo3/d3_projected_layer.h). True when the layer
     /// was drawn and has to be composited.

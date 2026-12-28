@@ -106,11 +106,14 @@ public:
     ///
     /// `localLights` false keeps the scene's `.m3` lights off a surface that
     /// asks for them (`RotationBit::NoLocalLights`).
+    ///
+    /// `caster` draws into the shadow map of the stage SetShadowStage has, seen
+    /// by `frame`, where the surface casts into it.
     void DrawWorldVertices(model::Actor& actor, i32 surfaceIndex, gfx::BufferHandle vb,
                            i32 vertexOffset, i32 vertexCount, const bls::FrameInputs& frame,
                            M3WorldVertexKind kind, i32 emitterId = -1,
                            bool forceUnshaded = false, bool distortion = false, u8 screenList = 0,
-                           bool localLights = true);
+                           bool localLights = true, bool caster = false);
 
     /// @brief The off-screen target a screen-space run draws into, @p width by
     ///        @p height in the scene's format; kept across frames.
@@ -160,8 +163,12 @@ public:
     ///        the scene pass after the transparents. @p sceneDepth, the depth
     ///        copy, hides a flare whose light is behind the scene; without one
     ///        every flare shows.
+    ///        Inside a pass of its own (@p ownPass) it has the scene's colour alone.
     void DrawLensFlares(gfx::IGFXCommandList* cmd, const Matrix44f& view, const Matrix44f& proj,
-                        const Vector3f& cameraPos, u32 width, u32 height, gfx::TextureHandle sceneDepth);
+                        const Vector3f& cameraPos, u32 width, u32 height, gfx::TextureHandle sceneDepth,
+                        bool ownPass = false);
+    /// @brief Whether any SC2 actor has a flare lit this frame.
+    bool AnyLensFlares() const;
 
     /// @brief Drop the last frame's thickness slots, so a frame that runs no
     ///        thickness pass draws no fog. CPU only.
@@ -369,6 +376,8 @@ private:
         bool debug = false;
         /// The depth half of a DepthPrepass pair: no colour, depth written.
         bool depthOnly = false;
+        /// render_detail::HairPart, but LateDepth, which the prepass draws.
+        u8 hair = 0;
         /// 0 the scene pass; 1 the prepass (linear depth and normal, D7);
         /// 2 a shadow caster (depth only); 3 a DIS_ into the distortion buffer;
         /// 4 a VOL_'s thickness; 5 its fog; 6 a transparent shadow's colour;
@@ -416,6 +425,7 @@ private:
         bool twoSided = false;
         bool displace = false; ///< A DIS_ into the distortion buffer.
         u8 screenList = 0;     ///< 14/15: a screen-space emitter's off-screen target.
+        u8 shadow = 0;         ///< Into a shadow map: 1 its depth, 2 a transparent's colour.
         auto operator<=>(const WorldVertexPsoKey&) const = default;
     };
     gfx::PipelineHandle GetOrBuildWorldVertexPso(const WorldVertexPsoKey& key);

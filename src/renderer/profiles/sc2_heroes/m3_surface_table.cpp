@@ -982,8 +982,13 @@ core::SurfaceClass M3ClassifySurface(const M3Surface& surface, f32 modelAlpha) {
         c.blend = core::BlendClass::Transparent;
         // DepthPrepass: a transparent surface first lays its own depth down,
         // so it hides its own far side.
-        c.needsDepthTwin =
-            (surface.materialFlags & static_cast<u32>(::whiteout::m3::MaterialFlag::DepthPrepass)) != 0;
+        using ::whiteout::m3::MaterialFlag;
+        const auto has = [&](MaterialFlag f) { return (surface.materialFlags & static_cast<u32>(f)) != 0; };
+        // Hair lays its solid core instead (0x1028B91C0).
+        c.hairLayers = has(MaterialFlag::HairLayerSorting);
+        c.needsDepthTwin = !c.hairLayers && has(MaterialFlag::DepthPrepass);
+        c.drawsFirst = !c.hairLayers && has(MaterialFlag::DecalLighting);
+        c.laysLateDepth = c.hairLayers || has(MaterialFlag::TransparentDepthEffects);
     }
     return c;
 }

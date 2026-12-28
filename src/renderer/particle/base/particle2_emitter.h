@@ -75,6 +75,8 @@ public:
     /// inputs this frame, the texture left for the pipeline; None otherwise.
     ::whiteout::flakes::renderer::sc2::Sc2ScreenLayer
     ScreenSpaceSc2(::whiteout::flakes::renderer::sc2::Sc2ScreenItem& item) const;
+    /// Whether its particles are laid on the terrain (`InstanceType` 5).
+    bool GroundOrientedSc2() const;
 
     // Per-frame animated state from the model's FrameState. Virtual so an
     // output kind that reads different fields (child models use latitude and

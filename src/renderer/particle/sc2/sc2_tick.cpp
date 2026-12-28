@@ -331,11 +331,11 @@ void ArmEventsSc2(FrameCtx& c) {
     vb.batchIndex = 0;
 
     // The CPU step's emitter-wide inputs, the same for every sub-step of the
-    // frame. A viewer has no scene wind object, so the sample stays zero and
-    // the multiplier multiplies nothing.
+    // frame.
     SimulateInputs& sim = c.sim;
     sim.gravity = d.motion.gravity3;
     sim.gravityScale = f.worldGravityScale;
+    sim.wind = f.wind;
     sim.windMultiplier = d.motion.windMultiplier;
     sim.parFlags = static_cast<u32>(d.flags);
     sim.instanceType = d.look.instanceType;

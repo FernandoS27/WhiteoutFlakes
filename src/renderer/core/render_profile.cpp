@@ -32,6 +32,7 @@ const char* SlotName(PassSlot s) {
     case PassSlot::Antialias: return "Antialias";
     case PassSlot::D4GameGBuffer: return "D4GameGBuffer";
     case PassSlot::OwGBuffer: return "OwGBuffer";
+    case PassSlot::LensFlares: return "LensFlares";
     default: return "?";
     }
 }

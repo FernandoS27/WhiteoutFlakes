@@ -322,6 +322,11 @@ private:
 /// The seed-0 table the engine keeps as `g_NoiseTable`, built on first use.
 const NoiseTable& GlobalNoiseTable();
 
+/// The wind of a map that sets none of its own (`CTerrain`'s defaults, alike in
+/// both games), in game units a second: a steady 0.75 along x and a slow
+/// turbulence of 2 on every axis. @p ms the scene's clock.
+Vector3f SceneWind(i32 ms);
+
 // -- authored mid key → Bezier control point (OP10) ---------------------------
 // A Bezier channel does not store its control point: it stores the value the
 // curve should PASS THROUGH at `midTime`, and `M3_ConvertColorNode` solves for

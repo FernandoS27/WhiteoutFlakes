@@ -3013,8 +3013,6 @@ void ModelLoader::FinishNativeActor(Actor& actor, const std::shared_ptr<IModelSo
                     const auto* surf = table->Surface(static_cast<u32>(range.first));
                     desc->material.m3Surface = range.first;
                     desc->material.m3SurfaceCount = range.count;
-                    desc->material.m3Distortion =
-                        surf->kind == profiles::sc2_heroes::M3SurfaceKind::Displacement;
                     desc->sc2.look.flipbookUv = profiles::sc2_heroes::M3ParticleFlipbookUv(*surf);
                     desc->priorityPlane = surf->priority;
                 } else {

@@ -12,6 +12,13 @@ namespace whiteout::flakes::renderer::profiles::sc2_heroes {
 
 namespace {
 
+// A direction as the game's data gives it, on the renderer's axes: CoordSpace::Sc2
+// to the default, as its models are turned. By hand, for the rigs below are built
+// before CoordinateSystem's tables need be.
+constexpr Vector3f OnRendererAxes(const Vector3f& d) {
+    return {-d.y, d.x, d.z};
+}
+
 // SC2 core lightdata.xml, resolved by hand: CLight DefaultLight (the
 // LightGroup:Tilesets fallback a melee map lights with) and GlueBackground
 // (the menu / portrait rig), over <SLightInfo>'s defaults. Neither sets
@@ -19,15 +26,15 @@ namespace {
 const Sc2LightRig kDefaultLight = [] {
     Sc2LightRig r;
     r.ambient = {0.454902f, 0.509804f, 0.454902f};
-    r.keyDir = {0.412953f, -0.598833f, -0.686199f};
+    r.keyDir = OnRendererAxes({0.412953f, -0.598833f, -0.686199f});
     r.keyColor = {1.0f, 0.992157f, 0.901961f};
     r.keyMul = 1.02f;
     r.keySpecColor = {1.0f, 1.0f, 1.0f};
     r.keySpecMul = 1.25f;
-    r.fillDir = {0.939778f, -0.328921f, -0.092892f};
+    r.fillDir = OnRendererAxes({0.939778f, -0.328921f, -0.092892f});
     r.fillColor = {0.403922f, 0.458824f, 0.792157f};
     r.fillMul = 0.73f;
-    r.backDir = {0.910194f, 0.309146f, 0.275637f};
+    r.backDir = OnRendererAxes({0.910194f, 0.309146f, 0.275637f});
     r.backColor = {0.137255f, 0.392157f, 0.694118f};
     r.backMul = 1.06f;
     r.exposure = 1.6f;
@@ -44,15 +51,15 @@ const Sc2LightRig kDefaultLight = [] {
 const Sc2LightRig kGlueBackground = [] {
     Sc2LightRig r;
     r.ambient = {0.082353f, 0.145098f, 0.141176f};
-    r.keyDir = {0.169115f, -0.974000f, -0.150743f};
+    r.keyDir = OnRendererAxes({0.169115f, -0.974000f, -0.150743f});
     r.keyColor = {0.737255f, 0.886275f, 1.0f};
     r.keyMul = 1.799f;
     r.keySpecColor = {0.654902f, 0.847059f, 1.0f};
     r.keySpecMul = 1.928f;
-    r.fillDir = {-0.226722f, 0.930757f, -0.286859f};
+    r.fillDir = OnRendererAxes({-0.226722f, 0.930757f, -0.286859f});
     r.fillColor = {1.0f, 0.321569f, 0.301961f};
     r.fillMul = 0.275f;
-    r.backDir = {0.753593f, -0.619669f, -0.219336f};
+    r.backDir = OnRendererAxes({0.753593f, -0.619669f, -0.219336f});
     r.backColor = {0.349020f, 0.486275f, 1.0f};
     r.backMul = 1.884f;
     r.hdrSpecMul = 2.63f;
@@ -71,15 +78,15 @@ const Sc2LightRig kGlueBackground = [] {
 const Sc2LightRig kKingsCrest = [] {
     Sc2LightRig r;
     r.ambient = {0.501961f, 0.352941f, 0.666667f};
-    r.keyDir = {0.647974f, -0.127480f, -0.750919f};
+    r.keyDir = OnRendererAxes({0.647974f, -0.127480f, -0.750919f});
     r.keyColor = {1.0f, 1.0f, 0.721569f};
     r.keyMul = 0.8f;
     r.keySpecColor = {0.956863f, 0.956863f, 1.0f};
     r.keySpecMul = 1.25f;
-    r.fillDir = {-0.836095f, 0.266028f, -0.479764f};
+    r.fillDir = OnRendererAxes({-0.836095f, 0.266028f, -0.479764f});
     r.fillColor = {0.423529f, 0.525490f, 0.266667f};
     r.fillMul = 0.257f;
-    r.backDir = {0.634811f, -0.211543f, -0.743145f};
+    r.backDir = OnRendererAxes({0.634811f, -0.211543f, -0.743145f});
     r.backColor = {1.0f, 1.0f, 0.721569f};
     r.backMul = 0.2f;
     r.tonemapOperator = 4;
@@ -97,15 +104,15 @@ const Sc2LightRig kKingsCrest = [] {
 Sc2LightRig RigFromLightInfo(const io::Sc2LightInfo& info) {
     Sc2LightRig r;
     r.ambient = info.ambientColor;
-    r.keyDir = info.key.direction;
+    r.keyDir = OnRendererAxes(info.key.direction);
     r.keyColor = info.key.color;
     r.keyMul = info.key.colorMultiplier;
     r.keySpecColor = info.key.specularColor;
     r.keySpecMul = info.key.specColorMultiplier;
-    r.fillDir = info.fill.direction;
+    r.fillDir = OnRendererAxes(info.fill.direction);
     r.fillColor = info.fill.color;
     r.fillMul = info.fill.colorMultiplier;
-    r.backDir = info.back.direction;
+    r.backDir = OnRendererAxes(info.back.direction);
     r.backColor = info.back.color;
     r.backMul = info.back.colorMultiplier;
     // The fallbacks are <SLightInfo>'s, which every shipped catalog carries.

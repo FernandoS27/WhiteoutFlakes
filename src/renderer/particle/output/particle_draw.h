@@ -51,6 +51,9 @@ struct EmitterDrawList {
     ::whiteout::flakes::renderer::sc2::Sc2ScreenLayer sc2ScreenLayer =
         ::whiteout::flakes::renderer::sc2::Sc2ScreenLayer::None;
     ::whiteout::flakes::renderer::sc2::Sc2ScreenItem sc2Screen;
+    /// A StarCraft II emitter whose particles lie on the ground: the game gives
+    /// it the farthest depths there are, so it sorts behind every other one.
+    bool sc2GroundFirst = false;
     /// A Diablo IV draw whose vertices are the game's own, in
     /// @ref ParticleStreams::d4Game, d4GameTrail or d4GameDecals, for the
     /// module's program.
@@ -232,6 +235,9 @@ struct ParticleStreams {
     /// M3 material's own vertex, and its draw indexes this stream. Null keeps
     /// them in @ref vertices.
     std::vector<::whiteout::flakes::renderer::sc2::M3WorldVertex>* sc2 = nullptr;
+    /// Set, only the emitters with an M3 surface it takes are built (a light's
+    /// casters).
+    std::function<bool(ModelId, const ParticleMaterialDesc&)> sc2Only;
     /// Diablo IV: an emitter with its particle program writes its quads here,
     /// as an SC2 one with a surface does. Null keeps them in @ref vertices.
     std::vector<D4ParticleVertex>* d4 = nullptr;

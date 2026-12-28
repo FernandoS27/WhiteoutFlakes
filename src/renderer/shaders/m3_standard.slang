@@ -49,6 +49,7 @@
 // reads it.
 import debug_view;
 import m3_sidecar;
+import sc2_shadow_kernel;
 
 // lighting.fx's single pass: 3 points and 7 spots, here one list.
 static const int kM3ForwardLights = 10;
@@ -422,6 +423,13 @@ float4 M3ClipPosition(float3 pos, out float4 worldPos, out float4 viewPos)
     return mul(viewPos, pass.projection);
 }
 
+// A world vector on the game's axes, the inverse of the quarter turn an `.m3`
+// takes into the renderer's: what the game reads off its world is read here.
+float3 M3GameAxes(float3 v)
+{
+    return float3(v.y, -v.x, v.z);
+}
+
 // common.fx ComputeTriPlanarBlendingWeights.
 float3 M3TriPlanarWeights(float3 n)
 {
@@ -477,7 +485,10 @@ PSInput M3Vertex(float3 pos, float3 nrm, float3 tan, float tanSign, float4 rawUv
     // The world frame, after skinning.
     let tri = M3NormalTriPlanar();
     if (tri == 14u || tri == 15u)
-        o.tangentWS = M3TriPlanarTangent(o.normalWS);
+    {
+        let frame = M3TriPlanarTangent(M3GameAxes(o.normalWS));
+        o.tangentWS = float4(-frame.y, frame.x, frame.z, frame.w);
+    }
     o.uv01 = rawUvs * draw.uvTransform.x + draw.uvTransform.y;
     o.uv23 = rawUv23 * draw.uvTransform.x + draw.uvTransform.y;
     o.localPos = localPos;
@@ -605,9 +616,9 @@ float2 M3LayerSourceUV(uint slot, PSInput input)
     case 6u: { let p = input.localPos.yz * 0.09375; return float2(p.x, 1.0 - p.y); }
     case 7u: { let p = input.localPos.xz * 0.09375; return float2(p.x, 1.0 - p.y); }
     case 8u: { let p = input.localPos.xy * 0.09375; return float2(p.x, 1.0 - p.y); }
-    case 9u: { let p = input.worldPos.yz * (draw.worldParams.x * kM3TerrainTiling); return float2(p.x, 1.0 - p.y); }
-    case 10u: { let p = input.worldPos.xz * (draw.worldParams.x * kM3TerrainTiling); return float2(p.x, 1.0 - p.y); }
-    case 11u: { let p = input.worldPos.xy * (draw.worldParams.x * kM3TerrainTiling); return float2(p.x, 1.0 - p.y); }
+    case 9u: { let p = M3GameAxes(input.worldPos.xyz).yz * (draw.worldParams.x * kM3TerrainTiling); return float2(p.x, 1.0 - p.y); }
+    case 10u: { let p = M3GameAxes(input.worldPos.xyz).xz * (draw.worldParams.x * kM3TerrainTiling); return float2(p.x, 1.0 - p.y); }
+    case 11u: { let p = M3GameAxes(input.worldPos.xyz).xy * (draw.worldParams.x * kM3TerrainTiling); return float2(p.x, 1.0 - p.y); }
     case 12u: return float2(0.0, 0.0);
     default: return input.uv01.xy;
     }
@@ -732,12 +743,12 @@ void M3TriPlanarUVs(uint slot, PSInput input, uint reg, out float2 uvZ, out floa
                     out float3 weight)
 {
     let source = draw.layerCtl[slot].x & 0xFu;
-    let worldPos = input.worldPos.xyz * draw.worldParams.x;
+    let worldPos = M3GameAxes(input.worldPos.xyz) * draw.worldParams.x;
     let pos = source == 13u ? input.localPos
               : source == 14u ? worldPos
                               : float3(worldPos.xy, input.localPos.z);
     let s = (pos + draw.layerUvRow0[slot].xyz) * draw.layerUvRow1[slot].xyz;
-    let n = normalize(source == 13u ? input.localNormal : input.normalWS);
+    let n = normalize(source == 13u ? input.localNormal : M3GameAxes(input.normalWS));
     weight = M3TriPlanarWeights(n).zyx;
     let size = float2(M3RegDimensions(reg));
     let atlas = float4(0.5 - 1.0 / size.x, 1.0 - 1.0 / size.y, 0.5 / size.y, 0.5 / size.x);
@@ -892,15 +903,7 @@ float M3GroundDepth(float3 worldPos)
 
 // psshadow.fx ShadowIntensity at this pixel's own position, for a transparent
 // surface: the screen mask is the opaques', so it reads the cascade bound at
-// t12 instead. The mask pass's kernel (sc2_screen_mask.slang) without its
-// blur, as the game's own soft shadow has none; each tap a 2x2 compare by
-// Load, there being no comparison sampler to spare.
-static const float2 kM3ShadowTaps[6] = {
-    float2(1.0, 0.0),  float2(0.5, 0.866),  float2(-0.5, 0.866),
-    float2(-1.0, 0.0), float2(-0.5, -0.866), float2(0.5, -0.866),
-};
-static const float kM3ShadowRotation[16] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5};
-
+// t12 instead. The mask pass's kernel; each tap a 2x2 compare by Load, there being no comparison sampler to spare.
 float M3ShadowTap(float2 uv, float ref, int2 size)
 {
     let t = uv * float2(size) - 0.5;
@@ -930,23 +933,17 @@ float M3KeyShadow(float3 worldPos, float2 pixel)
         return 1.0;
     uint w, h;
     texScreenMask.GetDimensions(w, h);
-    float2 slope = float2(0.0, 0.0);
-    let det = dx.x * dy.y - dx.y * dy.x;
-    if (abs(det) > 1e-12)
-        slope = clamp(float2(dy.y * dx.z - dx.y * dy.z, dx.x * dy.z - dy.x * dx.z) / det, -4.0, 4.0);
+    let slope = Sc2ShadowSlope(dx, dy);
     let bias = pass.shadowKernel.y + (abs(slope.x) + abs(slope.y)) * pass.shadowKernel.z;
-    let q = uint2(pixel) & 3u;
-    let a = (kM3ShadowRotation[q.y * 4u + q.x] + 0.5) * (6.2831853 / 16.0);
-    let rot = float2(cos(a), sin(a));
+    let turn = Sc2ShadowTurn(pixel);
     float sum = 0.0;
     [unroll]
-    for (int i = 0; i < 6; ++i)
+    for (int i = 0; i < kSc2ShadowTapCount; ++i)
     {
-        let k = kM3ShadowTaps[i] * (((i & 1) == 0) ? 1.0 : 0.5);
-        let o = float2(k.x * rot.x - k.y * rot.y, k.x * rot.y + k.y * rot.x) * pass.shadowKernel.x;
+        let o = Sc2ShadowTap(i, turn) * pass.shadowKernel.x;
         sum += M3ShadowTap(uv + o, sc.z - bias + dot(slope, o), int2(int(w), int(h)));
     }
-    return sum / 6.0;
+    return sum / float(kSc2ShadowTapCount);
 }
 
 // lighting.fx's single-passed point and spot lights (lighttypes.fx), what a
@@ -1426,8 +1423,8 @@ M3Shaded ShadeM3(PSInput input, bool isFront, uint wanted)
         // psmaterial.fx:155). The non-Reflect mappings use the normal directly.
         //
         // Both vectors go through p_mEnvironmentMapTransform first, the
-        // layer's own offset, turn and tiling. Our world space already IS the
-        // z-up space both these cubemaps and the light rig are authored in.
+        // layer's own offset, turn and tiling, on the game's axes, which the
+        // cubes are authored in.
         //
         // The flat maps behind the Spherical mappings were projected into
         // cubes at decode time (BuildCubeFromSphereMap), so there is one
@@ -1438,8 +1435,8 @@ M3Shaded ShadeM3(PSInput input, bool isFront, uint wanted)
         let envReflect = (uint(draw.params0.w) & 8u) != 0u;
         let row0 = draw.layerUvRow0[kM3LayerEnvironment];
         let row1 = draw.layerUvRow1[kM3LayerEnvironment];
-        let n1 = float4(n, 1.0);
-        let e1 = float4(-toEye, 1.0);
+        let n1 = float4(M3GameAxes(n), 1.0);
+        let e1 = float4(M3GameAxes(-toEye), 1.0);
         let envN = float3(dot(row0, n1), dot(row1, n1), dot(draw.envUvRow2, n1));
         let envE = float3(dot(row0, e1), dot(row1, e1), dot(draw.envUvRow2, e1));
         let bounced = envE - 2.0 * dot(envE, envN) * envN;

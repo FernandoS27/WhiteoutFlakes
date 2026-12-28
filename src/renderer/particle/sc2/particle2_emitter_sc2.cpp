@@ -234,6 +234,13 @@ void Emitter2::TickSc2(f32 elapsed, f32 emissionScaler) {
     // input so the runtime runs in SC2 units; BUILD puts it back.
     f.hostScale = sc2_->actorWorldScale;
     f.surface = &surface_;
+    if (desc_->sc2.motion.windMultiplier != 0.0f) {
+        // The game adds it to the position as it stands, so a local emitter's
+        // turns with its bone.
+        f.wind = renderer::sc2::SceneWind(f.nowMs);
+        if (desc_->sc2.emit.worldSpace)
+            f.wind = CoordinateSystem::ConvertDirection(CoordSpace::Sc2, CoordinateSystem::Default(), f.wind);
+    }
     RefreshMeshTrianglesSc2();
 
     sc2::TickEmitter(*sc2_, desc_->sc2, f);
@@ -335,6 +342,10 @@ renderer::sc2::Sc2ScreenLayer Emitter2::ScreenSpaceSc2(renderer::sc2::Sc2ScreenI
     item.uvAngle = f.screenUvAngle;
     item.uvTiling = f.screenUvTiling;
     return layer;
+}
+
+bool Emitter2::GroundOrientedSc2() const {
+    return sc2_ && sc2::InstanceTypeOf(Desc().sc2.look.instanceType) == sc2::InstanceType::TerrainOriented;
 }
 
 void Emitter2::InspectBuildSc2(const Matrix44f& worldToView, std::vector<sc2::InspectedParticle>& particles,

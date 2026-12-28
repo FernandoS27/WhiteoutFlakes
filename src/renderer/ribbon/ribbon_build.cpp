@@ -237,6 +237,53 @@ i32 EmitSc2Strip(const std::vector<StripNode>& nodes, const Sc2Section& sec,
                     : EmitFlatStrip(nodes, sec, camDir, out);
 }
 
+/// Whether @p m does more than turn, move and scale evenly.
+bool Skews(const Matrix44f& m) {
+    const Vector3f r[3] = {{m.data[0][0], m.data[0][1], m.data[0][2]},
+                           {m.data[1][0], m.data[1][1], m.data[1][2]},
+                           {m.data[2][0], m.data[2][1], m.data[2][2]}};
+    const f32 len = vs::Dot3(r[0], r[0]);
+    const f32 slack = 2.0e-3f * (std::max)({len, vs::Dot3(r[1], r[1]), vs::Dot3(r[2], r[2])});
+    return std::fabs(vs::Dot3(r[1], r[1]) - len) > slack || std::fabs(vs::Dot3(r[2], r[2]) - len) > slack ||
+           std::fabs(vs::Dot3(r[0], r[1])) > slack || std::fabs(vs::Dot3(r[0], r[2])) > slack ||
+           std::fabs(vs::Dot3(r[1], r[2])) > slack || vs::Dot3(vs::Cross3(r[0], r[1]), r[2]) < 0.0f;
+}
+
+/// EmitSc2Strip for a strip kept in its emitter's space, which the shader
+/// widens there and only then puts through the emitter's matrix @p world
+/// (`Ribbon.fx:590-597`). The nodes come posed, their sizes at the matrix's
+/// longest row, so only a matrix that skews the section needs the way back.
+i32 EmitLocalSc2Strip(std::vector<StripNode>& nodes, const Sc2Section& sec, const Vector3f& camDir,
+                      f32 innerRadius, const Matrix44f& world, std::vector<M3WorldVertex>& out) {
+    const f32 units = MaxRowLength(world);
+    if (!(units > 0.0f) || !Skews(world))
+        return EmitSc2Strip(nodes, sec, camDir, innerRadius, out);
+    const Matrix44f inverse = Matrix44f::inverse(world);
+    if (!std::isfinite(inverse.data[0][0]) || !(MaxRowLength(inverse) > 0.0f))
+        return EmitSc2Strip(nodes, sec, camDir, innerRadius, out);
+    const auto turn = [](const Vector3f& v, const Matrix44f& m) {
+        return vs::SafeNormalize(whiteout::transform_normal(v, m), v);
+    };
+    for (StripNode& n : nodes) {
+        n.pos = whiteout::transform_point(n.pos, inverse);
+        n.tangent = turn(n.tangent, inverse);
+        n.up = turn(n.up, inverse);
+        n.size /= units;
+    }
+    const usize first = out.size();
+    const i32 added = EmitSc2Strip(nodes, sec, turn(camDir, inverse), innerRadius, out);
+    for (usize i = first; i < out.size(); ++i) {
+        M3WorldVertex& v = out[i];
+        const Vector3f t = turn({v.tangent.x, v.tangent.y, v.tangent.z}, world);
+        const Vector3f b = turn({v.binormal.x, v.binormal.y, v.binormal.z}, world);
+        v.position = whiteout::transform_point(v.position, world);
+        v.normal = turn(v.normal, world);
+        v.tangent = {t.x, t.y, t.z, v.tangent.w};
+        v.binormal = {b.x, b.y, b.z, v.binormal.w};
+    }
+    return added;
+}
+
 } // namespace
 
 void Sc2SectionPoints(const Sc2Section& sec, const Vector3f& pos, const Vector3f& tangent, const Vector3f& up,
@@ -754,8 +801,10 @@ i32 RibbonEmitter::BuildStripSc2(const RibbonBuildContext& ctx,
     strip.reserve(nodes.size());
     for (const Sc2Node& n : nodes)
         strip.push_back({n.pos, n.tangent, n.up, n.size, n.twist, n.v, n.color});
-    return EmitSc2Strip(strip, Sc2SectionFor(s, UsesSmoothFrame(tech, false)),
-                        ctx.cameraDir, s.innerRadius, out);
+    const Sc2Section section = Sc2SectionFor(s, UsesSmoothFrame(tech, false));
+    return s.IsWorldSpace()
+               ? EmitSc2Strip(strip, section, ctx.cameraDir, s.innerRadius, out)
+               : EmitLocalSc2Strip(strip, section, ctx.cameraDir, s.innerRadius, state_.transform, out);
 }
 
 namespace {
@@ -879,7 +928,7 @@ RibbonEmitter::Sc2SplineFrame RibbonEmitter::BuildSplineFrameSc2() const {
 /// The cross-section up. A GPU spline (no noise) computes a STABILIZED up in
 /// the VS from the control points - the mean plane normal, x-biased so
 /// near-colinear points still resolve (Ribbon.fx:361, pinned by O12's
-/// spline_up). A fixed +Z twists a tube whenever the curve runs parallel to it
+/// spline_up), all in the emitter's space, whose X the bias is. A fixed +Z twists a tube whenever the curve runs parallel to it
 /// (the vertical Spine Crawler stalk). A noisy CPU spline instead writes
 /// emitter +Z per element (RE 3.4), so that is kept for the noise path.
 Vector3f RibbonEmitter::SplineUpSc2(const Sc2SplineFrame& f) const {
@@ -889,13 +938,18 @@ Vector3f RibbonEmitter::SplineUpSc2(const Sc2SplineFrame& f) const {
         return vs::SafeNormalize(whiteout::transform_normal(Vector3f{0, 0, 1}, ew),
                                      Vector3f{0, 0, 1});
     } else {
-        Vector3f n0 = vs::Cross3(vs::Sub(f.p[1], f.p[0]), vs::Sub(f.p[3], f.p[0]));
-        const Vector3f n1 = vs::Cross3(vs::Sub(f.p[2], f.p[3]), vs::Sub(f.p[0], f.p[3]));
+        const Matrix44f inverse = Matrix44f::inverse(ew);
+        const bool local = std::isfinite(inverse.data[0][0]) && MaxRowLength(inverse) > 0.0f;
+        Vector3f p[4];
+        for (int i = 0; i < 4; ++i)
+            p[i] = local ? whiteout::transform_point(f.p[i], inverse) : f.p[i];
+        Vector3f n0 = vs::Cross3(vs::Sub(p[1], p[0]), vs::Sub(p[3], p[0]));
+        const Vector3f n1 = vs::Cross3(vs::Sub(p[2], p[3]), vs::Sub(p[0], p[3]));
         if (vs::Dot3(n0, n1) < 0.0f)
             n0 = vs::Scale(n0, -1.0f);
         n0 = vs::Add(n0, n1);
         n0.x += 1.0f;
-        return vs::SafeNormalize(n0, Vector3f{0, 0, 1});
+        return vs::SafeNormalize(local ? whiteout::transform_normal(n0, ew) : n0, Vector3f{0, 0, 1});
     }
 }
 
@@ -1007,7 +1061,7 @@ i32 RibbonEmitter::BuildStripSplineSc2(const RibbonBuildContext& ctx,
         n.v = 1.0f - static_cast<f32>(i) / (kSplineSamples - 1.0f);
         strip[u] = n;
     }
-    return EmitSc2Strip(strip, section, ctx.cameraDir, s.innerRadius, out);
+    return EmitLocalSc2Strip(strip, section, ctx.cameraDir, s.innerRadius, state_.transform, out);
 }
 
 } // namespace whiteout::flakes::renderer::ribbon

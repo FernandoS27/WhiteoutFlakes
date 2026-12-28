@@ -1388,6 +1388,8 @@ if(WDX_ENABLE_M3)
     wdx_add_test(sc2_tonemap_test sc2_tonemap_test.cpp)
     # Its Extreme preset's ambient occlusion, drawn on every backend.
     wdx_add_test(sc2_ssao_test    sc2_ssao_test.cpp)
+    # What its shadow maps see, and how soft their edges are. No device.
+    wdx_add_test(sc2_shadow_test  sc2_shadow_test.cpp)
     # The depth of field of its model cameras, drawn on every backend.
     wdx_add_test(sc2_dof_test     sc2_dof_test.cpp)
     # The SC2 ribbon module measured against the ORIGINAL: replays the goldens
