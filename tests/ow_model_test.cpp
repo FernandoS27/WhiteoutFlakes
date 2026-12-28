@@ -23,6 +23,7 @@
 #include "io/ow/ow_animation.h"
 #include "io/ow/ow_asset_cache.h"
 #include "io/ow/ow_catalog.h"
+#include "io/ow/ow_clip_roles.h"
 #include "io/ow/ow_environment.h"
 #include "io/ow/ow_graphs.h"
 #include "io/ow/ow_heroes.h"
@@ -46,6 +47,8 @@
 #include <fstream>
 #include <iterator>
 #include <map>
+#include <memory>
+#include <optional>
 #include <set>
 #include <span>
 #include <string>
@@ -70,6 +73,8 @@ namespace {
 constexpr owm::Guid kTracer = 0x02E0000000000003ull;
 constexpr owm::Guid kReaper = 0x02E0000000000002ull;
 constexpr owm::Guid kMercy = 0x02E0000000000004ull;
+constexpr owm::Guid kLucio = 0x02E0000000000079ull;
+constexpr owm::Guid kJunkerQueen = 0x02E0000000000236ull;
 constexpr owm::Guid kReinhardt = 0x02E0000000000007ull;
 constexpr owm::Guid kTracerModel = 0x0D000000000002B1ull;
 constexpr owm::Guid kAna = 0x02E000000000013Bull;
@@ -81,6 +86,7 @@ constexpr owm::Guid kBlackCat = 0x0A50000000001C3Dull; // a skin of hers
 constexpr owm::Guid kAnaTeamMaterial = 0x0E0000000000BD41ull;
 constexpr owm::Guid kAnaInSeoul = 0x0A50000000005111ull;
 constexpr owm::Guid kAnaInHouston = 0x0A50000000004F62ull;
+constexpr owm::Guid kBastion = 0x02E0000000000015ull;
 
 /// A file of the system's temporary folder, gone with it.
 struct TempFile {
@@ -124,6 +130,46 @@ Vector3f Transformed(const Matrix44f& m, const Vector3f& v) {
     return {v.x * m.data[0][0] + v.y * m.data[1][0] + v.z * m.data[2][0] + m.data[3][0],
             v.x * m.data[0][1] + v.y * m.data[1][1] + v.z * m.data[2][1] + m.data[3][1],
             v.x * m.data[0][2] + v.y * m.data[1][2] + v.z * m.data[2][2] + m.data[3][2]};
+}
+
+/// What a while of simulating a pose that stands still made of it.
+struct Hung {
+    rm::FrameState pose;
+    f32 moved = 0.0f; ///< The furthest any node is from the clip,
+    f32 last = 0.0f;  ///< and that one went in the last frame, along an axis.
+    f32 turned = 0.0f; ///< The most that one of a node's axes is off the clip's.
+};
+
+Hung Hang(std::span<const std::unique_ptr<::whiteout::flakes::renderer::animation::IPoseStage>> stages,
+          std::span<const i32> parents, const rm::FrameState& posed, int frames) {
+    ::whiteout::flakes::renderer::animation::PoseStageContext context;
+    context.nodeParents = parents;
+    context.frameDtMs = 16;
+    Hung out;
+    rm::FrameState before;
+    for (int frame = 0; frame < frames; ++frame) {
+        out.pose = posed;
+        for (const auto& stage : stages)
+            stage->Run(out.pose, context);
+        out.moved = out.last = out.turned = 0.0f;
+        for (usize n = 0; n < out.pose.boneWorldMatrices.size(); ++n) {
+            for (int e = 0; e < 9; ++e)
+                out.turned = std::max(
+                    out.turned, std::fabs(out.pose.boneWorldMatrices[n].data[e / 3][e % 3] -
+                                          posed.boneWorldMatrices[n].data[e / 3][e % 3]));
+            for (int c = 0; c < 3; ++c) {
+                const f32 at = out.pose.boneWorldMatrices[n].data[3][c];
+                REQUIRE(std::isfinite(at));
+                out.moved = std::max(out.moved,
+                                     std::fabs(at - posed.boneWorldMatrices[n].data[3][c]));
+                if (frame > 0)
+                    out.last = std::max(out.last,
+                                        std::fabs(at - before.boneWorldMatrices[n].data[3][c]));
+            }
+        }
+        before = out.pose;
+    }
+    return out;
 }
 
 owm::MaterialData With(std::initializer_list<u32> slots) {
@@ -1552,6 +1598,132 @@ TEST_CASE("A cloth bone goes where the bones that hold it go", "[ow]") {
     CHECK(std::fabs(posed[3].data[3][2]) < 1e-5f);
 }
 
+TEST_CASE("What a model's rig lets go of hangs from what its clip moves", "[ow]") {
+    // A rod out to the side, on a hinge at its near end.
+    OwAssembly assembly;
+    OwPiece& piece = assembly.pieces.emplace_back();
+    piece.model = Strip(2);
+    owm::RagdollShape held, rod;
+    held.form = owm::RagdollShape::Form::Sphere;
+    held.partial = owm::BodyMotion::Kinematic;
+    held.radius = 0.1f;
+    rod.bone = 1;
+    rod.partial = owm::BodyMotion::Dynamic;
+    rod.a = {0.2f, 0.0f, 0.0f};
+    rod.b = {0.8f, 0.0f, 0.0f};
+    rod.radius = 0.05f;
+    piece.model.ragdoll.shapes = {held, rod};
+    owm::RagdollJoint joint;
+    joint.kind = owm::RagdollJoint::Kind::Revolute;
+    joint.child = 1;
+    joint.lower = -3.0f;
+    joint.upper = 3.0f;
+    joint.friction = 0.1f;
+    piece.model.ragdoll.joints = {joint};
+    OwModelAdapter adapter(std::move(assembly));
+    const auto stagesOf = [&] {
+        ::whiteout::flakes::renderer::animation::PoseStageList stages;
+        adapter.CreatePoseStages(stages);
+        return stages;
+    };
+    if (stagesOf().empty())
+        SKIP("a build without physics");
+    const auto parents = adapter.GetSkeleton().nodeParents;
+    rm::FrameState posed = adapter.Evaluate(PoseRequest{});
+    REQUIRE(posed.boneWorldMatrices.size() == 3); // the basis and two bones
+    CHECK(posed.heldNodes.empty());
+    const Vector3f tip{1.0f, 0.0f, 0.0f};
+    const f32 level = Transformed(posed.boneWorldMatrices[2], tip).z;
+    const Hung hung = Hang(stagesOf(), parents, posed, 600);
+    CHECK(Transformed(hung.pose.boneWorldMatrices[2], tip).z < level - 0.9f);
+    CHECK(hung.moved < 0.02f); // The near end stays where it hangs.
+    // One the clip poses itself does not.
+    posed.heldNodes = {0, 0, 1};
+    const Hung kept = Hang(stagesOf(), parents, posed, 60);
+    CHECK_THAT(Transformed(kept.pose.boneWorldMatrices[2], tip).z, WithinAbs(level, 1e-3));
+}
+
+TEST_CASE("Blend trees say what a clip is layered on, and what a body idles by", "[ow]") {
+    using Kind = owm::BlendNode::Kind;
+    using Test = owm::TreeTest;
+    constexpr owm::Guid kIdle = 0x0A00000000000001ull, kRun = 0x0A00000000000002ull,
+                        kAim = 0x0A00000000000003ull, kRunAim = 0x0A00000000000004ull,
+                        kReload = 0x0A00000000000005ull, kWave = 0x0A00000000000006ull;
+    constexpr owm::Guid kTree = 0x0400000000000001ull, kSkeleton = 0x0E00000000000001ull;
+    constexpr u32 kMovement = 0x18, kStanding = 9;
+    const auto clip = [](owm::Guid guid, bool loops = true) {
+        owm::BlendNode node;
+        node.kind = Kind::Clip;
+        node.clip.value = guid;
+        node.loops = loops;
+        return node;
+    };
+    const auto child = [](u32 node, std::optional<i32> condition = {}) {
+        owm::BlendNode::Child out;
+        out.node = node;
+        out.condition = condition;
+        return out;
+    };
+    // Standing or running, each with its own aim over it, and over both whatever is
+    // called 7, which nothing asks for.
+    owm::BlendTree body;
+    body.nodes.resize(1);
+    body.nodes[0].kind = Kind::StateMachine;
+    body.nodes[0].children = {child(1, 1), child(2)};
+    body.nodes[0].layers = {child(5)};
+    body.nodes.push_back(clip(kIdle));
+    body.nodes.push_back(clip(kRun));
+    body.nodes[1].layers = {child(3)};
+    body.nodes[2].layers = {child(4)};
+    body.nodes.push_back(clip(kAim));
+    body.nodes.push_back(clip(kRunAim));
+    body.nodes.push_back({});
+    body.nodes[5].kind = Kind::Alias;
+    body.nodes[5].alias.value = 7;
+    Test stands;
+    stands.kind = Test::Kind::Category;
+    stands.operands[0].value.value = kMovement;
+    stands.operands[1].value.value = kStanding;
+    body.tests = {stands};
+    // An item's own clip in a tree that others share.
+    owm::BlendTree once;
+    once.nodes.push_back(clip(0, false));
+    once.nodes[0].clip.own = 1;
+
+    owm::BlendTreeSet set;
+    set.root = 5;
+    set.skeleton = kSkeleton;
+    set.items.resize(3);
+    set.items[0].alias = 5;
+    set.items[0].tree = kTree;
+    set.items[1].alias = 7;
+    set.items[1].tree = kTree + 1;
+    set.items[1].clips = {kReload};
+    set.items[1].skeleton = kSkeleton + 1;
+    set.items[2].alias = 8; // for a script to play
+    set.items[2].tree = kTree + 1;
+    set.items[2].clips = {kWave};
+    const auto fullBody = [&](owm::Guid guid) { return guid == kIdle || guid == kRun; };
+    OwClipRoles roles = OwRolesIn(set, {{kTree, body}, {kTree + 1, once}}, fullBody);
+    CHECK(roles.idle == kIdle);
+    CHECK(roles.clips[kIdle].over == 0);
+    CHECK(roles.clips[kAim].over == kIdle);
+    CHECK(roles.clips[kRunAim].over == kRun);
+    CHECK(roles.clips[kReload].over == kIdle);
+    CHECK(roles.clips[kWave].over == kIdle);
+    CHECK_FALSE(roles.clips[kRun].once);
+    CHECK(roles.clips[kReload].once);
+    CHECK(roles.clips[kIdle].skeleton == kSkeleton);
+    CHECK(roles.clips[kReload].skeleton == kSkeleton + 1);
+    // In a skin with an idle of its own.
+    const OwSkins skins({{20, {{kIdle, kIdle + 8}}}});
+    roles = OwRolesIn(set, {{kTree, body}, {kTree + 1, once}},
+                      [&](owm::Guid guid) { return guid == kIdle + 8 || guid == kRun; },
+                      OwWorn(skins.Find(20)));
+    CHECK(roles.idle == kIdle + 8);
+    CHECK(roles.clips[kAim].over == kIdle + 8);
+}
+
 TEST_CASE("The cache starts again when its provider comes to another game", "[ow]") {
     // The viewer has one provider and changes its game in place.
     const std::string nowhere = "Z:/no-such-folder";
@@ -1998,7 +2170,7 @@ TEST_CASE("Overwatch heroes hold their weapons, whose clips go with theirs", "[o
             const usize first = static_cast<usize>(adapter->FirstNode(p));
             const usize bones = pieces[p].model.skeleton.bones.size();
             for (usize s = 0; s < sequences.size(); ++s) {
-                const auto& commands = sequences[s].commands;
+                const auto& commands = sequences[s].effect.children;
                 const auto command = std::find_if(commands.begin(), commands.end(), [&](auto& c) {
                     return c.child == pieces[p].identifier;
                 });
@@ -2115,7 +2287,7 @@ TEST_CASE("D.Va's mech stands behind her where a clip puts it", "[ow][install]")
     REQUIRE(mech.animation);
     const ClipRef idle{.sequence = adapter->Animation()->Rest(), .timeMs = 500};
     REQUIRE(idle.sequence >= 0);
-    // Not the one of the menus' set, which is the mech's with her inside it.
+    // That of the gallery, not of the menus' usual set, which is the mech's with her inside it.
     CHECK(owm::assetIndex(adapter->Animation()
                               ->Sequences()[static_cast<usize>(idle.sequence)]
                               .guid) == 0xBD93);
@@ -2146,6 +2318,102 @@ TEST_CASE("D.Va's mech stands behind her where a clip puts it", "[ow][install]")
     CHECK_FALSE(drawn(*cat, cat->Animation()->Rest()));
 }
 
+TEST_CASE("Bastion's bird is only in the clips that place it", "[ow][install]") {
+    Install install;
+    const auto adapter = install.Open(kBastion);
+    REQUIRE(adapter);
+    REQUIRE(adapter->Animation());
+    // That of the gallery; the one he has in a match no clip places.
+    const auto bird = std::ranges::find_if(adapter->Pieces(), [](const OwPiece& piece) {
+        return piece.beside && piece.animation;
+    });
+    REQUIRE(bird != adapter->Pieces().end());
+    CHECK(bird->shown);
+    CHECK(owm::assetIndex(bird->identifier) == 0xA74D);
+    usize with = 0;
+    const usize clips = adapter->Animation()->Sequences().size();
+    for (usize s = 0; s < clips; ++s)
+        with += adapter->Animation()
+                    ->PlayOf(bird->identifier, *bird->animation,
+                             {.sequence = static_cast<i32>(s), .timeMs = 500})
+                    .sequence >= 0;
+    std::printf("[ow] Bastion's bird is in %zu of %zu clips\n", with, clips);
+    CHECK(with > 0);
+    CHECK(with < clips / 2);
+}
+
+TEST_CASE("Overwatch heroes' straps and tails swing, and come to rest", "[ow][install]") {
+    Install install;
+    // Tracer's one tuft has no weight, so nothing but her moves it.
+    for (const owm::Guid hero : {kMercy, kLucio, kJunkerQueen}) {
+        CAPTURE(hero);
+        const auto adapter = install.Open(hero);
+        REQUIRE(adapter);
+        REQUIRE(adapter->Pieces()[0].model.ragdoll.hasPartial());
+        ::whiteout::flakes::renderer::animation::PoseStageList stages;
+        adapter->CreatePoseStages(stages);
+        if (stages.empty())
+            SKIP("a build without physics");
+        const ClipRef play{.sequence = adapter->RestSequence(), .timeMs = 0};
+        PoseRequest req;
+        req.clips = std::span<const ClipRef>(&play, 1);
+        // The rigs alone: the cloth is after them.
+        const Hung hung = Hang(std::span(stages).first(1), adapter->GetSkeleton().nodeParents,
+                               adapter->Evaluate(req), 300);
+        std::printf("[ow] %llx: its rig hangs %.3f m and %.3f of an axis from the clip, %.5f m in "
+                    "the last frame\n",
+                    static_cast<unsigned long long>(hero), hung.moved, hung.turned, hung.last);
+        CHECK(hung.turned > 0.001f);
+        CHECK(hung.moved < 0.5f);
+        CHECK(hung.last < 0.002f);
+    }
+}
+
+TEST_CASE("Overwatch clips are played as they were made", "[ow][install]") {
+    // What a clip leaves a bone's length at is how it is at rest, once the skeleton that
+    // the clip was made for has been taken out of it.
+    Install install;
+    for (const owm::Guid guid : {kDVa, kAna, kCaptainAmari, kJunkerQueen}) {
+        CAPTURE(guid);
+        const auto adapter = install.Open(guid);
+        REQUIRE(adapter);
+        REQUIRE(adapter->Animation());
+        const OwAnimation& animation = *adapter->Animation();
+        const auto& bones = adapter->Pieces()[0].model.skeleton.bones;
+        usize layered = 0, elsewhere = 0, once = 0, other = 0;
+        for (const OwAnimation::Sequence& sequence : animation.Sequences()) {
+            layered += sequence.group != OwAnimation::Group::FullBody;
+            elsewhere += sequence.over >= 0 && sequence.over != animation.Rest();
+            once += sequence.once;
+            other += sequence.madeFor != nullptr;
+        }
+        const ClipRef play{.sequence = animation.Rest(), .timeMs = 0};
+        std::vector<owm::BoneTransform> pose;
+        REQUIRE(animation.Pose(std::span<const ClipRef>(&play, 1), pose));
+        usize still = 0, limbs = 0;
+        for (usize b = 0; b < bones.size(); ++b) {
+            if (bones[b].parent <= 0 || bones[b].cloth)
+                continue;
+            const Vector3f off = Minus(pose[b].translation, bones[b].local.translation);
+            ++limbs;
+            still += std::sqrt(Dot(off, off)) < 0.02f;
+        }
+        const usize clips = animation.Sequences().size();
+        std::printf("[ow] %llx idles by %llX; of %zu clips %zu are played once and %zu say what "
+                    "they were made for; %zu of %zu layered ones lie over another clip; %zu of %zu "
+                    "bones at their length\n",
+                    static_cast<unsigned long long>(guid),
+                    static_cast<unsigned long long>(owm::assetIndex(
+                        animation.Sequences()[static_cast<usize>(animation.Rest())].guid)),
+                    clips, once, other, elsewhere, layered, still, limbs);
+        CHECK(elsewhere > 0);
+        CHECK(once > 0);
+        CHECK(once < clips);
+        CHECK(other > clips / 2);
+        CHECK(still * 10 > limbs * 7);
+    }
+}
+
 TEST_CASE("Overwatch cloth hangs from its hero and settles", "[ow][install]") {
     Install install;
     const auto adapter = install.Open(kMercy);
@@ -2160,28 +2428,7 @@ TEST_CASE("Overwatch cloth hangs from its hero and settles", "[ow][install]") {
     const ClipRef play{.sequence = adapter->RestSequence(), .timeMs = 0};
     PoseRequest req;
     req.clips = std::span<const ClipRef>(&play, 1);
-    const rm::FrameState posed = adapter->Evaluate(req);
-    ::whiteout::flakes::renderer::animation::PoseStageContext context;
-    context.nodeParents = parents;
-    context.frameDtMs = 16;
-    rm::FrameState before, now;
-    f32 moved = 0.0f, last = 0.0f;
-    for (int frame = 0; frame < 300; ++frame) {
-        now = posed;
-        for (const auto& stage : stages)
-            stage->Run(now, context);
-        moved = last = 0.0f;
-        for (usize n = 0; n < now.boneWorldMatrices.size(); ++n)
-            for (int c = 0; c < 3; ++c) {
-                const f32 at = now.boneWorldMatrices[n].data[3][c];
-                REQUIRE(std::isfinite(at));
-                moved = std::max(moved, std::fabs(at - posed.boneWorldMatrices[n].data[3][c]));
-                if (frame > 0)
-                    last = std::max(last,
-                                    std::fabs(at - before.boneWorldMatrices[n].data[3][c]));
-            }
-        before = now;
-    }
+    const auto [now, moved, last, turned] = Hang(stages, parents, adapter->Evaluate(req), 300);
     // Threads that keep their length: no particle went its own way.
     f32 stretched = 0.0f;
     const auto cloths = std::span(adapter->Pieces()[0].model.cloths);

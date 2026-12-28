@@ -110,18 +110,33 @@ struct Menus {
     /// The set most of them play. It is small, and has the hero's idle.
     ow::Guid blendTreeSet = 0;
     std::vector<ow::Entity> idle; ///< Those that play it.
+    std::map<ow::Guid, std::vector<ow::Entity>> others; ///< The others, by their set.
 
-    /// The set for a body with @p model; 0 when the idle is another body's: D.Va's is
-    /// her mech's, whose own model has her at the controls.
-    ow::Guid SetFor(ow::Guid model) const {
+    /// The set for a body with @p model. Where the idle is another body's, as
+    /// D.Va's is her mech's, whose own model has her at the controls, it is that of the
+    /// gallery: what else the body plays in the menus.
+    OwAnimation::MenuSet SetFor(ow::Guid model, OwAssetCache& cache) const {
         const auto drawn = std::ranges::count(idle, model, &ow::Entity::model);
-        return static_cast<usize>(drawn) * 2 > idle.size() ? blendTreeSet : 0;
+        if (static_cast<usize>(drawn) * 2 > idle.size())
+            return {blendTreeSet, OwAnimation::Menus::Usual};
+        ow::Parser parser;
+        ow::Guid best = 0;
+        usize most = 0;
+        for (const auto& [set, entities] : others) {
+            if (std::ranges::find(entities, model, &ow::Entity::model) == entities.end())
+                continue;
+            const auto read = parser.parseBlendTreeSet(cache.Read(set));
+            if (read && read->clips.size() > most) {
+                most = read->clips.size();
+                best = set;
+            }
+        }
+        return {best, OwAnimation::Menus::Gallery};
     }
 };
 
 Menus MenusOf(const ow::Hero& hero, OwAssetCache& cache) {
     Menus out;
-    std::map<ow::Guid, std::vector<ow::Entity>> sets;
     ow::Parser parser;
     for (const ow::Guid guid : hero.otherEntities) {
         auto entity = parser.parseEntity(cache.Read(guid));
@@ -134,33 +149,62 @@ Menus MenusOf(const ow::Hero& hero, OwAssetCache& cache) {
         for (const ow::Guid identifier : shown)
             ++out.shown[identifier];
         if (entity->blendTreeSet != 0)
-            sets[entity->blendTreeSet].push_back(std::move(*entity));
+            out.others[entity->blendTreeSet].push_back(std::move(*entity));
     }
-    for (auto& [set, entities] : sets)
-        if (entities.size() > out.idle.size()) {
-            out.blendTreeSet = set;
-            out.idle = std::move(entities);
-        }
+    // The first of those that as many have.
+    const auto usual = std::ranges::max_element(
+        out.others, {}, [](const auto& set) { return set.second.size(); });
+    if (usual != out.others.end()) {
+        out.blendTreeSet = usual->first;
+        out.idle = std::move(usual->second);
+        out.others.erase(usual);
+    }
     return out;
 }
 
+/// Whether what hangs from @p bone of @p body, -1 for none, is at the body's own place.
+bool AtRoot(const ow::Model& body, i32 bone) {
+    return bone <= 0 || body.skeleton.bones[static_cast<usize>(bone)].parent <= 0;
+}
+
+i32 BoneOf(const ow::Hardpoint& point) {
+    return point.bone ? static_cast<i32>(*point.bone) : -1;
+}
+
 /// What @p entity carries, and what only the menus have it carry: D.Va has her mech
-/// behind her there, which in a match is an entity of its own.
-std::vector<ow::ChildEntity> ChildrenOf(const ow::Entity& entity, const Menus& menus) {
+/// behind her there, which in a match is an entity of its own. The less usual ones
+/// have weapons of their own too, so of theirs it is what a clip of @p body puts
+/// beside it: Bastion's bird.
+std::vector<ow::ChildEntity> ChildrenOf(const ow::Entity& entity, const Menus& menus,
+                                        const OwPiece& body) {
     std::vector<ow::ChildEntity> out = entity.children;
-    for (const ow::Entity& other : menus.idle) {
+    const auto puts = [&](const ow::ChildEntity& child) {
+        const auto& points = body.model.hardpoints;
+        const auto point = std::ranges::find(points, child.hardpoint, &ow::Hardpoint::id);
+        return AtRoot(body.model, point == points.end() ? -1 : BoneOf(*point)) && body.animation &&
+               !body.animation->ClipsFor(child.identifier).empty();
+    };
+    const auto add = [&](const ow::Entity& other, bool usual) {
         if (other.model != entity.model)
-            continue;
+            return;
         const usize before = out.size(); // one entity may carry the same thing more than once
         for (const ow::ChildEntity& child : other.children) {
             const auto end = out.begin() + static_cast<std::ptrdiff_t>(before);
             if (!child.startsHidden && child.entity != 0 &&
-                std::none_of(out.begin(), end, [&](const ow::ChildEntity& has) {
-                    return has.entity == child.entity || has.identifier == child.identifier;
-                }))
+                std::none_of(out.begin(), end,
+                             [&](const ow::ChildEntity& has) {
+                                 return has.entity == child.entity ||
+                                        has.identifier == child.identifier;
+                             }) &&
+                (usual || puts(child)))
                 out.push_back(child);
         }
-    }
+    };
+    for (const ow::Entity& other : menus.idle)
+        add(other, true);
+    for (const auto& [set, entities] : menus.others)
+        for (const ow::Entity& other : entities)
+            add(other, false);
     return out;
 }
 
@@ -192,6 +236,8 @@ void Carry(OwAssembly& assembly, std::span<const ow::ChildEntity> children, usiz
                 auto model = cache.Model(worn(entity->model));
                 if (model && !model->submeshes.empty()) {
                     it->second.cloth = ClothSettingsOf(*model, worn, cache);
+                    it->second.ragdoll = entity->ragdoll;
+                    it->second.clipSkeleton = entity->clipSkeleton;
                     it->second.model = std::move(*model);
                     PutOn(it->second,
                           entity->look != 0
@@ -209,20 +255,22 @@ void Carry(OwAssembly& assembly, std::span<const ow::ChildEntity> children, usiz
         piece.shown = !child.startsHidden;
         most = std::max(most, menus(piece));
         if (child.hardpoint != 0) {
-            piece.bone = point->bone ? static_cast<i32>(*point->bone) : -1;
+            piece.bone = BoneOf(*point);
             piece.place.rotation = point->rotation;
             piece.place.translation = point->position;
         }
-        const std::vector<ow::Bone>& bones = assembly.pieces[0].model.skeleton.bones;
-        piece.beside = c >= own && (piece.bone <= 0 ||
-                                    bones[static_cast<usize>(piece.bone)].parent <= 0);
+        piece.beside = c >= own && AtRoot(assembly.pieces[0].model, piece.bone);
         assembly.pieces.push_back(std::move(piece));
     }
     // The menus show the usual loadout, but one of them may show another weapon
     // for its own ends: half as many as for the one shown most is enough.
-    for (usize p = 1; p < assembly.pieces.size(); ++p)
-        if (menus(assembly.pieces[p]) * 2 >= most)
-            assembly.pieces[p].shown = true;
+    for (usize p = 1; p < assembly.pieces.size(); ++p) {
+        OwPiece& piece = assembly.pieces[p];
+        if (piece.shown || menus(piece) * 2 < most)
+            continue;
+        piece.shown = true;
+        piece.beside = AtRoot(assembly.pieces[0].model, piece.bone);
+    }
 }
 
 /// The clips the body's have each child play.
@@ -235,10 +283,15 @@ void Animate(OwAssembly& assembly, OwAssetCache& cache) {
         const std::vector<ow::Guid> clips = body->ClipsFor(piece.identifier);
         if (clips.empty())
             continue;
+        std::shared_ptr<const ow::Skeleton> madeFor;
+        if (piece.clipSkeleton != 0)
+            if (auto skeleton = ow::Parser().parseSkeleton(cache.Read(piece.clipSkeleton)))
+                madeFor = std::make_shared<const ow::Skeleton>(std::move(*skeleton));
         std::vector<OwAnimation::File> files(clips.size());
         OwReadFiles(*cache.Provider(), clips, [&](usize i, std::vector<u8>&& bytes) {
             files[i].guid = clips[i];
             files[i].bytes = std::move(bytes);
+            files[i].madeFor = madeFor;
         });
         piece.animation = std::make_shared<OwAnimation>(std::move(files), piece.model.skeleton,
                                                         OwAnimation::Idle::Bind);
@@ -333,18 +386,20 @@ std::optional<OwAssembly> OwAssemble(const ContentRef& ref, std::span<const u8> 
     }
     OwPiece& body = out.pieces.emplace_back();
     body.cloth = ClothSettingsOf(*mesh, worn, cache);
+    if (entity)
+        body.ragdoll = entity->ragdoll;
     body.model = std::move(*mesh);
     PutOn(body, dress, worn, cache);
     if (catalog)
         body.animation =
             OwAnimation::Load(catalog->UsesOf(model), body.model.skeleton, cache, worn,
-                              menus.SetFor(model));
+                              menus.SetFor(model, cache));
     if (body.animation) {
         const OwAssetCache::ClipLabels labels = cache.GetClipLabels();
         body.animation->SetGroupLabels(labels.partial, labels.additive);
     }
     if (entity) {
-        Carry(out, ChildrenOf(*entity, menus), entity->children.size(), menus, worn, cache);
+        Carry(out, ChildrenOf(*entity, menus, body), entity->children.size(), menus, worn, cache);
         Animate(out, cache);
     }
     for (const OwPiece& piece : out.pieces)

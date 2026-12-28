@@ -66,6 +66,20 @@ struct CameraPresetLens {
     f32 focusScale = 0.0f;
 };
 
+/// @brief A StarCraft II camera's depth of field (`CAM_`), its distances in
+///        scene units from the eye.
+struct CameraFocus {
+    /// `CAM_`'s own numbers for the depth-of-field type.
+    enum class Kind : u8 { Usual = 0, Soft = 1, Bokeh = 2, None = 3 };
+    Kind kind = Kind::None;
+    f32 distance = 0.0f; ///< In focus; the ranges run from here.
+    f32 farStart = 0.0f; ///< Past it: where the blur sets in, and is full.
+    f32 farEnd = 0.0f;
+    f32 nearStart = 0.0f; ///< Before it; the far pair where the start is 0.
+    f32 nearEnd = 0.0f;
+    f32 amount = 0.0f; ///< How far out of focus the end of a range is.
+};
+
 /// @brief When a `CameraPreset` is sampled.
 struct CameraPresetClock {
     i32 timeMs = 0;   ///< The focus actor's animation time.

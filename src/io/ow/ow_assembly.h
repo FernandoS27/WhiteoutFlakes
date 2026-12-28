@@ -23,6 +23,7 @@
 
 #include <whiteout/models/ow/cloth.h>
 #include <whiteout/models/ow/model.h>
+#include <whiteout/models/ow/ragdoll.h>
 
 #include <memory>
 #include <optional>
@@ -68,6 +69,9 @@ struct OwPiece {
     std::optional<std::vector<u32>> shownParts;
     /// Per cloth of the model, its settings; absent, it is not simulated.
     std::vector<std::optional<models::ow::ClothSettings>> cloth;
+    /// How its entity uses the model's rig, which here swings whenever there is one.
+    models::ow::RagdollSettings ragdoll;
+    models::ow::Guid clipSkeleton = 0; ///< What the clips it has played were made for.
     std::shared_ptr<OwAnimation> animation; ///< What it plays; null for nothing.
 
     // Of a piece that is carried:
@@ -78,7 +82,7 @@ struct OwPiece {
     models::ow::BoneTransform place;
     bool shown = true;
     /// It is at the body's own place, and only a clip that has it play puts it beside
-    /// the body: D.Va's mech. Not drawn while the body plays any other.
+    /// the body: D.Va's mech, Bastion's bird. Not drawn while the body plays any other.
     bool beside = false;
 };
 

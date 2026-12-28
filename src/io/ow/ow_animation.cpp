@@ -1,10 +1,13 @@
 #include "io/ow/ow_animation.h"
 
 #include "io/ow/ow_asset_cache.h"
+#include "io/ow/ow_clip_roles.h"
 #include "io/ow/ow_files.h"
+#include "io/ow/ow_names.h"
 #include "whiteout/flakes/display.h"
 #include "whiteout/flakes/pose_request.h"
 
+#include <whiteout/models/ow/blend_tree.h>
 #include <whiteout/models/ow/entity.h>
 #include <whiteout/models/ow/parser.h>
 
@@ -12,8 +15,10 @@
 #include <chrono>
 #include <cmath>
 #include <cstdio>
+#include <functional>
 #include <tuple>
 #include <unordered_map>
+#include <utility>
 
 namespace whiteout::flakes::io {
 
@@ -22,6 +27,14 @@ namespace ow = ::whiteout::models::ow;
 namespace {
 
 constexpr usize kClipsKept = 8;
+constexpr u32 kRootBone = 1; ///< By its id, on every skeleton.
+
+/// The file's name out of a listfile's path.
+std::string NameIn(std::string_view path) {
+    const usize folder = path.rfind('\\');
+    path = path.substr(folder == std::string_view::npos ? 0 : folder + 1);
+    return std::string(path.substr(0, path.rfind('.')));
+}
 
 f32 Dot(const Quaternion& a, const Quaternion& b) {
     return a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w;
@@ -42,6 +55,29 @@ Quaternion Then(const Quaternion& first, const Quaternion& second) {
             a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z};
 }
 
+Quaternion Undone(const Quaternion& q) {
+    return {-q.x, -q.y, -q.z, q.w};
+}
+
+/// Make the keys of a bone that rests as @p from ones for a bone that rests as @p to.
+void Retarget(ow::Track& track, const ow::BoneTransform& from, const ow::BoneTransform& to,
+              bool additive) {
+    // How the bone lies at rest comes before the turn a clip gives it.
+    const Quaternion between = Normalized(Then(to.rotation, Undone(from.rotation)));
+    for (Quaternion& key : track.rotation.values)
+        key = additive ? Then(Then(between, key), Undone(between)) : Then(between, key);
+    if (additive)
+        return;
+    for (Vector3f& key : track.translation.values)
+        key = {key.x + to.translation.x - from.translation.x,
+               key.y + to.translation.y - from.translation.y,
+               key.z + to.translation.z - from.translation.z};
+    const auto ratio = [](f32 a, f32 b) { return std::fabs(b) > 1e-6f ? a / b : 1.0f; };
+    for (Vector3f& key : track.scale.values)
+        key = {key.x * ratio(to.scale.x, from.scale.x), key.y * ratio(to.scale.y, from.scale.y),
+               key.z * ratio(to.scale.z, from.scale.z)};
+}
+
 Vector3f Mix(const Vector3f& a, const Vector3f& b, f32 w) {
     return {a.x + (b.x - a.x) * w, a.y + (b.y - a.y) * w, a.z + (b.z - a.z) * w};
 }
@@ -57,7 +93,7 @@ Quaternion Mix(const Quaternion& a, const Quaternion& b, f32 w) {
 
 std::shared_ptr<OwAnimation> OwAnimation::Load(std::span<const OwCatalog::Use> uses,
                                                const ow::Skeleton& skeleton, OwAssetCache& cache,
-                                               const OwWorn& worn, Guid menuSet) {
+                                               const OwWorn& worn, MenuSet menuSet) {
     IContentProvider* provider = cache.Provider();
     if (!provider || uses.empty() || skeleton.bones.empty())
         return nullptr;
@@ -76,46 +112,122 @@ std::shared_ptr<OwAnimation> OwAnimation::Load(std::span<const OwCatalog::Use> u
     unique(clips);
     struct Named {
         u32 sets = 0; // that have it
-        bool menus = false;
+        Menus menus = Menus::No;
+        Guid source = 0; // what a skin has it stand for
+        OwClipRole role;
+        bool onceEverywhere = true;
+        bool fullBody = false;
     };
     std::unordered_map<Guid, Named> named; // by clip
     ow::Parser parser;
+    std::vector<ow::BlendTreeSet> setsRead;
+    std::vector<Guid> treeFiles;
     OwReadFiles(*provider, sets, [&](usize i, std::vector<u8>&& bytes) {
-        if (const auto set = parser.parseBlendTreeSet(bytes))
-            for (const Guid reference : set->clips) {
-                const Guid clip = worn(reference);
-                clips.push_back(clip);
-                Named& by = named[clip];
-                ++by.sets;
-                by.menus |= menuSet != 0 && sets[i] == worn(menuSet);
-            }
+        auto set = parser.parseBlendTreeSet(bytes);
+        if (!set)
+            return;
+        for (const Guid reference : set->clips) {
+            const Guid clip = worn(reference);
+            clips.push_back(clip);
+            Named& by = named[clip];
+            ++by.sets;
+            by.source = reference;
+            if (menuSet.set != 0 && sets[i] == worn(menuSet.set))
+                by.menus = menuSet.kind;
+        }
+        for (const ow::BlendTreeItem& item : set->items)
+            treeFiles.push_back(item.tree);
+        setsRead.push_back(std::move(*set));
     });
     unique(clips);
     std::vector<File> files(clips.size());
     std::vector<Guid> effects;
     std::unordered_map<Guid, std::vector<usize>> withEffect; // effect -> files
+    const std::shared_ptr<const OwNames> names = cache.Names();
     OwReadFiles(*provider, clips, [&](usize i, std::vector<u8>&& bytes) {
-        if (const auto info = parser.parseClipInfo(bytes); info && info->effect != 0) {
-            const Guid effect = worn(info->effect);
-            effects.push_back(effect);
-            withEffect[effect].push_back(i);
+        Named& by = named[clips[i]];
+        if (const auto info = parser.parseClipInfo(bytes)) {
+            by.fullBody = info->fullBody && !info->additive;
+            if (info->effect != 0) {
+                const Guid effect = worn(info->effect);
+                effects.push_back(effect);
+                withEffect[effect].push_back(i);
+            }
         }
-        const Named& by = named[clips[i]];
-        files[i] = {clips[i], std::move(bytes), std::max(1u, by.sets), by.menus, {}};
+        std::string_view path = names ? names->PathOf(clips[i]) : std::string_view();
+        if (names && path.empty())
+            path = names->PathOf(by.source);
+        files[i].guid = clips[i];
+        files[i].bytes = std::move(bytes);
+        files[i].sets = std::max(1u, by.sets);
+        files[i].menus = by.menus;
+        files[i].name = NameIn(path);
     });
     unique(effects);
     OwReadFiles(*provider, effects, [&](usize i, std::vector<u8>&& bytes) {
-        auto commands = parser.parseClipEffect(bytes);
-        if (!commands)
+        auto effect = parser.parseClipEffect(bytes);
+        if (!effect)
             return;
-        std::erase_if(*commands, [](const ow::ChildCommand& c) {
+        std::erase_if(effect->children, [](const ow::ChildCommand& c) {
             return c.action != ow::ChildCommand::kPlay || c.clip == 0 || c.child == 0;
         });
-        for (ow::ChildCommand& command : *commands)
+        for (ow::ChildCommand& command : effect->children)
             command.clip = worn(command.clip);
         for (const usize file : withEffect[effects[i]])
-            files[file].commands = *commands;
+            files[file].effect = *effect;
     });
+
+    unique(treeFiles);
+    std::unordered_map<Guid, ow::BlendTree> trees;
+    std::vector<Guid> wornTrees(treeFiles.size());
+    std::ranges::transform(treeFiles, wornTrees.begin(), worn);
+    OwReadFiles(*provider, wornTrees, [&](usize i, std::vector<u8>&& bytes) {
+        if (auto tree = parser.parseBlendTree(bytes))
+            trees[treeFiles[i]] = std::move(*tree);
+    });
+    // The set with the most clips is that of a match, and knows them best.
+    std::ranges::stable_sort(setsRead, std::greater{},
+                             [](const ow::BlendTreeSet& set) { return set.clips.size(); });
+    Guid idle = 0;
+    for (const ow::BlendTreeSet& set : setsRead) {
+        const OwClipRoles roles =
+            OwRolesIn(set, trees, [&](Guid clip) { return named[clip].fullBody; }, worn);
+        idle = idle != 0 ? idle : roles.idle;
+        for (const auto& [clip, role] : roles.clips) {
+            Named& by = named[clip];
+            by.onceEverywhere &= role.once;
+            by.role.once = by.onceEverywhere;
+            by.role.over = by.role.over != 0 ? by.role.over : role.over;
+            by.role.skeleton = by.role.skeleton != 0 ? by.role.skeleton : role.skeleton;
+        }
+    }
+    // A clip played without a tree is made for what its player says.
+    std::vector<Guid> players;
+    for (const OwCatalog::Use& use : uses)
+        if (use.animation != 0)
+            players.push_back(use.entity);
+    unique(players);
+    OwReadFiles(*provider, players, [&](usize, std::vector<u8>&& bytes) {
+        if (const auto entity = parser.parseEntity(bytes); entity && entity->animation != 0)
+            if (OwClipRole& role = named[worn(entity->animation)].role; role.skeleton == 0)
+                role.skeleton = entity->clipSkeleton;
+    });
+    std::vector<Guid> skeletonFiles;
+    for (const auto& [clip, by] : named)
+        skeletonFiles.push_back(by.role.skeleton);
+    unique(skeletonFiles);
+    std::unordered_map<Guid, std::shared_ptr<const ow::Skeleton>> skeletons;
+    OwReadFiles(*provider, skeletonFiles, [&](usize i, std::vector<u8>&& bytes) {
+        if (auto from = parser.parseSkeleton(bytes))
+            skeletons[skeletonFiles[i]] = std::make_shared<const ow::Skeleton>(std::move(*from));
+    });
+    for (File& file : files) {
+        const OwClipRole& role = named[file.guid].role;
+        file.idle = file.guid != 0 && file.guid == idle;
+        file.once = role.once;
+        file.over = role.over;
+        file.madeFor = skeletons[role.skeleton];
+    }
 
     auto animation = std::make_shared<OwAnimation>(std::move(files), skeleton);
     const auto took = std::chrono::steady_clock::now() - began;
@@ -133,27 +245,69 @@ OwAnimation::OwAnimation(std::vector<File> files, const ow::Skeleton& skeleton, 
             boneById_.try_emplace(*skeleton.bones[b].id, static_cast<i32>(b));
     }
     ow::Parser parser;
+    std::unordered_map<Guid, Guid> layered; // on what
     for (File& file : files) {
         const auto info = parser.parseClipInfo(file.bytes);
         if (!info)
             continue;
+        layered[file.guid] = file.over;
         const Group group = info->additive   ? Group::Additive
                             : info->fullBody ? Group::FullBody
                                              : Group::Partial;
-        sequences_.push_back({file.guid, group, *info, std::move(file.bytes), file.sets,
-                              file.menus, std::move(file.commands)});
+        sequences_.push_back({file.guid, std::move(file.name), group, *info,
+                              std::move(file.bytes), file.sets, file.menus, file.idle, file.once,
+                              -1, std::move(file.madeFor), std::move(file.effect)});
     }
     std::sort(sequences_.begin(), sequences_.end(), [](const Sequence& a, const Sequence& b) {
-        return a.group != b.group ? a.group < b.group : a.guid < b.guid;
+        return std::tuple(a.group, a.name.empty(), std::string_view(a.name), a.guid) <
+               std::tuple(b.group, b.name.empty(), std::string_view(b.name), b.guid);
     });
+    std::unordered_map<Guid, i32> fullBody;
+    for (usize s = 0; s < sequences_.size(); ++s)
+        if (sequences_[s].group == Group::FullBody)
+            fullBody.emplace(sequences_[s].guid, static_cast<i32>(s));
+    for (Sequence& sequence : sequences_)
+        if (const auto over = fullBody.find(layered[sequence.guid]);
+            over != fullBody.end() && sequence.group != Group::FullBody)
+            sequence.over = over->second;
     if (idle == Idle::Clip)
         rest_ = PickRest();
+}
+
+i32 OwAnimation::Under(i32 sequence) const {
+    if (sequence < 0 || static_cast<usize>(sequence) >= sequences_.size())
+        return -1;
+    const Sequence& played = sequences_[static_cast<usize>(sequence)];
+    if (played.group == Group::FullBody)
+        return -1;
+    return played.over >= 0 ? played.over : rest_;
+}
+
+std::vector<u32> OwAnimation::HeldBones(const ClipRef& play) const {
+    std::vector<u32> out;
+    if (play.sequence < 0 || static_cast<usize>(play.sequence) >= sequences_.size())
+        return out;
+    // The last to have started, until it is over; one without a length is until the clip is.
+    const f32 now = static_cast<f32>(play.timeMs) / 1000.0f;
+    const ow::RagdollCommand* latest = nullptr;
+    for (const ow::RagdollCommand& command :
+         sequences_[static_cast<usize>(play.sequence)].effect.ragdoll)
+        if (command.start <= now && (!latest || command.start >= latest->start))
+            latest = &command;
+    // Nothing here lets go of the whole body.
+    if (!latest || latest->mode == ow::RagdollMode::Whole ||
+        (latest->duration > 0.0f && now >= latest->start + latest->duration))
+        return out;
+    for (const auto& [id, bone] : boneById_)
+        if (!latest->simulates(id))
+            out.push_back(static_cast<u32>(bone));
+    return out;
 }
 
 std::vector<ow::Guid> OwAnimation::ClipsFor(Guid child) const {
     std::vector<Guid> out;
     for (const Sequence& sequence : sequences_)
-        for (const ow::ChildCommand& command : sequence.commands)
+        for (const ow::ChildCommand& command : sequence.effect.children)
             if (child != 0 && command.child == child)
                 out.push_back(command.clip);
     std::sort(out.begin(), out.end());
@@ -166,11 +320,21 @@ ClipRef OwAnimation::PlayOf(Guid child, const OwAnimation& its, const ClipRef& p
     out.sequence = kAtRest;
     if (play.sequence < 0 || static_cast<usize>(play.sequence) >= sequences_.size())
         return out;
-    // The last to have started by now.
-    const f32 now = static_cast<f32>(play.timeMs) / 1000.0f;
+    // The last to have started by now; a layer that says nothing leaves it to what it
+    // plays over.
+    f32 now = static_cast<f32>(play.timeMs) / 1000.0f;
     f32 latest = -1.0f;
+    const auto says = [&](i32 sequence) {
+        return std::ranges::any_of(sequences_[static_cast<usize>(sequence)].effect.children,
+                                   [&](const ow::ChildCommand& c) { return c.child == child; });
+    };
+    const i32 under = Under(play.sequence);
+    const i32 saying = under >= 0 && !says(play.sequence) ? under : play.sequence;
+    if (saying != play.sequence)
+        now = std::fmod(now, std::max(
+                                 sequences_[static_cast<usize>(saying)].info.duration, 0.001f));
     for (const ow::ChildCommand& command :
-         sequences_[static_cast<usize>(play.sequence)].commands) {
+         sequences_[static_cast<usize>(saying)].effect.children) {
         if (command.child != child || command.start > now || command.start < latest)
             continue;
         const auto clip = std::find_if(its.sequences_.begin(), its.sequences_.end(),
@@ -187,17 +351,23 @@ ClipRef OwAnimation::PlayOf(Guid child, const OwAnimation& its, const ClipRef& p
 std::vector<SequenceInfo> OwAnimation::SequenceTable() const {
     std::vector<SequenceInfo> out;
     out.reserve(sequences_.size());
+    std::unordered_map<std::string_view, u32> called;
+    for (const Sequence& sequence : sequences_)
+        ++called[sequence.name];
     for (const Sequence& sequence : sequences_) {
-        char name[64];
-        std::snprintf(name, sizeof(name), "%llX (%.1f s)",
-                      static_cast<unsigned long long>(ow::assetIndex(sequence.guid)),
-                      sequence.info.duration);
+        const auto id = static_cast<unsigned long long>(ow::assetIndex(sequence.guid));
+        char text[64] = "";
+        if (sequence.name.empty())
+            std::snprintf(text, sizeof(text), "%llX (%.1f s)", id, sequence.info.duration);
+        else if (called[sequence.name] > 1) // One hero's clip and another's, or a skin's own.
+            std::snprintf(text, sizeof(text), " (%llX)", id);
         SequenceInfo info;
         if (sequence.group != Group::FullBody)
             info.name = (sequence.group == Group::Partial ? partialLabel_ : additiveLabel_) + ": ";
-        info.name += name;
+        info.name += sequence.name + text;
         info.startMs = 0;
         info.endMs = std::max(1, static_cast<i32>(std::lround(sequence.info.duration * 1000.0f)));
+        info.nonLooping = sequence.once;
         out.push_back(std::move(info));
     }
     return out;
@@ -212,24 +382,38 @@ i32 OwAnimation::PickRest() const {
     constexpr f32 kShortestIdle = 0.5f;    // seconds
     constexpr f32 kLoopsWithin = 0.0003f;  // a mean of 1 - |cos| of the half angle: 3 degrees
     constexpr f32 kStillWithin = 0.00001f; // and half a degree
-    u32 mostSets = 0;
-    i32 best = -1;
+    i32 longest = -1;
+    bool gallery = false;
+    const auto inMenus = [&](const Sequence& sequence, Menus kind) {
+        return sequence.menus == kind && sequence.group == Group::FullBody && !sequence.once &&
+               sequence.info.duration >= kShortestIdle;
+    };
     for (usize s = 0; s < sequences_.size(); ++s) {
-        const Sequence& sequence = sequences_[s];
-        if (sequence.group != Group::FullBody)
-            continue;
-        mostSets = std::max(mostSets, sequence.sets);
-        if (sequence.menus && sequence.info.duration >= kShortestIdle &&
-            (best < 0 || sequence.info.duration > sequences_[static_cast<usize>(best)].info.duration))
-            best = static_cast<i32>(s);
+        gallery |= inMenus(sequences_[s], Menus::Gallery);
+        if (inMenus(sequences_[s], Menus::Usual) &&
+            (longest < 0 || sequences_[s].info.duration >
+                                sequences_[static_cast<usize>(longest)].info.duration))
+            longest = static_cast<i32>(s);
     }
-    if (best >= 0)
-        return best;
+    if (longest >= 0)
+        return longest;
+    const auto idle = std::ranges::find_if(sequences_, [](const Sequence& sequence) {
+        return sequence.idle && sequence.group == Group::FullBody;
+    });
+    if (!gallery && idle != sequences_.end())
+        return static_cast<i32>(idle - sequences_.begin());
+    u32 mostSets = 0;
+    for (const Sequence& sequence : sequences_)
+        if (sequence.group == Group::FullBody)
+            mostSets = std::max(mostSets, sequence.sets);
+    i32 best = -1;
     // An idle, then a clip that at least is not over at once; by how much it
     // moves and by how far it is from ending where it starts.
     std::tuple<bool, bool, f32> bestRank;
     for (usize s = 0; s < sequences_.size(); ++s) {
-        if (sequences_[s].group != Group::FullBody || sequences_[s].sets != mostSets)
+        const Sequence& sequence = sequences_[s];
+        if (gallery ? !inMenus(sequence, Menus::Gallery)
+                    : sequence.group != Group::FullBody || sequence.sets != mostSets)
             continue;
         const Playing clip = Read(static_cast<i32>(s));
         f32 open = 0.0f, moves = 0.0f;
@@ -248,10 +432,10 @@ i32 OwAnimation::PickRest() const {
         const f32 count = static_cast<f32>(std::max<usize>(turning, 1));
         const bool lasts = sequences_[s].info.duration >= kShortestIdle;
         const bool idles = lasts && open / count < kLoopsWithin && moves / count > kStillWithin;
-        const std::tuple rank{!idles, !lasts, idles ? moves / count : open / count};
-        if (best < 0 || rank < bestRank) {
+        const std::tuple idling{!idles, !lasts, idles ? moves / count : open / count};
+        if (best < 0 || idling < bestRank) {
             best = static_cast<i32>(s);
-            bestRank = rank;
+            bestRank = idling;
         }
     }
     return best;
@@ -261,11 +445,17 @@ OwAnimation::Playing OwAnimation::Read(i32 sequence) const {
     Playing out;
     out.sequence = sequence;
     ow::Parser parser;
-    if (auto clip = parser.parseClip(sequences_[static_cast<usize>(sequence)].bytes))
+    const Sequence& played = sequences_[static_cast<usize>(sequence)];
+    if (auto clip = parser.parseClip(played.bytes))
         out.clip = std::move(*clip);
-    for (const ow::Track& track : out.clip.tracks) {
+    for (ow::Track& track : out.clip.tracks) {
         const auto bone = boneById_.find(track.boneId);
         out.bones.push_back(bone == boneById_.end() ? -1 : bone->second);
+        if (bone == boneById_.end() || track.boneId == kRootBone || !played.madeFor)
+            continue;
+        if (const auto from = played.madeFor->find(track.boneId))
+            Retarget(track, played.madeFor->bones[*from].local,
+                     bind_[static_cast<usize>(bone->second)], played.group == Group::Additive);
     }
     return out;
 }
@@ -290,10 +480,10 @@ bool OwAnimation::SamplePlay(i32 sequence, i32 timeMs, std::vector<ow::BoneTrans
     if (sequence < 0 || static_cast<usize>(sequence) >= sequences_.size())
         return false;
     const Sequence& played = sequences_[static_cast<usize>(sequence)];
-    if (played.group != Group::FullBody && rest_ >= 0) {
+    if (const i32 under = Under(sequence); under >= 0) {
         const i32 length = std::max(
-            1, static_cast<i32>(sequences_[static_cast<usize>(rest_)].info.duration * 1000.0f));
-        SamplePlay(rest_, timeMs % length, pose);
+            1, static_cast<i32>(sequences_[static_cast<usize>(under)].info.duration * 1000.0f));
+        SamplePlay(under, timeMs % length, pose);
     }
     const Playing& playing = Clip(sequence);
     const f32 frame = std::clamp(static_cast<f32>(timeMs) / 1000.0f * played.info.framesPerSecond,

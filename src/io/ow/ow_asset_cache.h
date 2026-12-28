@@ -32,6 +32,7 @@
 namespace whiteout::flakes::io {
 
 class IContentProvider;
+class OwNames;
 
 class OwAssetCache {
 public:
@@ -78,6 +79,9 @@ public:
     ClipLabels GetClipLabels() const {
         return clipLabels_ ? clipLabels_() : ClipLabels{};
     }
+
+    /// @brief The listfile's names; null without one.
+    std::shared_ptr<const OwNames> Names() const;
 
     /// @brief A file's bytes; empty when it is not to be had.
     std::vector<u8> Read(Guid guid);

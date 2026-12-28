@@ -1294,6 +1294,9 @@ TEST_CASE("A path of Overwatch's listfile says what the file is", "[smart][overw
     CHECK(listed.id == "1525b");
 
     CHECK(of("weapon_charms/chun_li_mari.model").of == Listed::Of::Charm);
+    listed = of("heroes/npc/slicer/animations/slicer_body_02/move_dir_180.stu", 0x0A0000000000919Aull);
+    CHECK(listed.of == Listed::Of::Clip);
+    CHECK(listed.name == "move_dir_180");
     // Somebody else's scheme.
     CHECK(of("heroes/genji.model").of == Listed::Of::Nothing);
     CHECK(of("models/a/b/c/d/e/f/g.model").of == Listed::Of::Nothing);

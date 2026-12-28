@@ -97,6 +97,12 @@ Listed ListedOf(std::string_view path, ow::Guid guid) {
     const bool texture = path.ends_with(".txtr");
     if (texture && parts[folders - 1] == "textures")
         --folders;
+    if (ow::assetType(guid) == ow::AssetType::Animation &&
+        std::find(parts.begin(), parts.begin() + folders, "animations") != parts.begin() + folders) {
+        out.of = Listed::Of::Clip;
+        out.name = name;
+        return out;
+    }
     if (top == "heroes" && folders >= 2) {
         const bool npc = parts[1] == "npc";
         const usize own = npc ? 2 : 1;

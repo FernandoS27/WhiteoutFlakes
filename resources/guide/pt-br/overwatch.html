@@ -447,9 +447,9 @@
 <p>O mesmo pop-up diz qual é a aparência do modelo. <span class="ui">Aparência</span> lista os conjuntos de materiais que o jogo tem para ele, começando pelo mais usado nos mapas do jogo. <span class="ui">Visuais</span> lista os visuais que compartilham o modelo, como as equipes de uma liga. <span class="ui">Fora da imagem</span> diz quais superfícies não são desenhadas: formas de colisão e outras que ninguém vê no jogo, e as que o programa ainda não sabe desenhar.</p>
 
 <h2 id="animations">Animações</h2>
-<p>Um modelo que tem animações abre reproduzindo seu clipe de repouso. Os clipes também não têm nome: <span class="ui">Animação</span> lista cada um pelo número e pela duração.</p>
-<p>Um clipe listado como <span class="ui">Parcial</span> move só uma parte do corpo. Um clipe listado como <span class="ui">Aditiva</span> é um movimento somado a uma pose. Os dois são reproduzidos por cima do clipe de repouso.</p>
-<p>O que um herói carrega é reproduzido junto com o clipe do herói. Um objeto que só alguns clipes usam, como o acessório de um gesto, aparece só nesses clipes. Casacos, capas e outros tecidos balançam com o movimento.</p>
+<p>Um modelo que tem animações abre reproduzindo seu clipe de repouso. O jogo não tem nomes para seus clipes. <span class="ui">Animação</span> lista cada um pelo que ele faz, como <code>move_forward</code>, com o nome que o listfile lhe dá. Um clipe que falta no listfile é listado pelo número e pela duração.</p>
+<p>Um clipe listado como <span class="ui">Parcial</span> move só uma parte do corpo. Um clipe listado como <span class="ui">Aditiva</span> é um movimento somado a uma pose. Os dois são reproduzidos por cima do clipe sobre o qual o jogo os coloca: a pose de mira da corrida fica por cima da corrida. Onde o jogo não diz, é o clipe de repouso.</p>
+<p>O que um herói carrega é reproduzido junto com o clipe do herói. Um objeto que só alguns clipes usam, como o acessório de um gesto, aparece só nesses clipes. Casacos, capas e outros tecidos balançam com o movimento, assim como cabelos, correias e bolsas.</p>
 
 <h2 id="export">Exportar</h2>
 <p><span class="ui">Arquivo</span> ▸ <span class="ui">Exportar</span> grava um modelo do Overwatch como glTF, FBX, OBJ ou WEM (<code>.wem</code>), ou como um modelo do Warcraft III ou do StarCraft II: as partes mostradas, o esqueleto e todos os clipes, amostrados 30 vezes por segundo. O jogo não traz nomes de ossos, então cada osso recebe como nome o seu número, em hexadecimal.</p>

@@ -47,6 +47,11 @@ void OwAssetCache::SetContentProvider(IContentProvider* provider) {
         Clear();
 }
 
+std::shared_ptr<const OwNames> OwAssetCache::Names() const {
+    const auto* files = dynamic_cast<const FileContentProvider*>(provider_);
+    return files ? files->OverwatchNames() : nullptr;
+}
+
 void OwAssetCache::Clear() {
     catalog_.reset();
     catalogTried_ = false;

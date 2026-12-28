@@ -2108,6 +2108,7 @@ if(WDX_ENABLE_OVERWATCH)
         src/io/ow/ow_assembly.cpp
         src/io/ow/ow_asset_cache.cpp
         src/io/ow/ow_catalog.cpp
+        src/io/ow/ow_clip_roles.cpp
         src/io/ow/ow_environment.cpp
         src/io/ow/ow_files.cpp
         src/io/ow/ow_heroes.cpp
@@ -2239,7 +2240,10 @@ if(WDX_ENABLE_PHYSICS AND (WDX_ENABLE_M2 OR WDX_ENABLE_M3 OR WDX_ENABLE_D3 OR WD
         target_sources(WhiteoutFlakesLib PRIVATE src/renderer/physics/cooked_cloth.cpp)
     endif()
     if(WDX_ENABLE_OVERWATCH)
-        target_sources(WhiteoutFlakesLib PRIVATE src/renderer/profiles/overwatch/ow_cloth.cpp)
+        target_sources(WhiteoutFlakesLib PRIVATE
+            src/renderer/profiles/overwatch/ow_cloth.cpp
+            src/renderer/profiles/overwatch/ow_physics.cpp
+        )
     endif()
     target_link_libraries(WhiteoutFlakesLib PRIVATE snowball)
     target_compile_definitions(WhiteoutFlakesLib PRIVATE WDX_HAS_PHYSICS=1)

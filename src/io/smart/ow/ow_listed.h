@@ -20,6 +20,7 @@ struct Listed {
         Souvenir,
         World,   ///< `maps/<place>/<category>/` and `unplaced/<category>/`.
         Surface, ///< `surfaces/<category>/`.
+        Clip,    ///< `animations/`, in the folder of what plays it; of it no more than the name.
     };
     Of of = Of::Nothing;
     std::string_view place;    ///< `ana`, `busan`; empty for `shared` and `unplaced`.

@@ -40,11 +40,11 @@ The same popup says what the model looks like. *Look* lists the sets of material
 <a id="animations"></a>
 ## Animations
 
-A model that has animations opens playing its rest clip. The clips have no names either: *Animation* lists each one by its number and its length.
+A model that has animations opens playing its rest clip. The game has no names for its clips. *Animation* lists each one by what it is for, such as `move_forward`, as the listfile names it. A clip that the listfile lacks is listed by its number and its length.
 
-A clip listed under *Partial* moves only a part of the body. A clip listed under *Additive* is a movement added to a pose. Both play on top of the rest clip.
+A clip listed under *Partial* moves only a part of the body. A clip listed under *Additive* is a movement added to a pose. Both play on top of the clip that the game puts them on: the aiming pose for a run plays over the run. Where the game does not say, that is the rest clip.
 
-What a hero carries plays along with the hero's clip. An object that only some clips use, such as an emote's prop, shows in those clips alone. Coats, capes and other cloth swing with the movement.
+What a hero carries plays along with the hero's clip. An object that only some clips use, such as an emote's prop, shows in those clips alone. Coats, capes and other cloth swing with the movement, and so do hair, straps and pouches.
 
 <a id="export"></a>
 ## Exporting

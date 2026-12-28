@@ -10,6 +10,7 @@
 
 #if WDX_HAS_PHYSICS
 #include "renderer/profiles/overwatch/ow_cloth.h"
+#include "renderer/profiles/overwatch/ow_physics.h"
 #endif
 
 #include <algorithm>
@@ -392,6 +393,17 @@ void OwModelAdapter::SetPartShown(usize part, bool shown) {
         parts_[part].shown = shown;
 }
 
+u64 OwModelAdapter::ShownPartsOf(usize p) const {
+    const OwPiece& piece = pieces_[p];
+    u64 bits = piece.shownParts ? piece.model.partBits(*piece.shownParts) : ~u64{0};
+    for (const Part& part : parts_)
+        if (part.piece == p && part.id) {
+            const u64 bit = piece.model.partBits(std::span(&*part.id, 1));
+            bits = part.shown ? bits | bit : bits & ~bit;
+        }
+    return bits != 0 ? bits : ~u64{0};
+}
+
 std::vector<MeshData> OwModelAdapter::GetMeshes() {
     std::vector<MeshData> out;
     out.reserve(geosets_.size());
@@ -678,10 +690,11 @@ std::vector<SequenceInfo> OwModelAdapter::GetSequences() const {
 TransitionPolicy OwModelAdapter::DefaultTransition() const {
     TransitionPolicy policy;
     if (Animation()) {
-        // The game's blend trees time each switch; none is read yet.
+        // As a switch in the game's blend trees that has no time of its own: 5 frames
+        // of 30 a second.
         policy.crossFade = true;
         policy.style = TransitionStyle::TwoSlot;
-        policy.blendInMs = 200;
+        policy.blendInMs = 167;
         policy.blendOutMs = 0;
     }
     return policy;
@@ -720,6 +733,11 @@ FrameState OwModelAdapter::Evaluate(const PoseRequest& req) const {
         played = played || p == 0;
         for (usize b = 0; b < pose.size(); ++b)
             world[static_cast<usize>(nodes_[p].first) + b] = OwLocalMatrix(pose[b]);
+        if (pieces_[p].model.ragdoll.hasPartial())
+            for (const u32 bone : animation->HeldBones(plays.front())) {
+                state.heldNodes.resize(world.size(), 0);
+                state.heldNodes[static_cast<usize>(nodes_[p].first) + bone] = 1;
+            }
     }
     // Parents come first.
     for (usize n = 1; n < world.size(); ++n)
@@ -772,6 +790,25 @@ bool OwModelAdapter::HasCloth() const {
 
 void OwModelAdapter::CreatePoseStages(renderer::animation::PoseStageList& out) const {
 #if WDX_HAS_PHYSICS
+    // What an entity that leaves its rig off, or no entity, says nothing of: as most heroes.
+    constexpr f32 kInheritedMotion = 0.82f;
+    std::vector<renderer::profiles::overwatch::OwRigSource> rigs;
+    for (usize p = 0; p < pieces_.size(); ++p) {
+        const OwPiece& piece = pieces_[p];
+        const usize first = static_cast<usize>(nodes_[p].first);
+        const bool says = piece.ragdoll.mode != ow::RagdollMode::None;
+        rigs.push_back(
+            {.ragdoll = &piece.model.ragdoll,
+             .skeleton = &piece.model.skeleton,
+             .binds = std::span(worldBinds_).subspan(first, piece.model.skeleton.bones.size()),
+             .firstNode = nodes_[p].first,
+             .inheritedMotion = says ? piece.ragdoll.inheritedMotion : kInheritedMotion,
+             .settleSeconds = says ? piece.ragdoll.settleSeconds : 0.0f,
+             .shownParts = [this, p] { return ShownPartsOf(p); }});
+    }
+    // Before the cloth, some of which hangs from what swings.
+    if (auto stage = renderer::profiles::overwatch::CreateOwPhysicsStage(std::move(rigs)))
+        out.push_back(std::move(stage));
     std::vector<renderer::physics::ClothPiece> cloths;
     for (usize p = 0; p < pieces_.size(); ++p) {
         const OwPiece& piece = pieces_[p];

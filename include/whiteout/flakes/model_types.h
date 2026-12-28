@@ -1089,6 +1089,9 @@ struct FrameState {
     /// client's own `SetGeometryVisible` takes the submesh out of the draw list
     /// instead, which is what this is.
     std::vector<u8> geosetHidden;
+    /// Per node: the clip poses this one itself, and a simulation that would swing it
+    /// leaves it alone. Empty for none.
+    std::vector<u8> heldNodes;
     /// Per-geoset RGB tint (KGAC); applied multiplicatively in the PS.
     std::vector<Vector3f> geosetColors;
 
@@ -1428,11 +1431,19 @@ struct FrameState {
         /// @brief The light contributes a specular highlight at all —
         ///        m3::LightFlag::Specular.
         bool useSpecular = false;
+        /// @brief What an `.m3` light reaches (`LITE.flags` 0x8, 0x10).
+        bool lightsOpaque = true;
+        bool lightsTransparent = true;
+        /// @brief `LITE.flags` 0x20: @ref diffuse is the intensity alone, for
+        ///        the consumer to multiply by the actor's team colour.
+        bool teamColored = false;
         /// @brief KLBC ambient colour, clamped 0..1. Only reaches the shader
         ///        through the SD-on-HD compensation term; see BuildLightPalette.
         Vector3f ambientColor = {0, 0, 0};
         f32 dirIntensity = 0.0f;
         f32 ambIntensity = 0.0f;
+        /// @brief In model units, times the actor's world scale. An `.m3`
+        ///        light's are in world units, its bone's scale in them.
         f32 attenStart = 0.0f;
         f32 attenEnd = 0.0f;
         /// @brief Reforged 3.0 falloff: `exp(-damping d^2) / (1 + linear d +
@@ -1452,6 +1463,8 @@ struct FrameState {
         ///        point-shadow slot ahead of every other caster.
         bool shadowPriority = false;
         bool enabled = true;
+        /// @brief `LITE.flags` 0x4: the scene's AO darkens this light too.
+        bool takesAo = false;
         /// @brief A spot's cone, as the cosines of its half angles along
         ///        @ref worldDir: full at @ref coneCosHot, out at
         ///        @ref coneCosFall. A fall below -1 is no cone (an omni).
@@ -1459,6 +1472,22 @@ struct FrameState {
         f32 coneCosFall = -2.0f;
     };
     std::vector<LightState> lights;
+
+    /// @brief One of the source's cameras as the frame poses it, for a source
+    ///        whose cameras ride its bones: one per `GetCameraPresets` entry,
+    ///        in order. World space, lengths included.
+    struct CameraPose {
+        Vector3f eye = {0, 0, 0};
+        Vector3f forward = {0, 1, 0};
+        f32 roll = 0.0f; ///< As `CameraPreset::staticRoll`.
+        /// Radians, across the view's height or its width; 0 is unstated.
+        f32 fov = 0.0f;
+        bool fovIsVertical = false;
+        f32 zNear = 1.0f;
+        f32 zFar = 10000.0f;
+        CameraFocus focus;
+    };
+    std::vector<CameraPose> cameras;
 
     /// @brief One `.m3` projector (`PROJ`) that could draw: its box, which the
     ///        renderer lays on the ground and on the models in it as a splat in

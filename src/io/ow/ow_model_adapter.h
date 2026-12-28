@@ -33,6 +33,10 @@
 // bones its particle is skinned to (ClothHold), which is where the simulation
 // starts and all there is without one.
 //
+// Physics. Hair, straps and coat tails with a rigid body swing on what the clip does
+// (ow_physics.h), but for the bones a clip says it poses itself. The game turns this on
+// for all but a few entities, some of them by a script; here it is on for every rig.
+//
 // Skinning. A vertex has up to eight bones and the renderer takes four: the
 // heaviest, renormalised. A draw takes 256, so a submesh that uses more becomes
 // several geosets (OwSplitByBones).
@@ -157,7 +161,7 @@ public:
     renderer::model::FrameState Evaluate(const PoseRequest& req) const override;
     TransitionPolicy DefaultTransition() const override;
     i32 RestSequence() const override;
-    /// @brief The cloth of every piece; none without physics.
+    /// @brief What swings on every piece, then its cloth; none without physics.
     void CreatePoseStages(renderer::animation::PoseStageList& out) const override;
     /// @brief Whether that makes any.
     bool HasCloth() const;
@@ -281,6 +285,8 @@ private:
     /// @brief The box of geoset @p g's vertices, each carried by @p palette.
     ::whiteout::flakes::ModelBounds PosedBounds(usize g, std::span<const Matrix44f> palette) const;
     std::vector<Matrix44f> PaletteOf(i32 sequence, i32 timeMs) const;
+    /// @brief The shown parts of piece @p p, a bit for each of its model's.
+    u64 ShownPartsOf(usize p) const;
 
     Guid model_ = 0;
     Guid look_ = 0;
