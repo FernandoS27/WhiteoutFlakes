@@ -49,6 +49,7 @@ struct Vertex {
     Vector3f normal;
     Vector4f tangent; ///< `w * cross(N, T)` the bitangent, as WEM's.
     std::array<Vector2f, 3> uvs;
+    f32 occlusion = 1.0f; ///< Where Geoset::occluded.
 };
 
 /// @brief One drawn geoset, at bind in the model's space.
@@ -57,6 +58,7 @@ struct Geoset {
     std::string name;
     u32 slot = 0;
     u32 uvSets = 1;
+    bool occluded = false; ///< Its vertices have an occlusion, which goes in their colour.
     std::span<const Vertex> vertices;
     std::span<const u32> indices;
     const renderer::model::SkinWeightData* skin = nullptr; ///< Null: it follows the root.

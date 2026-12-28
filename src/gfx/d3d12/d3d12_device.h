@@ -67,6 +67,8 @@ public:
     }
     PipelineHandle CreateNativeGraphicsPipeline(const GraphicsPipelineDesc&) override;
     PipelineHandle CreateNativeComputePipeline(const ComputePipelineDesc&) override;
+    NativeLayoutHandle CreateStagedLayout(std::span<const NativeSampler> samplers) override;
+    PipelineHandle CreateStagedPipeline(const GraphicsPipelineDesc&, NativeLayoutHandle) override;
     TextureHandle CreateVolumeTexture(const VolumeTextureDesc&, const void* initial) override;
     // Made on the first native pipeline; null before.
     ID3D12RootSignature* GetNativeRS() const {
@@ -145,6 +147,11 @@ public:
     D3D12_CPU_DESCRIPTOR_HANDLE GetNullSrv() const {
         return nullSrv_;
     }
+    // An empty view of the shape a native program declares.
+    D3D12_CPU_DESCRIPTOR_HANDLE NullSrvOf(NativeShape shape);
+    // Makes TextureEntry::line of a texture of one row, empty and to be copied to;
+    // false where it has more, or a format no line can have.
+    bool MakeLine(TextureEntry& e);
     D3D12_CPU_DESCRIPTOR_HANDLE GetNullUav() const {
         return nullUav_;
     }
@@ -212,6 +219,7 @@ private:
     ID3D12RootSignature* storageRS_ = nullptr;
     ID3D12RootSignature* computeRS_ = nullptr;
     ID3D12RootSignature* nativeRS_ = nullptr;
+    std::vector<ID3D12RootSignature*> stagedRS_;
 
     CpuDescriptorPool rtvPool_;
     CpuDescriptorPool dsvPool_;
@@ -227,6 +235,7 @@ private:
     u64 ownRingBytes_ = 0;
 
     D3D12_CPU_DESCRIPTOR_HANDLE nullSrv_{0};
+    std::array<D3D12_CPU_DESCRIPTOR_HANDLE, static_cast<usize>(NativeShape::Count)> nullShapes_{};
     D3D12_CPU_DESCRIPTOR_HANDLE nullUav_{0};
     D3D12_CPU_DESCRIPTOR_HANDLE nullSampler_{0};
     std::array<D3D12_CPU_DESCRIPTOR_HANDLE, kSamplersPerStage> defaultSamplersPs_{};

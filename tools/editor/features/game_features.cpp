@@ -30,7 +30,7 @@ std::unique_ptr<D2rWardrobe> MakeD2rWardrobe(renderer::RenderService&, io::LoadT
 }
 #endif
 #if !WDX_ENABLE_OVERWATCH
-std::unique_ptr<OwParts> MakeOwParts(renderer::RenderService&, DocumentManager&) {
+std::unique_ptr<OwParts> MakeOwParts(renderer::RenderService&, DocumentManager&, DocumentLoader&) {
     return nullptr;
 }
 #endif
@@ -64,7 +64,7 @@ GameFeatures::GameFeatures(renderer::RenderService& service, io::LoadTaskRunner&
       sc2_(MakeSc2AnimationFiles(service, documents, playback)),
       d2r_(MakeD2rParts(service, documents, loader, playback)),
       d2rOutfit_(MakeD2rWardrobe(service, tasks, documents, playback, loader, d2r_.get())),
-      ow_(MakeOwParts(service, documents)),
+      ow_(MakeOwParts(service, documents, loader)),
       d4_(MakeD4Actor(service, documents, playback)),
       d4Outfit_(MakeD4Wardrobe(service, tasks, documents, playback, loader)),
       face_(MakeFacePreview(service, tasks, documents, playback, sc2_.get())) {}

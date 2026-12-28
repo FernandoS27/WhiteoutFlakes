@@ -9,7 +9,6 @@
 #include <whiteout/models/ow/parser.h>
 
 #include <algorithm>
-#include <cstring>
 #include <functional>
 #include <mutex>
 #include <span>
@@ -22,10 +21,8 @@ namespace {
 namespace casc = ::whiteout::storages::casc;
 using ow::AssetType;
 
-constexpr u16 kSkin = static_cast<u16>(AssetType::Skin), kUnlock = 0x0A5, kMapHeader = 0x09F, kMapPiece = 0x0BC;
-/// A map piece's GUID has its kind above its map's id. These two hold what stands
-/// in the map: models, and entities that draw them.
-constexpr u32 kPieceModels = 0x1, kPieceEntities = 0xB;
+constexpr u16 kSkin = static_cast<u16>(AssetType::Skin), kUnlock = 0x0A5, kMapHeader = 0x09F,
+              kMapPiece = static_cast<u16>(AssetType::MapPlacements);
 
 class Reader {
 public:
@@ -61,13 +58,13 @@ private:
             }
             const Guid guid = OwGuidOfPath(e.path);
             const u16 type = static_cast<u16>(ow::assetType(guid));
-            const u32 kind = static_cast<u32>(guid >> 32) & 0xFFu;
+            const ow::PlacementKind kind = ow::placementKind(guid);
             if (type == static_cast<u16>(AssetType::Text)) {
                 if (locale_.empty())
                     locale_ = OwLocaleOfPath(e.path);
             } else if (type == static_cast<u16>(AssetType::Entity) || type == static_cast<u16>(AssetType::Hero) ||
                        type == kSkin || type == kUnlock || type == kMapHeader ||
-                       (type == kMapPiece && (kind == kPieceModels || kind == kPieceEntities))) {
+                       (type == kMapPiece && (kind == ow::PlacementKind::ModelGroups || kind == ow::PlacementKind::Entities))) {
                 files_[type].push_back(guid);
             }
             return true;
@@ -187,7 +184,7 @@ private:
                        [&](std::span<const Guid> guids, std::vector<casc::BatchReadResult>&& read) {
                            ProgressMonitor inert;
                            ForEachFile(guids.size(), inert, [&](usize i) {
-                               const std::unordered_set<Guid> placed = PlacedBy(read[i].data);
+                               const std::unordered_set<Guid> placed = PlacedBy(guids[i], read[i].data);
                                if (placed.empty())
                                    return;
                                const auto of = names.find(static_cast<u32>(guids[i]));
@@ -201,27 +198,16 @@ private:
                        });
     }
 
-    /// The models and entities a map piece names. Its records are of many shapes,
-    /// and a GUID of a file there is is nothing else.
-    std::unordered_set<Guid> PlacedBy(std::span<const u8> bytes) const {
+    /// The models and entities a map piece names.
+    std::unordered_set<Guid> PlacedBy(Guid piece, std::span<const u8> bytes) const {
         std::unordered_set<Guid> out;
-        for (usize at = 0; at + 8 <= bytes.size(); at += 4) {
-            // The type is all in the highest two bytes.
-            u16 top = 0;
-            std::memcpy(&top, bytes.data() + at + 6, 2);
-            if (top != kModelTop && top != kHeroModelTop && top != kEntityTop)
-                continue;
-            Guid guid = 0;
-            std::memcpy(&guid, bytes.data() + at, 8);
-            if (f_.models.contains(guid) || f_.entities.contains(guid))
-                out.insert(guid);
-        }
+        ow::Parser parser; // one a thread
+        for (const ow::Placement& placed :
+             parser.parsePlacements(bytes, ow::placementKind(piece)).value_or(std::vector<ow::Placement>{}))
+            if (f_.models.contains(placed.object) || f_.entities.contains(placed.object))
+                out.insert(placed.object);
         return out;
     }
-    static constexpr u16 kModelTop = 0x0D00, kHeroModelTop = 0x0E88, kEntityTop = 0x0400;
-    static_assert(ow::assetType(static_cast<Guid>(kModelTop) << 48) == AssetType::Model &&
-                  ow::assetType(static_cast<Guid>(kHeroModelTop) << 48) == AssetType::HeroModel &&
-                  ow::assetType(static_cast<Guid>(kEntityTop) << 48) == AssetType::Entity);
 
     /// The texts asked for so far, in the language the install has.
     bool ReadTexts() {

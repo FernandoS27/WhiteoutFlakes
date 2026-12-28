@@ -603,6 +603,10 @@ bool DecodeTexture(std::span<const u8> bytes, const std::string& ext,
                                 : gfx::Format::R8G8B8A8_UNORM;
     }
     outFormat = srgbPolicy(fmt);
+#if WDX_ENABLE_OVERWATCH
+    if (io::OwIsNumbersBundle(bytes))
+        outFormat = gfx::Format::R8G8B8A8_UINT;
+#endif
 
     if (wantCube) {
         using TT = whiteout::textures::TextureType;
@@ -658,20 +662,29 @@ bool DecodeTexture(std::span<const u8> bytes, const std::string& ext,
     outH = static_cast<i32>(result->height());
     outMipLevels = static_cast<i32>(result->mipCount());
     if (outMipLevels < 1) outMipLevels = 1;
+    // Only a stack is asked for as an array; of any other the first layer is drawn.
+    u32 layers = 1;
+#if WDX_ENABLE_OVERWATCH
+    if (io::OwIsStackBundle(bytes))
+        layers = result->layerCount();
+#endif
+    outArraySize = static_cast<i32>(layers);
 
     // Concatenate every mip into a single buffer so the upload path
     // sees the chain inline. The gfx backend walks the levels based
     // on TextureDesc.mipLevels + format-derived per-level sizes.
     std::size_t total = 0;
-    for (u32 m = 0; m < result->mipCount(); ++m)
-        total += result->mipData(m).size();
+    for (u32 l = 0; l < layers; ++l)
+        for (u32 m = 0; m < result->mipCount(); ++m)
+            total += result->mipData(m, l).size();
     outBytes.resize(total);
     u8* cursor = outBytes.data();
-    for (u32 m = 0; m < result->mipCount(); ++m) {
-        auto src = result->mipData(m);
-        std::memcpy(cursor, src.data(), src.size());
-        cursor += src.size();
-    }
+    for (u32 l = 0; l < layers; ++l)
+        for (u32 m = 0; m < result->mipCount(); ++m) {
+            auto src = result->mipData(m, l);
+            std::memcpy(cursor, src.data(), src.size());
+            cursor += src.size();
+        }
     return outW > 0 && outH > 0 && !outBytes.empty();
 }
 } // namespace

@@ -105,6 +105,8 @@ struct AnimScenario {
     std::string d2rWeaponClass;
     /// An Overwatch model's parts to hide or show, by their place in its list.
     std::vector<std::pair<u32, bool>> owParts;
+    /// The look it wears, by its GUID; 0 for its own.
+    u64 owLook = 0;
     /// A Diablo IV actor's dye, by the install's Dye name (`Purple`).
     std::string d4Dye;
     /// A Diablo or World of Warcraft player's outfit, or a Diablo IV mount's
@@ -404,6 +406,8 @@ struct CliOptions {
     bool showCollisions = false;
     /// `--d4-route a|b`: Diablo IV's shading for this run, over the setting's.
     std::optional<bool> d4RouteB;
+    /// `--ow-route a|b`: Overwatch's, the same.
+    std::optional<bool> owRouteB;
     /// `--d4-module on|off`: RenderSettings::D4Module for this run.
     std::optional<bool> d4Module;
 

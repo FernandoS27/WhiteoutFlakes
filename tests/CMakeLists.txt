@@ -1565,6 +1565,11 @@ if(WDX_ENABLE_OVERWATCH)
     target_include_directories(ow_wem_export_test PRIVATE
         "${WhiteoutFlakes_SOURCE_DIR}/tools/editor"
         "${WhiteoutFlakes_SOURCE_DIR}/tools/common")
+    if(WIN32)
+        # Every program of the installed game, through the viewer's own drawing
+        # of them (OVERWATCH_MATERIAL_PLAN.md M6).
+        wdx_add_test(ow_game_program_test ow_game_program_test.cpp)
+    endif()
 endif()
 if(WDX_ENABLE_D4)
     # A monster, a weapon and a prop through the adapter, on the installed
@@ -1945,6 +1950,11 @@ if(Python3_Interpreter_FOUND)
     # since `scripts/guide.py build`, fails here. Reads sources only.
     add_test(NAME guide_check
              COMMAND "${Python3_EXECUTABLE}" "${WhiteoutFlakes_SOURCE_DIR}/scripts/guide.py" check
+             WORKING_DIRECTORY "${WhiteoutFlakes_SOURCE_DIR}")
+    # The prebuilt shaders of Overwatch's graphs are of the sources there are
+    # (scripts/build-ow-graphs.py). Compiles nothing.
+    add_test(NAME ow_graphs_check
+             COMMAND "${Python3_EXECUTABLE}" "${WhiteoutFlakes_SOURCE_DIR}/scripts/build-ow-graphs.py" --check
              WORKING_DIRECTORY "${WhiteoutFlakes_SOURCE_DIR}")
     # The viewer's shot table (harness/shots/shot_table.h): a name it does not
     # list is no shot, so every panel the guide's pictures name must be listed,

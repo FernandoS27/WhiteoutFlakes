@@ -436,6 +436,7 @@ i32 RunDrawTrace(const GateContext& ctx, const cli::DrawTraceOptions& o,
     scene.SetPE1BasePath(ctx.contentRoot.empty() ? ctx.model.parent_path()
                                                  : io::FsPathFromUtf8(ctx.contentRoot));
     draw_trace::DressD2rUnit(renderer, anim, ctx.model);
+    draw_trace::SetOwLook(renderer, anim);
     const auto d4Outfit = draw_trace::D4OutfitFor(renderer, anim, ctx.model);
     const std::vector<model::Actor*> spawned =
         SpawnInstances(renderer, scene, ctx.model, o.instances, o.perturbSeed, wemProfile, d4Outfit.get());

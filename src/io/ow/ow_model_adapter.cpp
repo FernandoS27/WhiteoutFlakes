@@ -1,8 +1,11 @@
 #include "io/ow/ow_model_adapter.h"
 
 #include "io/ow/ow_animation.h"
+#include "io/ow/ow_game_program.h"
+#include "io/ow/ow_material.h"
 #include "io/ow/ow_paths.h"
 #include "io/ow/ow_space.h"
+#include "io/ow/ow_texture.h"
 #include "whiteout/flakes/pose_stage.h"
 
 #if WDX_HAS_PHYSICS
@@ -11,6 +14,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <map>
 #include <set>
 
@@ -33,8 +37,9 @@ struct OwVertex {
     Vector2f uv;
     Vector4f tangent;    // .w the bitangent sign
     Vector2f moreUvs[2]; // The second and third sets; the first where the mesh has none.
+    std::array<u8, 4> color; // All zeros, as the game's shaders read a mesh that has none.
 };
-static_assert(sizeof(OwVertex) == 64, "DescribeOwVertex offsets assume a 64-byte record");
+static_assert(sizeof(OwVertex) == 68, "DescribeOwVertex offsets assume a 68-byte record");
 static_assert(ow::kMaxUvSets == 3);
 
 void Grow(::whiteout::flakes::ModelBounds& b, const Vector3f& p) {
@@ -77,6 +82,7 @@ std::vector<VertexAttribute> DescribeOwVertex() {
         {VertexSemantic::TexCoord, 0, gfx::Format::R32G32_FLOAT, 24},
         {VertexSemantic::Tangent, 0, gfx::Format::R32G32B32A32_FLOAT, 32},
         {VertexSemantic::TexCoord, 1, gfx::Format::R32G32B32A32_FLOAT, 48},
+        {VertexSemantic::Color, 0, gfx::Format::R8G8B8A8_UNORM, 64},
     };
 }
 
@@ -133,13 +139,27 @@ std::shared_ptr<OwModelAdapter> OwModelAdapter::Load(const ContentRef& ref,
                                                      std::span<const u8> bytes,
                                                      OwAssetCache& cache) {
     std::optional<OwAssembly> assembly = OwAssemble(ref, bytes, cache);
-    return assembly ? std::make_shared<OwModelAdapter>(std::move(*assembly)) : nullptr;
+    if (!assembly)
+        return nullptr;
+    auto out = std::make_shared<OwModelAdapter>(std::move(*assembly));
+    bool any = false, unseen = false;
+    for (usize g = 0; g < out->geosets_.size(); ++g) {
+        any = any || out->Shown(g);
+        unseen = unseen || out->SurfaceOf(g).left == OwSurface::Left::Unseen;
+    }
+    if (!any)
+        std::fprintf(stderr, "[ow] '%s' shows nothing: %s\n", ref.Describe().c_str(),
+                     unseen ? "the game only bumps into it" : "Flakes has no shader for it yet");
+    return out;
 }
 
 OwModelAdapter::OwModelAdapter(ow::Model model, std::vector<Surface> surfaces)
     : OwModelAdapter(Alone(std::move(model), std::move(surfaces))) {}
 
-OwModelAdapter::OwModelAdapter(OwAssembly assembly) : pieces_(std::move(assembly.pieces)) {
+OwModelAdapter::OwModelAdapter(OwAssembly assembly)
+    : model_(assembly.model), look_(assembly.look), opened_(assembly.opened), skin_(assembly.skin),
+      skinModel_(assembly.skinModel), locale_(std::move(assembly.locale)),
+      pieces_(std::move(assembly.pieces)) {
     for (OwPiece& piece : pieces_)
         piece.surfaces.resize(std::max<usize>(piece.model.materialKeys.size(), 1));
     BuildNodes();
@@ -210,14 +230,46 @@ std::vector<OwInfluence> OwModelAdapter::InfluencesOf(usize piece,
     return out;
 }
 
-i32 OwModelAdapter::TextureFor(Guid guid, bool linear) {
+i32 OwModelAdapter::TextureFor(Guid guid, bool linear, Texture::Form form) {
     if (guid == 0)
         return -1;
     for (usize i = 0; i < textures_.size(); ++i)
-        if (textures_[i].guid == guid && textures_[i].linear == linear)
+        if (textures_[i].guid == guid && textures_[i].linear == linear && textures_[i].form == form)
             return static_cast<i32>(i);
-    textures_.push_back({guid, linear});
+    textures_.push_back({guid, linear, {}, form});
     return static_cast<i32>(textures_.size() - 1);
+}
+
+i32 OwModelAdapter::StackFor(const std::vector<Guid>& layers) {
+    if (layers.empty())
+        return -1;
+    const auto at = std::ranges::find(textures_, layers, &Texture::stack);
+    if (at != textures_.end())
+        return static_cast<i32>(at - textures_.begin());
+    textures_.push_back({0, true, layers});
+    return static_cast<i32>(textures_.size() - 1);
+}
+
+std::vector<OwModelAdapter::GameMap> OwModelAdapter::GameMapsFor(const OwGameMaterial& game) {
+    std::vector<GameMap> out;
+    for (const OwGameCode* code : {&game.program->pixel, &game.program->vertex, &game.program->skinned})
+        for (const ow::ShaderReflection::Texture& read : code->reads.textures) {
+            if (read.reg && read.slot == ow::slots::kDetailArray) {
+                out.push_back({*read.reg, StackFor(OwPatternStackOf(game.material->data, &code->reads).pictures)});
+                continue;
+            }
+            const Guid guid = game.material->data.texture(read.slot);
+            if (!read.reg || guid == 0 || std::ranges::find(out, *read.reg, &GameMap::reg) != out.end())
+                continue;
+            const bool numbers = read.slot == ow::slots::kPaletteIndex || read.slot == ow::slots::kTeamDyeIndex;
+            // As the file says, sRGB or not: the game knows no slot either.
+            out.push_back({*read.reg, read.shape == ow::ShaderReflection::Shape::Planes ? StackFor({guid})
+                                      : read.shape == ow::ShaderReflection::Shape::Cube
+                                          ? TextureFor(guid, false, Texture::Form::Cube)
+                                      : numbers ? TextureFor(guid, true, Texture::Form::Numbers)
+                                                : TextureFor(guid, false)});
+        }
+    return out;
 }
 
 void OwModelAdapter::BuildGeosets() {
@@ -229,36 +281,70 @@ void OwModelAdapter::BuildGeosets() {
         const auto surfaceOf = [&](const ow::Submesh& submesh) {
             return std::min<u32>(submesh.material, static_cast<u32>(piece.surfaces.size() - 1));
         };
+        using Left = OwSurface::Left;
+        const auto leftOf = [&](const ow::Submesh& submesh) {
+            return piece.surfaces[surfaceOf(submesh)].left;
+        };
         // A model of nothing but parts its look leaves out is still a model to see.
-        const bool any =
-            std::any_of(submeshes.begin(), submeshes.end(),
-                        [&](const ow::Submesh& s) { return piece.surfaces[surfaceOf(s)].drawn; });
+        const bool any = std::ranges::any_of(
+            submeshes, [&](const ow::Submesh& s) { return leftOf(s) != Left::ByLook; });
+        const auto kept = [&](const ow::Submesh& submesh) {
+            return !submesh.indices.empty() && (!any || leftOf(submesh) != Left::ByLook);
+        };
+        const auto needs = [&](const ow::Submesh& submesh) {
+            std::vector<u32> ids;
+            for (usize i = 0; i < piece.model.partIds.size() && i < 64; ++i)
+                if (submesh.parts != ow::Submesh::kNoPart && (submesh.neededParts >> i & 1) != 0)
+                    ids.push_back(piece.model.partIds[i]);
+            return ids;
+        };
         nodes.influences.resize(submeshes.size());
         nodes.maps.resize(piece.surfaces.size());
+        nodes.gameMaps.resize(piece.surfaces.size());
+        nodes.graphMaps.resize(piece.surfaces.size());
+        nodes.cubes.assign(piece.surfaces.size(), -1);
         std::vector<u8> mapped(piece.surfaces.size(), 0);
         const u32 whole = static_cast<u32>(parts_.size());
         parts_.push_back({static_cast<u32>(p), std::nullopt, piece.shown});
+        // With none of its parts shown a look says nothing of them.
+        const u64 bits = piece.shownParts ? piece.model.partBits(*piece.shownParts) : ~u64{0};
+        const bool asLook = std::ranges::any_of(submeshes, [&](const ow::Submesh& s) {
+            return kept(s) && leftOf(s) != Left::Unseen && s.drawnWith(bits);
+        });
         // In the model's order, so that a list of them does not depend on its mesh.
         std::map<u32, u32> partOf;
         std::set<u32> used;
         for (const ow::Submesh& submesh : submeshes)
-            if (!submesh.indices.empty() && (!any || piece.surfaces[surfaceOf(submesh)].drawn))
-                for (const u32 id : piece.model.partsOf(submesh))
-                    used.insert(id);
+            if (kept(submesh))
+                for (const auto& ids : {piece.model.partsOf(submesh), needs(submesh)})
+                    used.insert(ids.begin(), ids.end());
         for (const u32 id : piece.model.partIds)
             if (used.contains(id) &&
                 partOf.try_emplace(id, static_cast<u32>(parts_.size())).second)
                 parts_.push_back({static_cast<u32>(p), id,
-                                  !piece.shownParts || std::ranges::find(*piece.shownParts, id) !=
-                                                           piece.shownParts->end()});
+                                  !piece.shownParts || !asLook ||
+                                      std::ranges::find(*piece.shownParts, id) !=
+                                          piece.shownParts->end()});
+        std::map<Left, u32> partOfLeft;
+        for (const Left left : {Left::Unseen, Left::NoShader})
+            if (std::ranges::any_of(submeshes, [&](const ow::Submesh& s) {
+                    return kept(s) && leftOf(s) == left;
+                })) {
+                partOfLeft.emplace(left, static_cast<u32>(parts_.size()));
+                parts_.push_back({static_cast<u32>(p), std::nullopt, false, left});
+            }
         for (usize s = 0; s < submeshes.size(); ++s) {
             const ow::Submesh& submesh = submeshes[s];
             const u32 surface = surfaceOf(submesh);
-            if (submesh.indices.empty() || (any && !piece.surfaces[surface].drawn))
+            if (!kept(submesh))
                 continue;
-            std::vector<u32> parts{whole};
+            std::vector<u32> needed{whole}, anyOf;
             for (const u32 id : piece.model.partsOf(submesh))
-                parts.push_back(partOf.at(id));
+                anyOf.push_back(partOf.at(id));
+            for (const u32 id : needs(submesh))
+                needed.push_back(partOf.at(id));
+            if (const auto left = partOfLeft.find(leftOf(submesh)); left != partOfLeft.end())
+                needed.push_back(left->second);
             nodes.influences[s] = InfluencesOf(p, submesh);
             for (const std::vector<u32>& split :
                  OwSplitByBones(submesh.indices, nodes.influences[s])) {
@@ -266,7 +352,8 @@ void OwModelAdapter::BuildGeosets() {
                 geoset.piece = static_cast<u32>(p);
                 geoset.submesh = static_cast<u32>(s);
                 geoset.surface = surface;
-                geoset.parts = parts;
+                geoset.needed = needed;
+                geoset.anyOf = anyOf;
                 ::whiteout::flakes::ModelBounds bounds;
                 std::vector<i32> remap(submesh.positions.size(), -1);
                 for (const u32 v : split) {
@@ -283,15 +370,18 @@ void OwModelAdapter::BuildGeosets() {
             if (!mapped[surface]) {
                 mapped[surface] = 1;
                 const OwSurfaceDesc& desc = piece.surfaces[surface].desc;
-                nodes.maps[surface] = {TextureFor(desc.baseColor, false),
-                                       TextureFor(desc.normal, true),
-                                       TextureFor(desc.packed, true),
-                                       TextureFor(desc.occlusion, true),
-                                       TextureFor(desc.emission, desc.emissionIsMask),
-                                       TextureFor(desc.opacity, true),
-                                       {TextureFor(desc.extra[0], false),
-                                        TextureFor(desc.extra[1], false),
-                                        TextureFor(desc.extra[2], false)}};
+                for (usize m = 0; m < desc.maps.size(); ++m)
+                    nodes.maps[surface][m] =
+                        m == OwSurfaceDesc::kDetail ? StackFor(desc.detailStack)
+                        : m == OwSurfaceDesc::kTeamShares && desc.team.on
+                            ? TextureFor(desc.maps[m].texture, true, Texture::Form::Pile)
+                            : TextureFor(desc.maps[m].texture, !desc.maps[m].color);
+                nodes.cubes[surface] = TextureFor(desc.ownLight.cube, false, Texture::Form::Cube);
+                // As its file says, sRGB or not: a graph asks no slot what is in it.
+                std::ranges::transform(desc.graph.maps, nodes.graphMaps[surface].begin(),
+                                       [&](Guid map) { return TextureFor(map, false); });
+                if (const auto& game = piece.surfaces[surface].game)
+                    nodes.gameMaps[surface] = GameMapsFor(*game);
             }
         }
     }
@@ -310,6 +400,7 @@ std::vector<MeshData> OwModelAdapter::GetMeshes() {
         const Geoset& geoset = geosets_[g];
         const ow::Submesh& submesh = SubmeshOf(geoset);
         const Matrix44f& place = worldBinds_[static_cast<usize>(nodes_[geoset.piece].root)];
+        const u8 placeUvSet = SurfaceOf(g).desc.placeUvSet;
         MeshData mesh;
         mesh.geosetId = static_cast<i32>(g);
         mesh.materialId = static_cast<i32>(g);
@@ -329,6 +420,15 @@ std::vector<MeshData> OwModelAdapter::GetMeshes() {
             to.uv = v < submesh.uvs[0].size() ? submesh.uvs[0][v] : Vector2f{0, 0};
             for (usize set = 1; set < ow::kMaxUvSets; ++set)
                 to.moreUvs[set - 1] = v < submesh.uvs[set].size() ? submesh.uvs[set][v] : to.uv;
+            if (placeUvSet != 0) {
+                const Vector3f at = OwFromRenderer(to.position);
+                (placeUvSet == 1 ? to.uv : to.moreUvs[placeUvSet - 2]) = {at.x, at.z};
+            }
+            to.color = {};
+            if (v < submesh.colors.size())
+                for (usize c = 0; c < 4; ++c)
+                    to.color[c] = static_cast<u8>(
+                        std::lround(std::clamp(submesh.colors[v].data[c], 0.0f, 1.0f) * 255.0f));
             to.tangent = {1, 0, 0, 1};
             if (v < submesh.tangents.size()) {
                 const Vector4f& t = submesh.tangents[v];
@@ -352,7 +452,15 @@ std::vector<TextureData> OwModelAdapter::GetTextures() {
         texture.width = 0;
         texture.height = 0;
         texture.linearData = textures_[i].linear;
-        texture.sharedKey = OwAssetPath(textures_[i].guid);
+        const Guid guid = textures_[i].guid;
+        const Texture::Form form = textures_[i].form;
+        texture.cubeMap = form == Texture::Form::Cube;
+        texture.sharedKey = !textures_[i].stack.empty()      ? OwStackPath(textures_[i].stack)
+                            : form == Texture::Form::Pile    ? OwPilePath(guid)
+                            : form == Texture::Form::Numbers ? OwNumbersPath(guid)
+                            : models::ow::assetType(guid) == models::ow::AssetType::LocalizedTexture
+                                ? OwTextPath(guid, locale_)
+                                : OwAssetPath(guid);
         out.push_back(std::move(texture));
     }
     return out;
@@ -389,11 +497,25 @@ std::vector<SkinWeightData> OwModelAdapter::GetSkinWeights() {
     return out;
 }
 
+i32 OwModelAdapter::OnlyNodeOf(usize g) const {
+    const Geoset& geoset = geosets_[g];
+    const std::vector<OwInfluence>& influences = nodes_[geoset.piece].influences[geoset.submesh];
+    const auto follows = [&](u32 v) { return influences[v].weights[1] == 0.0f ? influences[v].nodes[0] : -1; };
+    if (geoset.vertices.empty())
+        return -1;
+    const i32 node = follows(geoset.vertices[0]);
+    return std::ranges::all_of(geoset.vertices, [&](u32 v) { return follows(v) == node; }) ? node : -1;
+}
+
 ::whiteout::flakes::ModelBounds OwModelAdapter::GetBounds() {
     ::whiteout::flakes::ModelBounds bounds;
     for (usize g = 0; g < geosets_.size(); ++g)
         if (Shown(g))
             Grow(bounds, geosetBounds_[g]);
+    // With nothing to see, where it would be.
+    if (!bounds.valid)
+        for (const ::whiteout::flakes::ModelBounds& geoset : geosetBounds_)
+            Grow(bounds, geoset);
     return bounds;
 }
 

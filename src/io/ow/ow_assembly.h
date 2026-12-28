@@ -37,11 +37,25 @@ namespace whiteout::flakes::io {
 
 class OwAnimation;
 class OwAssetCache;
+struct OwGameMaterial;
 
 /// @brief How a look has one of its model's material keys drawn.
 struct OwSurface {
-    bool drawn = true;
+    /// Why it is not drawn, if it is not.
+    enum class Left : u8 {
+        No,
+        ByLook,   ///< The look has no material for it, so it is no part of the model.
+        Unseen,   ///< Drawn into shadows alone: collision, volumes.
+        NoShader, ///< By a shader of its own that we have no counterpart of.
+    };
+    Left left = Left::No;
     OwSurfaceDesc desc;
+    /// What the game draws it with; null unless that was asked for.
+    std::shared_ptr<const OwGameMaterial> game;
+
+    bool drawn() const {
+        return left == Left::No;
+    }
 };
 
 /// @brief A model and where it hangs.
@@ -70,6 +84,16 @@ struct OwPiece {
 
 struct OwAssembly {
     std::vector<OwPiece> pieces; ///< The first is the body, and the only one always there.
+    /// The body's model as the catalog knows it (in a skin, the one it stands for),
+    /// and the look it wears.
+    OwPiece::Guid model = 0;
+    OwPiece::Guid look = 0;
+    /// What was opened, by which a skin is chosen for it (OwAssetCache::ChooseSkin); the skin
+    /// that is worn; and the model that skin puts in @ref model's place. 0 without a skin.
+    OwPiece::Guid opened = 0;
+    OwPiece::Guid skin = 0;
+    OwPiece::Guid skinModel = 0;
+    std::string locale; ///< Of the textures with words in them, where there are any.
 };
 
 /// @brief Read @p ref, whose bytes the caller has: a hero, a skin, an entity or a model.

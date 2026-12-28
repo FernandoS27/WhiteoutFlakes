@@ -131,6 +131,11 @@ inline constexpr BoolSetting kSc2Bloom = {"Sc2Bloom", "settings.general.sc2_bloo
 inline constexpr BoolSetting kD4RouteB = {"D4RouteB", "settings.general.d4_shading", "settings.general.d4_shading.tip",
                                           &RenderSettings::D4RouteB, &RenderSettings::SetD4RouteB};
 
+// ---- Overwatch page ----
+/// As Diablo IV's.
+inline constexpr BoolSetting kOwRouteB = {"OwRouteB", "settings.general.ow_shading", "settings.general.ow_shading.tip",
+                                          &RenderSettings::OwRouteB, &RenderSettings::SetOwRouteB};
+
 // ---- Ambient occlusion ----
 inline constexpr BoolSetting kAoEnabled = {"AoEnabled", "settings.general.ao", nullptr, &RenderSettings::AoEnabled,
                                            &RenderSettings::SetAoEnabled};

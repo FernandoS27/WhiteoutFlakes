@@ -43,7 +43,8 @@ std::string OwAssetPath(ow::Guid guid);
 /// @brief The extension OwAssetPath gives @p guid's kind of file, with its dot.
 const char* OwExtensionOf(ow::Guid guid);
 
-/// @brief The storage path of text @p guid in @p locale (`enus`).
+/// @brief The storage path of text @p guid, or of a texture with words in it, in
+///        @p locale (`enus`).
 std::string OwTextPath(ow::Guid guid, std::string_view locale);
 
 /// @brief The locale of a localized text's path, empty for any other path.

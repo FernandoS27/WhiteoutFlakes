@@ -42,8 +42,12 @@ public:
     static std::unique_ptr<OwSkins> Read(IContentProvider& provider);
 
     const Skin* Find(Guid skin) const; ///< Null for one there is not.
-    /// @brief The place @p file has in the first skin that brings it, by GUID.
-    std::optional<Place> PlaceOf(Guid file) const;
+    /// @brief The place @p file has in @p skin, or without one that brings it in the first
+    ///        that does, by GUID.
+    std::optional<Place> PlaceOf(Guid file, Guid skin = 0) const;
+    /// @brief Every skin that brings @p file, by GUID. The teams of a league share their
+    ///        models, and so do the colours of many a skin.
+    std::vector<Guid> Bringing(Guid file) const;
 
     usize Count() const {
         return skins_.size();
@@ -63,6 +67,9 @@ public:
     explicit OwWorn(const OwSkins::Skin* skin);
 
     Guid operator()(Guid reference) const;
+    Guid Skin() const {
+        return skin_ ? skin_->guid : 0;
+    }
     /// @brief The skin when it changes what a material is read from, else 0: what
     ///        materials read with it are told apart by.
     Guid Materials() const {

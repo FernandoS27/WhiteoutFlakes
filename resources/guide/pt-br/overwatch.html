@@ -444,6 +444,7 @@
 
 <h2 id="parts">Partes</h2>
 <p><span class="ui">Partes</span>, no grupo <span class="ui">Aparência</span> da faixa de opções, abre um pop-up que mostra e oculta partes do modelo. <span class="ui">Carregados</span> lista o que ele carrega. <span class="ui">Partes do modelo</span> lista as partes da própria malha dele, quando há mais de uma. Elas não têm nome, então são numeradas. Algumas substituem umas às outras, como o cabelo sob um chapéu e o cabelo sem ele, e as que o modelo não usa no início ficam ocultas. O botão só aparece para um modelo que tem algo a listar.</p>
+<p>O mesmo pop-up diz qual é a aparência do modelo. <span class="ui">Aparência</span> lista os conjuntos de materiais que o jogo tem para ele, começando pelo mais usado nos mapas do jogo. <span class="ui">Visuais</span> lista os visuais que compartilham o modelo, como as equipes de uma liga. <span class="ui">Fora da imagem</span> diz quais superfícies não são desenhadas: formas de colisão e outras que ninguém vê no jogo, e as que o programa ainda não sabe desenhar.</p>
 
 <h2 id="animations">Animações</h2>
 <p>Um modelo que tem animações abre reproduzindo seu clipe de repouso. Os clipes também não têm nome: <span class="ui">Animação</span> lista cada um pelo número e pela duração.</p>
@@ -454,7 +455,7 @@
 <p><span class="ui">Arquivo</span> ▸ <span class="ui">Exportar</span> grava um modelo do Overwatch como glTF, FBX, OBJ ou WEM (<code>.wem</code>), ou como um modelo do Warcraft III ou do StarCraft II: as partes mostradas, o esqueleto e todos os clipes, amostrados 30 vezes por segundo. O jogo não traz nomes de ossos, então cada osso recebe como nome o seu número, em hexadecimal.</p>
 <ul>
   <li>Nos clipes exportados, o tecido segue o corpo. Para que ele balance ali também, ative a opção que assa a física nos clipes. Um <code>.wem</code> sempre a tem.</li>
-  <li>Os materiais são gravados como PBR: o mapa de cor, o mapa de normais e um mapa que junta oclusão, rugosidade e metalicidade. Um <code>.wem</code>, em vez disso, nomeia os mapas do próprio jogo. O vidro vira uma tonalidade simples, e a camada úmida sobre os olhos fica de fora.</li>
+  <li>Os materiais são gravados como PBR: o mapa de cor, o mapa de normais e um mapa que junta oclusão, rugosidade e metalicidade. Os tingimentos, as cores de uma equipe, a estampa sobre uma parede e o cômodo atrás de uma janela são incorporados ao mapa de cor. Uma superfície pintada com dois materiais vira duas malhas, e a borda entre elas segue os triângulos. O vidro vira uma tonalidade, e a camada úmida sobre os olhos fica de fora. Um <code>.wem</code> nomeia os mapas do próprio jogo onde eles são usados sem mudanças.</li>
   <li>Um modelo é gravado no tamanho em que o programa o desenha, em que 60 centímetros valem um metro do jogo. Escale-o por 1,667 para obter o tamanho real.</li>
 </ul>
 <p>Um modelo do Warcraft III ou do StarCraft II é gravado de outra forma:</p>
@@ -466,7 +467,7 @@
 </ul>
 
 <h2 id="limits">O que ainda não faz</h2>
-<p>Os modelos são desenhados com um modelo de iluminação próprio do programa, que lê as texturas do jogo: cor, normais, rugosidade, metalicidade, oclusão e brilho. A luz é a de um dos mapas do jogo durante o dia, lida da sua instalação: o sol dele, que fica ao lado da câmera, e o que há em volta. Os shaders próprios do jogo e os efeitos dele não são desenhados.</p>
+<p>O programa desenha os materiais com shaders próprios, escritos a partir dos do jogo. Alguns materiais ainda parecem mais simples do que no jogo, e o que muda durante uma partida, como uma carga que se acumula, fica em repouso. A luz é a de um dos mapas do jogo durante o dia, lida da sua instalação: o sol dele, que fica ao lado da câmera, e o que há em volta. Os efeitos do jogo não são desenhados. Para comparar, <span class="ui">Sombreamento (Overwatch)</span>, na aba <span class="ui">Geral</span> das configurações, pode desenhar os materiais com os shaders do próprio jogo. Isso exige o backend D3D12.</p>
 <p><span class="ui">Editar modelo</span> fica em cinza para os modelos deste jogo, e a dica dele diz por quê.</p>
 
 <p class="next"><a href="games.html">Jogos compatíveis: todos os jogos de relance</a></p>

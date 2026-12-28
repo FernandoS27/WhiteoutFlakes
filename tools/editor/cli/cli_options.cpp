@@ -168,6 +168,14 @@ constexpr std::array kOptions = {
             o.d4RouteB = v[0] == "b";
             return Status{};
         }},
+    Option{"--ow-route", "", "s", Group::Viewer, "a|b",
+        "Overwatch shading: Flakes' shaders (a) or the game's programs on D3D12 (b)",
+        [](CliOptions& o, Values v, std::vector<std::string>&) {
+            if (v[0] != "a" && v[0] != "b")
+                return Usage("--ow-route", "expected a or b, got '" + v[0] + "'");
+            o.owRouteB = v[0] == "b";
+            return Status{};
+        }},
     Option{"--d4-module", "", "s", Group::Viewer, "on|off",
         "Diablo IV's exact shaders under Flakes shading; off draws route A alone, for an A/B run",
         [](CliOptions& o, Values v, std::vector<std::string>&) {
@@ -1146,6 +1154,15 @@ constexpr std::array kOptions = {
     Option{"--ow-show", "", "s", Group::Gates, "<n>[,<n>...]", "show parts of an Overwatch model, as --ow-hide hides them",
         [](CliOptions& o, Values v, std::vector<std::string>&) {
             return ParseOwParts("--ow-show", v[0], true, o.drawTraceOptions.anim.owParts);
+        }},
+    Option{"--ow-look", "", "s", Group::Gates, "<guid>", "open an Overwatch model with this look, 16 hex digits",
+        [](CliOptions& o, Values v, std::vector<std::string>&) {
+            const std::string_view text = v[0];
+            u64& look = o.drawTraceOptions.anim.owLook;
+            const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), look, 16);
+            return error == std::errc{} && end == text.data() + text.size()
+                       ? Status{}
+                       : Usage("--ow-look", "expected 16 hex digits, got '" + std::string(text) + "'");
         }},
     Option{"--d2r-part", "", "s", Group::Gates, "<slot>=<variant>",
         "dress a Diablo II Resurrected unit: `*` is every slot, `none` empties an attachment slot (repeatable)",

@@ -50,12 +50,32 @@ const OwSkins::Skin* OwSkins::Find(Guid skin) const {
     return it != skins_.end() && it->guid == skin ? &*it : nullptr;
 }
 
-std::optional<OwSkins::Place> OwSkins::PlaceOf(Guid file) const {
-    for (const Skin& skin : skins_)
-        for (const Swap& swap : skin.swaps)
-            if (swap.target == file && swap.source != file)
-                return Place{&skin, swap.source};
+namespace {
+
+const OwSkins::Swap* Brings(const OwSkins::Skin& skin, ow::Guid file) {
+    const auto it = std::ranges::find_if(
+        skin.swaps, [&](const OwSkins::Swap& swap) { return swap.target == file && swap.source != file; });
+    return it != skin.swaps.end() ? &*it : nullptr;
+}
+
+} // namespace
+
+std::optional<OwSkins::Place> OwSkins::PlaceOf(Guid file, Guid skin) const {
+    if (const Skin* wanted = skin != 0 ? Find(skin) : nullptr)
+        if (const Swap* swap = Brings(*wanted, file))
+            return Place{wanted, swap->source};
+    for (const Skin& any : skins_)
+        if (const Swap* swap = Brings(any, file))
+            return Place{&any, swap->source};
     return std::nullopt;
+}
+
+std::vector<OwSkins::Guid> OwSkins::Bringing(Guid file) const {
+    std::vector<Guid> out;
+    for (const Skin& skin : skins_)
+        if (Brings(skin, file))
+            out.push_back(skin.guid);
+    return out;
 }
 
 OwWorn::OwWorn(const OwSkins::Skin* skin) : skin_(skin) {

@@ -314,6 +314,10 @@ bool BuildMesh(const Geoset& geoset, std::span<const i32> nodeOf, wem::Model& mo
             builder.setCornerAttr(face, c, geom::names::kTangent, v.tangent);
             for (u32 set = 0; set < geoset.uvSets; ++set)
                 builder.setCornerAttr(face, c, geom::names::uv(set), v.uvs[set]);
+            if (geoset.occluded) {
+                const u8 grey = static_cast<u8>(std::clamp(v.occlusion, 0.0f, 1.0f) * 255.0f + 0.5f);
+                builder.setCornerAttr(face, c, geom::names::color(0), std::array<u8, 4>{grey, grey, grey, 255});
+            }
         }
     }
 

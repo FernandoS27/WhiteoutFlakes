@@ -1,5 +1,7 @@
 #include "io/ow/ow_wem_maps.h"
 
+#include "io/ow/ow_color_work.h"
+#include "io/ow/ow_map_image.h"
 #include "io/ow/ow_material.h"
 #include "io/ow/ow_texture.h"
 #include "whiteout/flakes/content_provider.h"
@@ -30,9 +32,14 @@ namespace {
 namespace wem = ::whiteout::models::wem;
 namespace tx = ::whiteout::textures;
 using Kind = OwSurfaceDesc::Kind;
-using Rgba = std::array<f32, 4>; ///< As stored, 0..1.
+using ow_maps::Image;
+using ow_maps::Look;
+using ow_maps::Rgba;
+using ow_maps::TableOf;
+using ow_maps::ToLinear;
+using ow_maps::ToSrgb;
 
-// ow_standard.slang's answers without a map, and the gloss it gives an eye.
+// ow_material.slang's answers without a map, and the gloss it gives an eye.
 constexpr f32 kNoMapReflectance = 0.5f;
 constexpr f32 kNoMapGloss = 0.3f;
 constexpr f32 kEyeGloss = 0.92f;
@@ -44,79 +51,9 @@ constexpr f32 kRimLight = 0.5f;
 /// A fresnel of less than this at the very edge is none.
 constexpr f32 kNoEdge = 0.02f;
 
-f32 ToLinear(f32 c) {
-    return c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f);
-}
-
-f32 ToSrgb(f32 c) {
-    c = std::clamp(c, 0.0f, 1.0f);
-    return c <= 0.0031308f ? c * 12.92f : 1.055f * std::pow(c, 1.0f / 2.4f) - 0.055f;
-}
-
-/// @p f over 0..1 in steps a 16th of a byte's.
-template <class F>
-std::vector<f32> TableOf(F f) {
-    std::vector<f32> out(4081);
-    for (usize i = 0; i < out.size(); ++i)
-        out[i] = f(static_cast<f32>(i) / 4080.0f);
-    return out;
-}
-
-f32 Look(const std::vector<f32>& table, f32 at) {
-    return table[static_cast<usize>(std::clamp(at, 0.0f, 1.0f) * 4080.0f + 0.5f)];
-}
-
 u8 Byte(f32 v) {
     return static_cast<u8>(std::clamp(v, 0.0f, 1.0f) * 255.0f + 0.5f);
 }
-
-/// A map's largest mip within @p maxSize (0: its largest) as RGBA8.
-struct Image {
-    tx::Texture texture;
-    std::span<const u8> texels;
-    u32 mip = 0;
-
-    explicit Image(tx::Texture&& from, u32 maxSize) : texture(std::move(from)) {
-        texture.format(tx::PixelFormat::RGBA8);
-        while (maxSize != 0 && mip + 1 < texture.mipCount() && std::max(width(), height()) > maxSize)
-            ++mip;
-        texels = std::as_const(texture).mipData(mip);
-    }
-    u32 width() const {
-        return std::max(texture.width() >> mip, 1u);
-    }
-    u32 height() const {
-        return std::max(texture.height() >> mip, 1u);
-    }
-    const u8* texel(i64 x, i64 y) const {
-        const i64 w = width(), h = height();
-        return texels.data() + static_cast<usize>((((y % h) + h) % h) * w + ((x % w) + w) % w) * 4;
-    }
-    /// The map at texel (@p x, @p y) of an image @p w by @p h over the same UVs.
-    Rgba at(u32 x, u32 y, u32 w, u32 h) const {
-        Rgba out;
-        if (w == width() && h == height()) {
-            const u8* t = texels.data() + (static_cast<usize>(y) * w + x) * 4;
-            for (int c = 0; c < 4; ++c)
-                out[c] = t[c] / 255.0f;
-            return out;
-        }
-        return at({(static_cast<f32>(x) + 0.5f) / w, (static_cast<f32>(y) + 0.5f) / h});
-    }
-    Rgba at(const Vector2f& uv) const {
-        Rgba out;
-        const f32 u = uv.x * width() - 0.5f, v = uv.y * height() - 0.5f;
-        const f32 u0 = std::floor(u), v0 = std::floor(v);
-        const i64 i = static_cast<i64>(u0), j = static_cast<i64>(v0);
-        const u8 *a = texel(i, j), *b = texel(i + 1, j), *c0 = texel(i, j + 1), *d = texel(i + 1, j + 1);
-        for (int c = 0; c < 4; ++c) {
-            const f32 top = a[c] + (b[c] - a[c]) * (u - u0);
-            const f32 bottom = c0[c] + (d[c] - c0[c]) * (u - u0);
-            out[c] = (top + (bottom - top) * (v - v0)) / 255.0f;
-        }
-        return out;
-    }
-};
 
 /// The files one restatement reads. The last few stay: a material's maps are
 /// made of the same ones.
@@ -133,7 +70,7 @@ public:
         if (const auto bundle = OwReadTexture(provider_, path))
             if (auto texture = OwDecodeTexture(*bundle); texture && texture->width() != 0 && texture->height() != 0)
                 image = std::make_shared<const Image>(std::move(*texture), maxSize_);
-        if (kept_.size() == 4)
+        if (kept_.size() == 8)
             kept_.erase(kept_.begin());
         kept_.emplace_back(path, image);
         return image;
@@ -169,7 +106,7 @@ tx::Texture Fill(u32 width, u32 height, F f) {
     return out;
 }
 
-/// ow_standard.slang's reading of the packed map: how metallic a reflectance
+/// ow_material.slang's reading of the packed map: how metallic a reflectance
 /// is, what the rest reflects head-on, and the roughness of a gloss.
 f32 MetalOf(f32 reflectance) {
     const f32 over = std::clamp(2.0f * reflectance - 1.0f, 0.0f, 1.0f);
@@ -180,6 +117,10 @@ f32 DielectricOf(f32 reflectance) {
 }
 f32 RoughnessOf(f32 gloss) {
     return (1.0f - gloss) * 0.985f + 0.015f;
+}
+/// The usual packed map keeps its glossiness in two channels, or in one.
+f32 GlossOf(const Rgba& packed) {
+    return packed[2] > 0.0f ? (packed[1] + packed[2]) * 0.5f : packed[1];
 }
 
 /// A triangle that has its opacity on UVs of its own.
@@ -245,6 +186,7 @@ struct Recipe {
     std::string base;
     std::string normal;
     std::string packed;
+    bool league = false; ///< How @ref packed holds what it does: OwSurfaceDesc::Packing.
     std::string occlusion;    ///< On the base colour's UVs.
     bool baseAlphaIsOcclusion = false;
     std::string occlusionApart; ///< On UV set @ref occlusionSet instead.
@@ -259,7 +201,12 @@ struct Recipe {
     std::string rimText; ///< OwRimText's.
     std::string rimMask;
     OwRestating::Rims rims = OwRestating::Rims::LeftOut;
+    std::string workText; ///< OwColorWorkText's.
+    OwColorWork work;
+    std::string glowColorText;
+    std::optional<Vector3f> glowColor;
     std::string glowMask;
+    bool glowIsLinear = false;
     bool glowOnBaseUvs = true;
 };
 
@@ -311,7 +258,7 @@ public:
         unoccluded_ += !restating_.occlusionApart && !r.occlusionApart.empty() ? 1u : 0u;
         // The opacity where it is asked for, and no occlusion in its place. The
         // renderer does not look at an opaque map's alpha, so it can wait there.
-        if (!r.base.empty() && (!r.opacity.empty() || !r.addedColor.empty() || !r.dye.empty() ||
+        if (!r.base.empty() && (!r.opacity.empty() || !r.addedColor.empty() || !r.dye.empty() || r.work ||
                                 r.rims != OwRestating::Rims::LeftOut ||
                                 (r.baseAlphaIsOcclusion && !(opaque && restating_.forWc3))))
             bind(wem::PbrSlot::BaseColor, Base(r), true);
@@ -364,6 +311,7 @@ private:
         r.base = PathOf(body, wem::PbrSlot::BaseColor);
         r.normal = PathOf(body, wem::PbrSlot::Normal);
         r.packed = PathOf(body, wem::PbrSlot::Orm);
+        r.league = marks.value(ow_marks::kPacking) == static_cast<i64>(OwSurfaceDesc::Packing::League);
         if (!r.base.empty()) {
             r.opacity = marks.text(ow_marks::kOpacity);
             if (r.opacity.empty() && marks.value(ow_marks::kOpacity) > 1) {
@@ -376,6 +324,8 @@ private:
             r.rimText = marks.text(ow_marks::kRim);
             r.rim = OwRimOfText(r.rimText);
             r.rimMask = r.rimText.empty() ? std::string() : marks.text(ow_marks::kRimMask);
+            r.workText = marks.text(ow_marks::kWork);
+            r.work = OwColorWorkOfText(r.workText);
         }
         if (const wem::NativeBag::Entry* occlusion = marks.find(ow_marks::kOcclusion)) {
             r.baseAlphaIsOcclusion = !r.base.empty() && occlusion->text.empty();
@@ -385,8 +335,12 @@ private:
         }
         if (marks.value(ow_marks::kGlowMask) != 0) {
             r.glowMask = PathOf(body, wem::PbrSlot::Emissive);
+            r.glowIsLinear = marks.value(ow_marks::kGlowMask) == 2;
             const wem::TextureInput* emissive = body.find(wem::PbrSlot::Emissive);
             r.glowOnBaseUvs = !emissive || emissive->uvSet == 0;
+            r.glowColorText = marks.text(ow_marks::kGlowColor);
+            if (const OwSurfaceDesc::RimTint tint = OwRimOfText(r.glowColorText)[0]; tint.exponent > 0.0f)
+                r.glowColor = tint.color;
         }
         return r;
     }
@@ -413,9 +367,8 @@ private:
 
     /// A mask's three weights: the game reads it as the colour its format says.
     static Vector3f Weights(const Image& mask, const Rgba& texel) {
-        static const std::vector<f32> kLinear = TableOf(ToLinear);
-        return mask.texture.isSrgb() ? Vector3f{Look(kLinear, texel[0]), Look(kLinear, texel[1]), Look(kLinear, texel[2])}
-                                     : Vector3f{texel[0], texel[1], texel[2]};
+        const Rgba seen = ow_maps::Seen(mask, texel);
+        return {seen[0], seen[1], seen[2]};
     }
 
     /// The rims' part no map holds, over what Base puts in the colour: both as
@@ -433,7 +386,7 @@ private:
         for (const SurfacePoint& point : points) {
             const Vector2f uv{point.uv.x * scale.x, point.uv.y * scale.y};
             const Vector3f there = Weights(*mask, mask->at(uv));
-            const f32 gloss = packed ? packed->at(uv)[1] : kNoMapGloss;
+            const f32 gloss = packed ? GlossOf(packed->at(uv)) : kNoMapGloss;
             area += point.area;
             for (usize i = 0; i < r.rim.size(); ++i) {
                 const OwRimParts parts = OwRimPartsOf(r.rim[i].exponent * gloss);
@@ -463,7 +416,7 @@ private:
     u32 Base(const Recipe& r) {
         const bool rims = r.rims != OwRestating::Rims::LeftOut;
         std::string recipe = r.opacity;
-        for (const std::string* part : {&r.addedColor, &r.dye, &r.dyeMask})
+        for (const std::string* part : {&r.addedColor, &r.dye, &r.dyeMask, &r.workText})
             if (!part->empty())
                 recipe += "|" + *part;
         if (!r.opacityTriangles.empty())
@@ -480,25 +433,30 @@ private:
             const auto dyeMask = r.dyeMask.empty() ? nullptr : files_.Get(r.dyeMask);
             const auto rimMask = rims ? files_.Get(r.rimMask) : nullptr;
             const auto packed = rimMask && !r.packed.empty() ? files_.Get(r.packed) : nullptr;
+            const std::optional<OwColorWorker> worker = WorkerOf(r);
             if (!base || (!r.opacity.empty() && !opacity) || (!r.addedColor.empty() && !added) ||
-                (!r.dyeMask.empty() && !dyeMask) || (rims && (!rimMask || (!r.packed.empty() && !packed))))
+                (!r.dyeMask.empty() && !dyeMask) || (rims && (!rimMask || (!r.packed.empty() && !packed))) ||
+                (worker && !worker->ready()))
                 return std::nullopt;
             static const std::vector<f32> kLinear = TableOf(ToLinear);
             static const std::vector<f32> kSrgb = TableOf(ToSrgb);
             const OwHairDesc hair = OwDyeOfText(r.dye);
-            const u32 w = std::max({base->width(), opacity ? opacity->width() : 0, rimMask ? rimMask->width() : 0});
-            const u32 h = std::max({base->height(), opacity ? opacity->height() : 0, rimMask ? rimMask->height() : 0});
+            const u32 w = std::max({base->width(), opacity ? opacity->width() : 0, rimMask ? rimMask->width() : 0,
+                                    worker ? worker->width() : 0});
+            const u32 h = std::max({base->height(), opacity ? opacity->height() : 0, rimMask ? rimMask->height() : 0,
+                                    worker ? worker->height() : 0});
             const std::vector<f32> laid =
                 opacity && !r.opacityTriangles.empty()
                     ? LaidOnColor(*opacity, r.opacityChannel, r.opacityTriangles, w, h)
                     : std::vector<f32>();
             return Fill(w, h, [&](u32 x, u32 y) {
                 Rgba v = base->at(x, y, w, h);
+                const f32 alpha = v[3];
                 v[3] = !laid.empty()            ? laid[static_cast<usize>(y) * w + x]
                        : opacity                ? opacity->at(x, y, w, h)[r.opacityChannel]
-                       : r.baseAlphaIsOcclusion ? 1.0f
+                       : r.baseAlphaIsOcclusion || r.work.does == OwColorWork::Does::Room ? 1.0f
                                                 : v[3];
-                if (!added && !rimMask && hair.dyeing == OwHairDesc::Dyeing::None)
+                if (!added && !rimMask && !worker && hair.dyeing == OwHairDesc::Dyeing::None)
                     return v;
                 Vector3f c{Look(kLinear, v[0]), Look(kLinear, v[1]), Look(kLinear, v[2])};
                 if (added) {
@@ -506,9 +464,15 @@ private:
                     c = {c.x + Look(kLinear, more[0]), c.y + Look(kLinear, more[1]), c.z + Look(kLinear, more[2])};
                 }
                 c = OwDyedColor(hair, c, dyeMask ? Weights(*dyeMask, dyeMask->at(x, y, w, h)) : Vector3f{0, 0, 0});
+                f32 gloss = packed ? GlossOf(packed->at(x, y, w, h)) : kNoMapGloss;
+                if (worker) {
+                    OwWorkedTexel texel{.color = c, .alpha = alpha, .gloss = gloss};
+                    worker->Do(PlaceOf(x, y, w, h), texel);
+                    c = texel.color;
+                    gloss = texel.gloss;
+                }
                 if (rimMask) {
                     const Vector3f there = Weights(*rimMask, rimMask->at(x, y, w, h));
-                    const f32 gloss = packed ? packed->at(x, y, w, h)[1] : kNoMapGloss;
                     for (usize i = 0; i < r.rim.size(); ++i) {
                         const OwRimParts parts = OwRimPartsOf(r.rim[i].exponent * gloss);
                         const f32 seen = r.rims == OwRestating::Rims::InColor ? parts.mean : parts.flat;
@@ -518,6 +482,17 @@ private:
                 return Rgba{Look(kSrgb, c.x), Look(kSrgb, c.y), Look(kSrgb, c.z), v[3]};
             });
         });
+    }
+
+    /// What does the work @p r has; nothing without any.
+    std::optional<OwColorWorker> WorkerOf(const Recipe& r) {
+        if (!r.work)
+            return std::nullopt;
+        return std::optional<OwColorWorker>(std::in_place, r.work, [&](const std::string& path) { return files_.Get(path); });
+    }
+
+    static Vector2f PlaceOf(u32 x, u32 y, u32 w, u32 h) {
+        return {(static_cast<f32>(x) + 0.5f) / w, (static_cast<f32>(y) + 0.5f) / h};
     }
 
     /// @p linear, of the few colours a material without a map has.
@@ -555,19 +530,39 @@ private:
         if (from.empty())
             return wem::kInvalidIndex;
         const std::string recipe = r.occlusion + (r.baseAlphaIsOcclusion ? "|a" : "|r") + (r.packed.empty() ? "|bare" : "") +
-                                   (eye ? "|eye" : "") + (restating_.reflectance ? "|reflectance" : "|squared metal");
+                                   (eye ? "|eye" : "") + (r.league ? "|league|" + r.base : "") + (r.work.shines() ? "|" + r.workText : "") +
+                                   (restating_.reflectance ? "|reflectance" : "|squared metal");
         return Place(OwMadeMap::Holds::Orm, from, "_orm", recipe, [&, eye]() -> std::optional<tx::Texture> {
             const auto packed = r.packed.empty() ? nullptr : files_.Get(r.packed);
             const auto occlusion = r.occlusion.empty() ? nullptr : files_.Get(r.occlusion);
             if (!packed && !occlusion)
                 return std::nullopt;
+            // Its reflectance is with the colour.
+            const auto base = r.league && !r.base.empty() ? files_.Get(r.base) : nullptr;
             const Image& size = packed ? *packed : *occlusion;
-            const u32 w = size.width(), h = size.height();
+            const std::optional<OwColorWorker> worker = r.work.shines() ? WorkerOf(r) : std::nullopt;
+            if (worker && !worker->ready())
+                return std::nullopt;
+            const u32 w = std::max(size.width(), worker ? worker->width() : 0);
+            const u32 h = std::max(size.height(), worker ? worker->height() : 0);
             const int channel = r.baseAlphaIsOcclusion ? 3 : 0;
             return Fill(w, h, [&](u32 x, u32 y) {
                 const Rgba p = packed ? packed->at(x, y, w, h) : Rgba{kNoMapReflectance, kNoMapGloss, 0, 0};
-                return Rgba{occlusion ? occlusion->at(x, y, w, h)[channel] : 1.0f, RoughnessOf(eye ? kEyeGloss : p[1]),
-                            MetalOf(p[0]), restating_.reflectance ? DielectricOf(p[0]) / kOwReflectanceRange : 0.0f};
+                f32 reflectance = p[0], gloss = eye ? kEyeGloss : GlossOf(p);
+                f32 open = occlusion ? occlusion->at(x, y, w, h)[channel] : 1.0f;
+                if (r.league) {
+                    gloss = p[0];
+                    open = (p[1] + p[2]) * 0.5f;
+                    reflectance = base ? base->at(x, y, w, h)[3] : kNoMapReflectance;
+                }
+                if (worker) {
+                    OwWorkedTexel texel{.reflectance = reflectance, .gloss = gloss};
+                    worker->Do(PlaceOf(x, y, w, h), texel);
+                    reflectance = std::clamp(texel.reflectance, 0.0f, 1.0f);
+                    gloss = std::clamp(texel.gloss, 0.0f, 1.0f);
+                }
+                return Rgba{open, RoughnessOf(gloss), MetalOf(reflectance),
+                            restating_.reflectance ? DielectricOf(reflectance) / kOwReflectanceRange : 0.0f};
             });
         });
     }
@@ -596,7 +591,10 @@ private:
         static const std::vector<f32> kSrgb = TableOf(ToSrgb);
         static const std::vector<f32> kMask = TableOf([](f32 c) { return std::pow(c, 2.2f); });
         const bool over = r.glowOnBaseUvs && !r.base.empty();
-        if (!over && !r.base.empty())
+        if (!over && r.glowColor)
+            body.emissiveFactor = {body.emissiveFactor.x * r.glowColor->x, body.emissiveFactor.y * r.glowColor->y,
+                                   body.emissiveFactor.z * r.glowColor->z};
+        else if (!over && !r.base.empty())
             if (const auto base = files_.Get(r.base)) {
                 Vector3f mean{0, 0, 0};
                 const usize step = std::max<usize>(base->texels.size() / 4 / 65536, 1);
@@ -608,21 +606,35 @@ private:
                 body.emissiveFactor = {body.emissiveFactor.x * mean.x / count, body.emissiveFactor.y * mean.y / count,
                                        body.emissiveFactor.z * mean.z / count};
             }
-        return Place(OwMadeMap::Holds::Glow, r.glowMask, "_glow", over ? r.base : "alone", [&, over]() -> std::optional<tx::Texture> {
+        return Place(OwMadeMap::Holds::Glow, r.glowMask, "_glow",
+                     (over ? r.base + "|" + r.workText + "|" + r.glowColorText : "alone") +
+                         std::string(r.glowIsLinear ? "|linear" : ""), [&, over]() -> std::optional<tx::Texture> {
             const auto mask = files_.Get(r.glowMask);
             const auto base = over ? files_.Get(r.base) : nullptr;
-            if (!mask || (over && !base))
+            const std::optional<OwColorWorker> worker = over ? WorkerOf(r) : std::nullopt;
+            if (!mask || (over && !base) || (worker && !worker->ready()))
                 return std::nullopt;
-            const u32 w = std::max(mask->width(), base ? base->width() : 0);
-            const u32 h = std::max(mask->height(), base ? base->height() : 0);
+            const u32 w = std::max({mask->width(), base ? base->width() : 0, worker ? worker->width() : 0});
+            const u32 h = std::max({mask->height(), base ? base->height() : 0, worker ? worker->height() : 0});
             return Fill(w, h, [&](u32 x, u32 y) {
-                const f32 open = Look(kMask, mask->at(x, y, w, h)[0]);
-                const Rgba b = base && open > 0.0f ? base->at(x, y, w, h) : Rgba{1, 1, 1, 1};
-                Rgba v{0, 0, 0, 1};
-                if (open > 0.0f)
-                    for (int c = 0; c < 3; ++c)
-                        v[c] = Look(kSrgb, Look(kLinear, b[c]) * open);
-                return v;
+                const f32 shown = mask->at(x, y, w, h)[0];
+                f32 open = r.glowIsLinear ? shown : Look(kMask, shown);
+                if (open <= 0.0f)
+                    return Rgba{0, 0, 0, 1};
+                Vector3f c{1.0f, 1.0f, 1.0f};
+                if (base) {
+                    const Rgba b = base->at(x, y, w, h);
+                    c = {Look(kLinear, b[0]), Look(kLinear, b[1]), Look(kLinear, b[2])};
+                    if (worker) {
+                        OwWorkedTexel texel{.color = c, .alpha = b[3]};
+                        worker->Do(PlaceOf(x, y, w, h), texel);
+                        c = texel.color;
+                        open *= texel.light;
+                    }
+                    if (r.glowColor)
+                        c = c + (*r.glowColor - c) * std::clamp(open, 0.0f, 1.0f);
+                }
+                return Rgba{Look(kSrgb, c.x * open), Look(kSrgb, c.y * open), Look(kSrgb, c.z * open), 1.0f};
             });
         });
     }

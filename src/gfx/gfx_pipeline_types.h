@@ -92,7 +92,10 @@ enum class BlendFactor {
     InvSrcColor,
     InvDstColor,
     DstAlpha,
-    InvDstAlpha
+    InvDstAlpha,
+    /// The program's second output, times the target: one attachment only, and
+    /// only the programs of gfx_native.h so far (WebGPU has no such factor).
+    SecondOutput
 };
 enum class BlendOp { Add, Subtract };
 

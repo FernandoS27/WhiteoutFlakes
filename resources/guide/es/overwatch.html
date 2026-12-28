@@ -444,6 +444,7 @@
 
 <h2 id="parts">Partes</h2>
 <p><span class="ui">Partes</span>, en el grupo <span class="ui">Aspecto</span> de la cinta de opciones, abre un menú emergente que muestra y oculta partes del modelo. <span class="ui">Lo que lleva</span> lista lo que lleva. <span class="ui">Partes del modelo</span> lista las partes de su propia malla, cuando tiene más de una. No tienen nombre, así que van numeradas. Algunas se sustituyen entre sí, como el pelo bajo un sombrero y el pelo sin él, y las que el modelo no lleva al empezar están ocultas. El botón solo aparece con un modelo que tiene algo que listar.</p>
+<p>El mismo menú emergente dice qué aspecto tiene el modelo. <span class="ui">Apariencia</span> lista los conjuntos de materiales que el juego tiene para él, primero el más usado en los mapas del juego. <span class="ui">Aspectos</span> lista los aspectos que comparten el modelo, como los equipos de una liga. <span class="ui">No se muestra</span> dice qué superficies no se dibujan: formas de colisión y otras que nadie ve en el juego, y las que el programa todavía no sabe dibujar.</p>
 
 <h2 id="animations">Animaciones</h2>
 <p>Un modelo que tiene animaciones se abre reproduciendo su clip de reposo. Los clips tampoco tienen nombre: <span class="ui">Animación</span> lista cada uno por su número y su duración.</p>
@@ -454,7 +455,7 @@
 <p><span class="ui">Archivo</span> ▸ <span class="ui">Exportar</span> escribe un modelo de Overwatch como glTF, FBX, OBJ o WEM (<code>.wem</code>), o como un modelo de Warcraft III o de StarCraft II: las partes que se ven, el esqueleto y todos los clips, muestreados 30 veces por segundo. El juego no incluye nombres de huesos, así que cada hueso lleva por nombre su número, en hexadecimal.</p>
 <ul>
   <li>En los clips exportados la tela sigue al cuerpo. Para que también se balancee ahí, activa la opción que hornea la física en los clips. Un <code>.wem</code> siempre la lleva.</li>
-  <li>Los materiales se escriben como PBR: el mapa de color, el mapa de normales y un mapa que reúne oclusión, rugosidad y metalicidad. Un <code>.wem</code>, en cambio, nombra los mapas propios del juego. El cristal pasa a ser un tinte simple, y la capa húmeda sobre los ojos se deja fuera.</li>
+  <li>Los materiales se escriben como PBR: el mapa de color, el mapa de normales y un mapa que reúne oclusión, rugosidad y metalicidad. Los tintes, los colores de un equipo, el dibujo sobre una pared y la habitación tras una ventana se incorporan al mapa de color. Una superficie pintada con dos materiales pasa a ser dos mallas, y el borde entre ellas sigue los triángulos. El cristal pasa a ser un tinte, y la capa húmeda sobre los ojos se deja fuera. Un <code>.wem</code> nombra los mapas propios del juego donde se usan sin cambios.</li>
   <li>Un modelo se escribe con el tamaño con que lo dibuja el programa, donde 60 centímetros equivalen a un metro del juego. Escálalo por 1,667 para obtener su tamaño real.</li>
 </ul>
 <p>Un modelo de Warcraft III o de StarCraft II se escribe de otra forma:</p>
@@ -466,7 +467,7 @@
 </ul>
 
 <h2 id="limits">Lo que todavía no hace</h2>
-<p>Los modelos se dibujan con un modelo de iluminación propio del programa, que lee las texturas del juego: color, normales, rugosidad, metalicidad, oclusión y brillo. La luz es la de uno de los mapas del juego de día, leída de tu instalación: su sol, que se mantiene junto a la cámara, y su entorno. No se dibujan los sombreadores propios del juego ni sus efectos.</p>
+<p>El programa dibuja los materiales con sombreadores propios, escritos a partir de los del juego. Algunos materiales todavía se ven más simples que en el juego, y lo que cambia durante una partida, como una carga que se acumula, queda en reposo. La luz es la de uno de los mapas del juego de día, leída de tu instalación: su sol, que se mantiene junto a la cámara, y su entorno. No se dibujan los efectos del juego. Para comparar, <span class="ui">Sombreado (Overwatch)</span>, en la pestaña <span class="ui">General</span> de los ajustes, puede dibujar los materiales con los sombreadores propios del juego. Eso necesita el backend D3D12.</p>
 <p><span class="ui">Editar modelo</span> aparece en gris para los modelos de este juego, y su descripción emergente dice por qué.</p>
 
 <p class="next"><a href="games.html">Juegos compatibles: todos los juegos de un vistazo</a></p>

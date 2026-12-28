@@ -3,9 +3,10 @@
 // OverwatchProfile — the Overwatch frame.
 //
 // Overwatch is a PBR game whose colour maps are sRGB and whose shading is
-// linear, so the frame is Diablo II Resurrected's (diablo2r_profile.h): a float
-// scene behind the key light's shadow map, one G-buffer pass feeding GTAO, then
-// bloom and the game's own tonemap.
+// linear, so the frame is a float scene behind the key light's shadow map, then
+// bloom and the game's own tonemap. Its solid surfaces go through a G-buffer
+// (ow_gbuffer.h), which the scene pass lights before it draws the rest; that pass
+// feeds GTAO.
 
 #include "core/render_profile.h"
 #include "renderer/render_settings.h"
@@ -43,6 +44,7 @@ public:
         passes_.push_back({PassSlot::ShadowMap,
                            [] { return false; }, // replaced via SetPassPredicate
                            0, 0, TargetBit(TargetSlot::ShadowMap)});
+        passes_.push_back({PassSlot::OwGBuffer, nullptr, 0, 0, 0});
         passes_.push_back({PassSlot::GBuffer, nullptr, 0, TargetBit(TargetSlot::ShadowMap),
                            TargetBits({TargetSlot::SceneColor, TargetSlot::Depth,
                                        TargetSlot::LinearDepth, TargetSlot::Normal})});

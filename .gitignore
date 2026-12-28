@@ -2,6 +2,8 @@ build*
 # `build*` is meant for the CMake build directories; a cargo build
 # script is a source file that happens to match it.
 !bindings/rust/*/build.rs
+# So is the script that packs the Overwatch graph shaders.
+!scripts/build-ow-graphs.py
 war3.w3mod
 prebuilt/debug_shaders/
 stage*

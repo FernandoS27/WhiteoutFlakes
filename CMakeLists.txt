@@ -548,14 +548,23 @@ set(SHADER_ENTRIES
     # And its vertices pushed by the material's VertexDisplacement.
     "d2r_standard.slang|vsD2rFxTracked|vertex|kD2rFxTrackedVS|stages"
     "d2r_standard.slang|vsD2rFxTrackedSkinned|vertex|kD2rFxTrackedSkinnedVS|stages"
-    # Overwatch's PBR over the game's maps, its G-buffer twin, its key-light
-    # shadow casters and its debug views.
-    "ow_standard.slang|vsOwStandard|vertex|kOwStandardVS"
-    "ow_standard.slang|vsOwStandardSkinned|vertex|kOwStandardSkinnedVS"
-    "ow_standard.slang|psOwStandard|fragment|kOwStandardPS"
-    "ow_standard.slang|psOwStandardMrt|fragment|kOwStandardMrtPS"
-    "ow_standard.slang|psOwShadowCaster|fragment|kOwShadowCasterPS"
-    "ow_standard.slang|psOwStandardDebug|fragment|kOwStandardDebugPS"
+    # Overwatch's surfaces, from the game's maps: into its G-buffer, lit in the
+    # scene pass, or lit as they are drawn; its key-light shadow casters and its
+    # debug views.
+    "ow_material.slang|vsOwStandard|vertex|kOwStandardVS|ow"
+    "ow_material.slang|vsOwStandardSkinned|vertex|kOwStandardSkinnedVS|ow"
+    "ow_gbuffer.slang|psOwGBuffer|fragment|kOwGBufferPS|ow"
+    "ow_gbuffer.slang|psOwGBufferDecal|fragment|kOwGBufferDecalPS|ow"
+    "ow_lights.slang|vsOwLights|vertex|kOwLightsVS|ow"
+    "ow_lights.slang|psOwLights|fragment|kOwLightsPS|ow"
+    # What the game's own programs drew, in our G-buffer's terms.
+    "ow_game_resolve.slang|vsOwGameScreen|vertex|kOwGameScreenVS|ow"
+    "ow_game_resolve.slang|psOwGameDecals|fragment|kOwGameDecalsPS|ow"
+    "ow_game_resolve.slang|psOwGameResolve|fragment|kOwGameResolvePS|ow"
+    "ow_standard.slang|psOwStandard|fragment|kOwStandardPS|ow"
+    "ow_standard.slang|psOwStandardMrt|fragment|kOwStandardMrtPS|ow"
+    "ow_standard.slang|psOwShadowCaster|fragment|kOwShadowCasterPS|ow"
+    "ow_standard.slang|psOwStandardDebug|fragment|kOwStandardDebugPS|ow"
     # Its tone curve.
     "ow_tonemap.slang|vsOwTonemap|vertex|kOwTonemapVS"
     "ow_tonemap.slang|psOwTonemap|fragment|kOwTonemapPS"
@@ -732,6 +741,15 @@ foreach(entry IN LISTS SHADER_ENTRIES)
         elseif(flag_set STREQUAL "d4")
             # Diablo IV's families import d4_standard.slang; its particles d4_vfx.slang too.
             list(APPEND entry_deps "${SHADER_SRC_DIR}/d4_standard.slang" "${SHADER_SRC_DIR}/d4_vfx.slang")
+        elseif(flag_set STREQUAL "ow")
+            # Each stage its own b2: the bones and the material.
+            set(entry_flags -warnings-disable 39001)
+            list(APPEND entry_deps "${SHADER_SRC_DIR}/ow_nodes.slang" "${SHADER_SRC_DIR}/ow_light.slang"
+                "${SHADER_SRC_DIR}/ow_sky.slang" "${SHADER_SRC_DIR}/ow_inputs.slang"
+                "${SHADER_SRC_DIR}/ow_patterns.slang" "${SHADER_SRC_DIR}/ow_team.slang"
+                "${SHADER_SRC_DIR}/ow_own_light.slang" "${SHADER_SRC_DIR}/ow_gear.slang"
+                "${SHADER_SRC_DIR}/ow_material.slang" "${SHADER_SRC_DIR}/ow_point.slang"
+                "${SHADER_SRC_DIR}/ow_shade.slang")
         elseif(flag_set STREQUAL "stages")
             # A register number each stage holds its own resource at
             # (d2r_standard's vertex and pixel t11).
@@ -741,7 +759,12 @@ foreach(entry IN LISTS SHADER_ENTRIES)
             list(APPEND entry_deps "${SHADER_SRC_DIR}/mesh_overlay.slang"
                 "${SHADER_SRC_DIR}/m2_combiners.slang" "${SHADER_SRC_DIR}/m3_standard.slang"
                 "${SHADER_SRC_DIR}/d3_standard.slang" "${SHADER_SRC_DIR}/unlit.slang"
-                "${SHADER_SRC_DIR}/wmo_uber.slang" "${SHADER_SRC_DIR}/ow_standard.slang")
+                "${SHADER_SRC_DIR}/wmo_uber.slang" "${SHADER_SRC_DIR}/ow_nodes.slang"
+                "${SHADER_SRC_DIR}/ow_light.slang" "${SHADER_SRC_DIR}/ow_sky.slang"
+                "${SHADER_SRC_DIR}/ow_inputs.slang" "${SHADER_SRC_DIR}/ow_patterns.slang"
+                "${SHADER_SRC_DIR}/ow_team.slang" "${SHADER_SRC_DIR}/ow_own_light.slang"
+                "${SHADER_SRC_DIR}/ow_gear.slang" "${SHADER_SRC_DIR}/ow_material.slang"
+                "${SHADER_SRC_DIR}/ow_point.slang")
         endif()
     endif()
 
@@ -2049,20 +2072,30 @@ endif()
 if(WDX_ENABLE_OVERWATCH)
     target_sources(WhiteoutFlakesLib PRIVATE
         src/io/ow/ow_animation.cpp
+        src/io/ow/ow_color_work.cpp
         src/io/ow/ow_assembly.cpp
         src/io/ow/ow_asset_cache.cpp
         src/io/ow/ow_catalog.cpp
         src/io/ow/ow_environment.cpp
         src/io/ow/ow_files.cpp
         src/io/ow/ow_heroes.cpp
+        src/io/ow/ow_families.cpp
+        src/io/ow/ow_game_program.cpp
+        src/io/ow/ow_graphs.cpp
         src/io/ow/ow_material.cpp
         src/io/ow/ow_model_adapter.cpp
         src/io/ow/ow_names.cpp
         src/io/ow/ow_paths.cpp
+        src/io/ow/ow_placements.cpp
         src/io/ow/ow_skins.cpp
         src/io/ow/ow_texture.cpp
         src/io/ow/ow_wem_export.cpp
         src/io/ow/ow_wem_maps.cpp
+        src/renderer/profiles/overwatch/ow_game_constants.cpp
+        src/renderer/profiles/overwatch/ow_game_gbuffer.cpp
+        src/renderer/profiles/overwatch/ow_graph_shaders.cpp
+        src/renderer/profiles/overwatch/ow_gbuffer.cpp
+        src/renderer/profiles/overwatch/ow_material_constants.cpp
         src/renderer/profiles/overwatch/ow_standard_shading.cpp
         src/renderer/profiles/overwatch/ow_surface_table.cpp
     )

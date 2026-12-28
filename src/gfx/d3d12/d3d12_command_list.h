@@ -70,12 +70,17 @@ public:
     void SetTexture(u32 reg, TextureHandle) override;
     void SetSampler(u32 reg, SamplerHandle) override;
     void SetStorage(u32 reg, TextureHandle) override;
+    void SetStageConstants(ShaderStage, u32 reg, BufferHandle, u32 offset) override;
+    void SetStagedTexture(u32 reg, NativeShape, TextureHandle) override;
+    void SetStagedBuffer(u32 reg, BufferHandle) override;
     void Reset() override;
 
     void OnFrameBegin();
 
     void TransitionBuffer(BufferEntry&, D3D12_RESOURCE_STATES newState);
     void TransitionTexture(TextureEntry&, D3D12_RESOURCE_STATES newState);
+    // The view of a texture of one row as a line; 0 where it is none.
+    D3D12_CPU_DESCRIPTOR_HANDLE LineViewOf(TextureEntry&);
 
 private:
     void EnsureDescriptorHeapsBound();
@@ -86,6 +91,7 @@ private:
     void ApplyComputeBindings();
     // A native pipeline's registers, on its root signature.
     void ApplyNativeBindings(bool compute);
+    void ApplyStagedBindings();
     void PromoteSrv(BufferHandle, ShaderStage);
     void PromoteSrv(TextureHandle, ShaderStage);
 
@@ -96,6 +102,7 @@ private:
     bool haveAnyPipeline_ = false;
     bool native_ = false;
     bool pixelStorage_ = false;
+    bool staged_ = false;
 
     // The heaps last given to SetDescriptorHeaps; either ring can move to a
     // fresh heap mid-list.
@@ -140,6 +147,16 @@ private:
     std::array<TextureHandle, NativeDxilLimits::kTextures> nativeSrv_{};
     std::array<TextureHandle, NativeDxilLimits::kStorage> nativeUav_{};
     std::array<D3D12_CPU_DESCRIPTOR_HANDLE, NativeDxilLimits::kSamplers> nativeSampler_{};
+
+    // The staged registers, on the same terms: a texture or a buffer.
+    struct StagedSrv {
+        NativeShape shape = NativeShape::Plane;
+        TextureHandle texture = TextureHandle::Invalid;
+        BufferHandle buffer = BufferHandle::Invalid;
+    };
+    std::array<NativeCbv, NativeStagedLimits::kConstants> stagedCbvVs_{};
+    std::array<NativeCbv, NativeStagedLimits::kConstants> stagedCbvPs_{};
+    std::array<StagedSrv, NativeStagedLimits::kTextures> stagedSrv_{};
 };
 
 } // namespace whiteout::flakes::gfx::d3d12

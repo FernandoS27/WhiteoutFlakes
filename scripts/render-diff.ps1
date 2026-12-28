@@ -171,6 +171,9 @@ param(
     # -D4's route B (D4_ROUTE_B_PLAN.md P15): the game's own programs, on
     # D3D12 (`--d4-route b`), into baselines of their own (`d4b`).
     [switch]$RouteB,
+    # -Ow with the game's own programs (OVERWATCH_MATERIAL_PLAN.md M6), on
+    # D3D12 (`--ow-route b`), into baselines of their own.
+    [switch]$OwRoute,
     # -D4's route A alone (D4_EXACT_SHADERS_PLAN.md P22): `--d4-module off`,
     # the A/B against the module the plain arm draws; baselines `d4a`.
     [switch]$RouteA,
@@ -299,6 +302,10 @@ if (($RouteB -or $RouteA -or $D4Backend) -and -not $D4) {
     Write-Error '-RouteB, -RouteA and -D4Backend are -D4 arms.'
     exit 2
 }
+if ($OwRoute -and -not $Ow) {
+    Write-Error '-OwRoute is an -Ow arm.'
+    exit 2
+}
 if ($RouteB -and ($RouteA -or $D4Backend)) {
     Write-Error '-RouteB runs the game''s programs on D3D12 alone.'
     exit 2
@@ -405,7 +412,7 @@ if ($D4) {
     }
 }
 if ($Ow) {
-    $mode = 'ow' + ($mode -replace '^(sd|hd)', '')
+    $mode = $(if ($OwRoute) { 'owb' } else { 'ow' }) + ($mode -replace '^(sd|hd)', '')
     if (-not $PSBoundParameters.ContainsKey('CorpusFile')) {
         $CorpusFile = "$PSScriptRoot/../tools/particle_diff/corpus_ow.txt"
     }
@@ -527,12 +534,14 @@ $entries = Get-Content $CorpusFile |
         # (the install's Dye by name: `Purple`), `outfit=` (a player's,
         # mount's or NPC's, as `--d4-outfit` takes it: `tier:3,sheathed`) and
         # `fly=` (`--draw-trace-fly`: a trail shows only behind what moves).
-        # -Ow uses `dist=`, `z=`, `frames=`, `tag=` and `seq=`, a clip's number.
+        # -Ow uses `dist=`, `z=`, `frames=`, `tag=` and `seq=`, a clip's number,
+        # and adds `x=`, `y=` and `far=`: a map's pieces stand where the map has
+        # them, and a sea or a backdrop lies past the camera's own far clip.
         if (($D2r -or $D4 -or $Ow) -and ($line -match '\s')) {
             $tok = $line -split '\s+'
             $e.Path = $tok[0]
             for ($t = 1; $t -lt $tok.Count; $t++) {
-                if ($tok[$t] -notmatch '^(?<k>dist|z|part|item|tag|seq|class|frames|dye|outfit|fly)=(?<v>.+)$') {
+                if ($tok[$t] -notmatch '^(?<k>dist|x|y|z|far|part|item|tag|seq|class|frames|dye|outfit|fly)=(?<v>.+)$') {
                     Write-Error "Unknown scenario token '$($tok[$t])' in: $line"
                     exit 2
                 }
@@ -556,7 +565,10 @@ $entries = Get-Content $CorpusFile |
                         if (-not $D4) { Write-Error "fly= is -D4's, in: $line"; exit 2 }
                         $e.Camera[$k] = $v
                     }
-                    default  { $e.Camera[$k] = $v }
+                    default  {
+                        if (-not $Ow -and $k -in 'x', 'y', 'far') { Write-Error "$k= is -Ow's, in: $line"; exit 2 }
+                        $e.Camera[$k] = $v
+                    }
                 }
             }
         }
@@ -734,7 +746,11 @@ foreach ($entry in $entries) {
     }
     if ($Ow) {
         $argv += @('--draw-trace-game', 'ow', '--draw-trace-instances', 1)
-        if ($entry.Camera.Contains('z')) { $argv += @('--draw-trace-camera-target-z', $entry.Camera['z']) }
+        if ($OwRoute) { $argv += @('--backend', 'd3d12', '--ow-route', 'b') }
+        foreach ($k in 'x', 'y', 'z') {
+            if ($entry.Camera.Contains($k)) { $argv += @("--draw-trace-camera-target-$k", $entry.Camera[$k]) }
+        }
+        if ($entry.Camera.Contains('far')) { $argv += @('--draw-trace-camera-far', $entry.Camera['far']) }
     }
     if ($D4) {
         $argv += @('--draw-trace-game', 'd4', '--draw-trace-instances', 1)

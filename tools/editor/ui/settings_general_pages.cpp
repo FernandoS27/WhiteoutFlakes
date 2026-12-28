@@ -71,6 +71,7 @@ void SettingsWindow::BuildProfilePage(ProductId game) {
         {ProductId::D3, &SettingsWindow::BuildD3Page},
         {ProductId::D2r, &SettingsWindow::BuildD2rPage},
         {ProductId::D4, &SettingsWindow::BuildD4Page},
+        {ProductId::Overwatch, &SettingsWindow::BuildOverwatchPage},
     };
     for (const ProfilePage& page : kProfilePages) {
         if (page.product == game) {
@@ -209,31 +210,41 @@ void SettingsWindow::BuildD2rPage() {
     ImGui::SetItemTooltip("%s", i18n::tr("settings.general.d2r_aa.tip"));
 }
 
-// Route B (D4_ROUTE_B_PLAN.md): the game's own programs, a reference mode.
-void SettingsWindow::BuildD4Page() {
+// The game's own programs, a reference mode: Diablo IV's route B
+// (D4_ROUTE_B_PLAN.md) and Overwatch's (OVERWATCH_MATERIAL_PLAN.md M6).
+void SettingsWindow::BuildGameProgramsRow(const settings::BoolSetting& row, ProductId game) {
     RenderSettings& render = ctx_.app.Service().Settings();
     // The programs are DXIL, which only the D3D12 device binds as is.
     gfx::IGFXDevice* device = ctx_.app.Service().Pipeline().Gfx();
     const bool native = device && device->NativeDxil();
     const char* const choices[] = {i18n::tr("settings.general.d4_shading.flakes"),
                                    i18n::tr("settings.general.d4_shading.game")};
-    const bool routeB = render.D4RouteB();
+    const bool routeB = (render.*row.get)();
     ImGui::BeginDisabled(!native);
-    if (ImGui::BeginCombo(i18n::tr(settings::kD4RouteB.labelKey), choices[routeB])) {
+    if (ImGui::BeginCombo(i18n::tr(row.labelKey), choices[routeB])) {
         for (const bool pick : {false, true}) {
             if (ImGui::Selectable(choices[pick], pick == routeB) && pick != routeB) {
-                render.SetD4RouteB(pick);
+                (render.*row.set)(pick);
                 ctx_.MarkSettingsDirty();
                 // A model reads the programs when it loads.
                 const ModelFormat* format = FindModelFormat(ctx_.app.Documents().ActiveState().modelPath);
-                if (format && format->game == ProductId::D4)
+                if (format && format->game == game)
                     ctx_.app.Loader().ReloadActiveModel();
             }
         }
         ImGui::EndCombo();
     }
     ImGui::EndDisabled();
-    ImGui::SetItemTooltip("%s", i18n::tr(native ? settings::kD4RouteB.tipKey : "settings.general.d4_shading.d3d12"));
+    ImGui::SetItemTooltip("%s", i18n::tr(native ? row.tipKey : "settings.general.d4_shading.d3d12"));
+}
+
+void SettingsWindow::BuildOverwatchPage() {
+    BuildGameProgramsRow(settings::kOwRouteB, ProductId::Overwatch);
+}
+
+void SettingsWindow::BuildD4Page() {
+    RenderSettings& render = ctx_.app.Service().Settings();
+    BuildGameProgramsRow(settings::kD4RouteB, ProductId::D4);
     static const char* const kAa[] = {"settings.general.d4_aa.off", "settings.general.d4_aa.low",
                                       "settings.general.d4_aa.high"};
     const auto aa = static_cast<usize>(render.GetD4Antialiasing());

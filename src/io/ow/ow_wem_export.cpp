@@ -1,7 +1,9 @@
 #include "io/ow/ow_wem_export.h"
 
 #include "io/ow/ow_animation.h"
+#include "io/ow/ow_color_work.h"
 #include "io/ow/ow_model_adapter.h"
+#include "io/ow/ow_space.h"
 #include "io/ow/ow_wem_maps.h"
 #include "io/wem/adapter_wem_export.h"
 #include "io/wem/wem_export.h"
@@ -12,6 +14,8 @@
 #include <whiteout/models/wem/retarget.h>
 
 #include <algorithm>
+#include <array>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <map>
@@ -19,6 +23,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -41,16 +46,20 @@ struct BakedVertex {
     Vector2f uv;
     Vector4f tangent;
     Vector2f moreUvs[2];
+    u8 color[4];
 };
-static_assert(sizeof(BakedVertex) == 64, "DescribeOwVertex is 64 bytes");
+static_assert(sizeof(BakedVertex) == 68, "DescribeOwVertex is 68 bytes");
 
 /// What the viewer's glass hides of what is behind it, seen from the front.
 constexpr f32 kGlassOpacity = 0.45f;
 
-/// A highlight and nothing else, or a program of its own: neither is a surface
-/// a material here can say.
-bool HasNoMaterial(Desc::Kind kind) {
-    return kind == Desc::Kind::Shell || kind == Desc::Kind::Effect;
+/// A highlight and nothing else, a program of its own, a decal without a colour that
+/// covers, clouds, or a sky without a picture: none is a surface a material here can say.
+bool HasNoMaterial(const Desc& desc) {
+    return desc.kind == Desc::Kind::Shell || desc.kind == Desc::Kind::Effect ||
+           (desc.kind == Desc::Kind::Decal && !desc.decal.covers()) ||
+           desc.opacityFrom == Desc::Opacity::Emission ||
+           (desc.kind == Desc::Kind::Unlit && !desc.maps[Desc::kEmission]);
 }
 
 std::string Label(const char* format, u32 value) {
@@ -129,7 +138,7 @@ std::vector<shared::Node> NodesOf(const OwModelAdapter& adapter, const std::vect
 
 struct MaterialTable {
     wem::ProfileMaterialSet set;
-    std::map<std::pair<u32, u32>, u32> slotOf; ///< Piece and surface -> slot.
+    std::map<std::tuple<u32, u32, OwLayerPart>, u32> slotOf; ///< By piece, surface and layer.
     std::map<std::string, u32> textureOf;      ///< Storage path -> document texture.
     std::set<std::string> names;
     u32 glass = 0;
@@ -149,11 +158,35 @@ u32 TextureFor(const std::string& path, wem::ColorSpace space, MaterialTable& ta
     return at->second;
 }
 
-/// The slot geoset @p g draws with, its material made on first use.
-u32 SlotFor(const OwModelAdapter& adapter, usize g, const std::vector<TextureData>& textures, MaterialTable& table,
-            wem::Model& model, wem::Document& document) {
+/// Which of its maps a layer of a surface is made of.
+struct PlainMaps {
+    Desc::Map base = Desc::kBaseColor;
+    Desc::Map normal = Desc::kNormal;
+    Desc::Map packed = Desc::kPacked;
+};
+PlainMaps PlainOf(const Desc& desc, OwLayerPart part) {
+    if (part == OwLayerPart::Upper)
+        return {Desc::kLayerColor, Desc::kLayerNormal, Desc::kLayerPacked};
+    // A team's glass is the grey of its paint, which a ramp makes a colour.
+    if (desc.kind == Desc::Kind::Glass && desc.glass.team != OwGlassDesc::Team::None)
+        return {.base = Desc::kGlassPaint};
+    return {};
+}
+
+/// How much is left, on the whole, of what is seen the less the more it is seen from the side,
+/// or the other way round: a sphere's mean facing is two thirds.
+f32 MeanSeen(const OwSeenThroughDesc& seen) {
+    if (!seen.on || seen.curved())
+        return 1.0f;
+    const auto mean = [](const OwSeenThroughDesc::Part& part) { return part.least + part.facing * (2.0f / 3.0f); };
+    return std::clamp(mean(seen.times) + mean(seen.plus), 0.0f, 1.0f);
+}
+
+/// The slot @p part of geoset @p g draws with, its material made on first use.
+u32 SlotFor(const OwModelAdapter& adapter, usize g, OwLayerPart part, const std::vector<TextureData>& textures,
+            MaterialTable& table, wem::Model& model, wem::Document& document) {
     const OwModelAdapter::Geoset& geoset = adapter.Geosets()[g];
-    const std::pair<u32, u32> key{geoset.piece, geoset.surface};
+    const std::tuple key{geoset.piece, geoset.surface, part};
     if (const auto found = table.slotOf.find(key); found != table.slotOf.end())
         return found->second;
     const Desc& desc = adapter.SurfaceOf(g).desc;
@@ -164,48 +197,59 @@ u32 SlotFor(const OwModelAdapter& adapter, usize g, const std::vector<TextureDat
     char name[32] = "material";
     if (geoset.surface < keys.size())
         std::snprintf(name, sizeof(name), "material_%016llx", static_cast<unsigned long long>(keys[geoset.surface]));
-    material.name = shared::UniqueName(name, table.names);
+    material.name = shared::UniqueName(name + std::string(part == OwLayerPart::Upper ? "_over" : ""), table.names);
     wem::CommonMaterial& common = material.InitCommon();
     common.body = wem::PbrDeferredBody{};
     wem::PbrDeferredBody& body = *common.pbr();
-    const auto bind = [&](wem::PbrSlot slot, i32 map, wem::ColorSpace space, u8 uvSet) {
-        if (map < 0)
+    const auto bind = [&](wem::PbrSlot slot, Desc::Map map) {
+        if (maps[map] < 0)
             return false;
+        const OwMap& from = desc.maps[map];
+        const wem::ColorSpace space = from.color ? wem::ColorSpace::Srgb : wem::ColorSpace::Linear;
         wem::TextureInput input;
-        input.texture = TextureFor(textures[static_cast<usize>(map)].sharedKey, space, table, document);
+        input.texture = TextureFor(textures[static_cast<usize>(maps[map])].sharedKey, space, table, document);
         input.colorSpace = space;
-        input.uvSet = uvSet;
-        if (uvSet == 0) {
-            input.uvTransform.m[0][0] = desc.uvScale.x;
-            input.uvTransform.m[1][1] = desc.uvScale.y;
-        }
+        input.uvSet = from.uvSet;
+        input.uvTransform.m[0][0] = from.scale.x;
+        input.uvTransform.m[1][1] = from.scale.y;
+        input.uvTransform.m[0][2] = from.offset.x;
+        input.uvTransform.m[1][2] = from.offset.y;
         body.set(slot, input);
         return true;
     };
-    if (!bind(wem::PbrSlot::BaseColor, maps.baseColor, wem::ColorSpace::Srgb, 0)) {
-        // Grey, or nothing but the light it gives (ow_standard.slang).
-        const f32 grey = maps.emission >= 0 && !desc.emissionIsMask ? 0.0f : 0.5f;
+    const bool glass = desc.kind == Desc::Kind::Glass;
+    // Glass that takes nothing from the light is only what is painted on it, as the
+    // shadow under a hero's eyelid is.
+    const bool paint = glass && desc.glass.team == OwGlassDesc::Team::None && desc.glass.thickness == 0.0f &&
+                       maps[Desc::kGlassPaint] >= 0;
+    const PlainMaps plain = PlainOf(desc, part);
+    if (!bind(wem::PbrSlot::BaseColor, paint ? Desc::kGlassPaint : plain.base)) {
+        // Grey, clear, or nothing but the light it gives (ow_material.slang).
+        const bool light = desc.kind == Desc::Kind::Unlit || (desc.emits() && maps[Desc::kEmission] >= 0 && !desc.emissionIsMask);
+        const f32 grey = light ? 0.0f : glass ? 1.0f : 0.5f;
         body.baseColorFactor = {grey, grey, grey, 1.0f};
     }
-    bind(wem::PbrSlot::Normal, maps.normal, wem::ColorSpace::Linear, 0);
-    if (!bind(wem::PbrSlot::Orm, maps.packed, wem::ColorSpace::Linear, 0)) {
+    bind(wem::PbrSlot::Normal, plain.normal);
+    if (!bind(wem::PbrSlot::Orm, plain.packed)) {
         body.roughnessFactor = desc.kind == Desc::Kind::Eye ? 0.08f : 0.7f; // The shading's own.
         body.metallicFactor = 0.0f;
     }
-    if (bind(wem::PbrSlot::Emissive, maps.emission, desc.emissionIsMask ? wem::ColorSpace::Linear : wem::ColorSpace::Srgb,
-             desc.emissionUvSet))
-        body.emissiveFactor = {desc.emissionScale, desc.emissionScale, desc.emissionScale};
+    if (desc.emits() && bind(wem::PbrSlot::Emissive, Desc::kEmission))
+        body.emissiveFactor = {desc.emissionScale * desc.emissionTint.x, desc.emissionScale * desc.emissionTint.y,
+                               desc.emissionScale * desc.emissionTint.z};
     common.cull = desc.twoSided ? wem::CullMode::None : wem::CullMode::Back;
     if (desc.alpha == Desc::Alpha::Cutout || desc.alpha == Desc::Alpha::Strands) {
         common.blend = wem::BlendMode::AlphaKey;
         common.alphaTestThreshold = Desc::kCutOff;
     } else if (desc.alpha == Desc::Alpha::Blend) {
-        common.blend = wem::BlendMode::AlphaBlend;
+        common.blend = desc.over == Desc::Over::Add ? wem::BlendMode::Additive : wem::BlendMode::AlphaBlend;
         common.depth.write = false;
-        if (desc.kind == Desc::Kind::Glass) {
-            body.baseColorFactor.w = kGlassOpacity;
+        if (glass) {
+            if (!paint)
+                body.baseColorFactor.w = kGlassOpacity;
             ++table.glass;
         }
+        body.baseColorFactor.w *= MeanSeen(desc.seenThrough);
     }
     table.skin += desc.kind == Desc::Kind::Skin ? 1u : 0u;
     table.hair += desc.kind == Desc::Kind::Hair ? 1u : 0u;
@@ -218,32 +262,59 @@ u32 SlotFor(const OwModelAdapter& adapter, usize g, const std::vector<TextureDat
     return slot;
 }
 
-/// What the slots of geoset @p g's material cannot say (ow_wem_maps.h).
-void Mark(const OwModelAdapter& adapter, usize g, const std::vector<TextureData>& textures, wem::NativeBag& marks) {
+/// The tints of gear by the angle, those that come up at the edge, as the rims they are.
+std::array<Desc::RimTint, 2> RimsOf(const OwGearDesc& gear) {
+    std::array<Desc::RimTint, 2> out;
+    if (gear.tintByMap)
+        return out;
+    for (usize i = 0; i < out.size(); ++i)
+        out[i] = {gear.tints[gear.oneRim > 0.0f ? 0 : i].color,
+                  gear.oneRim > 0.0f ? gear.oneRim : std::max(gear.tints[i].power, 0.0f)};
+    return out;
+}
+
+/// What the slots of the material that @p part of geoset @p g has cannot say (ow_wem_maps.h).
+void Mark(const OwModelAdapter& adapter, usize g, OwLayerPart part, const std::vector<TextureData>& textures,
+          wem::NativeBag& marks) {
     const Desc& desc = adapter.SurfaceOf(g).desc;
     const OwModelAdapter::GeosetMaps maps = adapter.MapsOf(g);
+    const auto nameMap = [&](const char* mark, Desc::Map map) {
+        marks.setText(mark, textures[static_cast<usize>(maps[map])].sharedKey);
+    };
     marks.set(ow_marks::kKind, static_cast<i64>(desc.kind));
-    if (maps.occlusion >= 0 || (desc.baseAlphaIsOcclusion && maps.baseColor >= 0))
-        marks.set(ow_marks::kOcclusion, desc.occlusionUvSet + 1);
-    if (maps.occlusion >= 0)
-        marks.setText(ow_marks::kOcclusion, textures[static_cast<usize>(maps.occlusion)].sharedKey);
-    if (desc.opacityUvSet != 0)
-        marks.set(ow_marks::kOpacity, desc.opacityUvSet + 1);
-    if (desc.opacityFrom == Desc::Opacity::Map && maps.opacity >= 0)
-        marks.setText(ow_marks::kOpacity, textures[static_cast<usize>(maps.opacity)].sharedKey);
-    if (desc.emissionIsMask && maps.emission >= 0)
-        marks.set(ow_marks::kGlowMask, 1);
-    if (desc.kind == Desc::Kind::Skin && maps.extra[0] >= 0)
-        marks.setText(ow_marks::kAddedColor, textures[static_cast<usize>(maps.extra[0])].sharedKey);
+    const std::string work = OwColorWorkText(OwColorWorkOf(desc, part, PlainOf(desc, part).base, [&](Desc::Map map) {
+        return maps[map] >= 0 ? textures[static_cast<usize>(maps[map])].sharedKey : std::string();
+    }));
+    if (!work.empty())
+        marks.setText(ow_marks::kWork, work);
+    if (part == OwLayerPart::Upper)
+        return; // It has nothing but its plain maps.
+    const bool occludes = desc.occludes() && maps[Desc::kOcclusion] >= 0;
+    if (occludes || (desc.baseAlphaIsOcclusion && maps[Desc::kBaseColor] >= 0))
+        marks.set(ow_marks::kOcclusion, desc.maps[Desc::kOcclusion].uvSet + 1);
+    if (occludes)
+        nameMap(ow_marks::kOcclusion, Desc::kOcclusion);
+    if (desc.opacityFrom != Desc::Opacity::None && desc.maps[Desc::kOpacity].uvSet != 0)
+        marks.set(ow_marks::kOpacity, desc.maps[Desc::kOpacity].uvSet + 1);
+    if (desc.opacityFrom == Desc::Opacity::Map && maps[Desc::kOpacity] >= 0)
+        nameMap(ow_marks::kOpacity, Desc::kOpacity);
+    if (desc.emissionIsMask && maps[Desc::kEmission] >= 0)
+        marks.set(ow_marks::kGlowMask, desc.emissionIsLinear ? 2 : 1);
+    if (desc.packing != Desc::Packing::Usual)
+        marks.set(ow_marks::kPacking, static_cast<i64>(desc.packing));
+    if (desc.kind == Desc::Kind::Skin && maps[Desc::kSkinColor] >= 0)
+        nameMap(ow_marks::kAddedColor, Desc::kSkinColor);
     if (const std::string dye = OwDyeText(desc.hair); !dye.empty()) {
         marks.setText(ow_marks::kDye, dye);
-        if (maps.extra[2] >= 0)
-            marks.setText(ow_marks::kDyeMask, textures[static_cast<usize>(maps.extra[2])].sharedKey);
+        if (maps[Desc::kDyeMask] >= 0)
+            nameMap(ow_marks::kDyeMask, Desc::kDyeMask);
     }
-    if (desc.kind == Desc::Kind::Standard && maps.extra[0] >= 0)
-        if (const std::string rim = OwRimText(desc.rim); !rim.empty()) {
+    if (desc.glowColor && desc.emissionIsMask)
+        marks.setText(ow_marks::kGlowColor, OwRimText({Desc::RimTint{*desc.glowColor, 1.0f}, {}}));
+    if (desc.kind == Desc::Kind::Standard && maps[Desc::kRimMask] >= 0)
+        if (const std::string rim = OwRimText(desc.gear.dressed ? RimsOf(desc.gear) : desc.rim); !rim.empty()) {
             marks.setText(ow_marks::kRim, rim);
-            marks.setText(ow_marks::kRimMask, textures[static_cast<usize>(maps.extra[0])].sharedKey);
+            nameMap(ow_marks::kRimMask, Desc::kRimMask);
         }
 }
 
@@ -252,7 +323,55 @@ std::vector<shared::Vertex> VerticesOf(const MeshData& data) {
     for (usize k = 0; k < out.size(); ++k) {
         BakedVertex v;
         std::memcpy(&v, data.baked.data.data() + k * sizeof(v), sizeof(v));
-        out[k] = {v.position, v.normal, v.tangent, {v.uv, v.moreUvs[0], v.moreUvs[1]}};
+        out[k] = {v.position, v.normal, v.tangent, {v.uv, v.moreUvs[0], v.moreUvs[1]}, v.color[0] / 255.0f};
+    }
+    return out;
+}
+
+/// The triangles of @p data that show more of one of the two layers of @p desc than of the
+/// other: no format mixes two materials across a triangle. The height is taken as in its middle.
+std::array<std::vector<u32>, 2> SplitByLayer(const MeshData& data, const Desc& desc) {
+    const Desc::Layers& layers = desc.layers;
+    const Vector3f toward = OwToRenderer(layers.liesToward);
+    const auto upperAt = [&](u32 vertex) {
+        BakedVertex v;
+        std::memcpy(&v, data.baked.data.data() + usize{vertex} * sizeof(v), sizeof(v));
+        const f32 alpha = v.color[3] / 255.0f;
+        const f32 there = std::clamp(std::fabs(layers.lies.x) * (v.normal.x * toward.x + v.normal.y * toward.y +
+                                                                 v.normal.z * toward.z) + layers.lies.y, 0.0f, 1.0f);
+        const f32 height = 0.5f + (layers.lies.x > 0.0f ? there : layers.lies.x < 0.0f ? -there : 0.0f);
+        return std::clamp(alpha + (height + alpha - 1.0f) / std::clamp(v.color[1] / 255.0f, 0.01f, 1.0f), 0.0f, 1.0f);
+    };
+    std::array<std::vector<u32>, 2> out;
+    const usize count = data.baked.data.size() / sizeof(BakedVertex);
+    for (usize i = 0; i + 2 < data.indices.size(); i += 3) {
+        const u32* const c = &data.indices[i];
+        if (c[0] >= count || c[1] >= count || c[2] >= count)
+            continue;
+        std::vector<u32>& to = out[upperAt(c[0]) + upperAt(c[1]) + upperAt(c[2]) > 1.5f ? 1 : 0];
+        to.insert(to.end(), c, c + 3);
+    }
+    return out;
+}
+
+/// The vertices @p indices use of all of a geoset's, and what they deform by.
+struct UsedVertices {
+    std::vector<shared::Vertex> vertices;
+    SkinWeightData skin;
+    std::vector<u32> indices;
+};
+UsedVertices UsedOf(const std::vector<shared::Vertex>& all, const SkinWeightData& skin, const std::vector<u32>& indices) {
+    UsedVertices out;
+    std::vector<u32> placeOf(all.size(), ~0u);
+    const bool weighted = skin.influences.size() == all.size();
+    for (const u32 index : indices) {
+        if (placeOf[index] == ~0u) {
+            placeOf[index] = static_cast<u32>(out.vertices.size());
+            out.vertices.push_back(all[index]);
+            if (weighted)
+                out.skin.influences.push_back(skin.influences[index]);
+        }
+        out.indices.push_back(placeOf[index]);
     }
     return out;
 }
@@ -273,7 +392,7 @@ bool ExportOwToWem(OwModelAdapter& adapter, const shared::Sampling& sampling, we
     for (usize g = 0; g < drawn.size(); ++g) {
         if (!adapter.Shown(g))
             continue;
-        if (HasNoMaterial(adapter.SurfaceOf(g).desc.kind)) {
+        if (HasNoMaterial(adapter.SurfaceOf(g).desc)) {
             ++leftOut;
             continue;
         }
@@ -303,31 +422,50 @@ bool ExportOwToWem(OwModelAdapter& adapter, const shared::Sampling& sampling, we
     materials.set.profile = wem::ProfileId::Generic;
     materials.set.looks = wem::LookTable::Single();
     std::set<std::string> meshNames;
+    u32 layeredMeshes = 0;
     for (usize g = 0; g < drawn.size(); ++g) {
         if (!drawn[g])
             continue;
         const OwModelAdapter::Geoset& from = adapter.Geosets()[g];
         const ow::Submesh& submesh = adapter.Pieces()[from.piece].model.submeshes[from.submesh];
+        const Desc& desc = adapter.SurfaceOf(g).desc;
         const std::vector<shared::Vertex> vertices = VerticesOf(meshes[g]);
-        shared::Geoset geoset;
-        geoset.index = g;
-        geoset.name = shared::UniqueName((from.piece > 0 ? Label("carried%u_", from.piece) : std::string()) +
-                                             Label("mesh%u", from.submesh),
-                                         meshNames);
-        geoset.slot = SlotFor(adapter, g, textures, materials, model, document);
-        geoset.uvSets = 1;
-        for (u32 set = 1; set < ow::kMaxUvSets; ++set)
-            if (!submesh.uvs[set].empty() || adapter.SurfaceOf(g).desc.emissionUvSet == set)
-                geoset.uvSets = set + 1;
-        geoset.vertices = vertices;
-        geoset.indices = meshes[g].indices;
-        geoset.skin = &skins[g];
-        if (!shared::BuildMesh(geoset, nodeOf, model, diagnostics)) {
-            diagnostics.warn(wem::DiagCode::Unspecified, "geoset " + std::to_string(g) + " has no triangles to export");
-            continue;
+        const bool layered = desc.layers.upper && adapter.MapsOf(g)[Desc::kLayerColor] >= 0;
+        layeredMeshes += layered ? 1u : 0u;
+        std::array<std::vector<u32>, 2> parts;
+        if (layered)
+            parts = SplitByLayer(meshes[g], desc);
+        bool any = false;
+        for (const OwLayerPart part : {OwLayerPart::Lower, OwLayerPart::Upper}) {
+            const std::vector<u32>& indices = layered ? parts[static_cast<usize>(part)] : meshes[g].indices;
+            if (part == OwLayerPart::Upper && !layered)
+                break;
+            if (layered && indices.empty())
+                continue;
+            const UsedVertices used = layered ? UsedOf(vertices, skins[g], indices) : UsedVertices();
+            shared::Geoset geoset;
+            geoset.index = g;
+            geoset.name = shared::UniqueName((from.piece > 0 ? Label("carried%u_", from.piece) : std::string()) +
+                                                 Label("mesh%u", from.submesh) +
+                                                 (part == OwLayerPart::Upper ? "_over" : ""),
+                                             meshNames);
+            geoset.slot = SlotFor(adapter, g, part, textures, materials, model, document);
+            geoset.uvSets = 1;
+            for (u32 set = 1; set < ow::kMaxUvSets; ++set)
+                if (!submesh.uvs[set].empty() || desc.maps[Desc::kEmission].uvSet == set)
+                    geoset.uvSets = set + 1;
+            geoset.occluded = desc.vertexOcclusion;
+            geoset.vertices = layered ? used.vertices : vertices;
+            geoset.indices = layered ? used.indices : indices;
+            geoset.skin = layered ? &used.skin : &skins[g];
+            if (!shared::BuildMesh(geoset, nodeOf, model, diagnostics))
+                continue;
+            any = true;
+            for (wem::MeshSection& section : model.meshes.back().sections)
+                Mark(adapter, g, part, textures, section.native);
         }
-        for (wem::MeshSection& section : model.meshes.back().sections)
-            Mark(adapter, g, textures, section.native);
+        if (!any)
+            diagnostics.warn(wem::DiagCode::Unspecified, "geoset " + std::to_string(g) + " has no triangles to export");
     }
     const auto said = [&](u32 count, wem::DiagCode code, const std::string& what) {
         if (count != 0)
@@ -335,6 +473,8 @@ bool ExportOwToWem(OwModelAdapter& adapter, const shared::Sampling& sampling, we
     };
     said(leftOut, wem::DiagCode::FeatureDropped,
          " mesh(es) left out: the wet layer over an eye, or an effect only the game's own program draws");
+    said(layeredMeshes, wem::DiagCode::LossyKindConversion,
+         " mesh(es) have two layers painted over each other: each triangle is of the one that covers more of it");
     said(materials.glass, wem::DiagCode::LossyKindConversion, " material(s) are glass, and export as a clear tint");
     said(materials.skin, wem::DiagCode::FeatureDropped, " material(s) are skin, without the light that goes through it");
     said(materials.hair, wem::DiagCode::FeatureDropped,

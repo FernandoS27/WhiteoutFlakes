@@ -803,6 +803,14 @@ public:
     void SetD4RouteB(bool on) {
         d4RouteB_.store(on);
     }
+    // Off by default: Overwatch's surfaces drawn by the game's own programs on
+    // D3D12 wherever those run (OVERWATCH_MATERIAL_PLAN.md M6), as D4RouteB.
+    bool OwRouteB() const {
+        return owRouteB_.load();
+    }
+    void SetOwRouteB(bool on) {
+        owRouteB_.store(on);
+    }
     // On by default: the same G-buffer and frame through our exact programs
     // wherever the module holds a material's slots, route A drawing the rest
     // (D4_EXACT_SHADERS_PLAN.md P22). Off is route A alone, for an A/B run.
@@ -1182,6 +1190,7 @@ private:
     std::atomic<D2rAntialiasing> d2rAntialiasing_{D2rAntialiasing::SmaaT2x};
     std::atomic<D4Antialiasing> d4Antialiasing_{D4Antialiasing::High};
     std::atomic<bool> d4RouteB_{false};
+    std::atomic<bool> owRouteB_{false};
     std::atomic<bool> d4Module_{true};
     std::atomic<bool> d3RetailPrograms_{true};
     std::atomic<u32> textureAnisotropy_{16};

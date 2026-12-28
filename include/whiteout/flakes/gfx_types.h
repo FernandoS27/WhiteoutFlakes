@@ -100,6 +100,9 @@ enum class Format : u16 {
     // Appended for the same recorded-trace reason. Diablo IV's particle
     // record: a UV set's halves (D4_VFX_PLAN.md V3).
     R16G16_FLOAT,
+    // Appended for the same recorded-trace reason. The fourth target of
+    // Overwatch's G-buffer: flags and small integers, never filtered.
+    R16G16B16A16_UINT,
 };
 
 /// @brief `true` if @p f is one of the BCn block-compressed families.
@@ -179,6 +182,7 @@ inline u32 FormatBytesPerBlock(Format f) {
     case Format::R16G16B16A16_UNORM:
     case Format::R16G16B16A16_FLOAT:
     case Format::R16G16B16A16_SNORM:
+    case Format::R16G16B16A16_UINT:
     case Format::R32G32_FLOAT:
         return 8;
     case Format::R32G32B32_FLOAT:

@@ -117,6 +117,8 @@ MTLBlendFactor ToMtlBlendFactor(BlendFactor f) {
         return MTLBlendFactorDestinationAlpha;
     case BlendFactor::InvDstAlpha:
         return MTLBlendFactorOneMinusDestinationAlpha;
+    case BlendFactor::SecondOutput:
+        return MTLBlendFactorSource1Color;
     }
     return MTLBlendFactorZero;
 }

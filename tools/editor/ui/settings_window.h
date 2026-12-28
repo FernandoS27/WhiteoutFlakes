@@ -19,6 +19,10 @@ namespace whiteout::flakes::io {
 class FileContentProvider;
 }
 
+namespace whiteout::flakes::settings {
+struct BoolSetting;
+}
+
 namespace whiteout::flakes {
 
 struct UiContext;
@@ -53,6 +57,9 @@ private:
     void BuildD3Page();
     void BuildD2rPage();
     void BuildD4Page();
+    void BuildOverwatchPage();
+    /// Whether @p game is drawn by its own programs, which @p row says.
+    void BuildGameProgramsRow(const settings::BoolSetting& row, ProductId game);
     void BuildBackendChoice();
     void BuildDeviceChoice();
     /// What a conversion to WEM does to the document it makes

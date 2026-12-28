@@ -231,12 +231,12 @@ void PreviewWorkspace::BuildD2rParts() {
     }
 }
 
-// Overwatch's: what the model carries, and the part groups of its own mesh.
-// Absent for a model that is all one thing.
+// Overwatch's: the look it wears, what it carries, and the parts of its own
+// mesh. Absent for a model that is all one thing, in one look.
 void PreviewWorkspace::BuildOwParts() {
     OwParts* ow = ctx_.app.Features().Ow();
     const OwParts::Rows rows = ow ? ow->List() : OwParts::Rows{};
-    if (rows.carried.empty() && rows.groups.empty())
+    if (rows.empty())
         return;
     const bool openParts = ui::RibbonButton("##owpartsbtn", ui::Icon::Person, i18n::tr("toolbar.d2r_parts"));
     const ui::PopupAnchor anchor = ui::ItemPopupAnchor();

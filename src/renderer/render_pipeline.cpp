@@ -101,6 +101,7 @@
 #include <cmath>
 #include <cstring>
 #include <functional>
+#include <initializer_list>
 #include <numbers>
 
 namespace whiteout::flakes::renderer {
@@ -2258,6 +2259,10 @@ void RenderPipeline::ShutdownBlsShaders() {
         impl_->blsPsoBuilder_->Clear();
     if (impl_->blsPrograms_)
         impl_->blsPrograms_->Clear();
+#if WDX_ENABLE_OVERWATCH
+    if (impl_->owShading_)
+        impl_->owShading_->ReleaseGraphs();
+#endif
     if (impl_->blsShaderCache_)
         impl_->blsShaderCache_->ReleaseAll();
     impl_->blsPsoBuilder_.reset();
@@ -3548,7 +3553,8 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
             profiles::overwatch::OwViewerSunDirection(camera.GetSource(), camera.GetTarget());
         const KeyShadowFrame frame =
             FitKeyShadow(center, radius, sun, OwStandardShading::kShadowResolution, 0.0f);
-        if (!RenderKeyShadowCasters(core::ShadingModelId::OwStandard, 11, OwStandardShading::kShadowResolution,
+        if (!RenderKeyShadowCasters(core::ShadingModelId::OwStandard, OwStandardShading::kShadowSlot,
+                                    OwStandardShading::kShadowResolution,
                                     frame.view, frame.proj, map))
             return;
         impl_->frameOwShadow_ = frame;
@@ -4196,6 +4202,12 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
         impl_->d4Shading_->GameLights().Composite(impl_->d4Shading_->Game(), layout, proj);
     }
 #endif
+#if WDX_ENABLE_OVERWATCH
+    if (dynamic_cast<profiles::overwatch::OverwatchProfile*>(&profile) != nullptr && impl_->owShading_) {
+        WDX_GPU_ZONE(cmd, "OwLights");
+        impl_->owShading_->LightGBuffer();
+    }
+#endif
     // Warcraft III HD fogs its opaques in one pass over their depth, after the
     // AO. A debug view shows its surfaces, which fog themselves.
     impl_->frameFogLater_ = !mirror && useHdr && wc3Hd && !dbg.Active() && cmd->SupportsMrtLoad() &&
@@ -4262,14 +4274,19 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
     // Warcraft III's AO darkens the opaques alone. Its debug view takes the
     // whole frame's place, so it waits for the pass to end.
     const bool aoInScene = !mirror && dbg.gtao && !dbg.gtaoAoOnly && useHdr && aoBeforeTransparents();
-    if ((cornBreak || sc2Soft || sc2Lights || deviceSoft || aoInScene || impl_->frameFogLater_) &&
+    bool owSoft = false;
+#if WDX_ENABLE_OVERWATCH
+    owSoft = copyReady && dynamic_cast<profiles::overwatch::OverwatchProfile*>(&profile) != nullptr &&
+             impl_->owShading_ && impl_->owShading_->SceneWantsDepth();
+#endif
+    if ((cornBreak || sc2Soft || sc2Lights || deviceSoft || owSoft || aoInScene || impl_->frameFogLater_) &&
         cmd->SupportsMrtLoad()) {
         cmd->EndRenderPass();
-        if (cornBreak || sc2Soft || deviceSoft) {
+        if (cornBreak || sc2Soft || deviceSoft || owSoft) {
             // The Diablos' copy counts the grid as its ground, so a particle fades
             // where it meets the floor it stands on. SC2's leaves it out: its
             // effects meet the grid in the shader, and a model's own plane laid
-            // at the grid would fade against itself.
+            // at the grid would fade against itself; so would Overwatch's.
             DepthCopyConstants c = MakeDepthCopyConstants(
                 FrameCamera().GetViewMatrix(), FrameCamera().ProjectionRH(aspect),
                 FrameCamera().GetSource(), deviceSoft && rs_.Settings().ShowGrid(), groundZ,
@@ -4279,7 +4296,7 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
             if (impl_->depthCopy_->Run(cmd, target.depth, target.softDepth, c)) {
                 if (cornBreak)
                     impl_->frameCornDepth_ = target.softDepth;
-                if (sc2Soft || deviceSoft)
+                if (sc2Soft || deviceSoft || owSoft)
                     impl_->frameSoftDepth_ = target.softDepth;
             }
         }
@@ -4881,6 +4898,14 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
         case core::PassSlot::D4GameGBuffer:
             runD4GameGBuffer();
             break;
+#endif
+#if WDX_ENABLE_OVERWATCH
+        case core::PassSlot::OwGBuffer: {
+            WDX_CPU_ZONE("OwGBuffer");
+            WDX_GPU_ZONE(cmd, "OwGBuffer");
+            RenderOwGBuffer(target.width, target.height);
+            break;
+        }
 #endif
         case core::PassSlot::TransparentScene:
             // Submitted inside the scene block. Listed in the profile because
@@ -6177,6 +6202,74 @@ bool RenderPipeline::RenderD4GameGBuffer(i32 width, i32 height) {
     (void)width;
     (void)height;
     return false;
+#endif
+}
+
+void RenderPipeline::RenderOwGBuffer(i32 width, i32 height) {
+#if WDX_ENABLE_OVERWATCH
+    auto* ow = impl_->owShading_.get();
+    if (!ow)
+        return;
+    ow->ForgetGBuffer();
+    shading::IShadingModel& active = ActiveShadingModel();
+    // A debug view shows a surface's own maps, or none at all.
+    if (impl_->frameDebug_.debugSurfaces || !impl_->frameDebug_.drawSurfaces || !active.IsAvailable() ||
+        rs_.Scene().Actors().All().empty())
+        return;
+    const Camera& camera = FrameCamera();
+    render_detail::M2SortCamera m2Camera;
+    auto collected = render_detail::BuildDrawLists(
+        rs_.Scene().Actors().All(), ComputeSelectedLod(), camera.GetSource(), active,
+        rs_.Settings().DebugUnlitOddGeosets(), &impl_->shadingModels_,
+        M2SortCameraFor(ActiveProfile(), camera, m2Camera), render_detail::DrawCull::View);
+    const bool game = rs_.Settings().OwRouteB();
+    if ((collected.lists.opaque.empty() && !game) || !ow->PrepareGBuffer(width, height, game))
+        return;
+    core::PassContext ctx;
+    ctx.pass = core::PassSlot::OwGBuffer;
+    ctx.viewportWidth = width;
+    ctx.viewportHeight = height;
+    ctx.cameraPos = camera.GetSource();
+    ctx.view = camera.GetViewMatrix();
+    ctx.projection = camera.ProjectionRH(height > 0 ? static_cast<f32>(width) / static_cast<f32>(height) : 1.0f);
+    ctx.profile = &ActiveProfile();
+    ctx.debug = impl_->frameDebug_;
+    ctx.debugTarget = impl_->frameDebugTarget_;
+
+    auto& traceCtx = debug::DrawTraceRecorder::Instance().Context();
+    traceCtx = {};
+    traceCtx.pass = debug::TracePassSlot::GBuffer;
+    using Fill = profiles::overwatch::OwStandardShading::Fill;
+    const auto draw = [&](Fill fill, std::initializer_list<const std::vector<render_detail::DrawItem>*> lists) {
+        if (!ow->BeginGBuffer(fill))
+            return;
+        shading::SurfacePass pass(impl_->shadingModels_);
+        i32 order = 0;
+        for (const auto* list : lists)
+            for (const render_detail::DrawItem& item : *list) {
+                traceCtx.sortOrder = order++;
+                if (item.key.model == core::ShadingModelId::OwStandard)
+                    pass.Submit(item, ctx, collected);
+            }
+        pass.Finish(ctx);
+        ow->EndGBuffer();
+    };
+    // The game says by its programs what is solid, which our lists need not.
+    const auto& lists = collected.lists;
+    // One decal lies on another in the model's order, not by how far it is.
+    std::vector<render_detail::DrawItem> over = lists.transparent;
+    std::ranges::stable_sort(over, {}, [](const render_detail::DrawItem& item) {
+        return std::pair(item.view, item.geoIdx);
+    });
+    draw(Fill::GameSolids, {&lists.opaque, &over});
+    draw(Fill::GameDecals, {&lists.opaque, &over});
+    draw(Fill::OurSolids, {&lists.opaque});
+    if (!over.empty())
+        draw(Fill::OurDecals, {&over});
+    traceCtx = {};
+#else
+    (void)width;
+    (void)height;
 #endif
 }
 

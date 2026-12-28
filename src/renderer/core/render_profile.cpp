@@ -31,6 +31,7 @@ const char* SlotName(PassSlot s) {
     case PassSlot::Ssao: return "Ssao";
     case PassSlot::Antialias: return "Antialias";
     case PassSlot::D4GameGBuffer: return "D4GameGBuffer";
+    case PassSlot::OwGBuffer: return "OwGBuffer";
     default: return "?";
     }
 }

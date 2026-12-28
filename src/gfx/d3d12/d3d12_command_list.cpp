@@ -49,6 +49,7 @@ void D3D12CommandList::OnFrameBegin() {
         s.ptr = 0;
     native_ = false;
     pixelStorage_ = false;
+    staged_ = false;
     Reset();
 }
 
@@ -424,7 +425,8 @@ void D3D12CommandList::BindPipeline(PipelineHandle h) {
     if (pso->isCompute) {
         cmd->SetComputeRootSignature(pso->native ? device_.GetNativeRS() : device_.GetComputeRS());
     } else {
-        cmd->SetGraphicsRootSignature(pso->native         ? device_.GetNativeRS()
+        cmd->SetGraphicsRootSignature(pso->staged         ? pso->staged
+                                      : pso->native       ? device_.GetNativeRS()
                                       : pso->pixelStorage ? device_.GetStorageRS()
                                                           : device_.GetGraphicsRS());
         cmd->IASetPrimitiveTopology(pso->topology);
@@ -432,6 +434,7 @@ void D3D12CommandList::BindPipeline(PipelineHandle h) {
     lastWasCompute_ = pso->isCompute;
     native_ = pso->native;
     pixelStorage_ = pso->pixelStorage;
+    staged_ = pso->staged != nullptr;
     haveAnyPipeline_ = true;
 }
 
@@ -633,6 +636,10 @@ static D3D12_GPU_VIRTUAL_ADDRESS ResolveCbvVA(D3D12Device& device, BufferHandle 
 
 void D3D12CommandList::ApplyGraphicsBindings() {
     device_.Blocks().EndWrites(device_.GetCmdList());
+    if (staged_) {
+        ApplyStagedBindings();
+        return;
+    }
     if (native_) {
         ApplyNativeBindings(false);
         return;
@@ -755,6 +762,25 @@ void D3D12CommandList::Reset() {
     nativeUav_.fill(TextureHandle::Invalid);
     for (auto& s : nativeSampler_)
         s.ptr = 0;
+    stagedCbvVs_.fill({});
+    stagedCbvPs_.fill({});
+    stagedSrv_.fill({});
+}
+
+void D3D12CommandList::SetStageConstants(ShaderStage stage, u32 reg, BufferHandle h, u32 offset) {
+    auto& bound = stage == ShaderStage::Vertex ? stagedCbvVs_ : stagedCbvPs_;
+    if (reg < bound.size())
+        bound[reg] = {h, offset};
+}
+
+void D3D12CommandList::SetStagedTexture(u32 reg, NativeShape shape, TextureHandle h) {
+    if (reg < stagedSrv_.size())
+        stagedSrv_[reg] = {.shape = shape, .texture = h};
+}
+
+void D3D12CommandList::SetStagedBuffer(u32 reg, BufferHandle h) {
+    if (reg < stagedSrv_.size())
+        stagedSrv_[reg] = {.shape = NativeShape::Buffer, .buffer = h};
 }
 
 void D3D12CommandList::ApplyNativeBindings(bool compute) {
@@ -816,6 +842,94 @@ void D3D12CommandList::ApplyNativeBindings(bool compute) {
     setTable(NativeRP::SRV_TABLE, srv.gpu);
     setTable(NativeRP::UAV_TABLE, uav.gpu);
     setTable(NativeRP::SAMPLER_TABLE, samplers);
+}
+
+// The view a staged register declared as `shape` reads of a texture; 0 = none.
+static D3D12_CPU_DESCRIPTOR_HANDLE ViewOf(const TextureEntry& e, NativeShape shape) {
+    if (!e.hasSrv)
+        return {0};
+    if (shape == NativeShape::Cube)
+        return e.cubeSrvCpu;
+    const bool plane = !e.volumeDepth && !e.desc.isCube;
+    const bool fits = shape == NativeShape::Volume   ? e.volumeDepth != 0
+                      : shape == NativeShape::Plane  ? plane && e.desc.arraySize <= 1
+                      : shape == NativeShape::Planes ? plane && e.desc.arraySize > 1
+                      : shape == NativeShape::Cubes  ? e.desc.isCube
+                                                     : false;
+    return fits ? e.srvCpu : D3D12_CPU_DESCRIPTOR_HANDLE{0};
+}
+
+D3D12_CPU_DESCRIPTOR_HANDLE D3D12CommandList::LineViewOf(TextureEntry& e) {
+    if (e.line || !device_.MakeLine(e))
+        return e.lineSrvCpu;
+    auto* cmd = device_.GetCmdList();
+    TransitionTexture(e, D3D12_RESOURCE_STATE_COPY_SOURCE);
+    D3D12_TEXTURE_COPY_LOCATION to{}, from{};
+    to.pResource = e.line;
+    from.pResource = e.resource;
+    to.Type = from.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+    for (UINT mip = 0; mip < e.line->GetDesc().MipLevels; ++mip) {
+        to.SubresourceIndex = from.SubresourceIndex = mip;
+        cmd->CopyTextureRegion(&to, 0, 0, 0, &from, nullptr);
+    }
+    D3D12_RESOURCE_BARRIER b{};
+    b.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+    b.Transition.pResource = e.line;
+    b.Transition.StateBefore = D3D12_RESOURCE_STATE_COPY_DEST;
+    b.Transition.StateAfter =
+        D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE | D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+    b.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+    cmd->ResourceBarrier(1, &b);
+    return e.lineSrvCpu;
+}
+
+void D3D12CommandList::ApplyStagedBindings() {
+    auto* cmd = device_.GetCmdList();
+    auto* dev = device_.GetDevice();
+
+    const auto constants = [&](StagedRP first, const auto& bound) {
+        for (u32 i = 0; i < NativeStagedLimits::kConstants; ++i)
+            if (const D3D12_GPU_VIRTUAL_ADDRESS va = ResolveCbvVA(device_, bound[i].buffer))
+                cmd->SetGraphicsRootConstantBufferView(static_cast<UINT>(first) + i,
+                                                       va + bound[i].offset);
+    };
+    constants(StagedRP::CBV_VS_0, stagedCbvVs_);
+    constants(StagedRP::CBV_PS_0, stagedCbvPs_);
+
+    // Either stage may read any of them.
+    constexpr D3D12_RESOURCE_STATES kRead = D3D12_RESOURCE_STATE_NON_PIXEL_SHADER_RESOURCE |
+                                            D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
+    const u32 stride = device_.CbvSrvUavRing().Stride();
+    const auto table = AllocateDescriptors(NativeStagedLimits::kTextures);
+    for (u32 i = 0; i < NativeStagedLimits::kTextures; ++i) {
+        const StagedSrv& bound = stagedSrv_[i];
+        const D3D12_CPU_DESCRIPTOR_HANDLE at{table.cpu.ptr + static_cast<SIZE_T>(i) * stride};
+        if (auto* e = device_.GetBuffer(bound.buffer); e && e->resource) {
+            // Made here: a CPU-writable buffer reads from another place after
+            // each write.
+            const D3D12_GPU_VIRTUAL_ADDRESS va = e->cpuWritableVA ? e->cpuWritableVA : e->gpu;
+            TransitionBuffer(*e, kRead);
+            D3D12_SHADER_RESOURCE_VIEW_DESC sd{};
+            sd.Format = DXGI_FORMAT_R32G32B32A32_FLOAT;
+            sd.ViewDimension = D3D12_SRV_DIMENSION_BUFFER;
+            sd.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+            sd.Buffer.FirstElement = (va - e->resource->GetGPUVirtualAddress()) / 16;
+            sd.Buffer.NumElements = static_cast<UINT>(e->desc.size / 16);
+            dev->CreateShaderResourceView(e->resource, &sd, at);
+            continue;
+        }
+        D3D12_CPU_DESCRIPTOR_HANDLE view{0};
+        if (auto* e = device_.GetTexture(bound.texture)) {
+            view = bound.shape == NativeShape::Line ? LineViewOf(*e) : ViewOf(*e, bound.shape);
+            if (view.ptr)
+                TransitionTexture(*e, kRead);
+        }
+        dev->CopyDescriptorsSimple(1, at, view.ptr ? view : device_.NullSrvOf(bound.shape),
+                                   D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
+    }
+
+    EnsureDescriptorHeapsBound();
+    cmd->SetGraphicsRootDescriptorTable(static_cast<UINT>(StagedRP::SRV_TABLE), table.gpu);
 }
 
 void D3D12CommandList::ClearDepth(TextureHandle depth, f32 clearDepth, u8 clearStencil) {

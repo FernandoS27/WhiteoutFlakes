@@ -52,6 +52,8 @@ inline DXGI_FORMAT ToDXGI(Format f) {
         return DXGI_FORMAT_R16G16_UNORM;
     case Format::R16G16_FLOAT:
         return DXGI_FORMAT_R16G16_FLOAT;
+    case Format::R16G16B16A16_UINT:
+        return DXGI_FORMAT_R16G16B16A16_UINT;
     case Format::R16G16B16A16_UNORM:
         return DXGI_FORMAT_R16G16B16A16_UNORM;
     case Format::R16G16B16A16_FLOAT:
@@ -209,6 +211,8 @@ inline D3D11_BLEND ToD3D11(BlendFactor bf) {
         return D3D11_BLEND_DEST_ALPHA;
     case BlendFactor::InvDstAlpha:
         return D3D11_BLEND_INV_DEST_ALPHA;
+    case BlendFactor::SecondOutput:
+        return D3D11_BLEND_SRC1_COLOR;
     default:
         return D3D11_BLEND_ONE;
     }

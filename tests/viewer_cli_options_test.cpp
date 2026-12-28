@@ -453,6 +453,9 @@ TEST_CASE("A run picks Diablo IV's route", "[viewer][cli]") {
     CHECK(Parse(std::vector<std::string>{"x.acr", "--d4-route", "b"}).options.d4RouteB == true);
     CHECK(Parse(std::vector<std::string>{"x.acr", "--d4-route", "a"}).options.d4RouteB == false);
     CHECK(Parse(std::vector<std::string>{"x.acr", "--d4-route", "c"}).exitCode.has_value());
+    CHECK_FALSE(Parse(std::vector<std::string>{"x.00C"}).options.owRouteB.has_value());
+    CHECK(Parse(std::vector<std::string>{"x.00C", "--ow-route", "b"}).options.owRouteB == true);
+    CHECK(Parse(std::vector<std::string>{"x.00C", "--ow-route", "c"}).exitCode.has_value());
     CHECK_FALSE(Parse(std::vector<std::string>{"x.acr"}).options.d4Module.has_value());
     CHECK(Parse(std::vector<std::string>{"x.acr", "--d4-module", "off"}).options.d4Module == false);
     CHECK(Parse(std::vector<std::string>{"x.acr", "--d4-module", "on"}).options.d4Module == true);

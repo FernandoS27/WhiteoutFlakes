@@ -34,3 +34,88 @@
 # A clip at two times: the two goldens must differ.
 02e0000000000003.stu seq=1 frames=21 dist=170 z=52
 02e0000000000003.stu seq=1 frames=36 dist=170 z=52
+
+# What the materials taught (OVERWATCH_MATERIAL_PLAN.md): a line for each kind of
+# surface that was drawn wrong once.
+
+# Rules of a material (OVERWATCH_MATERIAL_PLAN.md M3, M4)
+# a sign whose picture is its glow
+0d000000000024a7.model dist=215 z=-1
+# an acacia: leaves with no back face
+0d00000000001f5e.model dist=756 z=-36
+# bricks coloured by their vertices
+0d0000000000100b.model dist=8432 z=520
+
+# Layers (M5)
+# a facade of two painted layers
+0d00000000018e11.model dist=3500 y=-2150 z=500
+# a snow drift
+0d0000000000dd41.model dist=824 z=93
+# a path of up to four layers
+0d00000000002af3.model dist=9848 z=-70
+# a sand pile that goes over into the ground
+0d00000000004560.model dist=2520 z=146
+
+# Glass, skies, light alone (M7)
+# a goblet of clear and blue glass
+0d000000000104ec.model dist=51 z=16
+# windows with a room behind them
+0d0000000000e615.model dist=2072 z=688
+# a sky dome
+0d000000000045e2.model dist=60 z=300 far=200000
+# a backdrop of mountains
+0d00000000002dd4.model dist=24000 x=70 z=2659 far=80000
+# a glow that only adds
+0d00000000005700.model dist=1500 x=-1200 z=780
+
+# Decals (M8)
+# marks on a pavement
+0d00000000004250.model dist=398 z=0
+# marks on a machine, which change its roughness too
+0d00000000003a36.model dist=166 z=6
+
+# Shaders of their own (M9, M10, M13)
+# a hologram sign
+0d0000000000236a.model dist=4617 z=1406
+# a billboard of coloured dots
+0d00000000003131.model dist=5055 z=0
+# an orange console screen
+0d0000000000138f.model dist=210 z=0
+# a ball of light under a shell
+0d000000000196ad.model dist=23 z=0
+# a planet whose cover streams
+0d0000000001e256.model dist=217 z=48
+# a console with a lit screen
+0d0000000000a256.model dist=1077 z=217
+# the far sea
+0d0000000000be2e.model dist=420000 x=145076 y=-126621 z=-460 far=1500000
+# a river lit by its own shader
+0d0000000001ac49.model dist=150000 x=-33249 y=-4677 z=-3337 far=600000
+
+# Heroes (M11)
+# Ana: grey hair by the hair light
+0d00000000003686.model seq=57 dist=200 z=85
+# Hanzo near: eyes and skin
+0d0000000001125a.model seq=83 frames=4 dist=70 x=-10 y=10 z=92
+# Moira: skin, a coat and a glowing eye
+0d000000000053ad.model seq=168 dist=230 z=90
+# a Kiriko in plated gear with two tints
+0e880002000000f5.model seq=155 dist=200 z=80
+# a Shion in dyed gear
+0e8800000000071a.model seq=168 dist=220 z=85
+# Tracer in a team's colours
+0a508025000048ce.stu seq=84 dist=200 z=80
+# D.Va in a team's colours
+0a50804e000049c5.stu seq=52 dist=230 z=80
+
+# Light of a kind of its own (M12)
+# a cushion: cloth
+0d00000000000919.model dist=242 z=21
+# a tree with red leaves that let light through
+0d0000000000e095.model dist=1665 z=419
+# a hammock: leaves' light on fabric
+0d00000000019610.model dist=457 z=-44
+
+# Blended surfaces of ordinary kinds
+# Mercy: the feathers of her wings
+0d000000000006e9.model seq=77 dist=230 z=95

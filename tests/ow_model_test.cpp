@@ -24,6 +24,7 @@
 #include "io/ow/ow_asset_cache.h"
 #include "io/ow/ow_catalog.h"
 #include "io/ow/ow_environment.h"
+#include "io/ow/ow_graphs.h"
 #include "io/ow/ow_heroes.h"
 #include "io/ow/ow_material.h"
 #include "io/ow/ow_model_adapter.h"
@@ -99,8 +100,9 @@ struct BakedVertex {
     Vector2f uv;
     Vector4f tangent;
     Vector4f moreUvs;
+    std::array<u8, 4> color;
 };
-static_assert(sizeof(BakedVertex) == 64);
+static_assert(sizeof(BakedVertex) == 68);
 
 std::vector<BakedVertex> VerticesOf(const rm::MeshData& mesh) {
     REQUIRE(mesh.baked.stride == sizeof(BakedVertex));
@@ -126,15 +128,33 @@ Vector3f Transformed(const Matrix44f& m, const Vector3f& v) {
 
 owm::MaterialData With(std::initializer_list<u32> slots) {
     owm::MaterialData data;
-    owm::Guid texture = 0x0800000000000001ull;
+    owm::Guid texture = 0x0C00000000000001ull;
     for (const u32 slot : slots)
         data.textures.push_back({texture++, slot, 0});
     return data;
 }
 
-owm::Material State(u32 state) {
-    owm::Material material;
-    material.state = state;
+/// A material of @p source. Without a program all that it sets counts.
+OwMaterial Made(u32 source, owm::MaterialData data) {
+    OwMaterial out;
+    out.material.shaderSource = source;
+    out.data = std::move(data);
+    return out;
+}
+
+/// @p material with a program that reads @p slots and, of the constants, @p pixel
+/// and @p vertex.
+OwMaterial Read(OwMaterial material, u32 flags, std::initializer_list<u32> slots, std::initializer_list<u32> pixel = {},
+                std::initializer_list<u32> vertex = {}) {
+    const auto program = std::make_shared<OwProgram>();
+    program->flags = flags;
+    for (const u32 slot : slots)
+        program->pixel.textures.push_back({slot, 0, std::nullopt});
+    for (const u32 id : pixel)
+        program->pixel.buffers.resize(1), program->pixel.buffers[0].constants.push_back({id, 0, 4, 0});
+    for (const u32 id : vertex)
+        program->vertex.buffers.resize(1), program->vertex.buffers[0].constants.push_back({id, 0, 4, 0});
+    material.program = program;
     return material;
 }
 
@@ -210,25 +230,77 @@ TEST_CASE("An Overwatch texture bundle refuses what is not one", "[ow]") {
     CHECK_FALSE(OwIsTexturePath(OwAssetPath(kTracerModel)));
 }
 
+TEST_CASE("Several Overwatch textures make one stack", "[ow]") {
+    const std::vector<owm::Guid> layers{0x0C00000000000001ull, 0x0C0000200000ABCDull};
+    const std::string path = OwStackPath(layers);
+    CHECK(path == "overwatch-stack/c00000000000001+c0000200000abcd.txtrs");
+    CHECK(OwIsStackPath(path));
+    CHECK(OwIsTexturePath(path));
+    CHECK_FALSE(OwIsStackPath(OwAssetPath(layers[0])));
+    CHECK_FALSE(OwIsStackPath("overwatch-stack/.txtrs"));
+    CHECK_FALSE(OwIsCascPath(path));
+    // A stack in a stack is none.
+    const std::vector<u8> nested{'W', 'D', 'X', 'O', 'W', 'S', 'T', 'K', 1, 0, 0, 0, 12, 0, 0, 0,
+                                 'W', 'D', 'X', 'O', 'W', 'S', 'T', 'K', 0, 0, 0, 0};
+    CHECK(OwIsTextureBundle(nested));
+    CHECK(OwIsStackBundle(nested));
+    CHECK_FALSE(OwDecodeTexture(nested));
+}
+
+TEST_CASE("One Overwatch texture makes a pile or numbers", "[ow]") {
+    constexpr owm::Guid kTexture = 0x0C00000000000001ull;
+    const std::string pile = OwPilePath(kTexture), numbers = OwNumbersPath(kTexture);
+    CHECK(pile == "overwatch-pile/c00000000000001.txtrs");
+    for (const std::string& path : {pile, numbers}) {
+        CHECK(OwIsMadePath(path));
+        CHECK(OwIsTexturePath(path));
+        CHECK_FALSE(OwIsStackPath(path));
+    }
+    CHECK_FALSE(OwIsMadePath(OwAssetPath(kTexture)));
+    // Of one texture, and of nothing that is itself made.
+    const std::vector<u8> nested{'W', 'D', 'X', 'O', 'W', 'N', 'U', 'M', 1, 0, 0, 0, 12, 0, 0, 0,
+                                 'W', 'D', 'X', 'O', 'W', 'P', 'I', 'L', 0, 0, 0, 0};
+    CHECK(OwIsNumbersBundle(nested));
+    CHECK_FALSE(OwIsStackBundle(nested));
+    CHECK_FALSE(OwDecodeTexture(nested));
+}
+
 TEST_CASE("The catalog picks the look a model is drawn with", "[ow]") {
     using Use = OwCatalog::Use;
     std::vector<Use> uses{
         {7, 30, 0, 5, 0}, {7, 20, 200, 6, 0}, {7, 25, 300, 0, 9}, {8, 40, 0, 0, 0}};
     const std::vector<OwCatalog::LookKeys> looks{
-        {500, {1, 2, 3}}, {400, {1, 2}}, {300, {1, 2}}, {600, {4}}};
-    const OwCatalog catalog(uses, looks, {{1, 40, "Bot", false}, {kTracer, 40, "Tracer", true}});
+        {500, {1, 2, 3}}, {400, {1, 2}}, {300, {1, 2}}, {600, {4}}, {900, {1, 2}}};
+    // A map has the model 9 with two looks, one of them mostly; and the entity 25
+    // with its own and with another.
+    const OwPlacedLooks placed{{{9, 700}, {3, 0}},  {{9, 800}, {40, 0}}, {{9, 600}, {0, 5}},
+                               {{25, 0}, {6, 0}},   {{25, 900}, {2, 0}}, {{12, 800}, {1, 0}},
+                               {{99, 0}, {500, 0}}};
+    const OwCatalog catalog(uses, looks, {{1, 40, "Bot", false}, {kTracer, 40, "Tracer", true}},
+                            placed);
 
     REQUIRE(catalog.UsesOf(7).size() == 3);
     CHECK(catalog.UsesOf(7)[0].entity == 20);
     CHECK(catalog.UsesOf(9).empty());
-    // An entity's own look comes before any that fits.
+    // What stands on the maps, the commonest first, then what only an entity or
+    // an effect has.
+    const auto looksOf = [&](owm::Guid model) {
+        std::vector<owm::Guid> out;
+        for (const OwCatalog::KnownLook& look : catalog.LooksOf(model))
+            out.push_back(look.look);
+        return out;
+    };
+    CHECK(looksOf(9) == std::vector<owm::Guid>{800, 700, 600});
+    CHECK(catalog.LooksOf(9)[0].onMaps == 40);
+    CHECK(looksOf(7) == std::vector<owm::Guid>{300, 900, 200});
+    CHECK(looksOf(8).empty());
+    // A guess has the keys, is nobody else's and lies near the looks of the
+    // models around it.
     const std::vector<u64> keys{1, 2};
-    CHECK(catalog.LookFor(7, keys) == 200);
-    // None of its entities has one: the exact look of the lowest GUID.
-    CHECK(catalog.LookFor(8, keys) == 300);
-    CHECK(catalog.LookFor(0, std::vector<u64>{1, 2, 3}) == 500);
-    CHECK(catalog.LookFor(0, std::vector<u64>{1, 4, 99}) != 0); // the most of them
-    CHECK(catalog.LookFor(0, std::vector<u64>{99}) == 0);
+    CHECK(catalog.GuessLook(8, keys) == 400); // 300 and 900 are taken, 500 has a key more
+    CHECK(catalog.GuessLook(8, std::vector<u64>{1, 2, 3}) == 500);
+    CHECK(catalog.GuessLook(8, std::vector<u64>{1, 4, 99}) != 0); // the most of them
+    CHECK(catalog.GuessLook(8, std::vector<u64>{99}) == 0);
     REQUIRE(catalog.HeroName(kTracer));
     CHECK(*catalog.HeroName(kTracer) == "Tracer");
     CHECK(catalog.HeroName(2) == nullptr);
@@ -240,7 +312,7 @@ TEST_CASE("A kept catalog answers as the one that was read", "[ow]") {
     const TempFile file("ow_catalog_test.bin");
     const std::vector<OwCatalog::LookKeys> looks{{500, {1, 2, 3}}, {400, {1, 2}}};
     const OwCatalog catalog({{7, 30, 0, 5, 0}, {7, 20, 200, 6, 9}}, looks,
-                            {{kTracer, 30, "Tracer", true}});
+                            {{kTracer, 30, "Tracer", true}}, {{{9, 400}, {3, 1}}});
     CHECK_FALSE(OwCatalog::Load(file.path, "build 1"));
     REQUIRE(catalog.Save(file.path, "build 1"));
 
@@ -249,7 +321,11 @@ TEST_CASE("A kept catalog answers as the one that was read", "[ow]") {
     REQUIRE(kept->UsesOf(7).size() == 2);
     CHECK(kept->UsesOf(7)[0].entity == 20);
     CHECK(kept->UsesOf(7)[0].animation == 9);
-    CHECK(kept->LookFor(0, std::vector<u64>{1, 2}) == 400);
+    REQUIRE(kept->LooksOf(9).size() == 1);
+    CHECK(kept->LooksOf(9)[0].look == 400);
+    CHECK(kept->LooksOf(9)[0].onMaps == 3);
+    CHECK(kept->LooksOf(9)[0].byEffects == 1);
+    CHECK(kept->GuessLook(1, std::vector<u64>{1, 2}) == catalog.GuessLook(1, std::vector<u64>{1, 2}));
     REQUIRE(kept->HeroName(kTracer));
     CHECK(*kept->HeroName(kTracer) == "Tracer");
     CHECK(kept->HeroOf(7) == kTracer);
@@ -304,100 +380,885 @@ TEST_CASE("A skin has references stand for other files", "[ow]") {
     REQUIRE(skins.PlaceOf(kClip + 8));
     CHECK(skins.PlaceOf(kClip + 8)->skin->guid == 20);
     CHECK_FALSE(skins.PlaceOf(kLook));
+
+    // In the skin that is asked for, or in the first where that one does not bring it.
+    REQUIRE(skins.PlaceOf(kLook + 8, 20));
+    CHECK(skins.PlaceOf(kLook + 8, 20)->skin->guid == 20);
+    REQUIRE(skins.PlaceOf(kData + 8, 20));
+    CHECK(skins.PlaceOf(kData + 8, 20)->skin->guid == 10);
+    CHECK(skins.Bringing(kLook + 8) == std::vector<owm::Guid>{10, 20});
+    CHECK(skins.Bringing(kLook).empty());
 }
 
-TEST_CASE("An Overwatch material is read from its slots", "[ow]") {
+TEST_CASE("An Overwatch material is read as its shader's source reads it", "[ow]") {
     namespace slots = owm::slots;
-    SECTION("A plain surface") {
-        const Desc d = OwDescribeMaterial(
-            State(0x44000), With({slots::kBaseColor, slots::kBaseNormal, slots::kPacked}));
+    namespace constants = owm::constants;
+    namespace sources = owm::sources;
+    using Group = owm::ShaderGroup;
+    const auto number = [](u32 v) { return std::bit_cast<f32>(v); };
+    SECTION("A hero's surface") {
+        owm::MaterialData data = With({slots::kBaseColor, slots::kBaseNormal, slots::kPacked, slots::kBaseEmissive});
+        data.constants.push_back({constants::kEmissiveScale, {12.0f}});
+        const Desc d = OwDescribeMaterial(Made(sources::kHero, data));
         CHECK(d.kind == Desc::Kind::Standard);
         CHECK(d.alpha == Desc::Alpha::Opaque);
         CHECK(d.baseAlphaIsOcclusion);
-        CHECK(d.baseColor != 0);
-        CHECK(d.normal != 0);
-        CHECK(d.packed != 0);
-        CHECK(d.emission == 0);
-        CHECK(d.emissionScale == 0.0f);
+        CHECK(d.texture(Desc::kBaseColor) != 0);
+        CHECK(d.texture(Desc::kNormal) != 0);
+        CHECK(d.texture(Desc::kPacked) != 0);
+        CHECK(d.emissionIsMask);
+        CHECK(d.emissionScale == 12.0f);
+        CHECK(d.maps[Desc::kOcclusion].uvSet == 0);
+        CHECK(d.maps[Desc::kEmission].uvSet == 0);
+        data.constants.push_back({constants::kEmissiveScaleAlt, {3.0f}});
+        data.constants.push_back({constants::kEmissiveUvSet, {number(2)}});
+        data.constants.push_back({constants::kOcclusionUvSet, {number(3)}});
+        const Desc sets = OwDescribeMaterial(Made(sources::kHero, data));
+        CHECK(sets.emissionScale == 3.0f);
+        CHECK(sets.maps[Desc::kEmission].uvSet == 1);
+        CHECK(sets.maps[Desc::kOcclusion].uvSet == 2);
     }
-    SECTION("A marking is blended, a leaf is cut out") {
-        const auto maps = {slots::kColor, slots::kOpacity};
-        const Desc marking = OwDescribeMaterial(State(0x40000), With(maps));
-        CHECK(marking.alpha == Desc::Alpha::Blend);
-        CHECK_FALSE(marking.twoSided);
-        const Desc leaf = OwDescribeMaterial(State(0x40000 | owm::Material::kFoliage), With(maps));
+    SECTION("An object's is scaled and moved, and occluded on the second set") {
+        owm::MaterialData data = With({slots::kBaseColor, slots::kBaseNormal, slots::kBaseAo, slots::kBaseMask});
+        data.constants.push_back({constants::kUvScale, {2.0f, 4.0f}});
+        data.constants.push_back({constants::kUvOffset, {0.25f, 0.5f}});
+        OwMaterial m = Made(sources::kSurface, data);
+        const Desc d = OwDescribeMaterial(m);
+        CHECK(d.maps[Desc::kNormal].scale.x == 2.0f);
+        CHECK(d.maps[Desc::kBaseColor].scale.y == 4.0f);
+        CHECK(d.maps[Desc::kBaseColor].offset.y == 0.5f);
+        CHECK(d.texture(Desc::kOcclusion) != 0);
+        CHECK(d.maps[Desc::kOcclusion].uvSet == 1);
+        CHECK(d.maps[Desc::kOcclusion].scale.x == 1.0f);
+        CHECK_FALSE(d.baseAlphaIsOcclusion);
+        CHECK(d.alpha == Desc::Alpha::Cutout);
+        CHECK(d.opacityFrom == Desc::Opacity::Map);
+        CHECK_FALSE(d.twoSided);
+        // It is with the rest where only one set is read, or the program has it so.
+        m.material.uvSets = 1;
+        CHECK(OwDescribeMaterial(m).maps[Desc::kOcclusion].uvSet == 0);
+        CHECK(OwDescribeMaterial(m).maps[Desc::kOcclusion].scale.x == 2.0f);
+        m.material.uvSets = 2;
+        m.material.shaderGroup = 0x021083ADD7CAF24Bull;
+        CHECK(OwDescribeMaterial(m).maps[Desc::kOcclusion].uvSet == 0);
+        // These start a tile lower, before the scale.
+        const Desc tiled = OwDescribeMaterial(
+            Read(m, 0, {slots::kBaseColor}, {constants::kUvScale}, {constants::kTiling}));
+        CHECK(tiled.maps[Desc::kBaseColor].offset.y == -4.0f);
+    }
+    SECTION("What the program leaves unread does nothing") {
+        owm::MaterialData data = With({slots::kBaseColor, slots::kBaseMask, slots::kBaseEmissive, slots::kPacked});
+        data.constants.push_back({constants::kUvScale, {2.0f, 4.0f}});
+        const Desc d =
+            OwDescribeMaterial(Read(Made(sources::kSurface, data), 0, {slots::kBaseColor, slots::kPacked}));
+        CHECK(d.alpha == Desc::Alpha::Opaque);
+        CHECK(d.texture(Desc::kOpacity) == 0);
+        CHECK(d.texture(Desc::kEmission) == 0);
+        CHECK(d.emissionScale == 0.0f);
+        CHECK(d.maps[Desc::kBaseColor].scale.x == 1.0f);
+        CHECK(d.texture(Desc::kPacked) == data.texture(slots::kPacked));
+    }
+    SECTION("The group says how it is blended") {
+        const OwMaterial glow = Made(sources::kUnlit, With({slots::kUnlitColor}));
+        const auto over = [&](u32 flags) { return OwDescribeMaterial(Read(glow, flags, {slots::kUnlitColor})); };
+        CHECK(over(0).kind == Desc::Kind::Unlit);
+        CHECK(over(0).alpha == Desc::Alpha::Opaque);
+        CHECK(over(Group::kSolidLast).alpha == Desc::Alpha::Opaque);
+        CHECK(over(Group::kAlpha).alpha == Desc::Alpha::Blend);
+        CHECK(over(Group::kAlpha).over == Desc::Over::Alpha);
+        CHECK(over(Group::kAdditive).over == Desc::Over::Add);
+        CHECK(over(Group::kPremultiplied).over == Desc::Over::Premultiplied);
+        CHECK(over(Group::kTwoColors).over == Desc::Over::Tint);
+        CHECK(over(0).texture(Desc::kEmission) == glow.data.texture(slots::kUnlitColor));
+        CHECK_FALSE(over(0).emissionIsMask);
+        // A hero's fades by what only the running game knows, and is mostly there.
+        const OwMaterial hero = Made(sources::kHero, With({slots::kBaseColor}));
+        CHECK(OwDescribeMaterial(Read(hero, Group::kAlpha, {slots::kBaseColor})).alpha == Desc::Alpha::Opaque);
+        // So does an artist's graph, of which nothing is known.
+        const OwMaterial graph = Made(sources::kGraph, With({slots::kBaseColor}));
+        CHECK(OwDescribeMaterial(Read(graph, Group::kAlpha, {slots::kBaseColor})).kind == Desc::Kind::Effect);
+        CHECK(OwDescribeMaterial(Read(graph, 0, {slots::kBaseColor})).kind == Desc::Kind::Standard);
+    }
+    SECTION("A decal changes what its group says, and looks at nothing else") {
+        const std::initializer_list<u32> all{slots::kColor, slots::kOpacity, slots::kNormal, slots::kAo,
+                                             slots::kPackedDecal, slots::kEmissiveColor};
+        const OwMaterial m = Made(sources::kDecal, With(all));
+        const auto changes = [&](u32 bits) { return OwDescribeMaterial(Read(m, Group::kDecal | bits, all)); };
+        const Desc color = changes(Group::kDecalColor | Group::kDecalRoughness);
+        CHECK(color.kind == Desc::Kind::Decal);
+        CHECK(color.alpha == Desc::Alpha::Blend);
+        CHECK(color.over == Desc::Over::Alpha);
+        CHECK(color.opacityFrom == Desc::Opacity::Map);
+        CHECK_FALSE(color.twoSided);
+        CHECK(color.maps[Desc::kBaseColor].color);
+        CHECK(color.maps[Desc::kPacked]);
+        CHECK_FALSE(color.maps[Desc::kNormal]);
+        CHECK_FALSE(color.maps[Desc::kOcclusion]);
+        CHECK_FALSE(color.emits());
+        // As a sheet over what is lit it can only darken.
+        const Desc dirt = changes(Group::kDecalOcclusion);
+        CHECK(dirt.decal.changes == Group::kDecalOcclusion);
+        CHECK(dirt.over == Desc::Over::Tint);
+        CHECK_FALSE(dirt.maps[Desc::kBaseColor]);
+        const Desc times = changes(Group::kDecalMultiplies);
+        CHECK(times.decal.multiplies());
+        CHECK_FALSE(times.decal.covers());
+        CHECK(times.maps[Desc::kBaseColor]);
+        CHECK(changes(Group::kDecalEmission).emissionIsMask);
+        // Those that change nothing have a program that draws over the scene.
+        CHECK(changes(0).kind == Desc::Kind::Effect);
+        CHECK(OwDescribeMaterial(m).decal.changes ==
+              (Group::kDecalColor | Group::kDecalNormal | Group::kDecalReflectance | Group::kDecalRoughness |
+               Group::kDecalEmission | Group::kDecalOcclusion));
+    }
+    SECTION("Leaves, a window, a backdrop") {
+        const Desc leaf = OwDescribeMaterial(
+            Made(sources::kLeaves, With({slots::kLeafColor, slots::kOpacity, slots::kAo, slots::kPackedLeaf})));
         CHECK(leaf.alpha == Desc::Alpha::Cutout);
-        CHECK(leaf.opacityFrom == Desc::Opacity::Map);
-        CHECK(leaf.twoSided);
-        CHECK_FALSE(leaf.baseAlphaIsOcclusion);
+        CHECK(leaf.texture(Desc::kBaseColor) != 0);
+        CHECK(leaf.texture(Desc::kPacked) != 0);
+        CHECK(leaf.maps[Desc::kOcclusion].uvSet == 1);
+        CHECK_FALSE(leaf.twoSided); // its mesh has both sides
+        const Desc window = OwDescribeMaterial(
+            Made(sources::kWindow, With({slots::kBaseColor, slots::kPackedWindow, slots::kWindowEmissive})));
+        CHECK(window.texture(Desc::kPacked) != 0);
+        CHECK(window.emissionIsMask);
+        CHECK(window.emissionIsLinear);
+        const Desc backdrop =
+            OwDescribeMaterial(Made(sources::kBackdrop, With({slots::kBaseColor, slots::kBaseEmissive})));
+        CHECK(backdrop.texture(Desc::kEmission) != 0);
+        CHECK_FALSE(backdrop.emissionIsMask);
+        CHECK(OwDescribeMaterial(Made(sources::kCloth, With({slots::kBaseColor, slots::kPackedCloth})))
+                  .texture(Desc::kPacked) != 0);
+    }
+    SECTION("Leaves, cloth and backdrops have light of their own") {
+        using Of = OwOwnLightDesc::Of;
+        CHECK(OwDescribeMaterial(Made(sources::kSurface, With({slots::kBaseColor}))).ownLight.of == Of::Nothing);
+
+        owm::MaterialData data = With({slots::kLeafColor, slots::kOpacity});
+        data.constants = {{constants::kLeafThrough, {0.5f, 0.25f, 0.125f}}};
+        const Desc leaf = OwDescribeMaterial(Made(sources::kLeaves, data));
+        CHECK(leaf.ownLight.of == Of::Leaves);
+        CHECK(leaf.ownLight.color.y == 0.25f);
+
+        data = With({slots::kBaseColor, slots::kPackedCloth});
+        data.constants = {{constants::kTintHow, {0.0f, 0.0f, 0.75f, number(0)}},
+                          {constants::kTintCloth, {0.5f, 0.25f, 0.125f, 1.0f}}};
+        CHECK(OwDescribeMaterial(Made(sources::kCloth, data)).ownLight.of == Of::Nothing);
+        data.constants[0].value[3] = number(0x3000000);
+        const Desc cloth = OwDescribeMaterial(Made(sources::kCloth, data));
+        CHECK(cloth.ownLight.of == Of::Cloth);
+        CHECK(cloth.ownLight.color.x == 0.5f);
+        CHECK(cloth.ownLight.gloss == 0.75f);
+        CHECK(cloth.ownLight.wraps);
+        data.constants[1].value[3] = 0.0f;
+        CHECK_FALSE(OwDescribeMaterial(Made(sources::kCloth, data)).ownLight.wraps);
+
+        data = With({slots::kBaseColor, slots::kOwnShadow, slots::kOwnCube});
+        const Desc backdrop = OwDescribeMaterial(Made(sources::kBackdrop, data));
+        CHECK(backdrop.ownLight.of == Of::Backdrop);
+        CHECK(backdrop.ownLight.cube == data.texture(slots::kOwnCube));
+        CHECK(backdrop.texture(Desc::kOwnShadow) == data.texture(slots::kOwnShadow));
+        CHECK(OwDescribeMaterial(Made(sources::kBackdrop, With({slots::kBaseColor}))).ownLight.of == Of::Nothing);
+    }
+    SECTION("Snow glints, in one of two layers or in both") {
+        using Of = OwOwnLightDesc::Of;
+        owm::MaterialData data =
+            With({slots::kBaseColor, slots::kLayerColor, slots::kLayerPacked, slots::kLowerGlints, slots::kGlintCube});
+        data.constants = {{constants::kGlintRepeats[1], {6.0f, 6.0f}},
+                          {constants::kGlintAmbient[1], {0.5f}},
+                          {constants::kGlintMirrors[1], {3.0f}},
+                          {constants::kGlintGloss[1], {0.875f}}};
+        const Desc lower = OwDescribeMaterial(Made(sources::kLayered, data));
+        CHECK(lower.ownLight.of == Of::Glints);
+        CHECK(lower.ownLight.cube == data.texture(slots::kGlintCube));
+        CHECK_FALSE(lower.ownLight.glints[0].on);
+        CHECK(lower.ownLight.glints[1].on);
+        CHECK(lower.ownLight.glints[1].ambient == 0.5f);
+        CHECK(lower.ownLight.glints[1].mirrors == 3.0f);
+        CHECK(lower.ownLight.glintGloss == 0.875f);
+        CHECK(lower.texture(Desc::kGlints) == data.texture(slots::kLowerGlints));
+        CHECK(lower.maps[Desc::kGlints].scale.x == 6.0f);
+        CHECK_FALSE(lower.emits()); // though its place is the emission's
+        data.textures.push_back({0x0C000000000000FFull, slots::kGlints, 0});
+        const Desc both = OwDescribeMaterial(Made(sources::kLayered, data));
+        CHECK(both.ownLight.glints[0].on);
+        CHECK(both.ownLight.glints[1].on);
+        CHECK(both.texture(Desc::kGlints) == data.texture(slots::kGlints));
+        CHECK(OwDescribeMaterial(Made(sources::kLayered, With({slots::kBaseColor, slots::kLayerColor})))
+                  .ownLight.of == Of::Nothing);
+    }
+    SECTION("Behind a window is a room, by its own two maps") {
+        owm::MaterialData data = With({slots::kBaseColor, slots::kRoom, slots::kCurtain});
+        data.constants = {{constants::kRoomUvScale, {2.0f, 4.0f}},   {constants::kRoomDepth, {0.5f, 0.25f}},
+                          {constants::kCurtainUvScale, {1.0f, 1.0f}}, {constants::kCurtainDepth, {0.125f, 0.125f}},
+                          {constants::kWindowRefraction, {0.5f}}};
+        const Desc d = OwDescribeMaterial(Made(sources::kWindow, data));
+        CHECK(d.window.pane);
+        CHECK(d.maps[Desc::kRoom].texture == data.texture(slots::kRoom));
+        CHECK(d.maps[Desc::kRoom].scale.y == 4.0f);
+        CHECK(d.maps[Desc::kRoom].color);
+        // Down the picture is up the bitangent.
+        CHECK(d.window.room.depth.x == 1.0f);
+        CHECK(d.window.room.depth.y == -1.0f);
+        CHECK(d.window.room.refraction.x == 0.5f);
+        CHECK(d.window.curtain.depth.x == 0.125f);
+        CHECK_FALSE(d.window.lightByRoom);
+        CHECK_FALSE(OwDescribeMaterial(Made(sources::kWindow, With({slots::kBaseColor}))).window.pane);
+    }
+    SECTION("Two windows are artists' graphs, known by their group") {
+        constexpr u32 kFar = 0x4B0D6469, kNear = 0x3C0A54FF, kFrame = 0xA5030545, kLight = 0x96A4AC3F;
+        const std::pair<u32, f32> numbers[] = {{0xB966F422, 2.0f}, {0x5768950E, 0.5f}, {0x7696E3C6, 1.0f},
+                                               {0x206FA598, 0.5f}, {0x0191D350, 4.0f}, {0x96430AD8, 3.0f},
+                                               {0x784D6BF4, 1.0f}, {0xCE61C4B4, 6.0f}};
+        OwMaterial m = Made(sources::kGraph, With({kFar, kNear, kFrame, kLight}));
+        owm::ConstantBlock block;
+        block.kind = owm::ConstantBlock::kGraph;
+        block.reg = 5;
+        const auto program = std::make_shared<OwProgram>();
+        for (const auto& texture : m.data.textures)
+            program->pixel.textures.push_back({texture.slot, 0, std::nullopt});
+        program->pixel.buffers.resize(1);
+        program->pixel.buffers[0].reg = 5;
+        for (const auto& [id, value] : numbers) {
+            program->pixel.buffers[0].constants.push_back({id, static_cast<u16>(block.bytes.size()), 16, 0});
+            const f32 row[4] = {value, value, value, value};
+            const auto* bytes = reinterpret_cast<const u8*>(row);
+            block.bytes.insert(block.bytes.end(), bytes, bytes + sizeof(row));
+        }
+        m.data.blocks.push_back(block);
+        m.program = program;
+        CHECK_FALSE(OwDescribeMaterial(m).window.pane);
+        m.material.shaderGroup = 0x0210E357F3AB973Eull;
+        const Desc d = OwDescribeMaterial(m);
+        CHECK(d.window.pane);
+        CHECK(d.texture(Desc::kBaseColor) == m.data.texture(kFrame));
+        CHECK(d.texture(Desc::kRoom) == m.data.texture(kFar));
+        CHECK(d.maps[Desc::kRoom].scale.x == 2.0f);
+        CHECK(d.window.room.depth.x == 0.25f);
+        CHECK(d.window.room.refraction.x == 1.0f);
+        CHECK(d.window.facing == 3.0f);
+        CHECK(d.emissionScale == 6.0f);
+    }
+    SECTION("Water has a glossiness and no colour to reflect") {
+        owm::MaterialData data = With({slots::kColor, slots::kNormal, slots::kWaterGloss, slots::kAo});
+        data.constants = {{constants::kWaterUvScale, {8.0f}}, {constants::kWaterOcclusionUvSet, {number(2)}}};
+        const Desc d = OwDescribeMaterial(Made(sources::kWater, data));
+        CHECK(d.packing == Desc::Packing::Water);
+        CHECK(d.maps[Desc::kNormal].scale.y == 8.0f);
+        CHECK(d.maps[Desc::kBaseColor].scale.y == 1.0f);
+        CHECK(d.maps[Desc::kOcclusion].uvSet == 1);
+        CHECK(OwDescribeMaterial(Read(Made(sources::kWater, data), Group::kTwoColors, {slots::kNormal})).kind ==
+              Desc::Kind::Effect);
+    }
+    SECTION("Glass tints what is behind it and mirrors what its program reads") {
+        owm::MaterialData data = With({slots::kTintMap, slots::kGlassPaint, slots::kGlassRamp, slots::kGlassBump});
+        data.constants = {{constants::kGlassReflectance, {0.5f, 0.25f, 0.125f}},
+                          {constants::kGlassMirrorsFacing, {0.75f, 0.25f}},
+                          {constants::kGlassThickness, {0.5f}},
+                          {constants::kGlassEdgeLight, {1.0f, 0.5f, 0.0f}},
+                          {constants::kGlassEdgeLightScale, {4.0f}},
+                          {constants::kGlassUvScale, {2.0f, 2.0f}}};
+        const Desc d = OwDescribeMaterial(Made(sources::kGlass, data));
+        CHECK(d.kind == Desc::Kind::Glass);
+        CHECK(d.over == Desc::Over::Tint);
+        CHECK(d.glass.mirrors);
+        CHECK(d.glass.reflectance.y == 0.25f);
+        CHECK(d.glass.mirrorsFacing.x == 0.75f);
+        CHECK(d.glass.thickness == 0.5f);
+        CHECK(d.glass.edgeLight.y == 2.0f);
+        CHECK(d.maps[Desc::kGlassPaint].scale.x == 2.0f);
+        // It has a switch.
+        CHECK(d.texture(Desc::kGlassBump) == 0);
+        data.constants.push_back({constants::kGlassBumpOn, {number(1)}});
+        CHECK(OwDescribeMaterial(Made(sources::kGlass, data)).texture(Desc::kGlassBump) != 0);
+        // The shadow under an eyelid.
+        const OwMaterial m = Made(sources::kGlass, data);
+        CHECK_FALSE(OwDescribeMaterial(Read(m, Group::kTwoColors, {slots::kTintMap})).glass.mirrors);
+        CHECK(OwDescribeMaterial(Read(m, Group::kTwoColors, {slots::kTintMap, slots::kProbes})).glass.mirrors);
+        CHECK(OwDescribeMaterial(Read(m, Group::kAlpha, {slots::kTintMap})).kind == Desc::Kind::Effect);
+        CHECK(OwDescribeMaterial(Made(sources::kTeamGlass, data)).kind == Desc::Kind::Glass);
+    }
+    SECTION("A sky is a picture, clouds, or what is computed of air and stars") {
+        owm::MaterialData data = With({slots::kClouds, slots::kCloudGlow, slots::kStrandDirection});
+        data.constants = {{constants::kSkyBrightness, {1.5f}},  {constants::kCloudTint, {0.5f, 0.25f, 1.0f}},
+                          {constants::kCloudDrift, {0.01f, 0.0f}}, {constants::kCloudFlow, {0.25f}},
+                          {constants::kCloudSunlight, {5.0f}},  {constants::kCloudSunFocus, {30.0f}}};
+        const OwMaterial clouds = Made(sources::kSky, data);
+        const Desc grey =
+            OwDescribeMaterial(Read(clouds, Group::kAlpha, {slots::kClouds, slots::kCloudGlow},
+                                    {constants::kSkyBrightness, constants::kCloudTint, constants::kCloudDrift,
+                                     constants::kCloudSunlight, constants::kCloudSunFocus}));
+        CHECK(grey.kind == Desc::Kind::Unlit);
+        CHECK(grey.alpha == Desc::Alpha::Blend);
+        CHECK(grey.opacityFrom == Desc::Opacity::Emission);
+        CHECK(grey.sky.clouds.grey);
+        CHECK_FALSE(grey.maps[Desc::kEmission].color);
+        CHECK(grey.emissionScale == 1.5f);
+        CHECK(grey.emissionTint.y == 0.25f);
+        CHECK(grey.sky.clouds.drift.x == 0.01f);
+        CHECK(grey.sky.clouds.sunlight == 5.0f);
+        CHECK(grey.sky.clouds.flow == 0.0f);
+        CHECK_FALSE(grey.maps[Desc::kCloudFlow]);
+        CHECK_FALSE(grey.castsShadow);
+        const Desc flowing = OwDescribeMaterial(clouds);
+        CHECK_FALSE(flowing.sky.clouds.grey);
+        CHECK(flowing.maps[Desc::kEmission].color);
+        CHECK(flowing.sky.clouds.flow == 0.25f);
+
+        data = With({slots::kSkyMap, slots::kSkyPicture, slots::kStars, slots::kStarMask, slots::kStarColors});
+        data.constants = {{constants::kAir[3], {6.4e6f, 4.2e13f, 1e5f, 1.3e12f}}, {constants::kStarScale, {8.0f}}};
+        const OwMaterial sky = Made(sources::kSky, data);
+        const Desc picture = OwDescribeMaterial(Read(sky, Group::kAlpha, {slots::kSkyPicture}));
+        CHECK(picture.texture(Desc::kEmission) == data.texture(slots::kSkyPicture));
+        CHECK(picture.opacityFrom == Desc::Opacity::Emission);
+        const Desc night = OwDescribeMaterial(Read(
+            sky, 0, {slots::kSkyMap, slots::kStars, slots::kStarMask, slots::kStarColors}, {constants::kStarScale}));
+        CHECK(night.alpha == Desc::Alpha::Opaque);
+        CHECK(night.emissionIsSmoothed);
+        CHECK(night.sky.starScale == 8.0f);
+        CHECK(night.texture(Desc::kStarMask) == data.texture(slots::kStarMask));
+        CHECK_FALSE(night.sky.hasAir());
+        const Desc air = OwDescribeMaterial(Read(sky, 0, {}, {constants::kAir[3]}));
+        CHECK(air.kind == Desc::Kind::Unlit);
+        CHECK(air.sky.hasAir());
+        CHECK_FALSE(air.maps[Desc::kEmission]);
+        CHECK(OwDescribeMaterial(Read(sky, 0, {})).kind == Desc::Kind::Effect);
+    }
+    SECTION("An eye's wet layer brings its own numbers") {
+        owm::MaterialData data = With({slots::kNormal, slots::kStrandMask});
+        data.constants = {{constants::kShellGloss, {0.75f}}, {constants::kShellReflectance, {0.5f}},
+                          {constants::kShellSurroundings, {2.0f}}, {constants::kShellOpacity, {0.25f}}};
+        const Desc masked = OwDescribeMaterial(Made(sources::kShell, data));
+        CHECK(masked.kind == Desc::Kind::Shell);
+        CHECK(masked.over == Desc::Over::Add);
+        CHECK(masked.shell.gloss == 0.75f);
+        CHECK(masked.shell.reflectance == 0.5f);
+        CHECK(masked.shell.surroundings == 2.0f);
+        CHECK(masked.opacityFrom == Desc::Opacity::Map);
+        CHECK(masked.shell.opacity == 1.0f);
+        const Desc plain = OwDescribeMaterial(
+            Read(Made(sources::kShell, data), Group::kAlpha, {slots::kNormal}, {constants::kShellOpacity}));
+        CHECK(plain.opacityFrom == Desc::Opacity::None);
+        CHECK(plain.shell.opacity == 0.25f);
+    }
+    SECTION("A second colour over all has a place and a normal of its own") {
+        using Overlay = Desc::Layers::Overlay;
+        owm::MaterialData data = With({slots::kBaseColor, slots::kBaseOverlay, slots::kBaseOverlayNormal});
+        data.constants = {{constants::kOverlayUvSet, {std::bit_cast<f32>(3u)}},
+                          {constants::kOverlayUvScale, {0.5f, 0.25f}},
+                          {constants::kOverlayUvOffset, {0.125f, 0.0f}},
+                          {constants::kOverlayNormalScale, {0.75f}}};
+        const OwMaterial m = Made(sources::kDetailed, data);
+        const Desc d = OwDescribeMaterial(m);
+        CHECK(d.kind == Desc::Kind::Standard);
+        CHECK(d.layers.overlay == Overlay::Both);
+        CHECK_FALSE(d.layers.upper);
+        CHECK(d.layers.overlayNormal == 0.75f);
+        CHECK(d.maps[Desc::kOverlayColor].texture == data.texture(slots::kBaseOverlay));
+        CHECK(d.maps[Desc::kOverlayColor].color);
+        CHECK(d.maps[Desc::kOverlayColor].uvSet == 2);
+        CHECK(d.maps[Desc::kOverlayColor].scale.y == 0.25f);
+        CHECK(d.maps[Desc::kOverlayColor].offset.x == 0.125f);
+        CHECK_FALSE(d.maps[Desc::kOverlayNormal].color);
+        CHECK(OwDescribeMaterial(Made(sources::kSurface, data)).layers.overlay == Overlay::None);
+        // Without an occlusion map the vertices' red is it, if the program reads that.
+        const OwMaterial bare = Read(m, 0, {slots::kBaseColor, slots::kBaseOverlay});
+        CHECK_FALSE(OwDescribeMaterial(bare).vertexOcclusion);
+        auto red = std::make_shared<OwProgram>(*bare.program);
+        red->vertexColor = 1;
+        OwMaterial occluded = m;
+        occluded.program = red;
+        CHECK(OwDescribeMaterial(occluded).vertexOcclusion);
+        red->pixel.textures.push_back({slots::kBaseAo, 0, std::nullopt});
+        CHECK_FALSE(OwDescribeMaterial(occluded).vertexOcclusion);
+    }
+    SECTION("Two layers, each with its own place") {
+        using Overlay = Desc::Layers::Overlay;
+        owm::MaterialData data =
+            With({slots::kBaseColor, slots::kLayerColor, slots::kLayerNormal, slots::kLayerPacked, slots::kLayerHeight,
+                  slots::kOverlay, slots::kBaseEmissive, slots::kDetailMask, slots::kDetail[0], slots::kDetail[1]});
+        data.constants = {{constants::kUvScale, {2.0f, 2.0f}},
+                          {constants::kFirstUvSet, {std::bit_cast<f32>(2u)}},
+                          {constants::kLayerUvScale, {3.0f, 3.0f}},
+                          {constants::kLayerBrightness, {0.5f}},
+                          {constants::kLayerLies, {-2.0f, 0.25f}},
+                          {constants::kLayerLiesToward, {0.0f, 1.0f, 0.0f}},
+                          {constants::kDetailWeights, {1.0f, 0.5f, -0.25f, 7.0f, 0.75f, 0.0f, 0.0f, 9.0f}},
+                          {constants::kDetailTurn, {4.0f, 0.0f, 0.0f, 4.0f, 0.0f, 8.0f, -8.0f, 0.0f}},
+                          {constants::kDetailEnds, {10.0f}}};
+        OwMaterial m = Made(sources::kLayered, data);
+        const Desc d = OwDescribeMaterial(m);
+        CHECK(d.layers.upper);
+        CHECK(d.layers.overlay == Overlay::Both);
+        CHECK(d.maps[Desc::kBaseColor].uvSet == 1);
+        CHECK(d.maps[Desc::kBaseColor].scale.x == 2.0f);
+        CHECK(d.maps[Desc::kLayerColor].texture == data.texture(slots::kLayerColor));
+        CHECK(d.maps[Desc::kLayerColor].uvSet == 0);
+        CHECK(d.maps[Desc::kLayerColor].scale.x == 3.0f);
+        CHECK(d.maps[Desc::kLayerHeight].scale.x == 3.0f);
+        CHECK(d.layers.brightness == 0.5f);
+        CHECK(d.layers.lies.x == -2.0f);
+        CHECK(d.layers.liesToward.y == 1.0f);
+        CHECK(d.vertexOcclusion);
+        // The places of what it has not are the height's and the second pattern's.
+        CHECK(d.alpha == Desc::Alpha::Opaque);
+        CHECK(d.opacityFrom == Desc::Opacity::None);
+        CHECK_FALSE(d.emits());
+        CHECK(d.detailStack == std::vector{data.texture(slots::kDetail[0]), data.texture(slots::kDetail[1])});
+        CHECK_FALSE(d.detailByNumber);
+        CHECK(d.details[1].layer == 1);
+        CHECK(d.maps[Desc::kDetail].offset.x == -0.5f);
+        CHECK(d.details[0].weights.z == -0.25f);
+        CHECK(d.details[1].turn.y == 8.0f);
+        // Its height has a scale of its own where the program asks for one.
+        m.data.constants.push_back({constants::kHeightUvScale, {5.0f, 5.0f}});
+        CHECK(OwDescribeMaterial(m).maps[Desc::kLayerHeight].scale.x == 5.0f);
+        // Which layer the overlay is on only its program knows.
+        m.material.shaderGroup = 0x02108118A9457261ull;
+        CHECK(OwDescribeMaterial(m).layers.overlay == Overlay::First);
+        m.material.shaderGroup = 0x021087A41A6612B1ull;
+        CHECK(OwDescribeMaterial(m).layers.overlay == Overlay::Second);
+    }
+    SECTION("Small patterns by their number") {
+        owm::MaterialData data = With({slots::kBaseColor, slots::kDetailMask, slots::kDetail[1], slots::kDetail[6]});
+        // The same picture under another number is in the stack once.
+        data.textures.push_back({data.texture(slots::kDetail[1]), slots::kDetail[7], 0});
+        std::vector<f32> weights(32, 0.0f), centers(32, 0.0f), turns(32, 0.0f);
+        weights[1 * 4] = weights[3 * 4] = weights[6 * 4 + 2] = weights[7 * 4 + 1] = 0.5f; // The fourth has no picture.
+        centers[6 * 4 + 1] = 0.25f;
+        turns[7 * 4 + 1] = 3.0f;
+        data.constants = {{constants::kDetailWeights, weights}, {constants::kDetailCenter, centers},
+                          {constants::kDetailTurn, turns}, {constants::kDetailEnds, {2.0f}},
+                          {constants::kDetailUvSet, {std::bit_cast<f32>(2u)}}};
+        const Desc d = OwDescribeMaterial(Made(sources::kHero, data));
+        CHECK(d.gear.dressed);
+        CHECK(d.detailByNumber);
+        CHECK(d.detailStack.size() == 2);
+        CHECK(d.maps[Desc::kDetail].uvSet == 1);
+        CHECK(d.details[1].layer == 0);
+        CHECK(d.details[3].weights.x == 0.0f);
+        CHECK(d.details[6].layer == 1);
+        CHECK(d.details[6].offset.y == 0.25f);
+        CHECK(d.details[7].layer == 0);
+        CHECK(d.details[7].turn.y == 3.0f);
+        // The game's program and our copy of it are told the same places in the stack.
+        owm::ShaderReflection reads;
+        reads.buffers.emplace_back().constants.push_back({constants::kDetailWeights, 0, 8 * 16});
+        const std::vector<f32> told = OwConstantFor(data, reads, constants::kDetailWeights);
+        REQUIRE(told.size() == 32);
+        CHECK(std::bit_cast<u32>(told[6 * 4 + 3]) == 1);
+        CHECK(told[6 * 4 + 2] == 0.5f);
+        CHECK(told[3 * 4] == 0.0f); // Nothing where there is no picture.
+        // A program with three of them reads no further.
+        reads.buffers[0].constants[0].size = 3 * 16;
+        CHECK(OwPatternStackOf(data, &reads).pictures.size() == 1);
+        CHECK(OwConstantFor(data, reads, constants::kDetailCenter) == centers);
+        CHECK(OwConstantFor(data, reads, constants::kUvScale).empty());
+        // None of them counts: no mask either.
+        data.constants[0].value.assign(32, 0.0f);
+        const Desc none = OwDescribeMaterial(Made(sources::kHero, data));
+        CHECK_FALSE(none.maps[Desc::kDetailMask]);
+        CHECK_FALSE(none.gear.dressed);
+    }
+    SECTION("What heroes wear") {
+        const f32 yes = std::bit_cast<f32>(1u);
+        owm::MaterialData data =
+            With({slots::kBaseColor, slots::kTintMask, slots::kShimmerColors, slots::kShimmerCurve, slots::kShimmerNoise,
+                  slots::kShimmerMask, slots::kGlitter, slots::kCoatGloss, slots::kCoatNormal});
+        data.constants = {{constants::kTintColors, {1.0f, 0.5f, 0.25f, -2.0f, 0.0f, 0.0f, 1.0f, 3.0f}},
+                          {constants::kTintHow, {0.0f, 1.0f, 0.0f, 0.0f, 0.5f, 0.75f, 0.25f, yes}},
+                          {constants::kTintCloth, {0.0f, 0.0f, 0.0f, 0.0f, 0.1f, 0.2f, 0.3f, 1.0f}},
+                          {constants::kShimmer, {0.5f, 2.0f, 4.0f, 8.0f}},
+                          {constants::kGlitterStrength, {500.0f, 0.1f}},
+                          {constants::kCoatNormalShare, {-0.5f}},
+                          {constants::kCoatNormalOn, {1.0f}},
+                          {constants::kOcclusionUvSet, {std::bit_cast<f32>(2u)}}};
+        const Desc d = OwDescribeMaterial(Made(sources::kHero, data));
+        CHECK(d.maps[Desc::kOcclusion].uvSet == 1);
+        CHECK(d.kind == Desc::Kind::Standard);
+        CHECK(d.gear.dressed);
+        CHECK(d.texture(Desc::kTintMask) == data.texture(slots::kTintMask));
+        CHECK(d.gear.tints[0].power == -2.0f);
+        CHECK_FALSE(d.gear.tints[0].cloth);
+        CHECK(d.gear.tints[1].cloth);
+        CHECK(d.gear.tints[1].glow == 0.5f);
+        CHECK(d.gear.tints[1].sheen.y == 0.2f);
+        CHECK_FALSE(d.gear.tintByMap);
+        CHECK(d.gear.shimmerShift == 2.0f);
+        CHECK(d.maps[Desc::kShimmerNoise].scale.y == 8.0f);
+        CHECK(d.gear.glitter == 500.0f);
+        CHECK(d.texture(Desc::kGearExtra) == data.texture(slots::kGlitter));
+        CHECK(d.gear.coat.on);
+        CHECK(d.gear.coat.ownNormal == 0.5f);
+        CHECK(d.texture(Desc::kCoatGloss) == data.texture(slots::kCoatGloss));
+        CHECK(d.opacityFrom == Desc::Opacity::None);
+        // A map of its cloth's colour leaves the occlusion in the base colour where it was.
+        owm::MaterialData mapped = data;
+        mapped.textures.push_back({0x0C000000000000F2ull, slots::kClothColor, 0});
+        const Desc cloth = OwDescribeMaterial(Made(sources::kHero, mapped));
+        CHECK(cloth.gear.sheenByMap);
+        CHECK(cloth.texture(Desc::kClothColor) == 0x0C000000000000F2ull);
+        CHECK(cloth.maps[Desc::kOcclusion].uvSet == 1);
+        // A relief has the glitter's place, and what is cut out has the coat's.
+        data.textures.push_back({0x0C000000000000F0ull, slots::kRelief, 0});
+        data.textures.push_back({0x0C000000000000F1ull, slots::kBaseMask, 0});
+        data.constants.push_back({constants::kReliefDepth, {0.05f}});
+        data.constants.push_back({constants::kReliefFlags, {std::bit_cast<f32>(3u)}});
+        const Desc deep = OwDescribeMaterial(Made(sources::kHero, data));
+        CHECK(deep.gear.relief.on);
+        CHECK(deep.gear.relief.highTimesBase);
+        CHECK(deep.gear.relief.depth == 0.05f);
+        CHECK(deep.texture(Desc::kGearExtra) == 0x0C000000000000F0ull);
+        CHECK(deep.gear.shimmer == 0.5f);
+        CHECK(deep.gear.glitter == 0.0f);
+        CHECK_FALSE(deep.gear.coat.on);
+        CHECK(deep.texture(Desc::kOpacity) == 0x0C000000000000F1ull);
+        CHECK_FALSE(OwDescribeMaterial(Made(sources::kHero, With({slots::kBaseColor}))).gear.dressed);
+    }
+    SECTION("Dyed cloth, and an older team's palette") {
+        owm::MaterialData data = With({slots::kBaseColor, slots::kDyeMask, slots::kDyeShades});
+        data.constants = {{constants::kDyeKinks, {0.1f, 0.2f, 0.3f, 1.0f}},
+                          {constants::kDyeGloss, {0.4f, 0.5f, 0.6f, 1.0f}},
+                          {constants::kDyeTint[0], {0.7f, 0.8f, 0.9f, 1.0f}}};
+        const Desc dyed = OwDescribeMaterial(Made(sources::kDyed, data));
+        CHECK(dyed.gear.dyed);
+        REQUIRE(dyed.gear.dyes.size() == 36);
+        CHECK(dyed.gear.dyes[12 + 6].x == 0.2f);
+        CHECK(dyed.gear.dyes[24 + 6].y == 0.6f);
+        CHECK(dyed.gear.dyes[6].w == 0.7f);
+        CHECK(dyed.gear.dyes[7].w == 0.9f);
+
+        data = With({slots::kAlbedoSpecular, slots::kPackedLeague, slots::kBaseEmissive, slots::kPaletteIndex,
+                     slots::kPalette, slots::kPaletteTiles, slots::kPaletteShade, slots::kRimMask, slots::kTintColor});
+        data.constants = {{constants::kPaletteColors, std::vector<f32>(16, 0.5f)},
+                          {constants::kLeagueGlow, {0.0f, 1.0f, 0.0f, 2.0f}},
+                          {constants::kLeagueRim, {3.0f}}};
+        const Desc league = OwDescribeMaterial(Made(sources::kLeagueHero, data));
+        CHECK(league.packing == Desc::Packing::League);
+        CHECK(league.gear.palette);
+        CHECK(league.gear.dyes.size() == 4);
+        CHECK(league.gear.oneRim == 3.0f);
+        CHECK(league.gear.tintByMap);
+        CHECK(league.texture(Desc::kTintColor) == data.texture(slots::kTintColor));
+        CHECK(league.texture(Desc::kTintMask) == data.texture(slots::kRimMask));
+        CHECK(league.emissionScale == 2.0f);
+        REQUIRE(league.glowColor);
+        CHECK(league.glowColor->y == 1.0f);
+        CHECK_FALSE(league.occludes());
+    }
+    SECTION("What a team's file fills") {
+        owm::MaterialData data = With({slots::kTeamColor, slots::kBaseEmissive, slots::kTeamDyeIndex,
+                                       slots::kTeamDyeShares, slots::kPaletteShade});
+        data.constants = {{constants::kOwnDyeReflectance, std::vector<f32>(8, 0.25f)}};
+        // Nobody's.
+        const Desc plain = OwDescribeMaterial(Made(sources::kTeamHero, data));
+        CHECK_FALSE(plain.team.on);
+        CHECK_FALSE(plain.glowColor);
+        CHECK(plain.emissionScale == 0.0f);
+        CHECK(plain.texture(Desc::kTeamShares) == 0);
+
+        std::vector<f32> rows(32, 0.0f), reflectance(8, -1.0f);
+        rows[4] = 0.75f;
+        reflectance[2] = 0.125f;
+        data.constants.push_back({constants::kTeamDyeSlope[1], rows});
+        data.constants.push_back({constants::kTeamDyeSlope[0], rows});
+        data.constants.push_back({constants::kTeamDyeKink, rows});
+        data.constants.push_back({constants::kPaletteColors, rows});
+        data.constants.push_back({constants::kTeamDyeReflectance, reflectance});
+        data.constants.push_back({constants::kTeamDyeTint, rows});
+        rows[4] = 0.5f;
+        data.constants.push_back({constants::kTeamDyeCloth, rows});
+        data.constants.push_back({constants::kTeamGlow, {0.0f, 1.0f, 0.0f, 1.5f}});
+        for (const u32 source : {sources::kTeamHero, sources::kTeamSkin}) {
+            const Desc d = OwDescribeMaterial(Made(source, data));
+            REQUIRE(d.team.on);
+            CHECK(d.gear.dressed == (source == sources::kTeamHero));
+            CHECK(d.team.dyes[1].kink == 0.75f);
+            CHECK(d.team.dyes[1].shade.x == 0.75f);
+            CHECK(d.team.dyes[1].ramps[1].slope.x == 0.75f);
+            CHECK(d.team.dyes[1].reflectance == 0.25f);
+            CHECK(d.team.dyes[2].reflectance == 0.125f);
+            CHECK(d.team.dyes[1].tint.x == 0.75f);
+            CHECK(d.team.dyes[1].sheen.x == 0.5f);
+            CHECK(d.team.dyes[2].tint.x == 0.0f);
+            CHECK(d.texture(Desc::kTeamIndex) == data.texture(slots::kTeamDyeIndex));
+            CHECK(d.texture(Desc::kTeamShade) == data.texture(slots::kPaletteShade));
+            // Which is where a gear's relief would be.
+            CHECK(d.texture(Desc::kTeamShares) == data.texture(slots::kTeamDyeShares));
+        }
+        const Desc worn = OwDescribeMaterial(Made(sources::kTeamHero, data));
+        CHECK(worn.emissionScale == 1.5f);
+        REQUIRE(worn.glowColor);
+        CHECK(worn.glowColor->y == 1.0f);
+
+        // The last dye is the second, for a team that has the dyes moved.
+        std::vector<f32> moves(8, 0.0f);
+        moves[7] = std::bit_cast<f32>(2u);
+        data.constants.push_back({constants::kTeamDyeMoves, moves});
+        CHECK(OwDescribeMaterial(Made(sources::kTeamHero, data)).team.dyes[7].kink == 0.0f);
+        data.constants.push_back({constants::kTeamMovesDyes, {std::bit_cast<f32>(1u), 0.0f, 0.0f, 0.0f}});
+        const Desc moved = OwDescribeMaterial(Made(sources::kTeamHero, data));
+        CHECK(moved.team.dyes[7].kink == 0.75f);
+        CHECK(moved.team.dyes[7].tint.x == 0.75f);
+        CHECK(moved.team.dyes[1].kink == 0.75f);
+        CHECK(moved.team.dyes[2].kink == 0.0f);
+
+        data = With({slots::kPaletteShade, slots::kNormalMap});
+        CHECK(OwDescribeMaterial(Made(sources::kLeagueGlass, data)).glass.team == OwGlassDesc::Team::None);
+        data.constants = {{constants::kTeamGlassSlope[0], {1.0f, 0.0f, 0.0f, 1.0f}},
+                          {constants::kTeamGlassPaint, {0.0f, 0.5f, 0.0f}}};
+        const Desc glass = OwDescribeMaterial(Made(sources::kLeagueGlass, data));
+        CHECK(glass.glass.team == OwGlassDesc::Team::ByBoth);
+        CHECK(glass.glass.paint.y == 0.5f);
+        CHECK(glass.texture(Desc::kGlassPaint) == data.texture(slots::kPaletteShade));
+
+        CHECK(OwDescribeMaterial(Made(sources::kLogo, With({}))).kind == Desc::Kind::Effect);
+        const Desc logo = OwDescribeMaterial(Made(sources::kLogo, With({slots::kLogoColor, slots::kLogoOpacity})));
+        CHECK(logo.kind == Desc::Kind::Decal);
+        CHECK(logo.opacityFrom == Desc::Opacity::Map);
+    }
+    SECTION("An eye has the two frames of a pair, and is seen around its middle") {
+        owm::MaterialData data = With({slots::kIrisColor, slots::kCorneaNormal, slots::kIrisNormal});
+        data.constants = {{constants::kEyeScale, {0.5f}},
+                          {constants::kEyeGloss[1], {0.25f}},
+                          {constants::kEyeFrame[1], {0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f}},
+                          {constants::kEyeEmissiveScale, {2.0f, 3.0f}}};
+        const Desc d = OwDescribeMaterial(Made(sources::kEye, data));
+        CHECK(d.maps[Desc::kBaseColor].scale.x == 0.5f);
+        CHECK(d.maps[Desc::kBaseColor].offset.y == 0.25f);
+        CHECK(d.eye.gloss[1] == 0.25f);
+        CHECK(d.eye.frames[0].right.x == 1.0f);
+        CHECK(d.eye.frames[1].right.z == 1.0f);
+        CHECK(d.eye.irisGlow == 3.0f);
+    }
+    SECTION("A set may be the place in the world, which does not start a tile lower") {
+        owm::MaterialData data = With({slots::kBaseColor, slots::kBaseOverlay});
+        data.constants = {{constants::kPlaceAsUvSet, {std::bit_cast<f32>(1u)}},
+                          {constants::kOverlayUvSet, {std::bit_cast<f32>(2u)}}};
+        const Desc d = OwDescribeMaterial(Read(Made(sources::kDetailed, data), 0, {slots::kBaseColor, slots::kBaseOverlay},
+                                               {constants::kOverlayUvSet},
+                                               {constants::kTiling, constants::kPlaceAsUvSet}));
+        CHECK(d.placeUvSet == 1);
+        CHECK(d.maps[Desc::kBaseColor].offset.y == 0.0f);
+        CHECK(d.maps[Desc::kOverlayColor].offset.y == -1.0f);
+    }
+    SECTION("The league's skins pack their maps otherwise") {
+        const Desc d = OwDescribeMaterial(
+            Made(sources::kLeagueHero, With({slots::kAlbedoSpecular, slots::kPackedLeague, slots::kBaseNormal})));
+        CHECK(d.packing == Desc::Packing::League);
+        CHECK(d.texture(Desc::kBaseColor) != 0);
+        CHECK(d.texture(Desc::kPacked) != 0);
+        CHECK_FALSE(d.baseAlphaIsOcclusion);
     }
     SECTION("Hair, eyes, glass and the layer over an eye") {
-        const Desc hair =
-            OwDescribeMaterial(State(0x840000), With({slots::kDiffuseColor, slots::kStrandNoise}));
+        const auto strands = {slots::kDiffuseColor, slots::kStrandNoise};
+        OwMaterial m = Made(sources::kHair, With(strands));
+        const Desc hair = OwDescribeMaterial(m);
         CHECK(hair.kind == Desc::Kind::Hair);
         CHECK(hair.alpha == Desc::Alpha::Strands);
         CHECK(hair.opacityFrom == Desc::Opacity::BaseAlpha);
-        CHECK(hair.opacityUvSet == 0);
+        CHECK(hair.maps[Desc::kOpacity].uvSet == 0);
         CHECK(hair.twoSided);
-        CHECK(OwDescribeMaterial(State(0x840000), With({slots::kDiffuseColor, slots::kStrandNoise}), 1)
-                  .opacityUvSet == 1);
+        const auto reads = std::make_shared<OwProgram>();
+        reads->opacityUvSets = 0b11;
+        m.program = reads;
+        CHECK(OwDescribeMaterial(m).maps[Desc::kOpacity].uvSet == 1);
+        // The game keeps light on a hero with its hair. It has a shader of its own and no
+        // strands: the net on Reaper of eight bits.
+        const auto net = std::make_shared<OwProgram>();
+        net->flags = owm::ShaderGroup::kAlpha;
+        net->graph = OwGraphOf(0x06108BE59CED9206ull);
+        REQUIRE(net->graph);
+        m.program = net;
+        CHECK(OwDescribeMaterial(m).alpha == Desc::Alpha::Blend);
         const Desc fur = OwDescribeMaterial(
-            State(0x840400), With({slots::kFurColor, slots::kStrandMask, slots::kBaseNormal}));
+            Made(sources::kFur, With({slots::kFurColor, slots::kStrandMask, slots::kBaseNormal})));
         CHECK(fur.kind == Desc::Kind::Hair);
         CHECK(fur.alpha == Desc::Alpha::Strands);
-        CHECK(fur.baseColor != 0);
+        CHECK(fur.texture(Desc::kBaseColor) != 0);
         CHECK(fur.baseAlphaIsOcclusion);
-        CHECK(fur.opacity != 0);
+        CHECK(fur.texture(Desc::kOpacity) != 0);
         CHECK(fur.opacityFrom == Desc::Opacity::Map);
-        CHECK(fur.opacityUvSet == 1);
-        CHECK(OwDescribeMaterial(State(0x840000), With({slots::kIrisColor, slots::kCorneaNormal}))
-                  .kind == Desc::Kind::Eye);
-        CHECK(OwDescribeMaterial(State(owm::Material::kBlended), With({slots::kTintMap})).kind ==
-              Desc::Kind::Glass);
-        CHECK(OwDescribeMaterial(State(owm::Material::kBlended), With({slots::kNormal})).kind ==
-              Desc::Kind::Shell);
-        CHECK(OwDescribeMaterial(State(owm::Material::kEffect), With({0x12345678u})).kind ==
-              Desc::Kind::Effect);
+        CHECK(fur.maps[Desc::kOpacity].uvSet == 1);
+        CHECK(OwDescribeMaterial(Made(sources::kEye, With({slots::kIrisColor, slots::kCorneaNormal}))).kind ==
+              Desc::Kind::Eye);
+        const Desc glass = OwDescribeMaterial(Made(sources::kGlass, With({slots::kTintMap})));
+        CHECK(glass.kind == Desc::Kind::Glass);
+        CHECK(glass.alpha == Desc::Alpha::Blend);
+        CHECK(OwDescribeMaterial(Made(sources::kShell, With({slots::kNormal}))).kind == Desc::Kind::Shell);
     }
-    SECTION("Constants") {
-        owm::MaterialData data = With({slots::kBaseColor, slots::kBaseEmissive});
-        data.constants.push_back({owm::constants::kEmissiveScale, {12.0f}, 1});
-        data.constants.push_back({owm::constants::kUvScale, {2.0f, 4.0f}, 2});
-        const Desc d = OwDescribeMaterial(State(0x44000), data);
-        CHECK(d.emissionIsMask);
-        CHECK(d.emissionScale == 12.0f);
-        CHECK(d.uvScale.x == 2.0f);
-        CHECK(d.uvScale.y == 4.0f);
-        CHECK(d.occlusionUvSet == 0);
-        CHECK(d.emissionUvSet == 0);
-        data.constants.push_back({owm::constants::kEmissiveUvSet, {std::bit_cast<f32>(2u)}, 1});
-        data.constants.push_back({owm::constants::kOcclusionUvSet, {std::bit_cast<f32>(3u)}, 1});
-        const Desc sets = OwDescribeMaterial(State(0x44000), data);
-        CHECK(sets.emissionUvSet == 1);
-        CHECK(sets.occlusionUvSet == 2);
+    SECTION("Where the maps of a graph stand") {
+        // Of 55 to 74, but for 57: a program leaves places empty.
+        constexpr u32 kFirst = 0x1000, kLeftOut = 2;
+        owm::MaterialData data;
+        const auto program = std::make_shared<OwProgram>();
+        for (u32 at = 0; at < 20; ++at)
+            if (at != kLeftOut) {
+                data.textures.push_back({0x0C00000000000001ull + at, kFirst + at, 0});
+                program->pixel.textures.push_back({kFirst + at, 0, 55 + at});
+            }
+        const auto mapsOf = [&](owm::Guid pixels) {
+            program->graph = OwGraphOf(pixels);
+            REQUIRE(program->graph);
+            OwMaterial m = Made(sources::kHeroNew, data);
+            m.program = program;
+            return OwDescribeMaterial(m).graph.maps;
+        };
+        const auto map = [&](u32 at) { return data.texture(kFirst + at); };
+        // Each at its own place, and the first past the last one where none is.
+        const auto own = mapsOf(0x0610B5AF63E62558ull);
+        CHECK(OwGraphMaps(*program->graph).empty());
+        CHECK(own[0] == map(0));
+        CHECK(own[12] == map(12));
+        CHECK(own[kLeftOut] == map(13));
+        // Or those its shader asks for.
+        const auto chosen = mapsOf(0x06109DCC3DB8E3ABull);
+        const std::span<const u8> asked = OwGraphMaps(*program->graph);
+        REQUIRE_FALSE(asked.empty());
+        for (usize at = 0; at < asked.size(); ++at)
+            CHECK(chosen[at] == (asked[at] == kLeftOut ? 0 : map(asked[at])));
+    }
+    SECTION("What of a hero is seen through") {
+        constexpr u32 kPetals = 0x35BC18D4, kFilm = 0x88D25967, kCurves = 0x5118206D;
+        owm::MaterialData data = With({slots::kBaseColor, slots::kBaseNormal, kPetals, kFilm, kCurves});
+        const auto graph = [&](owm::Guid group, u32 flags) {
+            OwMaterial m = Made(sources::kHeroNew, data);
+            m.material.shaderGroup = group;
+            const std::array<f32, 8> numbers{0.0f, 1.0f, 0.0f, -0.5f, 1.0f, 0.0f, -0.25f, 0.0f};
+            owm::ConstantBlock block{owm::ConstantBlock::kGraph, 9, 0, {}};
+            block.bytes.resize(sizeof(numbers));
+            std::memcpy(block.bytes.data(), numbers.data(), sizeof(numbers));
+            const auto program = std::make_shared<OwProgram>();
+            program->flags = flags;
+            for (const u32 slot : {slots::kBaseColor, slots::kBaseNormal, kPetals, kFilm, kCurves})
+                program->pixel.textures.push_back({slot, 0, std::nullopt});
+            program->pixel.buffers.resize(1);
+            program->pixel.buffers[0].reg = 9;
+            program->pixel.buffers[0].constants = {{0x784D6BF4, 0, 16, 0}, {0x0F4A5B62, 16, 16, 0}};
+            m.data.blocks.push_back(block);
+            m.program = program;
+            return OwDescribeMaterial(m);
+        };
+        const Desc film = graph(0x02108F7C40E3A81Eull, owm::ShaderGroup::kAlpha);
+        CHECK(film.alpha == Desc::Alpha::Blend);
+        CHECK(film.gear.dressed);
+        CHECK(film.opacityFrom == Desc::Opacity::Map);
+        CHECK(film.texture(Desc::kOpacity) == data.texture(kFilm));
+        CHECK(film.seenThrough.times.least == 0.0f);
+        CHECK(film.seenThrough.times.facing == 1.0f);
+        CHECK(film.seenThrough.plus.least == 1.0f);
+        CHECK(film.seenThrough.plus.facing == -0.25f);
+        CHECK_FALSE(film.seenThrough.curved());
+        const Desc petals = graph(0x021083F603DBC786ull, owm::ShaderGroup::kAlpha);
+        CHECK(petals.texture(Desc::kOpacity) == data.texture(kPetals));
+        CHECK(petals.texture(Desc::kFacingCurves) == data.texture(kCurves));
+        CHECK(petals.seenThrough.times.curves.x == 1.0f);
+        CHECK(petals.seenThrough.plus.curves.y == 1.0f);
+        // Which are no occlusion.
+        CHECK_FALSE(petals.occludes());
+        // What nobody has read stays solid.
+        const Desc other = graph(0x0210000000000001ull, owm::ShaderGroup::kAlpha);
+        CHECK(other.alpha == Desc::Alpha::Opaque);
+        CHECK_FALSE(other.seenThrough.on);
+    }
+    SECTION("What hair and fur have besides") {
+        constexpr u32 kGlow = 0xD20435D3, kNoise = 0xA5030545, kMask = 0x4B0D6469;
+        owm::MaterialData data = With({slots::kDiffuseColor, slots::kAo, slots::kStrandDetail, slots::kStrandTile,
+                                       kGlow, kNoise, kMask});
+        data.constants = {{constants::kStrandDetail[0], {7.0f, 0.1f, 0.2f, 50.0f}},
+                          {constants::kStrandDetail[1], {100.0f, 0.6f, 0.0f, 0.0f}},
+                          {constants::kHairShape, {0.5f, 1.0f, 2.0f, 0.7f}}};
+        const Desc plain = OwDescribeMaterial(Made(sources::kHair, data));
+        CHECK(plain.hair.occluded);
+        CHECK(plain.hair.surroundingsGloss == 0.5f);
+        CHECK(plain.hair.detail.repeats == 7.0f);
+        CHECK(plain.hair.detail.shift == 0.2f);
+        CHECK(plain.hair.detail.highlights == 0.6f);
+        CHECK(plain.hair.detail.range[1] == 100.0f);
+        CHECK(plain.texture(Desc::kStrandTile) == data.texture(slots::kStrandTile));
+        // Only its own shader says what a map of a graph's is for.
+        CHECK(plain.texture(Desc::kEmission) == 0);
+
+        // A graph's constants are one after another.
+        const auto graph = [&](owm::Guid group, std::vector<std::pair<u32, f32>> values) {
+            OwMaterial m = Made(sources::kHair, data);
+            m.material.shaderGroup = group;
+            owm::ConstantBlock block{owm::ConstantBlock::kGraph, 9, 0, {}};
+            const auto program = std::make_shared<OwProgram>();
+            for (const u32 slot : {slots::kDiffuseColor, slots::kAo, kGlow, kNoise, kMask})
+                program->pixel.textures.push_back({slot, 0, std::nullopt});
+            program->pixel.buffers.resize(1);
+            program->pixel.buffers[0].reg = 9;
+            for (const auto& [id, value] : values) {
+                program->pixel.buffers[0].constants.push_back({id, static_cast<u16>(block.bytes.size()), 4, 0});
+                const auto bytes = std::bit_cast<std::array<u8, 4>>(value);
+                block.bytes.insert(block.bytes.end(), bytes.begin(), bytes.end());
+            }
+            m.data.blocks.push_back(block);
+            m.program = program;
+            return OwDescribeMaterial(m);
+        };
+        const Desc glows = graph(0x0210F9B411C129C6ull, {{0xE1443A4E, 6.0f}, {0x7F20AFED, 2.0f}, {0x96430AD8, 0.5f}});
+        CHECK(glows.texture(Desc::kEmission) == data.texture(kGlow));
+        CHECK_FALSE(glows.emissionIsMask);
+        CHECK(glows.emissionScale == 8.0f);
+        CHECK(glows.hair.flicker == 0.75f);
+        CHECK(glows.maps[Desc::kGlowNoise].scale.x == 0.5f);
+        CHECK(glows.texture(Desc::kHighlightMask) == data.texture(kMask));
+        CHECK_FALSE(glows.hair.occluded);
+        const Desc trim = graph(0x0210E1C4B156EA11ull, {{0xE1443A4E, 0.25f}, {0x27026181, 1.5f}});
+        CHECK(trim.hair.roots == OwHairDesc::Roots::Overlay);
+        CHECK(trim.hair.rim.x == 0.25f);
+        CHECK(trim.hair.rimPower == 1.5f);
+        CHECK(trim.texture(Desc::kEmission) == 0);
+        CHECK(graph(0x0210A7846F360520ull, {}).hair.roots == OwHairDesc::Roots::Darken);
+
+        data = With({slots::kFurColor, slots::kFurNoise, slots::kStrandMask});
+        data.constants = {{constants::kFurEdge[1], {0.2f}}, {constants::kFurHighlight, {1.0f, 0.5f, 1.0f, 3.0f}}};
+        const Desc fur = OwDescribeMaterial(Made(sources::kFur, data));
+        CHECK(fur.hair.fur.on);
+        CHECK(fur.hair.fur.through == 0.2f);
+        CHECK(fur.hair.fur.highlight.w == 3.0f);
+        CHECK(fur.texture(Desc::kStrandNoise) == data.texture(slots::kFurNoise));
     }
     SECTION("Skin has a second colour, a bend and a lookup") {
         owm::MaterialData data = With({slots::kBaseColor, slots::kPacked, slots::kSkinColor,
                                        slots::kSkinCurvature, slots::kSkinDiffusion});
-        const Desc map = OwDescribeMaterial(State(0x44000), data);
+        const Desc map = OwDescribeMaterial(Made(sources::kSkin, data));
         CHECK(map.kind == Desc::Kind::Skin);
         CHECK(map.alpha == Desc::Alpha::Opaque);
-        CHECK(map.extra[0] == data.texture(slots::kSkinColor));
-        CHECK(map.extra[1] == data.texture(slots::kSkinCurvature));
-        CHECK(map.extra[2] == data.texture(slots::kSkinDiffusion));
+        CHECK(map.texture(Desc::kSkinColor) == data.texture(slots::kSkinColor));
+        CHECK(map.texture(Desc::kSkinCurvature) == data.texture(slots::kSkinCurvature));
+        CHECK(map.texture(Desc::kSkinTable) == data.texture(slots::kSkinDiffusion));
         CHECK_FALSE(map.curvatureFromColor);
         data.constants.push_back(
-            {owm::constants::kSkinCurvatureFromColor, {std::bit_cast<f32>(1u)}, 1});
-        CHECK(OwDescribeMaterial(State(0x44000), data).curvatureFromColor);
+            {owm::constants::kSkinCurvatureFromColor, {std::bit_cast<f32>(1u)}});
+        CHECK(OwDescribeMaterial(Made(sources::kSkin, data)).curvatureFromColor);
+    }
+    SECTION("A graph without a colour shows the first map that may be one") {
+        constexpr u32 kOwn = 0x12345678u, kOther = 0x23456789u;
+        OwMaterial m = Read(Made(sources::kGraph, With({kOwn, slots::kBaseNormal, kOther})), 0,
+                            {slots::kBaseNormal, kOther, kOwn});
+        const std::vector<owm::Guid> found = OwPictureCandidates(m);
+        REQUIRE(found.size() == 2);
+        CHECK(found[0] == m.data.texture(kOther));
+        CHECK(OwDescribeMaterial(m).texture(Desc::kBaseColor) == 0);
+        m.picture = found[0];
+        CHECK(OwDescribeMaterial(m).texture(Desc::kBaseColor) == found[0]);
+        CHECK(OwDescribeMaterial(m).maps[Desc::kBaseColor].color);
+        CHECK(OwPictureCandidates(Read(Made(sources::kHero, With({slots::kBaseColor, kOwn})), 0,
+                                       {slots::kBaseColor, kOwn}))
+                  .empty());
     }
     SECTION("A rim tint needs its flag as well as its map") {
         owm::MaterialData data = With({slots::kBaseColor, slots::kRimMask});
-        CHECK(OwDescribeMaterial(State(0x44000), data).extra[0] == 0);
-        data.constants.push_back({owm::constants::kRimTints, {1.0f, 0.0f}, 2});
-        data.constants.push_back({owm::constants::kRimColor[0], {0.5f, 0.25f, 0.0f}, 3});
-        data.constants.push_back({owm::constants::kRimExponent[0], {3.0f}, 1});
-        const Desc d = OwDescribeMaterial(State(0x44000), data);
-        CHECK(d.extra[0] == data.texture(slots::kRimMask));
+        CHECK(OwDescribeMaterial(Made(sources::kHero, data)).texture(Desc::kRimMask) == 0);
+        data.constants.push_back({owm::constants::kRimTints, {1.0f, 0.0f}});
+        data.constants.push_back({owm::constants::kRimColor[0], {0.5f, 0.25f, 0.0f}});
+        data.constants.push_back({owm::constants::kRimExponent[0], {3.0f}});
+        const Desc d = OwDescribeMaterial(Made(sources::kHero, data));
+        CHECK(d.texture(Desc::kRimMask) == data.texture(slots::kRimMask));
         CHECK(d.rim[0].color.y == 0.25f);
         CHECK(d.rim[0].exponent == 3.0f);
         CHECK(d.rim[1].exponent == 0.0f);
@@ -410,21 +1271,20 @@ TEST_CASE("An Overwatch material is read from its slots", "[ow]") {
         CHECK(OwRimOfText("a rim")[0].exponent == 0.0f);
     }
     SECTION("Hair is dyed by a mask, each dye with a kink") {
-        namespace constants = owm::constants;
         owm::MaterialData data =
             With({slots::kDiffuseColor, slots::kStrandNoise, slots::kStrandDirection});
         // The first dye goes from black to red up to a half and on to yellow;
         // the second is blue throughout.
-        const auto rows = [&](u32 id, std::array<f32, 12> v) {
-            data.constants.push_back({id, v, 12});
+        const auto rows = [&](u32 id, std::vector<f32> v) {
+            data.constants.push_back({id, std::move(v)});
         };
         rows(constants::kDyeOffset[0], {0, 0, 0, 0, 0, 0, 1, 0});
         rows(constants::kDyeSlope[0], {1, 0, 0, 2, 0, 0, 0, 1});
         rows(constants::kDyeOffset[1], {1, 0, 0, -1, 0, 0, 1, 0});
         rows(constants::kDyeSlope[1], {0, 1, 0, 2, 0, 0, 0, 1});
-        data.constants.push_back({constants::kDyeKinks, {0.5f, 0.5f, 0.5f, 0.51f}, 4});
+        data.constants.push_back({constants::kDyeKinks, {0.5f, 0.5f, 0.5f, 0.51f}});
         const Vector3f grey{0.25f, 0.25f, 0.25f};
-        const auto hairOf = [&] { return OwDescribeMaterial(State(0x840000), data).hair; };
+        const auto hairOf = [&] { return OwDescribeMaterial(Made(sources::kHair, data)).hair; };
         using Dyeing = OwHairDesc::Dyeing;
         CHECK(hairOf().dyeing == Dyeing::None); // no mask
         data.textures.push_back({0x0C00000000000099ull, slots::kDyeMask, 0});
@@ -443,16 +1303,6 @@ TEST_CASE("An Overwatch material is read from its slots", "[ow]") {
         data.constants.back().value[3] = 0.4f; // the first all over
         CHECK(hairOf().dyeing == Dyeing::Whole);
         CHECK(OwDyedColor(hairOf(), grey, {0, 0, 0}).x == Catch::Approx(0.5f));
-    }
-    SECTION("Its own occlusion, and a mask that cuts it out") {
-        const Desc d = OwDescribeMaterial(
-            State(0x44000), With({slots::kBaseColor, slots::kBaseAo, slots::kBaseMask}));
-        CHECK(d.occlusion != 0);
-        CHECK(d.occlusionUvSet == 1);
-        CHECK_FALSE(d.baseAlphaIsOcclusion);
-        CHECK(d.alpha == Desc::Alpha::Cutout);
-        CHECK(d.opacityFrom == Desc::Opacity::Map);
-        CHECK_FALSE(d.twoSided);
     }
 }
 
@@ -590,14 +1440,25 @@ TEST_CASE("A submesh its look leaves out is not drawn", "[ow]") {
     model.submeshes.push_back(model.submeshes[0]);
     model.submeshes[1].material = 1;
     OwModelAdapter::Surface shown, hidden;
-    hidden.drawn = false;
+    hidden.left = OwSurface::Left::ByLook;
     CHECK(OwModelAdapter(model, {shown, hidden}).Geosets().size() == 1);
     CHECK(OwModelAdapter(model, {shown, shown}).Geosets().size() == 2);
     // A model of nothing but such parts is still a model to see.
     CHECK(OwModelAdapter(model, {hidden, hidden}).Geosets().size() == 2);
+    // What is there to be bumped into can be shown, and is not to begin with.
+    OwModelAdapter::Surface unseen;
+    unseen.left = OwSurface::Left::Unseen;
+    OwModelAdapter bumped(model, {unseen, hidden});
+    REQUIRE(bumped.Geosets().size() == 1);
+    CHECK_FALSE(bumped.Shown(0));
+    CHECK(bumped.GetBounds().valid);
+    REQUIRE(bumped.Parts().size() == 2);
+    CHECK(bumped.Parts()[1].left == OwSurface::Left::Unseen);
+    bumped.SetPartShown(1, true);
+    CHECK(bumped.Shown(0));
 }
 
-TEST_CASE("A submesh is drawn while every part it belongs to is shown", "[ow]") {
+TEST_CASE("A submesh is drawn with one of its parts and all that it needs", "[ow]") {
     // A hat, the hair for under it and the hair without one.
     constexpr u32 kHat = 0x1000019D, kUnder = 0xBA, kFull = 0xA0, kUnused = 7;
     OwPiece body;
@@ -606,7 +1467,8 @@ TEST_CASE("A submesh is drawn while every part it belongs to is shown", "[ow]") 
     body.model.partIds = {kFull, kUnused, kUnder, kHat};
     body.model.submeshes.resize(4, mesh);
     body.model.submeshes[1].parts = 0b1000;
-    body.model.submeshes[2].parts = 0b1100;
+    body.model.submeshes[2].parts = 0b0100;
+    body.model.submeshes[2].neededParts = 0b1000;
     body.model.submeshes[3].parts = 0b1001;
     const auto hidden = [](const OwModelAdapter& adapter) {
         return adapter.Evaluate(PoseRequest{}).geosetHidden;
@@ -618,7 +1480,7 @@ TEST_CASE("A submesh is drawn while every part it belongs to is shown", "[ow]") 
         return OwModelAdapter(std::move(assembly));
     };
     OwModelAdapter adapter = open(std::vector<u32>{kUnder, kHat, 0x1234});
-    CHECK(hidden(adapter) == std::vector<u8>{0, 0, 0, 1});
+    CHECK(hidden(adapter) == std::vector<u8>{0, 0, 0, 0});
     // The whole of it, then what the mesh uses in the model's order.
     REQUIRE(adapter.Parts().size() == 4);
     CHECK_FALSE(adapter.Parts()[0].id.has_value());
@@ -628,7 +1490,7 @@ TEST_CASE("A submesh is drawn while every part it belongs to is shown", "[ow]") 
     adapter.SetPartShown(1, true);
     CHECK(hidden(adapter).empty());
     adapter.SetPartShown(3, false);
-    CHECK(hidden(adapter) == std::vector<u8>{0, 1, 1, 1});
+    CHECK(hidden(adapter) == std::vector<u8>{0, 1, 1, 0});
 
     OwModelAdapter bare = open(std::nullopt), none = open(std::vector<u32>{});
     CHECK(hidden(bare).empty());
@@ -768,6 +1630,69 @@ Facts Measure(OwModelAdapter& adapter) {
 
 } // namespace
 
+TEST_CASE("An installed Overwatch stack has a layer for each of its textures", "[ow][install]") {
+    Install install;
+    // What Tracer wears, with a small pattern for each number in its mask.
+    const std::vector<owm::Guid> guids{0x0E00000000004023ull};
+    const auto materials = install.cache.Materials(guids);
+    REQUIRE(materials[0]);
+    const OwSurfaceDesc desc = OwDescribeMaterial(*materials[0]);
+    CHECK(desc.detailByNumber);
+    REQUIRE(desc.detailStack.size() == 8);
+    const auto bundle = OwReadTexture(install.reader, OwStackPath(desc.detailStack));
+    REQUIRE(bundle);
+    const auto stack = OwDecodeTexture(*bundle);
+    REQUIRE(stack);
+    CHECK(stack->layerCount() == 8);
+    CHECK(stack->mipCount() > 1);
+    CHECK_FALSE(stack->isSrgb());
+}
+
+TEST_CASE("A League skin is dyed as its team is", "[ow][install]") {
+    Install install;
+    constexpr owm::Guid kGray = 0x0A500000000049A7ull, kTeams = 0x0A508019000049A7ull;
+    const auto dyed = [&](owm::Guid skin) {
+        const auto adapter = install.Open(skin);
+        REQUIRE(adapter);
+        std::vector<OwTeamDyes> out;
+        for (usize g = 0; g < adapter->Geosets().size(); ++g)
+            if (const OwSurfaceDesc& desc = adapter->SurfaceOf(g).desc; desc.team.on)
+                out.push_back(desc.team);
+        return out;
+    };
+    CHECK(dyed(kGray).empty());
+    const auto worn = dyed(kTeams);
+    REQUIRE_FALSE(worn.empty());
+    CHECK(std::ranges::any_of(worn[0].dyes, [](const OwTeamDyes::Dye& dye) { return dye.ramps[0].slope.x != 0.0f; }));
+    // And the skin without a team stays as it was.
+    CHECK(dyed(kGray).empty());
+
+    const auto adapter = install.Open(kTeams);
+    const auto decode = [&](const std::string& path) {
+        const auto bundle = OwReadTexture(install.reader, path);
+        REQUIRE(bundle);
+        auto texture = OwDecodeTexture(*bundle);
+        REQUIRE(texture);
+        return std::move(*texture);
+    };
+    for (usize g = 0; g < adapter->Geosets().size(); ++g) {
+        const OwSurfaceDesc& desc = adapter->SurfaceOf(g).desc;
+        if (!desc.team.on)
+            continue;
+        const auto shares = decode(OwAssetPath(desc.texture(OwSurfaceDesc::kTeamShares)));
+        const auto pile = decode(OwPilePath(desc.texture(OwSurfaceDesc::kTeamShares)));
+        CHECK(pile.layerCount() == 1);
+        CHECK(pile.width() == 500);
+        CHECK(pile.height() == 10 * shares.layerCount());
+        const auto index = decode(OwAssetPath(desc.texture(OwSurfaceDesc::kTeamIndex)));
+        const auto numbers = decode(OwNumbersPath(desc.texture(OwSurfaceDesc::kTeamIndex)));
+        CHECK(static_cast<int>(index.format()) == static_cast<int>(numbers.format()));
+        CHECK(std::ranges::equal(index.mipData(0), numbers.mipData(0)));
+        CHECK(std::ranges::any_of(index.mipData(0), [](u8 texel) { return texel != 0; }));
+        break;
+    }
+}
+
 TEST_CASE("Overwatch's catalog is kept until the install changes", "[ow][install]") {
     Install install;
     const TempFile file("ow_catalog_install_test.bin");
@@ -783,7 +1708,18 @@ TEST_CASE("Overwatch's catalog is kept until the install changes", "[ow][install
     CHECK(*kept->HeroName(kTracer) == *read->HeroName(kTracer));
     REQUIRE_FALSE(kept->UsesOf(kTracerModel).empty());
     CHECK(kept->UsesOf(kTracerModel).size() == read->UsesOf(kTracerModel).size());
-    CHECK(kept->LookFor(kTracerModel, {}) == read->LookFor(kTracerModel, {}));
+    REQUIRE_FALSE(kept->LooksOf(kTracerModel).empty());
+    CHECK(kept->LooksOf(kTracerModel)[0].look == read->LooksOf(kTracerModel)[0].look);
+    // A low table, a bench and a railing, whose keys thousands of objects share.
+    const std::pair<owm::Guid, owm::Guid> known[] = {{0x0D00000000002E8E, 0x0980000000003980},
+                                                     {0x0D0000000000EB9A, 0x09800000000108D8},
+                                                     {0x0D000000000011C2, 0x0980000000003E39}};
+    for (const auto& [model, look] : known) {
+        INFO("model " << std::hex << model);
+        REQUIRE_FALSE(read->LooksOf(model).empty());
+        CHECK(read->LooksOf(model)[0].look == look);
+        CHECK(read->LooksOf(model)[0].onMaps > 0);
+    }
 }
 
 TEST_CASE("Overwatch models stand in the light of one of its maps", "[ow][install]") {
@@ -860,7 +1796,7 @@ TEST_CASE("Overwatch heroes open in the renderer's space", "[ow][install]") {
             REQUIRE(soft);
             CHECK(solid.softOver >= geosets);
             CHECK(soft->soft);
-            CHECK(soft->baseColor == solid.baseColor);
+            CHECK(soft->maps == solid.maps);
             CHECK(soft->blend == rc::BlendClass::Transparent);
         }
         CHECK(table->Count() == geosets + strands);
@@ -879,8 +1815,8 @@ TEST_CASE("Overwatch bitangents run with the green of the normal maps", "[ow][in
     std::set<i32> normals;
     for (usize g = 0; g < adapter->Geosets().size(); ++g)
         if (adapter->SurfaceOf(g).desc.kind == Desc::Kind::Standard &&
-            adapter->MapsOf(g).normal >= 0)
-            normals.insert(adapter->MapsOf(g).normal);
+            adapter->MapsOf(g)[Desc::kNormal] >= 0)
+            normals.insert(adapter->MapsOf(g)[Desc::kNormal]);
     REQUIRE_FALSE(normals.empty());
 
     f64 together = 0.0, apart = 0.0;
@@ -1120,7 +2056,7 @@ TEST_CASE("Overwatch skins play and carry what their hero does", "[ow][install]"
         CHECK(adapter->Pieces().size() == ana->Pieces().size());
     }
     // Two teams' skins share every model and look, and one material is another in each.
-    std::vector<std::array<f32, 12>> colors;
+    std::vector<std::vector<f32>> colors;
     for (const owm::Guid guid : {kAnaInSeoul, kAnaInHouston}) {
         const OwWorn worn(install.cache.Skins().Find(guid));
         CHECK(worn.Materials() == guid);

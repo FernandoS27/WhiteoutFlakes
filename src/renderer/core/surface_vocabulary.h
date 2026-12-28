@@ -144,6 +144,9 @@ enum class PassSlot : u8 {
     /// targets of their own, before route A's pass, which leaves the surfaces
     /// they drew (D4_ROUTE_B_PLAN.md P12).
     D4GameGBuffer = 23,
+    /// Overwatch's solid surfaces into a G-buffer of their own, ahead of the
+    /// scene pass, which lights them from there (ow_gbuffer.h).
+    OwGBuffer = 24,
 
     Count,
 };
@@ -199,6 +202,7 @@ inline constexpr PassMask PassMaskBit(PassSlot slot) {
     case PassSlot::DepthPrepass:
         return PassMask::DepthPrepass;
     case PassSlot::OpaqueColor:
+    case PassSlot::OwGBuffer: // The same draws, ahead of their light.
         return PassMask::OpaqueColor;
     case PassSlot::TransparentScene:
         return PassMask::TransparentScene;

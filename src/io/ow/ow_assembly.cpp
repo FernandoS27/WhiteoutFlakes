@@ -24,26 +24,72 @@ namespace ow = ::whiteout::models::ow;
 
 namespace {
 
-// Of a look the entity names, a key it lacks is a part it does not draw. One
-// picked for the model may cover only some of it.
-void Dress(OwPiece& piece, ow::Guid lookFile, bool ownLook, const OwWorn& worn,
-           OwAssetCache& cache) {
+/// A look, and whether the game has the model wear it. What it then lacks a
+/// material for is not drawn; a guess may cover only some of the model, and says
+/// nothing of which parts are shown.
+struct Dress {
+    ow::Guid look = 0;
+    bool known = false;
+};
+
+/// Whether @p look has something of a model with @p keys seen. The maps place much
+/// that is there to be bumped into, in looks of their own.
+bool HasSeen(ow::Guid look, std::span<const u64> keys, const OwWorn& worn, OwAssetCache& cache) {
+    const auto read = cache.Look(worn(look));
+    if (!read)
+        return false;
+    std::vector<ow::Guid> materials;
+    for (const u64 key : keys)
+        materials.push_back(read->find(key));
+    return std::ranges::any_of(cache.Materials(materials, worn), [](const auto& material) {
+        return material && (material->material.state & ow::Material::kNotDrawn) == 0;
+    });
+}
+
+/// What @p model wears where nothing that carries it says so.
+Dress DressOf(ow::Guid model, std::span<const u64> keys, const OwWorn& worn, OwAssetCache& cache) {
+    const OwCatalog* catalog = cache.Catalog();
+    if (!catalog)
+        return {};
+    const auto known = catalog->LooksOf(model);
+    for (const OwCatalog::KnownLook& look : known)
+        if (HasSeen(look.look, keys, worn, cache))
+            return {look.look, true};
+    if (!known.empty())
+        return {known.front().look, true};
+    return {catalog->GuessLook(model, keys), false};
+}
+
+void PutOn(OwPiece& piece, Dress dress, const OwWorn& worn, OwAssetCache& cache) {
+    using Left = OwSurface::Left;
     const ow::Model& model = piece.model;
     std::vector<OwSurface>& surfaces = piece.surfaces;
     surfaces.resize(model.materialKeys.size());
-    const auto look = lookFile != 0 ? cache.Look(lookFile) : nullptr;
+    const auto look = dress.look != 0 ? cache.Look(worn(dress.look)) : nullptr;
     if (!look)
         return;
-    piece.shownParts = look->shownParts;
+    if (dress.known)
+        piece.shownParts = look->shownParts;
     std::vector<ow::Guid> materials;
     for (const u64 key : model.materialKeys)
         materials.push_back(look->find(key));
     const auto read = cache.Materials(materials, worn);
+    if (cache.ReadsGamePrograms()) {
+        auto game = cache.GameMaterials(read);
+        for (usize i = 0; i < surfaces.size(); ++i)
+            surfaces[i].game = std::move(game[i]);
+    }
     for (usize i = 0; i < surfaces.size(); ++i) {
         if (read[i])
-            surfaces[i].desc = OwDescribeMaterial(read[i]->material, read[i]->data, read[i]->hairOpacityUvSet);
-        surfaces[i].drawn = (materials[i] != 0 || !ownLook) &&
-                            surfaces[i].desc.kind != OwSurfaceDesc::Kind::Effect;
+            surfaces[i].desc = OwDescribeMaterial(*read[i]);
+        // The key 0 is a leftover: no look has a material for it.
+        surfaces[i].left = materials[i] == 0 && (dress.known || model.materialKeys[i] == 0)
+                               ? Left::ByLook
+                           : read[i] && (read[i]->material.state & ow::Material::kNotDrawn) != 0
+                               ? Left::Unseen
+                           : surfaces[i].desc.kind == OwSurfaceDesc::Kind::Effect && !surfaces[i].desc.graph
+                               ? Left::NoShader
+                               : Left::No;
     }
 }
 
@@ -143,12 +189,15 @@ void Carry(OwAssembly& assembly, std::span<const ow::ChildEntity> children, usiz
         if (added) {
             const auto entity = parser.parseEntity(cache.Read(worn(child.entity)));
             if (entity && entity->model != 0) {
-                auto model = parser.parseModel(cache.Read(worn(entity->model)), cache.Fetch(),
-                                               ow::kMostDetailed);
+                auto model = cache.Model(worn(entity->model));
                 if (model && !model->submeshes.empty()) {
                     it->second.cloth = ClothSettingsOf(*model, worn, cache);
                     it->second.model = std::move(*model);
-                    Dress(it->second, worn(entity->look), entity->look != 0, worn, cache);
+                    PutOn(it->second,
+                          entity->look != 0
+                              ? Dress{entity->look, true}
+                              : DressOf(entity->model, it->second.model.materialKeys, worn, cache),
+                          worn, cache);
                 }
             }
         }
@@ -215,7 +264,11 @@ std::optional<OwAssembly> OwAssemble(const ContentRef& ref, std::span<const u8> 
     };
     const OwCatalog* catalog = cache.Catalog();
     OwWorn worn;
+    const ow::Guid opened = guid;
+    const ow::Guid chosenSkin = cache.ChosenSkin(opened);
     if (ow::assetType(guid) == ow::AssetType::Skin) {
+        if (chosenSkin != 0)
+            open(chosenSkin);
         const auto skin = parser.parseSkin(bytes);
         const OwSkins::Skin* changes = cache.Skins().Find(guid);
         if (!skin || skin->hero == 0 || !changes)
@@ -227,9 +280,12 @@ std::optional<OwAssembly> OwAssemble(const ContentRef& ref, std::span<const u8> 
     ow::Guid model = 0;
     if (const ow::AssetType type = ow::assetType(guid);
         catalog && (type == ow::AssetType::Model || type == ow::AssetType::HeroModel)) {
+        // The file of a model's finest level is that model.
+        if (ow::isFinestLevel(guid))
+            open(guid & ~ow::kFinestLevel);
         model = guid;
         if (catalog->UsesOf(model).empty())
-            if (const auto place = cache.Skins().PlaceOf(model)) {
+            if (const auto place = cache.Skins().PlaceOf(model, chosenSkin)) {
                 worn = OwWorn(place->skin);
                 model = place->source;
             }
@@ -255,22 +311,30 @@ std::optional<OwAssembly> OwAssemble(const ContentRef& ref, std::span<const u8> 
             return fail("has a model this install cannot give");
     }
 
-    auto mesh = parser.parseModel(bytes, cache.Fetch(), ow::kMostDetailed);
+    std::vector<std::string> issues;
+    auto mesh = cache.Model(guid, bytes, &issues);
     if (!mesh || mesh->submeshes.empty()) {
-        for (const std::string& issue : parser.getIssues())
+        for (const std::string& issue : issues)
             std::fprintf(stderr, "[ow] '%s': %s\n", what.c_str(), issue.c_str());
         return fail("has no mesh that can be read");
     }
-    const bool ownLook = entity && entity->look != 0;
-    ow::Guid look = ownLook ? entity->look : 0;
-    if (look == 0 && catalog)
-        look = catalog->LookFor(model, mesh->materialKeys);
+    const ow::Guid chosen = cache.ChosenLook(model);
+    const Dress dress = chosen != 0                 ? Dress{chosen, true}
+                        : entity && entity->look != 0 ? Dress{entity->look, true}
+                                                      : DressOf(model, mesh->materialKeys, worn, cache);
 
     OwAssembly out;
+    out.model = model;
+    out.look = dress.look;
+    if (worn.Skin() != 0 && worn(model) != model) {
+        out.opened = opened;
+        out.skin = worn.Skin();
+        out.skinModel = worn(model);
+    }
     OwPiece& body = out.pieces.emplace_back();
     body.cloth = ClothSettingsOf(*mesh, worn, cache);
     body.model = std::move(*mesh);
-    Dress(body, worn(look), ownLook, worn, cache);
+    PutOn(body, dress, worn, cache);
     if (catalog)
         body.animation =
             OwAnimation::Load(catalog->UsesOf(model), body.model.skeleton, cache, worn,
@@ -283,6 +347,11 @@ std::optional<OwAssembly> OwAssemble(const ContentRef& ref, std::span<const u8> 
         Carry(out, ChildrenOf(*entity, menus), entity->children.size(), menus, worn, cache);
         Animate(out, cache);
     }
+    for (const OwPiece& piece : out.pieces)
+        for (const OwSurface& surface : piece.surfaces)
+            for (const OwMap& map : surface.desc.maps)
+                if (ow::assetType(map.texture) == ow::AssetType::LocalizedTexture)
+                    out.locale = cache.Locale(map.texture);
     return out;
 }
 

@@ -24,6 +24,7 @@
 #include "io/file_content_provider.h"
 #include "io/ow/ow_animation.h"
 #include "io/ow/ow_asset_cache.h"
+#include "io/ow/ow_color_work.h"
 #include "io/ow/ow_model_adapter.h"
 #include "io/ow/ow_paths.h"
 #include "io/ow/ow_texture.h"
@@ -55,7 +56,9 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
 
@@ -82,7 +85,6 @@ constexpr owm::Guid kKiriko = 0x02E0000000000231ull;
 constexpr owm::Guid kVendetta = 0x02E0000000000472ull;
 
 constexpr f32 kScale = flakes::renderer::profiles::overwatch::OverwatchProfile::kMetresToRendererUnits;
-constexpr usize kStride = 64;
 
 struct Install {
     FileContentProvider reader;
@@ -227,9 +229,10 @@ PoseMiss ComparePose(OwModelAdapter& adapter, const wem::Document& document, i32
         std::unordered_multimap<std::string, u32> at;
         for (u32 v = 0; v < positions.size(); ++v)
             at.emplace(Key(positions[v]), v);
-        for (usize k = 0; k < meshes[g].baked.data.size() / kStride; ++k) {
+        const auto& baked = meshes[g].baked;
+        for (usize k = 0; k < baked.VertexCount(); ++k) {
             Vector3f v;
-            std::memcpy(&v, meshes[g].baked.data.data() + k * kStride, sizeof(v));
+            std::memcpy(&v, baked.data.data() + k * baked.stride, sizeof(v));
             ++miss.total;
             const auto [first, last] = at.equal_range(Key(Scaled(v)));
             if (first == last)
@@ -318,14 +321,18 @@ void CheckDocument(OwModelAdapter& adapter, const wem::Document& document, const
         const OwSurfaceDesc& desc = adapter.SurfaceOf(geosets[m]).desc;
         CHECK(section.native.value(ow_marks::kKind, -1) == static_cast<i64>(desc.kind));
         ++kinds[static_cast<int>(desc.kind)];
-        onOther += desc.occlusionUvSet != 0;
-        masks += desc.emission != 0 && desc.emissionIsMask;
-        colours += desc.emission != 0 && !desc.emissionIsMask;
+        onOther += desc.maps[OwSurfaceDesc::kOcclusion].uvSet != 0;
+        masks += desc.maps[OwSurfaceDesc::kEmission] && desc.emissionIsMask;
+        colours += desc.maps[OwSurfaceDesc::kEmission] && !desc.emissionIsMask;
         const wem::Material& material =
             set->materials[set->slotBindings[section.materialSlot].byLook[set->defaultLook]];
         const wem::PbrDeferredBody* body = material.Common().pbr();
         REQUIRE(body);
-        const i32 base = adapter.MapsOf(geosets[m]).baseColor;
+        // Glass that darkens nothing is what is painted on it, the shadow of an eyelid.
+        const OwModelAdapter::GeosetMaps maps = adapter.MapsOf(geosets[m]);
+        const bool paint = desc.kind == OwSurfaceDesc::Kind::Glass && desc.glass.thickness == 0.0f &&
+                           maps[OwSurfaceDesc::kGlassPaint] >= 0;
+        const i32 base = maps[paint ? OwSurfaceDesc::kGlassPaint : OwSurfaceDesc::kBaseColor];
         const wem::TextureInput* input = body->find(wem::PbrSlot::BaseColor);
         REQUIRE((input != nullptr) == (base >= 0));
         if (input)
@@ -542,7 +549,7 @@ TEST_CASE("Overwatch's maps are restated as the slots mean them", "[ow][install]
             wem::TextureRef ref;
             ref.path = map.stem + ".png";
             document.textures.push_back(std::move(ref));
-            // Against the game's, at a grid of texels: ow_standard.slang's reading.
+            // Against the game's, at a grid of texels: ow_material.slang's reading.
             const usize bar = map.recipe.find('|');
             const std::string from = map.recipe.substr(bar + 1, map.recipe.find('|', bar + 1) - bar - 1);
             if (from.starts_with("flat"))
@@ -718,6 +725,165 @@ TEST_CASE("Overwatch's rims go into the colour and one fresnel", "[ow][install]"
     // The more of the rim the colour holds, the redder it is.
     CHECK(red[Rims::InColor] > red[Rims::WithEdge]);
     CHECK(red[Rims::WithEdge] > red[Rims::LeftOut]);
+}
+
+TEST_CASE("A colour's work is the same as text", "[ow]") {
+    CHECK(OwColorWorkText({}).empty());
+    CHECK_FALSE(OwColorWorkOfText(""));
+    CHECK_FALSE(OwColorWorkOfText("overlay|a|b"));
+    OwColorWork work;
+    work.does = OwColorWork::Does::Overlay;
+    work.maps[1] = {.path = "a/b.txtr", .scale = {4.0f, -1.0f}, .offset = {0.1f, 0.0f}, .apart = true};
+    work.numbers = {1.0f, 0.3f, -2.5e-7f, 0.0f};
+    const std::string text = OwColorWorkText(work);
+    const OwColorWork read = OwColorWorkOfText(text);
+    CHECK(read.does == work.does);
+    CHECK(read.maps[0].path.empty());
+    CHECK(read.maps[1].path == work.maps[1].path);
+    CHECK(read.maps[1].scale.x == 4.0f);
+    CHECK(read.maps[1].offset.x == 0.1f);
+    CHECK(read.maps[1].apart);
+    CHECK(read.numbers == work.numbers);
+    CHECK_FALSE(OwColorWorkOfText(text + "x"));
+}
+
+namespace {
+
+/// A model's document with its maps made, and what each material's colour was and is.
+struct Worked {
+    struct Colors {
+        std::string name;
+        std::string work; ///< The first word of it.
+        Vector3f before{}, after{}; ///< The mean, as stored.
+        wem::BlendMode blend = wem::BlendMode::Opaque;
+    };
+    wem::Document document;
+    std::vector<Colors> materials;
+
+    Worked(Install& install, const OwModelAdapter& adapter, const char* what) {
+        wem::Diagnostics diagnostics;
+        OwModelAdapter& source = const_cast<OwModelAdapter&>(adapter);
+        REQUIRE(ExportOwToWem(source, {.physics = false}, document, diagnostics));
+        CHECK_FALSE(wem::Validate(document, wem::ValidateLevel::Profile).hasErrors());
+        const wem::ProfileMaterialSet& set = *document.models.front().setFor(wem::ProfileId::Generic);
+        materials.resize(set.materials.size());
+        // The mean over the surface, not over the map: most of it may be of what is not worn.
+        const auto mean = [&](u32 material, const wem::TextureInput& at, const Map& map) {
+            Vector3f sum{};
+            f32 area = 0.0f;
+            for (const wem::Mesh& mesh : document.models.front().meshes) {
+                geom::RenderMeshDesc desc;
+                desc.attributes = {{geom::names::kPosition, utils::AttributeClass::Position},
+                                   {geom::names::uv(at.uvSet), utils::AttributeClass::UV}};
+                const geom::RenderMesh view = geom::BuildRenderMesh(mesh, desc);
+                struct Corner {
+                    Vector3f position;
+                    Vector2f uv;
+                };
+                if (view.vertices.vertex_stride != sizeof(Corner) || set.slotBindings[mesh.sections.front().materialSlot].byLook[0] != material)
+                    continue;
+                for (usize i = 0; i + 2 < view.indices.size(); i += 3) {
+                    Corner c[3];
+                    for (usize k = 0; k < 3; ++k)
+                        std::memcpy(&c[k], view.vertices.data.data() + usize(view.indices[i + k]) * sizeof(Corner), sizeof(Corner));
+                    const Vector3f p = c[1].position - c[0].position, q = c[2].position - c[0].position;
+                    const f32 size = std::hypot(p.y * q.z - p.z * q.y, p.z * q.x - p.x * q.z, p.x * q.y - p.y * q.x);
+                    const auto place = [&](f32 a, f32 b2, f32 d, int axis, u32 texels) {
+                        const f32 u = (a + b2 + d) / 3.0f * at.uvTransform.m[axis][axis] + at.uvTransform.m[axis][2];
+                        return std::min(static_cast<u32>((u - std::floor(u)) * texels), texels - 1);
+                    };
+                    const Rgba texel = map.at(place(c[0].uv.x, c[1].uv.x, c[2].uv.x, 0, map.texture.width()),
+                                              place(c[0].uv.y, c[1].uv.y, c[2].uv.y, 1, map.texture.height()));
+                    sum = {sum.x + texel.v[0] * 255.0f * size, sum.y + texel.v[1] * 255.0f * size, sum.z + texel.v[2] * 255.0f * size};
+                    area += size;
+                }
+            }
+            return area > 0.0f ? Vector3f{sum.x / area, sum.y / area, sum.z / area} : sum;
+        };
+        const auto baseOf = [&](usize m) { return set.materials[m].Common().pbr()->find(wem::PbrSlot::BaseColor); };
+        for (usize m = 0; m < materials.size(); ++m) {
+            materials[m].name = set.materials[m].name;
+            materials[m].blend = set.materials[m].Common().blend;
+            if (const wem::TextureInput* base = baseOf(m))
+                materials[m].before = mean(static_cast<u32>(m), *base, ReadMap(install.reader, document.textures[base->texture].path));
+        }
+        for (const wem::Mesh& mesh : document.models.front().meshes)
+            for (const wem::MeshSection& section : mesh.sections) {
+                const std::string text = section.native.text(ow_marks::kWork);
+                materials[set.slotBindings[section.materialSlot].byLook[0]].work = text.substr(0, text.find('|'));
+            }
+        std::map<u32, flakes::BakedTexture> baked;
+        flakes::BakeOverwatchMaps(document, &install.reader, baked, {}, diagnostics);
+        for (const wem::Diagnostic& entry : diagnostics.all())
+            CHECK(entry.code != wem::DiagCode::TextureUnresolved);
+        for (usize m = 0; m < materials.size(); ++m) {
+            const wem::TextureInput* base = baseOf(m);
+            materials[m].after = !base                          ? Vector3f{}
+                                 : baked.contains(base->texture) ? mean(static_cast<u32>(m), *base, Map{baked.at(base->texture).texture})
+                                                                 : materials[m].before;
+            const Colors& c = materials[m];
+            std::printf("[ow-work] %s: %s, %s, %.0f %.0f %.0f -> %.0f %.0f %.0f\n", what, c.name.c_str(),
+                        c.work.empty() ? "plain" : c.work.c_str(), c.before.x, c.before.y, c.before.z, c.after.x,
+                        c.after.y, c.after.z);
+        }
+    }
+    const Colors* With(std::string_view work) const {
+        const auto at = std::ranges::find(materials, work, &Colors::work);
+        return at == materials.end() ? nullptr : &*at;
+    }
+};
+
+} // namespace
+
+// What a hero or a wall has over its plain maps has no slot in any format.
+TEST_CASE("What lies over Overwatch's maps goes into their colour", "[ow][install]") {
+    Install install;
+    SECTION("dyes") {
+        const auto bot = install.Open(0x0D00000000013B9Aull);
+        const Worked worked(install, *bot, "a training bot");
+        const Worked::Colors* dyed = worked.With("dyes");
+        REQUIRE(dyed);
+        CHECK(dyed->after.y > dyed->before.y + 10.0f);
+    }
+    SECTION("a team's colours") {
+        const auto dva = install.Open(0x0A50000000001D40ull);
+        const Worked worked(install, *dva, "D.Va for a team");
+        CHECK(std::ranges::any_of(worked.materials, [](const Worked::Colors& c) { return c.work == "team" || c.work == "palette"; }));
+    }
+    SECTION("the colours of a team of the League") {
+        const auto bastion = install.Open(0x0A50000000004D65ull);
+        const Worked worked(install, *bastion, "Bastion for Atlanta");
+        CHECK(std::ranges::any_of(worked.materials, [](const Worked::Colors& c) { return c.work == "team" || c.work == "palette"; }));
+    }
+    SECTION("the room behind a window") {
+        const auto window = install.Open(0x0D0000000001B34Bull);
+        const Worked worked(install, *window, "a window");
+        REQUIRE(worked.With("room"));
+    }
+    SECTION("a glow card is light alone") {
+        const auto card = install.Open(0x0D00000000005B39ull);
+        const Worked worked(install, *card, "a glow card");
+        CHECK(std::ranges::any_of(worked.materials, [](const Worked::Colors& c) { return c.blend == wem::BlendMode::Additive; }));
+    }
+}
+
+TEST_CASE("Overwatch's painted layers are two meshes", "[ow][install]") {
+    Install install;
+    const auto wall = install.Open(0x0D0000000001EE87ull);
+    const Worked worked(install, *wall, "a wall");
+    usize wanted = 0, faces = 0, over = 0;
+    const auto meshes = wall->GetMeshes();
+    for (usize g = 0; g < meshes.size(); ++g)
+        wanted += wall->Shown(g) ? meshes[g].indices.size() / 3 : 0;
+    for (const wem::Mesh& mesh : worked.document.models.front().meshes) {
+        faces += mesh.faceCount();
+        over += mesh.name.ends_with("_over") ? mesh.faceCount() : 0;
+    }
+    std::printf("[ow-work] a wall: %zu triangles, %zu of the upper layer, %zu in the game's\n", faces, over, wanted);
+    CHECK(over > 0);
+    CHECK(over < faces);
+    CHECK(faces <= wanted);
+    CHECK(faces * 100 >= wanted * 98); // Those without an area are left out.
 }
 
 TEST_CASE("Overwatch's maps are written as a Warcraft III export writes them", "[ow][install]") {

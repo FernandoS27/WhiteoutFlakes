@@ -11,10 +11,11 @@
 #include "io/install_ref.h"
 #include "io/ow/ow_catalog.h"
 #include "io/ow/ow_environment.h"
+#include "io/ow/ow_game_program.h"
+#include "io/ow/ow_material.h"
 #include "io/ow/ow_skins.h"
 #include "whiteout/flakes/types.h"
 
-#include <whiteout/models/ow/material.h>
 #include <whiteout/models/ow/model.h>
 
 #include <filesystem>
@@ -31,14 +32,6 @@
 namespace whiteout::flakes::io {
 
 class IContentProvider;
-
-/// A material and the file that holds its textures and constants.
-struct OwMaterial {
-    models::ow::Material material;
-    models::ow::MaterialData data;
-    /// The UV set hair's opacity is laid out on, 0 being the first.
-    u8 hairOpacityUvSet = 0;
-};
 
 class OwAssetCache {
 public:
@@ -90,9 +83,30 @@ public:
     std::vector<u8> Read(Guid guid);
     /// @brief The same, as a model's parser asks for its vertex files.
     models::ow::FetchFile Fetch();
+    /// @brief A model at its most detailed, which some keep in a file of its own;
+    ///        nothing when it cannot be read, and the reasons go to @p issues.
+    std::optional<models::ow::Model> Model(Guid guid) {
+        return Model(guid, Read(guid));
+    }
+    /// @brief The same of a model whose @p bytes the caller has; @p guid may be 0.
+    std::optional<models::ow::Model> Model(Guid guid, std::span<const u8> bytes,
+                                           std::vector<std::string>* issues = nullptr);
+
+    /// @brief Have @p model opened with @p look from now on; 0 for the one it has.
+    ///        A @p model of 0 is every one that nothing is chosen for.
+    void ChooseLook(Guid model, Guid look);
+    Guid ChosenLook(Guid model) const;
+    /// @brief Have what is opened as @p file, a skin or a model that skins bring, wear
+    ///        @p skin from now on.
+    void ChooseSkin(Guid file, Guid skin);
+    Guid ChosenSkin(Guid file) const; ///< 0 for none.
 
     /// @brief What models are lit with, read on the first ask.
     const OwEnvironment& Environment();
+
+    /// @brief The language the install has @p text in, or its texts at all; empty for
+    ///        none.
+    const std::string& Locale(Guid text);
 
     /// @brief What the skins change, read on the first ask.
     const OwSkins& Skins();
@@ -103,9 +117,25 @@ public:
     std::vector<std::shared_ptr<const OwMaterial>> Materials(std::span<const Guid> guids,
                                                              const OwWorn& worn = {});
 
+    /// Whether models opened from now on come with the game's own programs too, for a
+    /// host that draws with them.
+    void SetGamePrograms(bool on) {
+        readsGamePrograms_ = on;
+    }
+    bool ReadsGamePrograms() const {
+        return readsGamePrograms_;
+    }
+    /// @brief The same of @p materials, in order; null for one that has none here.
+    std::vector<std::shared_ptr<const OwGameMaterial>> GameMaterials(
+        std::span<const std::shared_ptr<const OwMaterial>> materials);
+
 private:
-    /// Fills OwMaterial::hairOpacityUvSet. Only the shaders know it.
-    void ReadHairUvSets(std::span<OwMaterial> materials);
+    /// @brief What the team of @p skin has its materials be made of; null without one.
+    std::shared_ptr<const models::ow::MaterialData> TeamOf(Guid skin);
+    /// Fills OwMaterial::program.
+    void ReadPrograms(std::span<OwMaterial> materials);
+    /// Fills OwMaterial::picture.
+    void FindPictures(std::span<OwMaterial> materials);
 
     IContentProvider* provider_ = nullptr;
     InstallRef install_; ///< Whose files these are.
@@ -114,11 +144,20 @@ private:
     std::unique_ptr<OwCatalog> catalog_;
     bool catalogTried_ = false;
     std::optional<OwEnvironment> environment_;
+    std::string locale_;
     std::unique_ptr<OwSkins> skins_;
     std::unordered_map<Guid, std::shared_ptr<const models::ow::Look>> looks_;
     /// By the skin as well: 0 for one that does not change them.
     std::map<std::pair<Guid, Guid>, std::shared_ptr<const OwMaterial>> materials_;
-    std::unordered_map<Guid, u8> hairUvSets_; ///< By shader group.
+    std::unordered_map<Guid, std::shared_ptr<const models::ow::MaterialData>> teams_; ///< By skin.
+    /// By shader group; null for one the install does not give.
+    std::unordered_map<Guid, std::shared_ptr<const OwProgram>> programs_;
+    bool readsGamePrograms_ = false;
+    /// The same.
+    std::unordered_map<Guid, std::shared_ptr<const OwGameProgram>> gamePrograms_;
+    std::unordered_map<Guid, bool> isPicture_; ///< By texture.
+    std::unordered_map<Guid, Guid> chosenLooks_; ///< By model.
+    std::unordered_map<Guid, Guid> chosenSkins_; ///< By what was opened.
 };
 
 } // namespace whiteout::flakes::io

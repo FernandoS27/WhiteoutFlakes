@@ -12,6 +12,10 @@ inline Vector3f OwToRenderer(const Vector3f& v) {
     return {v.z, v.x, v.y};
 }
 
+inline Vector3f OwFromRenderer(const Vector3f& v) {
+    return {v.y, v.z, v.x};
+}
+
 inline Matrix44f OwBasisToRenderer() {
     Matrix44f m = Matrix44f::zero();
     m.data[0][1] = 1.0f;

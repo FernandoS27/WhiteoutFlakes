@@ -444,6 +444,7 @@
 
 <h2 id="parts">Teile</h2>
 <p><span class="ui">Teile</span>, in der Gruppe <span class="ui">Aussehen</span> des Menübands, öffnet ein Popup, das Teile des Modells ein- und ausblendet. <span class="ui">Getragen</span> führt auf, was es trägt. <span class="ui">Teile des Modells</span> führt die Teile seines eigenen Meshs auf, wenn es mehr als eines hat. Sie haben keine Namen, deshalb sind sie nummeriert. Manche ersetzen einander, etwa das Haar unter einem Hut und das Haar ohne Hut. Die, mit denen das Modell nicht beginnt, sind ausgeblendet. Die Schaltfläche gibt es nur bei einem Modell, bei dem es etwas aufzuführen gibt.</p>
+<p>Dasselbe Popup sagt, wie das Modell aussieht. <span class="ui">Aussehen</span> führt die Materialsätze auf, die das Spiel für das Modell hat, den auf den Karten des Spiels häufigsten zuerst. <span class="ui">Skins</span> führt die Skins auf, die sich das Modell teilen, etwa die Teams einer Liga. <span class="ui">Ausgelassen</span> nennt die Flächen, die nicht gezeichnet werden: Kollisionsformen und andere, die im Spiel niemand sieht, und solche, die das Programm noch nicht zeichnen kann.</p>
 
 <h2 id="animations">Animationen</h2>
 <p>Ein Modell mit Animationen spielt beim Öffnen seinen Ruheclip ab. Auch die Clips haben keine Namen: <span class="ui">Animation</span> führt jeden mit seiner Nummer und seiner Länge auf.</p>
@@ -454,7 +455,7 @@
 <p><span class="ui">Datei</span> ▸ <span class="ui">Exportieren</span> schreibt ein Modell aus Overwatch als glTF, FBX, OBJ oder WEM (<code>.wem</code>) oder als Modell für Warcraft III oder StarCraft II: die gezeigten Teile, das Skelett und jeden Clip, 30-mal pro Sekunde abgetastet. Das Spiel liefert keine Knochennamen mit, deshalb ist jeder Knochen nach seiner Nummer benannt, hexadezimal.</p>
 <ul>
   <li>In den exportierten Clips folgt der Stoff dem Körper. Damit er auch dort schwingt, schalte die Option ein, die Physik in die Clips backt. Eine <code>.wem</code> enthält das immer.</li>
-  <li>Die Materialien werden als PBR geschrieben: die Farb-Map, die Normal-Map und eine Map, die Okklusion, Rauheit und Metallizität bündelt. Eine <code>.wem</code> nennt stattdessen die eigenen Maps des Spiels. Glas wird zu einer einfachen Tönung, und die feuchte Schicht über den Augen fällt weg.</li>
+  <li>Die Materialien werden als PBR geschrieben: die Farb-Map, die Normal-Map und eine Map, die Okklusion, Rauheit und Metallizität bündelt. Färbungen, die Farben eines Teams, das Muster über einer Wand und der Raum hinter einem Fenster werden in die Farb-Map eingearbeitet. Eine Fläche, die aus zwei Materialien gemalt ist, wird zu zwei Meshs, und die Kante zwischen ihnen folgt den Dreiecken. Glas wird zu einer Tönung, und die feuchte Schicht über den Augen fällt weg. Eine <code>.wem</code> nennt die eigenen Maps des Spiels, wo sie unverändert verwendet werden.</li>
   <li>Ein Modell wird in der Größe geschrieben, in der das Programm es zeichnet: 60 Zentimeter stehen für einen Meter des Spiels. Skaliere es mit 1,667, um die echte Größe zu erhalten.</li>
 </ul>
 <p>Ein Modell für Warcraft III oder StarCraft II wird anders geschrieben:</p>
@@ -466,7 +467,7 @@
 </ul>
 
 <h2 id="limits">Was es noch nicht kann</h2>
-<p>Die Modelle werden mit einem eigenen Beleuchtungsmodell des Programms gezeichnet, das die Texturen des Spiels liest: Farbe, Normalen, Rauheit, Metallizität, Verdeckung und Leuchten. Das Licht ist das einer Karte des Spiels bei Tag, aus deiner Installation gelesen: ihre Sonne, die neben der Kamera bleibt, und ihre Umgebung. Die eigenen Shader und die Effekte des Spiels werden nicht gezeichnet.</p>
+<p>Das Programm zeichnet die Materialien mit eigenen Shadern, die denen des Spiels nachgeschrieben sind. Manche Materialien sehen noch einfacher aus als im Spiel, und was sich während einer Partie ändert, etwa eine Ladung, die sich aufbaut, bleibt in Ruhe. Das Licht ist das einer Karte des Spiels bei Tag, aus deiner Installation gelesen: ihre Sonne, die neben der Kamera bleibt, und ihre Umgebung. Die Effekte des Spiels werden nicht gezeichnet. Zum Vergleich kann <span class="ui">Schattierung (Overwatch)</span> auf dem Tab <span class="ui">Allgemein</span> der Einstellungen die Materialien mit den eigenen Shadern des Spiels zeichnen. Dafür ist das D3D12-Backend nötig.</p>
 <p><span class="ui">Modell bearbeiten</span> ist für die Modelle dieses Spiels ausgegraut, und sein Tooltip sagt, warum.</p>
 
 <p class="next"><a href="games.html">Unterstützte Spiele: alle Spiele auf einen Blick</a></p>

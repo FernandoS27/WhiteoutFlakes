@@ -73,6 +73,15 @@ enum class NativeRP : u32 {
     Count
 };
 
+// A staged layout's (gfx_native.h): the vertex stage's root CBVs, the pixel
+// stage's, then the one table.
+enum class StagedRP : u32 {
+    CBV_VS_0 = 0,
+    CBV_PS_0 = NativeStagedLimits::kConstants,
+    SRV_TABLE = 2 * NativeStagedLimits::kConstants,
+    Count
+};
+
 // Where a small CPU-writable constant keeps what it is read as before its first
 // write (its writes go to the transient ring): a slice of a shared UPLOAD page.
 // A committed resource is at least 64 KB, and a large scene has thousands of
@@ -231,6 +240,10 @@ struct TextureEntry {
     // A single cube's TEXTURECUBE view, which a native program declares where
     // the portable shaders read a cube array; 0 = none.
     D3D12_CPU_DESCRIPTOR_HANDLE cubeSrvCpu{0};
+    // A picture of one row as the TEXTURE1D a native program declares, which is a
+    // resource of its own, made when one first reads it; null = not yet.
+    ID3D12Resource* line = nullptr;
+    D3D12_CPU_DESCRIPTOR_HANDLE lineSrvCpu{0};
     // Non-zero for a volume: its views are made with it, never per mip.
     u32 volumeDepth = 0;
     // One DSV per array slice, created by the first BeginDepthSlicePass on it;
@@ -246,6 +259,7 @@ struct TextureEntry {
             SafeRelease(resource);
         else
             resource = nullptr;
+        SafeRelease(line);
     }
 };
 
@@ -266,6 +280,8 @@ struct PipelineEntry {
     bool native = false;
     // On the root signature with the pixel stage's u0..u3.
     bool pixelStorage = false;
+    // The staged layout's, which the device owns; null on the others.
+    ID3D12RootSignature* staged = nullptr;
 
     void Release() {
         SafeRelease(pso);

@@ -23,6 +23,7 @@
 #include "renderer/profiles/diablo2r/d2r_unit_appearance.h"
 #endif
 #if WDX_ENABLE_OVERWATCH
+#include "io/ow/ow_asset_cache.h"
 #include "io/ow/ow_model_adapter.h"
 #endif
 #if WDX_ENABLE_D4
@@ -105,6 +106,19 @@ void ApplyD2rParts(renderer::RenderService& renderer, Actors spawned, const cli:
     (void)spawned;
     (void)anim;
     (void)model;
+#endif
+}
+
+void SetOwLook(renderer::RenderService& renderer, const cli::AnimScenario& anim) {
+#if WDX_ENABLE_OVERWATCH
+    if (anim.owLook == 0)
+        return;
+    io::OwAssetCache& cache = renderer.Loader().OwCache();
+    cache.SetContentProvider(renderer.Scene().ActiveContentProvider());
+    cache.ChooseLook(0, anim.owLook);
+#else
+    (void)renderer;
+    (void)anim;
 #endif
 }
 

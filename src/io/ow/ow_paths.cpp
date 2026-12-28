@@ -34,6 +34,7 @@ const char* ExtensionOf(ow::AssetType type) {
     case ow::AssetType::HeroModel:
         return ".model";
     case ow::AssetType::Texture:
+    case ow::AssetType::LocalizedTexture:
         return ".txtr";
     default:
         return ".stu";

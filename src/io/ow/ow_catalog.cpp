@@ -12,8 +12,11 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <fstream>
+#include <iterator>
+#include <map>
 #include <tuple>
 #include <type_traits>
 
@@ -34,6 +37,7 @@ struct Listing {
     std::vector<ow::Guid> entities;
     std::vector<ow::Guid> looks;
     std::vector<ow::Guid> heroes;
+    std::vector<ow::Guid> placing; ///< OwPlacesModels
     std::string locale;
 };
 
@@ -61,6 +65,8 @@ Listing List(IContentProvider& provider) {
                 out.locale = std::move(locale);
             break;
         default:
+            if (OwPlacesModels(guid))
+                out.placing.push_back(guid);
             break;
         }
     };
@@ -70,7 +76,7 @@ Listing List(IContentProvider& provider) {
         for (const std::string& path : provider.ListFiles(
                  "contentmanifestfiles/windows-" + std::string(kOwRegion), true))
             add(path);
-    for (std::vector<ow::Guid>* guids : {&out.entities, &out.looks, &out.heroes}) {
+    for (std::vector<ow::Guid>* guids : {&out.entities, &out.looks, &out.heroes, &out.placing}) {
         std::sort(guids->begin(), guids->end());
         guids->erase(std::unique(guids->begin(), guids->end()), guids->end());
     }
@@ -81,12 +87,13 @@ Listing List(IContentProvider& provider) {
 /// It never leaves the machine that wrote it.
 struct FileHead {
     char magic[4] = {'O', 'W', 'C', 'T'};
-    u32 version = 2; ///< Of the tables, and of what is read into them.
+    u32 version = 3; ///< Of the tables, and of what is read into them.
     u32 stamp = 0;   ///< Bytes of it.
     u32 heroes = 0;
     u64 uses = 0;
     u64 looks = 0;
     u64 keys = 0;
+    u64 known = 0;
     u64 hash = 0; ///< Of everything after the head.
 };
 
@@ -116,7 +123,7 @@ u64 HashOf(std::span<const char> bytes) {
 } // namespace
 
 OwCatalog::OwCatalog(std::vector<Use> uses, std::span<const LookKeys> looks,
-                     std::vector<OwHeroEntry> heroes)
+                     std::vector<OwHeroEntry> heroes, const OwPlacedLooks& placed)
     : uses_(std::move(uses)), heroes_(std::move(heroes)) {
     std::sort(heroes_.begin(), heroes_.end(),
               [](const OwHeroEntry& a, const OwHeroEntry& b) { return a.guid < b.guid; });
@@ -140,6 +147,55 @@ OwCatalog::OwCatalog(std::vector<Use> uses, std::span<const LookKeys> looks,
     std::sort(keys_.begin(), keys_.end(), [](const KeyEntry& a, const KeyEntry& b) {
         return std::tie(a.key, a.look) < std::tie(b.key, b.look);
     });
+
+    std::unordered_map<Guid, const Use*> byEntity;
+    for (const Use& use : uses_)
+        byEntity.emplace(use.entity, &use);
+    std::map<std::pair<Guid, Guid>, OwPlacedCount> counts; // by the model
+    for (const auto& [what, count] : placed) {
+        auto [object, look] = what;
+        if (const auto use = byEntity.find(object); use != byEntity.end()) {
+            object = use->second->model;
+            if (look == 0)
+                look = use->second->look;
+        } else if (ow::assetType(object) == ow::AssetType::Entity) {
+            continue; // draws nothing
+        }
+        if (object == 0 || look == 0)
+            continue;
+        OwPlacedCount& of = counts[{object, look}];
+        of.onMaps += count.onMaps;
+        of.byEffects += count.byEffects;
+    }
+    std::map<std::pair<Guid, Guid>, usize> entities; // the first with that model and look
+    for (usize i = 0; i < uses_.size(); ++i)
+        if (uses_[i].look != 0) {
+            const std::pair key{uses_[i].model, uses_[i].look};
+            entities.emplace(key, i);
+            counts.try_emplace(key);
+        }
+    known_.reserve(counts.size());
+    for (const auto& [what, count] : counts)
+        known_.push_back({what.first, what.second, count.onMaps, count.byEffects});
+    const auto entity = [&](const KnownLook& known) {
+        const auto it = entities.find({known.model, known.look});
+        return it == entities.end() ? uses_.size() : it->second;
+    };
+    std::sort(known_.begin(), known_.end(), [&](const KnownLook& a, const KnownLook& b) {
+        return std::tuple(a.model, b.onMaps, entity(a), b.byEffects, a.look) <
+               std::tuple(b.model, a.onMaps, entity(b), a.byEffects, b.look);
+    });
+    Index();
+}
+
+void OwCatalog::Index() {
+    taken_.assign(looks_.size(), 0);
+    for (const KnownLook& known : known_) {
+        const auto it = std::lower_bound(looks_.begin(), looks_.end(), known.look,
+                                         [](const LookEntry& e, Guid g) { return e.guid < g; });
+        if (it != looks_.end() && it->guid == known.look)
+            taken_[static_cast<usize>(it - looks_.begin())] = 1;
+    }
 }
 
 bool OwCatalog::Save(const std::filesystem::path& file, std::string_view stamp) const {
@@ -151,6 +207,7 @@ bool OwCatalog::Save(const std::filesystem::path& file, std::string_view stamp) 
     append(uses_.data(), uses_.size() * sizeof(Use));
     append(looks_.data(), looks_.size() * sizeof(LookEntry));
     append(keys_.data(), keys_.size() * sizeof(KeyEntry));
+    append(known_.data(), known_.size() * sizeof(KnownLook));
     for (const OwHeroEntry& hero : heroes_) {
         const HeroHead row{hero.guid, hero.entity, hero.playable ? 1u : 0u,
                            static_cast<u32>(hero.name.size())};
@@ -163,6 +220,7 @@ bool OwCatalog::Save(const std::filesystem::path& file, std::string_view stamp) 
     head.uses = uses_.size();
     head.looks = looks_.size();
     head.keys = keys_.size();
+    head.known = known_.size();
     head.hash = HashOf(body);
 
     // Written beside it and moved over: another viewer may be reading it.
@@ -221,7 +279,7 @@ std::unique_ptr<OwCatalog> OwCatalog::Load(const std::filesystem::path& file,
     };
     std::unique_ptr<OwCatalog> out(new OwCatalog);
     if (!take(out->uses_, head.uses) || !take(out->looks_, head.looks) ||
-        !take(out->keys_, head.keys))
+        !take(out->keys_, head.keys) || !take(out->known_, head.known))
         return nullptr;
     for (const KeyEntry& entry : out->keys_)
         if (entry.look >= out->looks_.size())
@@ -233,6 +291,7 @@ std::unique_ptr<OwCatalog> OwCatalog::Load(const std::filesystem::path& file,
             return nullptr;
         out->heroes_.push_back({row[0].guid, row[0].entity, std::move(name), row[0].playable != 0});
     }
+    out->Index();
     return out;
 }
 
@@ -287,6 +346,10 @@ std::unique_ptr<OwCatalog> OwCatalog::Read(IContentProvider& provider, ProgressM
                 row.keys.push_back(entry.key);
         },
         progress);
+    const auto dressed = std::chrono::steady_clock::now();
+    if (progress)
+        progress->Begin("Reading what stands on the maps", files.placing.size());
+    const OwPlacedLooks placed = OwReadPlacements(provider, files.placing, progress);
     if (progress && progress->Cancelled())
         return nullptr;
 
@@ -296,14 +359,15 @@ std::unique_ptr<OwCatalog> OwCatalog::Read(IContentProvider& provider, ProgressM
         return provider.ReadFile(path).value_or(std::vector<u8>{});
     };
     auto out = std::make_unique<OwCatalog>(std::move(uses), looks,
-                                           OwListHeroes(files.heroes, files.locale, readOne));
+                                           OwListHeroes(files.heroes, files.locale, readOne),
+                                           placed);
     const auto end = std::chrono::steady_clock::now();
     std::fprintf(
         stderr,
         "[ow] catalog: %zu drawn entities, %zu looks, %zu heroes in %lld ms"
-        " (%lld listing, %lld reading)\n",
+        " (%lld listing, %lld reading, %lld the maps)\n",
         out->UseCount(), out->LookCount(), out->heroes_.size(), ms(begin, end),
-        ms(begin, listed), ms(listed, read));
+        ms(begin, listed), ms(listed, dressed), ms(dressed, read));
     if (!stamp.empty() && !out->Save(kept, stamp))
         std::fprintf(stderr, "[ow] the catalog cannot be kept: %s\n", PathToUtf8(kept).c_str());
     return out;
@@ -318,11 +382,38 @@ std::span<const OwCatalog::Use> OwCatalog::UsesOf(Guid model) const {
     return {first, last};
 }
 
-models::ow::Guid OwCatalog::LookFor(Guid model, std::span<const u64> keys) const {
-    if (model != 0)
-        for (const Use& use : UsesOf(model))
-            if (use.look != 0)
-                return use.look;
+std::span<const OwCatalog::KnownLook> OwCatalog::LooksOf(Guid model) const {
+    const auto [first, last] =
+        std::equal_range(known_.begin(), known_.end(), KnownLook{model},
+                         [](const KnownLook& a, const KnownLook& b) { return a.model < b.model; });
+    return {first, last};
+}
+
+models::ow::Guid OwCatalog::GuessLook(Guid model, std::span<const u64> keys) const {
+    constexpr Guid kNumber = 0xFFFFFFFF;
+    // Where the looks of the nearest models of its type lie, six to a side.
+    std::vector<Guid> near;
+    const auto here = std::lower_bound(known_.begin(), known_.end(), model,
+                                       [](const KnownLook& a, Guid g) { return a.model < g; });
+    const auto walk = [&](auto at, auto end) {
+        usize models = 0;
+        for (Guid last = 0; at != end; ++at) {
+            if (at->model == model)
+                continue;
+            if (ow::assetType(at->model) != ow::assetType(model) || (at->model != last && ++models > 6))
+                break;
+            const Guid number = at->look & kNumber;
+            if (at->model != last)
+                near.push_back(number);
+            else
+                near.back() = std::min(near.back(), number);
+            last = at->model;
+        }
+    };
+    walk(here, known_.end());
+    walk(std::make_reverse_iterator(here), known_.rend());
+    std::sort(near.begin(), near.end());
+    const Guid expected = near.empty() ? 0 : near[near.size() / 2];
 
     const std::vector<u64> wanted = Distinct(keys);
     std::unordered_map<u32, u32> shared; // look -> how many of the keys it has
@@ -332,16 +423,25 @@ models::ow::Guid OwCatalog::LookFor(Guid model, std::span<const u64> keys) const
         for (; it != keys_.end() && it->key == key; ++it)
             ++shared[it->look];
     }
+    // A hero's look is no other model's.
+    const ow::AssetType type = ow::assetType(model) == ow::AssetType::HeroModel
+                                   ? ow::AssetType::HeroLook
+                                   : ow::AssetType::Look;
     Guid best = 0;
-    // An exact look first, then the most keys, then the lowest GUID.
-    std::tuple<bool, u32> bestRank{false, 0};
-    u32 bestLook = 0;
-    for (const auto& [look, count] : shared) {
-        const std::tuple rank{count == wanted.size() && looks_[look].keyCount == count, count};
-        if (best == 0 || rank > bestRank || (rank == bestRank && look < bestLook)) {
-            best = looks_[look].guid;
+    // Of its type; the most keys; nobody's; just those keys; the nearest; the lowest.
+    std::tuple<bool, u32, bool, bool, i64, i64> bestRank;
+    for (const auto& [index, count] : shared) {
+        const LookEntry& look = looks_[index];
+        const i64 away = std::abs(static_cast<i64>(look.guid & kNumber) - static_cast<i64>(expected));
+        const std::tuple rank{ow::assetType(look.guid) == type,
+                              count,
+                              taken_[index] == 0,
+                              look.keyCount == count,
+                              -away,
+                              -static_cast<i64>(index)};
+        if (best == 0 || rank > bestRank) {
+            best = look.guid;
             bestRank = rank;
-            bestLook = look;
         }
     }
     return best;

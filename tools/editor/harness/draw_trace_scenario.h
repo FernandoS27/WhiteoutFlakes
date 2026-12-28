@@ -59,6 +59,8 @@ void DressD2rUnit(renderer::RenderService& renderer, const cli::AnimScenario& an
 void ApplyD2rParts(renderer::RenderService& renderer, Actors spawned, const cli::AnimScenario& anim,
                    const std::filesystem::path& model);
 
+/// Have an Overwatch model open with its `--ow-look`; before the spawn.
+void SetOwLook(renderer::RenderService& renderer, const cli::AnimScenario& anim);
 /// Hide an Overwatch model's `--ow-hide` parts, as its Parts popup does.
 void SetOwParts(renderer::RenderService& renderer, Actors spawned, const cli::AnimScenario& anim);
 

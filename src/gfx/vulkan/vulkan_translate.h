@@ -41,6 +41,8 @@ inline vk::Format ToVkFormat(Format f) {
         return vk::Format::eR16G16Unorm;
     case Format::R16G16_FLOAT:
         return vk::Format::eR16G16Sfloat;
+    case Format::R16G16B16A16_UINT:
+        return vk::Format::eR16G16B16A16Uint;
     case Format::R16G16B16A16_UNORM:
         return vk::Format::eR16G16B16A16Unorm;
     case Format::R16G16B16A16_FLOAT:
@@ -207,6 +209,8 @@ inline vk::BlendFactor ToVkBlendFactor(BlendFactor b) {
         return vk::BlendFactor::eDstAlpha;
     case BlendFactor::InvDstAlpha:
         return vk::BlendFactor::eOneMinusDstAlpha;
+    case BlendFactor::SecondOutput:
+        return vk::BlendFactor::eSrc1Color;
     }
     return vk::BlendFactor::eOne;
 }

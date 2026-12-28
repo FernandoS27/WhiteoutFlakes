@@ -1,11 +1,12 @@
 // ============================================================================
 // WhiteoutFlakes Renderer — Overwatch geometry through the mesh overlay.
 //
-// The position is ow_standard's own, OwSkinBasis then OwClipPosition. The
+// The position is ow_material's own, OwSkinBasis then OwClipPosition. The
 // overlay constant buffer takes b3, the debug view's slot — see m3_overlay.slang.
 // ============================================================================
 
-import ow_standard;
+import ow_inputs;
+import ow_material;
 import mesh_overlay;
 
 [[vk::binding(3, 0)]] ConstantBuffer<MeshOverlayData> owOverlay : register(b3);

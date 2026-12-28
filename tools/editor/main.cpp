@@ -153,6 +153,8 @@ int main(int argc, char* argv[]) {
         renderer.Settings().SetHdDebugMode(trace.debugView);
     if (options.d4RouteB)
         renderer.Settings().SetD4RouteB(*options.d4RouteB);
+    if (options.owRouteB)
+        renderer.Settings().SetOwRouteB(*options.owRouteB);
     if (options.d4Module)
         renderer.Settings().SetD4Module(*options.d4Module);
     // So is a unit's dress: `--d2r-item` and `--d2r-weapon-class` reach the

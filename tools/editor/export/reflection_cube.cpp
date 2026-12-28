@@ -145,7 +145,7 @@ std::optional<BakedTexture> OverwatchMap(io::IContentProvider* provider) {
             std::memcpy(px.data(), bytes.data(), px.size() * sizeof(f32));
         }
     // The game's Y is up, and its cubes are looked up with Z turned round
-    // (ow_standard.slang).
+    // (ow_light.slang).
     return Written(cube, {0, 1, 0, 0, 0, 1, -1, 0, 0});
 }
 #endif

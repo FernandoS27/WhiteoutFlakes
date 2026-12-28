@@ -75,8 +75,44 @@ cbuffer At : register(b0) { int4 at; };
 Texture3D<float4> vol : register(t7);
 float4 main(float4 pos : SV_Position) : SV_Target { return vol.Load(int4(at.xyz, 0)); })";
 
-std::unique_ptr<gfx::IGFXDevice> Device() {
-    auto device = gfx::CreateDevice(gfx::GfxApi::D3D12);
+// b2 is another buffer in each stage; the vertex stage reads a buffer as t37.
+constexpr const char* kVsStaged = R"(
+cbuffer K : register(b2) { float4 k; };
+Buffer<float4> rows : register(t37);
+struct Out { float4 pos : SV_Position; float4 row : ROW; };
+Out main(uint id : SV_VertexID) {
+    Out o;
+    float2 uv = float2((id << 1) & 2, id & 2);
+    o.pos = float4(uv * float2(2, -2) + float2(-1, 1), 0, 1);
+    o.row = rows[(uint)k.x];
+    return o;
+})";
+
+// Past the edge s4 repeats and s7 is empty; nothing is bound at t35 or t61.
+constexpr const char* kPsStaged = R"(
+cbuffer K : register(b2) { float4 k; };
+Texture2D<float4> tex : register(t60);
+Texture3D<float4> fog : register(t35);
+TextureCubeArray<float4> sky : register(t61);
+SamplerState repeat : register(s4);
+SamplerState edge : register(s7);
+float4 main(float4 pos : SV_Position, float4 row : ROW) : SV_Target {
+    float4 empty = fog.SampleLevel(repeat, float3(0, 0, 0), 0) +
+                   sky.SampleLevel(repeat, float4(1, 0, 0, 0), 0);
+    return float4(tex.SampleLevel(repeat, float2(1.5, 0.5), 0).x * k.x,
+                  tex.SampleLevel(edge, float2(3.5, 0.5), 0).x + empty.x, row.zw);
+})";
+
+// The third of a line's four texels, and the second of the two below them.
+constexpr const char* kPsLine = R"(
+Texture1D<float4> ramp : register(t63);
+SamplerState edge : register(s7);
+float4 main(float4 pos : SV_Position, float4 row : ROW) : SV_Target {
+    return float4(ramp.SampleLevel(edge, 0.625, 0).xy, ramp.SampleLevel(edge, 0.75, 1).xy);
+})";
+
+std::unique_ptr<gfx::IGFXDevice> Device(bool validated = false) {
+    auto device = gfx::CreateDevice(gfx::GfxApi::D3D12, validated);
     if (device && !device->NativeDxil())
         device.reset();
     return device;
@@ -173,6 +209,124 @@ TEST_CASE("A native pipeline reads its own registers", "[gfx][d3d12]") {
     device->Destroy(tex);
     device->Destroy(cb);
     device->Destroy(smp);
+}
+
+TEST_CASE("A staged pipeline reads a picture of one row as a line", "[gfx][d3d12]") {
+    // Validated, since the line is a resource copied from another kind of one.
+    auto device = Device(true);
+    if (!device)
+        SKIP("no D3D12 device");
+    auto* native = device->NativeDxil();
+    const std::vector<u8> vs = Compile(kVsStaged, "vs_5_0"), ps = Compile(kPsLine, "ps_5_0");
+    REQUIRE((!vs.empty() && !ps.empty()));
+    const gfx::NativeSampler samplers[] = {{7, gfx::NativeAddress::Clamp, gfx::NativeAddress::Clamp}};
+    const auto vsh = device->CreateShader(gfx::ShaderStage::Vertex, vs.data(), vs.size());
+    const auto psh = device->CreateShader(gfx::ShaderStage::Pixel, ps.data(), ps.size());
+    const gfx::PipelineHandle pso =
+        native->CreateStagedPipeline(ScreenPass(vsh, psh), native->CreateStagedLayout(samplers));
+    REQUIRE(pso != gfx::PipelineHandle::Invalid);
+
+    struct Bound {
+        gfx::BufferHandle constants, rows;
+        gfx::TextureHandle tex;
+    } bound;
+    const f32 zeros[8] = {};
+    bound.constants = Constants(*device, zeros, sizeof(zeros));
+    bound.rows = device->CreateBuffer(
+        {.size = sizeof(zeros),
+         .elementStride = 16,
+         .usage = gfx::BufferUsage::ShaderResource | gfx::BufferUsage::CpuWritable},
+        zeros);
+    const auto read = [&](i32 height, const u8* texels) {
+        gfx::TextureDesc td{};
+        td.width = 4;
+        td.height = height;
+        td.mipLevels = 2;
+        bound.tex = device->CreateTexture(td, texels);
+        std::array<int, 4> pixel{};
+        // Twice: the second time it is there already.
+        for (int i = 0; i < 2; ++i)
+            pixel = DrawPixel(*device, pso, [](gfx::INativeDxilCommands& n, void* u) {
+                const auto& b = *static_cast<Bound*>(u);
+                n.SetStageConstants(gfx::ShaderStage::Vertex, 2, b.constants);
+                n.SetStagedBuffer(37, b.rows);
+                n.SetStagedTexture(63, gfx::NativeShape::Line, b.tex);
+            }, &bound);
+        device->Destroy(bound.tex);
+        return pixel;
+    };
+    const u8 row[6 * 4] = {0, 0, 0, 0, 0, 0, 0, 0, 200, 100, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 50, 150, 0, 0};
+    CHECK(Near(read(1, row), {200, 100, 50, 150}));
+    // More rows are no line, and read as nothing.
+    const std::vector<u8> rows((4 * 2 + 2) * 4, 255);
+    CHECK(Near(read(2, rows.data()), {0, 0, 0, 0}));
+
+    device->Destroy(pso);
+    device->Destroy(bound.constants);
+    device->Destroy(bound.rows);
+}
+
+TEST_CASE("A staged pipeline keeps the two stages' constants apart", "[gfx][d3d12]") {
+    auto device = Device();
+    if (!device)
+        SKIP("no D3D12 device");
+    auto* native = device->NativeDxil();
+    const std::vector<u8> vs = Compile(kVsStaged, "vs_5_0"), ps = Compile(kPsStaged, "ps_5_0");
+    REQUIRE((!vs.empty() && !ps.empty()));
+    const gfx::NativeSampler samplers[] = {
+        {4, gfx::NativeAddress::Wrap, gfx::NativeAddress::Wrap},
+        {7, gfx::NativeAddress::Border, gfx::NativeAddress::Border}};
+    const gfx::NativeLayoutHandle layout = native->CreateStagedLayout(samplers);
+    REQUIRE(layout != gfx::NativeLayoutHandle::Invalid);
+    CHECK(native->CreateStagedPipeline({}, gfx::NativeLayoutHandle::Invalid) ==
+          gfx::PipelineHandle::Invalid);
+    const auto vsh = device->CreateShader(gfx::ShaderStage::Vertex, vs.data(), vs.size());
+    const auto psh = device->CreateShader(gfx::ShaderStage::Pixel, ps.data(), ps.size());
+    const gfx::PipelineHandle pso = native->CreateStagedPipeline(ScreenPass(vsh, psh), layout);
+    REQUIRE(pso != gfx::PipelineHandle::Invalid);
+
+    gfx::TextureDesc td{};
+    td.width = td.height = 1;
+    const u8 texel[4] = {255, 255, 255, 255};
+    struct Bound {
+        gfx::BufferHandle vs, ps, rows;
+        gfx::TextureHandle tex;
+    } bound;
+    const f32 vsRow[4] = {1, 0, 0, 0}, psRow[4] = {0.5f, 0, 0, 0};
+    bound.vs = Constants(*device, vsRow, sizeof(vsRow));
+    bound.ps = Constants(*device, psRow, sizeof(psRow));
+    const f32 rows[8] = {0, 0, 0, 0, 0, 0, 0.25f, 1};
+    bound.rows = device->CreateBuffer(
+        {.size = sizeof(rows),
+         .elementStride = 16,
+         .usage = gfx::BufferUsage::ShaderResource | gfx::BufferUsage::CpuWritable},
+        rows);
+    bound.tex = device->CreateTexture(td, texel);
+    const auto bind = [](gfx::INativeDxilCommands& n, void* u) {
+        const auto& b = *static_cast<Bound*>(u);
+        n.SetStageConstants(gfx::ShaderStage::Vertex, 2, b.vs);
+        n.SetStageConstants(gfx::ShaderStage::Pixel, 2, b.ps);
+        n.SetStagedBuffer(37, b.rows);
+        n.SetStagedTexture(60, gfx::NativeShape::Plane, b.tex);
+        n.SetStagedTexture(35, gfx::NativeShape::Volume, gfx::TextureHandle::Invalid);
+        // A plane where the program wants cubes is left out.
+        n.SetStagedTexture(61, gfx::NativeShape::Cubes, b.tex);
+    };
+    CHECK(Near(DrawPixel(*device, pso, bind, &bound), {128, 0, 64, 255}));
+
+    SECTION("a buffer reads its last write") {
+        const f32 next[8] = {0, 0, 0, 0, 0, 0, 1, 0.5f};
+        void* at = device->MapBuffer(bound.rows);
+        REQUIRE(at);
+        std::memcpy(at, next, sizeof(next));
+        device->UnmapBuffer(bound.rows);
+        CHECK(Near(DrawPixel(*device, pso, bind, &bound), {128, 0, 255, 128}));
+    }
+
+    device->Destroy(pso);
+    device->Destroy(bound.tex);
+    for (const auto b : {bound.vs, bound.ps, bound.rows})
+        device->Destroy(b);
 }
 
 TEST_CASE("A native compute program writes a volume another program reads", "[gfx][d3d12]") {

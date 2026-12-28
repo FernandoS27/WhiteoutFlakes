@@ -9,10 +9,12 @@
 // vertices and the inverse binds as well.
 //
 // What is drawn. A look names a material for each key it has, and a submesh
-// whose key its own look lacks is not part of it: a hero's model also holds the
-// arms and weapon its player sees. A model opened bare takes a look by
-// OwCatalog::LookFor, which may cover only some of it; the rest is then drawn
-// untextured.
+// whose key its look lacks is not part of it: a hero's model also holds the arms
+// and weapon its player sees. A model opened bare takes the look the game's maps
+// have it in most (OwCatalog::LooksOf), or else a guess, which may cover only
+// some of it; the rest is then drawn untextured. What the game only bumps into,
+// and what a shader of its own draws that we have none for, is hidden to begin
+// with.
 //
 // Pieces. What an entity carries (ow_assembly.h) is part of the model: its nodes
 // follow the body's, under one that stands where it hangs, and its vertices are
@@ -83,7 +85,10 @@ public:
         u32 piece = 0;
         u32 submesh = 0; ///< Of the piece's model.
         u32 surface = 0; ///< Of the piece's.
-        std::vector<u32> parts; ///< Into Parts(); drawn while all of them are shown.
+        /// Into Parts(): drawn while all of the first are shown, and one of the others
+        /// if there are any.
+        std::vector<u32> needed;
+        std::vector<u32> anyOf;
         std::vector<u32> vertices; ///< Of the submesh, in the geoset's order.
         std::vector<u32> indices;  ///< Into @ref vertices.
     };
@@ -92,16 +97,19 @@ public:
         u32 piece = 0;
         std::optional<u32> id; ///< Of Model::partIds; none for the whole piece.
         bool shown = true;
+        /// Not No: what of the piece is left out for that.
+        OwSurface::Left left = OwSurface::Left::No;
+
+        bool whole() const {
+            return !id && left == OwSurface::Left::No;
+        }
     };
-    /// @brief The maps the shading reads, as indices into GetTextures(); -1 for none.
-    struct GeosetMaps {
-        i32 baseColor = -1;
-        i32 normal = -1;
-        i32 packed = -1;
-        i32 occlusion = -1;
-        i32 emission = -1;
-        i32 opacity = -1;
-        std::array<i32, 3> extra{-1, -1, -1}; ///< OwSurfaceDesc::extra.
+    /// @brief OwSurfaceDesc::maps as indices into GetTextures(); -1 for none.
+    using GeosetMaps = std::array<i32, OwSurfaceDesc::kMaps>;
+    /// @brief The same of what the game's own programs read, by their registers.
+    struct GameMap {
+        u32 reg = 0;
+        i32 texture = -1;
     };
 
     /// @brief Open @p ref, whose bytes the caller has read: a hero, in which
@@ -165,6 +173,35 @@ public:
     GeosetMaps MapsOf(usize g) const {
         return nodes_[geosets_[g].piece].maps[geosets_[g].surface];
     }
+    /// @brief The cube a geoset's surface brings along, as MapsOf has its maps.
+    i32 CubeOf(usize g) const {
+        return nodes_[geosets_[g].piece].cubes[geosets_[g].surface];
+    }
+    /// @brief OwGraphDesc::maps, as MapsOf has its maps.
+    using GraphMaps = std::array<i32, OwGraphDesc::kMaps>;
+    const GraphMaps& GraphMapsOf(usize g) const {
+        return nodes_[geosets_[g].piece].graphMaps[geosets_[g].surface];
+    }
+    std::span<const GameMap> GameMapsOf(usize g) const {
+        return nodes_[geosets_[g].piece].gameMaps[geosets_[g].surface];
+    }
+    /// @brief The model as the catalog knows it, and the look it wears; 0 for neither.
+    Guid ModelGuid() const {
+        return model_;
+    }
+    Guid LookGuid() const {
+        return look_;
+    }
+    /// @brief The skin it wears, and what OwAssembly says beside that; 0 for none.
+    Guid SkinGuid() const {
+        return skin_;
+    }
+    Guid SkinModelGuid() const {
+        return skinModel_;
+    }
+    Guid OpenedGuid() const {
+        return opened_;
+    }
     /// @brief The body, then what it carries.
     std::span<const OwPiece> Pieces() const {
         return pieces_;
@@ -180,6 +217,8 @@ public:
     const Matrix44f& RestWorld(usize n) const {
         return worldBinds_[n];
     }
+    /// @brief The one node that all of geoset @p g's vertices follow, or -1.
+    i32 OnlyNodeOf(usize g) const;
     /// @brief The body's skeleton.
     const models::ow::Skeleton& Skeleton() const {
         return pieces_[0].model.skeleton;
@@ -190,27 +229,37 @@ public:
     }
 
     /// @brief For each piece the whole of it, then those of its model's parts that
-    ///        something drawn belongs to.
+    ///        something drawn belongs to, then what of it is left out.
     std::span<const Part> Parts() const {
         return parts_;
     }
     /// @brief Takes effect on the next Evaluate.
     void SetPartShown(usize part, bool shown);
     bool Shown(usize g) const {
-        return std::all_of(geosets_[g].parts.begin(), geosets_[g].parts.end(),
-                           [this](u32 part) { return parts_[part].shown; });
+        const auto shown = [this](u32 part) { return parts_[part].shown; };
+        const Geoset& geoset = geosets_[g];
+        return std::all_of(geoset.needed.begin(), geoset.needed.end(), shown) &&
+               (geoset.anyOf.empty() ||
+                std::any_of(geoset.anyOf.begin(), geoset.anyOf.end(), shown));
     }
 
 private:
     struct Texture {
-        Guid guid = 0;
+        /// What is made of it (ow_texture.h).
+        enum class Form : u8 { Plain, Pile, Numbers, Cube };
+        Guid guid = 0; ///< 0 for a stack,
         bool linear = false;
+        std::vector<Guid> stack; ///< of these.
+        Form form = Form::Plain;
     };
     /// What the adapter made of a piece.
     struct PieceNodes {
         i32 first = 1;
         i32 root = 0;                 ///< What its root bones hang under.
         std::vector<GeosetMaps> maps; ///< Per surface.
+        std::vector<i32> cubes;       ///< The same, OwOwnLightDesc's; -1 for none.
+        std::vector<std::vector<GameMap>> gameMaps; ///< The same.
+        std::vector<GraphMaps> graphMaps;           ///< The same.
         /// Per submesh with a geoset, per vertex.
         std::vector<std::vector<OwInfluence>> influences;
     };
@@ -222,7 +271,9 @@ private:
     void FindIdleProps(std::span<const Matrix44f> world, std::vector<u8>& away) const;
     /// @brief Collapses the props that any of @p plays has no use for.
     void PutAwayProps(std::span<const ClipRef> plays, std::vector<Matrix44f>& world) const;
-    i32 TextureFor(Guid guid, bool linear);
+    i32 TextureFor(Guid guid, bool linear, Texture::Form form = Texture::Form::Plain);
+    i32 StackFor(const std::vector<Guid>& layers);
+    std::vector<GameMap> GameMapsFor(const OwGameMaterial& game);
     std::vector<OwInfluence> InfluencesOf(usize piece, const models::ow::Submesh& submesh) const;
     const models::ow::Submesh& SubmeshOf(const Geoset& geoset) const {
         return pieces_[geoset.piece].model.submeshes[geoset.submesh];
@@ -231,6 +282,12 @@ private:
     ::whiteout::flakes::ModelBounds PosedBounds(usize g, std::span<const Matrix44f> palette) const;
     std::vector<Matrix44f> PaletteOf(i32 sequence, i32 timeMs) const;
 
+    Guid model_ = 0;
+    Guid look_ = 0;
+    Guid opened_ = 0;
+    Guid skin_ = 0;
+    Guid skinModel_ = 0;
+    std::string locale_; ///< OwAssembly's.
     std::vector<OwPiece> pieces_;
     std::vector<PieceNodes> nodes_; ///< Per piece.
     std::vector<Geoset> geosets_;

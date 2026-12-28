@@ -1,8 +1,9 @@
 #pragma once
 
 // ============================================================================
-// The toolbar's Parts popup for an Overwatch model: a box for each thing it
-// carries and for each part group of its own mesh.
+// The toolbar's Parts popup for an Overwatch model: the looks to choose from,
+// and a box for each thing it carries, for each part group of its own mesh and
+// for what is left out of it.
 // ============================================================================
 
 #include "features/ow_parts.h"

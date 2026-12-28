@@ -227,6 +227,8 @@ ModelLoader::~ModelLoader() = default;
 io::OwAssetCache& ModelLoader::OwCache() {
     if (!owCache_)
         owCache_ = std::make_unique<io::OwAssetCache>(rs_.Scene().ActiveContentProvider());
+    // As Diablo IV's: they come with the next load, whatever the device.
+    owCache_->SetGamePrograms(rs_.Settings().OwRouteB());
     return *owCache_;
 }
 

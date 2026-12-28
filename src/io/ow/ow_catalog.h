@@ -3,12 +3,14 @@
 // OwCatalog — which of Overwatch's files go together.
 //
 // A model file names no materials and no clips, and nothing in it says who
-// does: entities name a model, its look and its clips, and a look says only
-// which material keys it has. So answering "how is this model drawn" takes the
-// whole install's entities and looks: some 55,000 small files, read once and
-// kept in a file until the install is another build.
+// does: entities name a model, its look and its clips, and so do the lists of
+// what stands on a map and the effects, with a look alone. A look says only
+// which material keys it has, and thousands of objects share those. So
+// answering "how is this model drawn" takes the whole install's: some 100,000
+// files, read once and kept in a file until the install is another build.
 
 #include "io/ow/ow_heroes.h"
+#include "io/ow/ow_placements.h"
 #include "whiteout/flakes/types.h"
 
 #include <whiteout/models/ow/guid.h>
@@ -43,8 +45,17 @@ public:
         std::vector<u64> keys;
     };
 
+    /// A look the game draws a model with.
+    struct KnownLook {
+        Guid model = 0;
+        Guid look = 0;
+        u32 onMaps = 0;    ///< How often it stands there so.
+        u32 byEffects = 0; ///< How many effects draw it so.
+    };
+
+    /// @param placed Of models and of entities that @p uses have.
     OwCatalog(std::vector<Use> uses, std::span<const LookKeys> looks,
-              std::vector<OwHeroEntry> heroes = {});
+              std::vector<OwHeroEntry> heroes = {}, const OwPlacedLooks& placed = {});
 
     /// @brief Read @p provider's install, on the terms of OwReadFiles; null when
     ///        it has no Overwatch storage or @p progress was cancelled.
@@ -65,10 +76,15 @@ public:
     ///        those are parts of maps.
     std::span<const Use> UsesOf(Guid model) const;
 
-    /// @brief The look to draw @p model with when nothing says which: the first
-    ///        of its entities', else one with exactly its @p keys, else the one
-    ///        with most of them. The lowest GUID of equals; 0 when none has any.
-    Guid LookFor(Guid model, std::span<const u64> keys) const;
+    /// @brief Every look the game draws @p model with: those of the maps, the
+    ///        commonest first; its entities' by their GUID; those of effects.
+    std::span<const KnownLook> LooksOf(Guid model) const;
+    /// @brief The look that @p model most likely has when none is known, by its
+    ///        @p keys; 0 when no look has any of them.
+    ///
+    /// Models and looks were numbered as they were made, so a model's look is
+    /// close to where those of its neighbours lie, and nobody else's.
+    Guid GuessLook(Guid model, std::span<const u64> keys) const;
 
     /// @brief The name of hero @p guid in the install's language, or null.
     const std::string* HeroName(Guid guid) const;
@@ -85,6 +101,8 @@ public:
 
 private:
     OwCatalog() = default;
+    /// Fills what is not kept.
+    void Index();
 
     struct KeyEntry {
         u64 key;
@@ -98,6 +116,8 @@ private:
     std::vector<Use> uses_;        ///< By model, then entity.
     std::vector<LookEntry> looks_; ///< By GUID.
     std::vector<KeyEntry> keys_;   ///< By key, then look.
+    std::vector<KnownLook> known_;       ///< By model, then as LooksOf has them.
+    std::vector<u8> taken_;        ///< Of each of looks_: a model is known to wear it.
     std::vector<OwHeroEntry> heroes_; ///< By GUID.
 };
 

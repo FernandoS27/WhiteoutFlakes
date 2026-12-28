@@ -7,7 +7,7 @@
 // are stereographic, its packed map is reflectance and glossiness where the slot
 // says occlusion, roughness and metal, and a base colour's alpha is occlusion. A
 // section says so by its marks, and what draws or writes the document has the
-// maps restated first: ow_standard.slang's reading of them, as pixels.
+// maps restated first: ow_material.slang's reading of them, as pixels.
 // ============================================================================
 
 #include "whiteout/flakes/types.h"
@@ -37,12 +37,18 @@ inline constexpr const char* kOcclusion = "owOcclusion";
 /// Opacity: as occlusion's, where the text's map has it in its red. 0 is the
 /// first set too.
 inline constexpr const char* kOpacity = "owOpacity";
-inline constexpr const char* kGlowMask = "owGlowMask"; ///< The emissive map scales the base colour.
+/// The emissive map scales the base colour: 1 with a gamma of 2.2, 2 linear.
+inline constexpr const char* kGlowMask = "owGlowMask";
+inline constexpr const char* kPacking = "owPacking"; ///< OwSurfaceDesc::Packing; none for the usual.
 inline constexpr const char* kAddedColor = "owAddedColor"; ///< The text is a map to add to the base colour.
 inline constexpr const char* kDye = "owDye"; ///< The text is OwDyeText's.
 inline constexpr const char* kDyeMask = "owDyeMask"; ///< The text is the map of how much each dye takes.
 inline constexpr const char* kRim = "owRim"; ///< The text is OwRimText's.
 inline constexpr const char* kRimMask = "owRimMask"; ///< The text is the map of where each rim is.
+inline constexpr const char* kWork = "owWork"; ///< The text is OwColorWorkText's.
+/// Where the emissive map is a mask, the glow is of this colour and not of the base colour's:
+/// OwRimText's, of the first tint.
+inline constexpr const char* kGlowColor = "owGlowColor";
 } // namespace ow_marks
 
 /// @brief A map to put in a document.

@@ -69,6 +69,16 @@ io::RequestResult ReadUnder(io::IContentProvider& provider, const ContentRef& re
 /// @p need's bytes, whole enough to decode without the provider.
 io::RequestResult ReadNeed(io::IContentProvider& provider, const AssetManager::NeedInfo& need) {
     io::RequestResult read;
+#if WDX_ENABLE_OVERWATCH
+    // Made of textures, and no file.
+    if (need.kind == AssetKind::Texture && io::OwIsMadePath(need.ref.path)) {
+        if (auto made = io::OwReadTexture(provider, need.ref.path)) {
+            read.data = std::move(*made);
+            read.ok = true;
+        }
+        return read;
+    }
+#endif
     for (const ContentRef& ref : CandidatesOf(need)) {
         read = ReadUnder(provider, ref, need.tier);
         read.ok = read.ok && !read.data.empty();

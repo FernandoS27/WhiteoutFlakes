@@ -35,6 +35,8 @@ The installed game holds names for its heroes and their skins only. The rest hav
 
 *Parts*, in the ribbon's *Look* group, opens a popup that shows and hides parts of the model. *Carried* lists what it carries. *Parts of the model* lists the parts of its own mesh, when it has more than one. They have no names, so they are numbered. Some take each other's place, such as the hair under a hat and the hair without one, and those a model does not start with are hidden. The button is there only for a model that has something to list.
 
+The same popup says what the model looks like. *Look* lists the sets of materials the game has for it, the one most used on the game's maps first. *Skins* lists the skins that share the model, such as the teams of a league. *Left out* says which surfaces are not drawn: collision shapes and others nobody sees in the game, and those the program cannot draw yet.
+
 <a id="animations"></a>
 ## Animations
 
@@ -50,7 +52,7 @@ What a hero carries plays along with the hero's clip. An object that only some c
 *File* ▸ *Export* writes an Overwatch model as glTF, FBX, OBJ or WEM (`.wem`), or as a Warcraft III or StarCraft II model: the parts that are shown, the skeleton, and every clip, sampled 30 times a second. The game ships no bone names, so each bone is named by its number, in hexadecimal.
 
 - In the exported clips the cloth follows the body. To have it swing there too, turn on the option that bakes physics into the clips. A `.wem` always has it.
-- The materials are written as PBR: the colour map, the normal map, and one map that packs occlusion, roughness and metalness. A `.wem` names the game's own maps instead. Glass becomes a plain tint, and the wet layer over the eyes is left out.
+- The materials are written as PBR: the colour map, the normal map, and one map that packs occlusion, roughness and metalness. Dyes, a team's colours, the pattern over a wall and the room behind a window are worked into the colour map. A surface painted from two materials becomes two meshes, and the edge between them follows the triangles. Glass becomes a tint, and the wet layer over the eyes is left out. A `.wem` names the game's own maps where they are used unchanged.
 - A model is written at the size the program draws it, where 60 centimetres stand for one metre of the game. Scale it by 1.667 to get its real size.
 
 A Warcraft III or StarCraft II model is written differently:
@@ -63,7 +65,7 @@ A Warcraft III or StarCraft II model is written differently:
 <a id="limits"></a>
 ## What it does not do yet
 
-The models are drawn with a light model of the program's own, which reads the game's textures: colour, normals, roughness, metalness, occlusion and glow. The light is that of one of the game's own maps by day, read from your installation: its sun, which stays beside the camera, and its surroundings. The game's own shaders and its effects are not drawn.
+The program draws the materials with shaders of its own, written after the game's. Some materials still look simpler than in the game, and what changes during a match, such as a charge that builds up, stays at rest. The light is that of one of the game's own maps by day, read from your installation: its sun, which stays beside the camera, and its surroundings. The game's effects are not drawn. To compare, *Shading (Overwatch)* on the *General* tab of the settings can draw the materials with the game's own shaders. That needs the D3D12 backend.
 
 *Edit Model* is greyed for this game's models, and its tooltip says why.
 

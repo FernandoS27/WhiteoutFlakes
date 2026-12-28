@@ -154,6 +154,8 @@ void ApplySettings(ViewerApp& app, renderer::RenderService& renderer, const CliO
     // The run's route over the one the file kept.
     if (options.d4RouteB)
         renderer.Settings().SetD4RouteB(*options.d4RouteB);
+    if (options.owRouteB)
+        renderer.Settings().SetOwRouteB(*options.owRouteB);
     if (options.d4Module)
         renderer.Settings().SetD4Module(*options.d4Module);
     // For the runs that render without a tick: a capture, an export.

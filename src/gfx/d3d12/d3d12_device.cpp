@@ -170,6 +170,9 @@ D3D12Device::~D3D12Device() {
     SafeRelease(storageRS_);
     SafeRelease(computeRS_);
     SafeRelease(nativeRS_);
+    for (auto& rs : stagedRS_)
+        SafeRelease(rs);
+    stagedRS_.clear();
 
     SafeRelease(cmdList_);
     for (auto& a : allocators_)
@@ -1375,6 +1378,12 @@ void D3D12Device::Destroy(TextureHandle h) {
             cbvSrvUavPool_.Free(e->uavCpu);
         if (e->cubeSrvCpu.ptr)
             cbvSrvUavPool_.Free(e->cubeSrvCpu);
+        if (e->lineSrvCpu.ptr)
+            cbvSrvUavPool_.Free(e->lineSrvCpu);
+        if (e->line) {
+            DeferredRelease(e->line);
+            e->line = nullptr;
+        }
         for (const auto& slice : e->sliceDsvs)
             if (slice.ptr)
                 dsvPool_.Free(slice);
