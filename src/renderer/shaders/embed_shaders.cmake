@@ -9,6 +9,11 @@
 #                to exist for the per-backend selectors, but not their ~780 KB
 #                of payload: the WebGPU-only wasm carried a quarter of its size
 #                in blobs nothing could reach.
+#   DATA_COUNT — 0 (default) writes the bytes into OUTPUT itself, one header
+#                that stands alone (what scripts/vendor-rust.ps1 ships). N > 0
+#                leaves only declarations there and puts the bytes in N sources
+#                beside it, <OUTPUT without .h>_<i>.cpp: cl needs about 4 GB to
+#                parse them all, and some forty files include the header.
 # Variable names are derived from filenames (e.g. kLineVS.dxbc → kLineVS).
 # ============================================================================
 cmake_minimum_required(VERSION 3.16)
@@ -41,6 +46,38 @@ if(NOT DEFINED EMBED_SPV)
     set(EMBED_SPV ON)
 endif()
 
+if(NOT DEFINED DATA_COUNT)
+    set(DATA_COUNT 0)
+endif()
+
+# Adds one array to the header, or its declaration there and its bytes to a
+# source. `body` is the initializer as written between the braces. The source is
+# picked by the shader's name, so an edited shader rewrites only its own.
+macro(add_array varname symbol size note body)
+    string(APPEND header "// ${symbol} — ${note}\n")
+    if(DATA_COUNT EQUAL 0)
+        string(APPEND header "inline constexpr uint8_t ${symbol}[] = {${body}};\n\n")
+    else()
+        string(APPEND header "extern const uint8_t ${symbol}[${size}];\n\n")
+        string(MD5 _hash "${varname}")
+        string(SUBSTRING "${_hash}" 0 6 _hash)
+        math(EXPR _slot "0x${_hash} % ${DATA_COUNT}")
+        string(APPEND data_${_slot} "const uint8_t ${symbol}[] = {${body}};\n\n")
+    endif()
+endmacro()
+
+# Writes only what changed: the header's includers recompile by its time stamp,
+# and with the bytes elsewhere most shader edits leave it as it was.
+function(write_if_different path content)
+    if(EXISTS "${path}")
+        file(READ "${path}" old)
+        if("${old}" STREQUAL "${content}")
+            return()
+        endif()
+    endif()
+    file(WRITE "${path}" "${content}")
+endfunction()
+
 # Header preamble
 set(header [=[#pragma once
 // ============================================================================
@@ -67,8 +104,7 @@ foreach(binpath IN LISTS dxbc_files)
     string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1, " hex "${hex}")
     string(REGEX REPLACE ", $" "" hex "${hex}")
 
-    string(APPEND header "// ${varname} — ${bytesize} bytes (DXBC sm_5_0)\n")
-    string(APPEND header "inline constexpr uint8_t ${varname}[] = {\n    ${hex}\n};\n\n")
+    add_array(${varname} ${varname} ${bytesize} "${bytesize} bytes (DXBC sm_5_0)" "\n    ${hex}\n")
 endforeach()
 
 # SPIR-V blobs (consumed by the Vulkan backend): emitted as `<varname>Spv`.
@@ -86,19 +122,14 @@ foreach(binpath IN LISTS spv_files)
         string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1, " hex "${hex}")
         string(REGEX REPLACE ", $" "" hex "${hex}")
 
-        string(APPEND header "// ${varname}Spv — ${bytesize} bytes (SPIR-V)\n")
-        string(APPEND header "inline constexpr uint8_t ${varname}Spv[] = {\n    ${hex}\n};\n\n")
+        add_array(${varname} ${varname}Spv ${bytesize} "${bytesize} bytes (SPIR-V)" "\n    ${hex}\n")
     else()
-        string(APPEND header
-            "// ${varname}Spv — stub (no Vulkan path on this build)\n"
-            "inline constexpr uint8_t ${varname}Spv[] = { 0x00 };\n\n")
+        add_array(${varname} ${varname}Spv 1 "stub (no Vulkan path on this build)" " 0x00 ")
     endif()
 
     list(FIND real_dxbc_names "${varname}" found_idx)
     if(found_idx EQUAL -1)
-        string(APPEND header
-            "// ${varname} — DXBC stub (no D3D path on this build)\n"
-            "inline constexpr uint8_t ${varname}[] = { 0x00 };\n\n")
+        add_array(${varname} ${varname} 1 "DXBC stub (no D3D path on this build)" " 0x00 ")
     endif()
 endforeach()
 
@@ -137,8 +168,7 @@ foreach(srcpath IN LISTS wgsl_files)
     string(APPEND hex "0x00")
     math(EXPR bytesize_plus1 "${bytesize} + 1")
 
-    string(APPEND header "// ${varname}Wgsl — ${bytesize_plus1} bytes (WGSL UTF-8 + NUL)\n")
-    string(APPEND header "inline constexpr uint8_t ${varname}Wgsl[] = {\n    ${hex}\n};\n\n")
+    add_array(${varname} ${varname}Wgsl ${bytesize_plus1} "${bytesize_plus1} bytes (WGSL UTF-8 + NUL)" "\n    ${hex}\n")
 endforeach()
 
 # Stub any WGSL symbol that wasn't produced, so the per-backend selector
@@ -156,9 +186,7 @@ list(REMOVE_DUPLICATES stub_names)
 foreach(name IN LISTS stub_names)
     list(FIND real_wgsl_names "${name}" found_idx)
     if(found_idx EQUAL -1)
-        string(APPEND header
-            "// ${name}Wgsl — stub (no WebGPU path on this build)\n"
-            "inline constexpr uint8_t ${name}Wgsl[] = { 0x00 };\n\n")
+        add_array(${name} ${name}Wgsl 1 "stub (no WebGPU path on this build)" " 0x00 ")
     endif()
 endforeach()
 
@@ -178,8 +206,7 @@ foreach(binpath IN LISTS mtl_files)
     string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1, " hex "${hex}")
     string(REGEX REPLACE ", $" "" hex "${hex}")
 
-    string(APPEND header "// ${varname}Mtl — ${bytesize} bytes (Metal library binary)\n")
-    string(APPEND header "inline constexpr uint8_t ${varname}Mtl[] = {\n    ${hex}\n};\n\n")
+    add_array(${varname} ${varname}Mtl ${bytesize} "${bytesize} bytes (Metal library binary)" "\n    ${hex}\n")
 endforeach()
 
 # Stub any Mtl symbol that wasn't produced — same pattern as WGSL stubs
@@ -188,9 +215,7 @@ endforeach()
 foreach(name IN LISTS stub_names)
     list(FIND real_mtl_names "${name}" found_idx)
     if(found_idx EQUAL -1)
-        string(APPEND header
-            "// ${name}Mtl — stub (no Metal path on this build)\n"
-            "inline constexpr uint8_t ${name}Mtl[] = { 0x00 };\n\n")
+        add_array(${name} ${name}Mtl 1 "stub (no Metal path on this build)" " 0x00 ")
     endif()
 endforeach()
 
@@ -211,21 +236,28 @@ foreach(binpath IN LISTS dxil_files)
     string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1, " hex "${hex}")
     string(REGEX REPLACE ", $" "" hex "${hex}")
 
-    string(APPEND header "// ${varname}Dxil — ${bytesize} bytes (DXIL sm_6_0)\n")
-    string(APPEND header "inline constexpr uint8_t ${varname}Dxil[] = {\n    ${hex}\n};\n\n")
+    add_array(${varname} ${varname}Dxil ${bytesize} "${bytesize} bytes (DXIL sm_6_0)" "\n    ${hex}\n")
 endforeach()
 foreach(name IN LISTS stub_names)
     list(FIND real_dxil_names "${name}" found_idx)
     if(found_idx EQUAL -1)
-        string(APPEND header
-            "// ${name}Dxil — stub (no DXIL twin)\n"
-            "inline constexpr uint8_t ${name}Dxil[] = { 0x00 };\n\n")
+        add_array(${name} ${name}Dxil 1 "stub (no DXIL twin)" " 0x00 ")
     endif()
 endforeach()
 
 string(APPEND header "} // namespace whiteout::flakes::Shaders\n")
 
-file(WRITE "${OUTPUT}" "${header}")
+write_if_different("${OUTPUT}" "${header}")
+if(DATA_COUNT GREATER 0)
+    get_filename_component(header_name "${OUTPUT}" NAME)
+    string(REGEX REPLACE "\\.h$" "" data_stem "${OUTPUT}")
+    math(EXPR last "${DATA_COUNT} - 1")
+    foreach(i RANGE ${last})
+        # The header's `extern` is what gives these const arrays outside linkage.
+        write_if_different("${data_stem}_${i}.cpp"
+            "// Auto-generated by embed_shaders.cmake — do not edit.\n#include \"${header_name}\"\n\nnamespace whiteout::flakes::Shaders {\n\n${data_${i}}} // namespace whiteout::flakes::Shaders\n")
+    endforeach()
+endif()
 if(EMBED_SPV)
     set(spv_note "${spv_count} spv")
 else()

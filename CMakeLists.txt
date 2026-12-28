@@ -94,15 +94,22 @@ endif()
 # project's files to one cl.exe; /MP lets that one use every core. Per target
 # rather than directory-wide: the tests are hundreds of small projects that
 # `--parallel` already spreads, and /MP inside each would multiply the two.
+# Capped, because a bare /MP starts one cl.exe per hardware thread and their
+# memory adds up.
+set(WDX_COMPILE_JOBS 8 CACHE STRING "Files each large target compiles at once with MSVC (0 = one per hardware thread)")
 function(wdx_parallel_compile)
     if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
         return()
+    endif()
+    set(_mp /MP)
+    if(WDX_COMPILE_JOBS GREATER 0)
+        set(_mp "/MP${WDX_COMPILE_JOBS}")
     endif()
     foreach(target IN LISTS ARGN)
         if(TARGET ${target})
             get_target_property(_type ${target} TYPE)
             if(NOT _type STREQUAL "INTERFACE_LIBRARY")
-                target_compile_options(${target} PRIVATE /MP)
+                target_compile_options(${target} PRIVATE ${_mp})
             endif()
         endif()
     endforeach()
@@ -892,8 +899,23 @@ foreach(entry IN LISTS SHADER_ENTRIES)
     endif()
 endforeach()
 
-# Embed all DXBC blobs into a single C++ header
+# Embed every blob: compiled_shaders.h declares them, and the bytes are in a few
+# sources WhiteoutFlakesLib compiles once (see DATA_COUNT in the script).
 set(COMPILED_SHADERS_H "${SHADER_OUT_DIR}/compiled_shaders.h")
+set(COMPILED_SHADERS_DATA_COUNT 16)
+set(COMPILED_SHADERS_DATA "")
+math(EXPR _wf_last_data "${COMPILED_SHADERS_DATA_COUNT} - 1")
+foreach(_i RANGE ${_wf_last_data})
+    list(APPEND COMPILED_SHADERS_DATA "${SHADER_OUT_DIR}/compiled_shaders_${_i}.cpp")
+endforeach()
+# One section per array, so the linker still drops the ones nothing uses.
+if(MSVC)
+    set(_wf_data_sections /Gw)
+else()
+    set(_wf_data_sections -fdata-sections)
+endif()
+set_source_files_properties(${COMPILED_SHADERS_DATA} PROPERTIES
+    GENERATED TRUE COMPILE_OPTIONS "${_wf_data_sections}")
 
 # Emscripten has no Vulkan backend, and the SPIR-V twin of every shader is
 # ~780 KB the browser can never reach — a quarter of the wasm. Stub the bytes
@@ -904,13 +926,18 @@ else()
     set(_wf_embed_spv ON)
 endif()
 
+# The script leaves an unchanged file's time alone, so the stamp is what says it ran.
+set(COMPILED_SHADERS_STAMP "${SHADER_OUT_DIR}/compiled_shaders.stamp")
 add_custom_command(
-    OUTPUT  "${COMPILED_SHADERS_H}"
+    OUTPUT  "${COMPILED_SHADERS_STAMP}"
+    BYPRODUCTS "${COMPILED_SHADERS_H}" ${COMPILED_SHADERS_DATA}
     COMMAND "${CMAKE_COMMAND}"
             "-DSHADER_DIR=${SHADER_OUT_DIR}"
             "-DOUTPUT=${COMPILED_SHADERS_H}"
             "-DEMBED_SPV=${_wf_embed_spv}"
+            "-DDATA_COUNT=${COMPILED_SHADERS_DATA_COUNT}"
             -P "${SHADER_SRC_DIR}/embed_shaders.cmake"
+    COMMAND "${CMAKE_COMMAND}" -E touch "${COMPILED_SHADERS_STAMP}"
     DEPENDS ${SHADER_DXBC_FILES} ${SHADER_DXIL_FILES} ${SHADER_SPV_FILES} ${SHADER_WGSL_FILES}
             ${SHADER_MTL_FILES}
             "${SHADER_SRC_DIR}/embed_shaders.cmake"
@@ -918,7 +945,7 @@ add_custom_command(
     VERBATIM
 )
 
-add_custom_target(WhiteoutFlakesShaders DEPENDS "${COMPILED_SHADERS_H}")
+add_custom_target(WhiteoutFlakesShaders DEPENDS "${COMPILED_SHADERS_STAMP}")
 
 # ============================================================================
 # Embedded resources (build-time: binary file → C++ header with byte array)
@@ -2322,6 +2349,7 @@ if(WDX_ENABLE_IMGUI)
     )
 endif()
 
+target_sources(WhiteoutFlakesLib PRIVATE ${COMPILED_SHADERS_DATA})
 add_dependencies(WhiteoutFlakesLib WhiteoutFlakesShaders WhiteoutFlakesEmbedded)
 
 set_target_properties(WhiteoutFlakesLib PROPERTIES

@@ -340,6 +340,7 @@ python tools/web_viewer/serve_nocache.py 8080   # then open http://localhost:808
 | `WDX_ENABLE_MCP` | `ON` | The editor's MCP server for AI agents (viewer only; fetches cpp-httplib). |
 | `WDX_ENABLE_LUA` | `ON` | Lua 5.4 scripts for the MCP server's `script_run` (viewer only; fetches Lua). |
 | `WDX_VIEWER_PCH` | `ON` with MSVC | Precompile the STL and Dear ImGui for the viewer. Build time only. |
+| `WDX_COMPILE_JOBS` | `8` | Files each large target compiles at once with MSVC. Lower it if a build runs out of memory; `0` is one per hardware thread. |
 | `WDX_TARGET_WINDOWS7` | `OFF` | Build for Windows 7 SP1 and later, as the releases are: MSVC's v143 toolset (`-T v143`), with the C runtime linked in. |
 | `WDX_BUILD_MAX_PLUGIN` | `OFF` | Build the 3ds Max plugin (Windows; needs `-DMAX_VERSION=<year>`). |
 | `WDX_BUILD_C_BINDINGS` | `OFF` | Build `whiteoutflakes_native`, the C ABI for language bindings. |
