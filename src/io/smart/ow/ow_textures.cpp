@@ -197,6 +197,13 @@ private:
         std::sort(material.maps.begin(), material.maps.end(), [&](const Material::Map& a, const Material::Map& b) {
             return std::tie(a.rank, from_.facts.guids[a.file]) < std::tie(b.rank, from_.facts.guids[b.file]);
         });
+        // Two masks of one material are "Mask" and "Mask 2".
+        std::unordered_set<std::string> titles;
+        for (Material::Map& map : material.maps) {
+            const std::string title = map.title;
+            for (u32 number = 2; !titles.insert(map.title).second; ++number)
+                map.title = title + ' ' + std::to_string(number);
+        }
         for (Material::Map& map : material.maps)
             material.row.looks.push_back({map.file, std::move(map.title)});
         rows_.push_back(std::move(material.row));

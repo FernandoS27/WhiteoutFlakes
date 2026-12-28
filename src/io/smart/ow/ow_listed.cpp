@@ -12,14 +12,24 @@ namespace whiteout::flakes::io::overwatch {
 
 namespace {
 
-/// What a texture's name can end in but for `map_<crc>`.
+/// What a texture's name can end in but for `map_<crc>` and `graph07`, a numbered map of an artist's graph.
 constexpr std::string_view kRoles[] = {
-    "albedospecular", "ao",           "basecolor",  "baseao",       "baseemissive",  "basemask",
-    "basenormal",     "color",        "corneanormal", "diffusecolor", "dyemask",     "emissivecolor",
-    "emissivemap",    "furcolor",     "iriscolor",  "irisnormal",   "leafcolor",     "normal",
-    "normalmap",      "opacity",      "packed",     "pupilmask",    "rimmask",       "skincolor",
-    "skincurvature",  "skindiffusion", "strandmask", "stranddirection", "strandnoise", "tintmap",
-    "unlitcolor",     "windoffset",
+    "albedospecular", "ao", "bakedshadow", "baseao", "basecolor", "baseemissive", "basemask",
+    "basenormal", "baseoverlay", "baseoverlaynormal", "baseroughness", "basesubsurface",
+    "basethickness", "clothcolor", "cloudglow", "clouds", "coatgloss", "coatnormal", "color",
+    "corneanormal", "curtain", "curves", "detail", "detailmask", "diffusecolor", "dyemask",
+    "dyeshades", "emissivecolor", "emissivemap", "furcolor", "furnoise", "glassbump", "glasspaint",
+    "glassramp", "glintcube", "glints", "glitter", "goldmask", "iriscolor", "irisnormal",
+    "layercolor", "layerheight", "layernormal", "layerpacked", "leafcolor", "logocolor",
+    "logonormal", "logoocclusion", "logoopacity", "logopacked", "lowerglints", "noiseoffset",
+    "normal", "normalmap", "opacity", "overlay", "overlayao", "overlaynormal", "owncube",
+    "ownshadow", "packed", "palette", "paletteindex", "paletteshade", "palettetiles", "pupilmask",
+    "relief", "rimmask", "room", "shimmercolors", "shimmercurve", "shimmermask", "shimmernoise",
+    "skincolor", "skincurvature", "skindiffusion", "skinemissive", "skinscatter", "skymap",
+    "skypicture", "softmask", "softopacity", "sparkle", "starcolors", "starmask", "stars",
+    "stranddetail", "stranddirection", "strandmask", "strandnoise", "strandtile", "teamcolor",
+    "teamdyeindex", "teamdyeshares", "teamglasspaint", "tintcolor", "tintmap", "tintmask",
+    "unlitcolor", "watergloss", "windoffset", "windowemissive", "windsandouter",
 };
 
 bool AllOf(std::string_view s, std::string_view chars) {
@@ -30,6 +40,12 @@ bool IsNumber(std::string_view s) {
 }
 bool IsHex(std::string_view s) {
     return AllOf(s, "0123456789abcdef");
+}
+
+bool IsRole(std::string_view word) {
+    if (word.size() == 7 && word.starts_with("graph"))
+        return IsNumber(word.substr(5));
+    return std::binary_search(std::begin(kRoles), std::end(kRoles), word);
 }
 
 /// The last word of @p name, and @p name without it.
@@ -64,7 +80,7 @@ void TakeRole(Listed& out) {
     std::string_view left = WithoutLast(name);
     if (last.size() == 8 && IsHex(last) && LastWord(left) == "map")
         left = WithoutLast(left);
-    else if (std::find(std::begin(kRoles), std::end(kRoles), last) == std::end(kRoles))
+    else if (!IsRole(last))
         return;
     out.role = out.name.substr(left.empty() ? 0 : left.size() + 1);
     out.name = left;
