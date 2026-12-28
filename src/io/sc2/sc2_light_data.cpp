@@ -103,6 +103,8 @@ void ApplyField(Sc2LightInfo& info, std::string_view key, const FieldValue& f) {
         SetFlag(info.correctGamma, f);
     } else if (key == "Colorize") {
         SetFlag(info.colorize, f);
+    } else if (key == "UseSeparateDetailSSAO") {
+        SetFlag(info.separateDetailSsao, f);
     }
 }
 

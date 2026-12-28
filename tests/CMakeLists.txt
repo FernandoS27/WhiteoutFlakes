@@ -1386,6 +1386,8 @@ if(WDX_ENABLE_M3)
     # StarCraft II's tonemap operators and their inverses, and the
     # lightdata.xml reader's layering on a synthetic catalog. No device.
     wdx_add_test(sc2_tonemap_test sc2_tonemap_test.cpp)
+    # Its Extreme preset's ambient occlusion, drawn on every backend.
+    wdx_add_test(sc2_ssao_test    sc2_ssao_test.cpp)
     # The SC2 ribbon module measured against the ORIGINAL: replays the goldens
     # `tools/sc2_ribbon_oracle/` recorded from the real 4.8 client under
     # Unicorn. No emulator or binary needed at test time — that is the point.

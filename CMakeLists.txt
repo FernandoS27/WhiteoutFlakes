@@ -616,6 +616,10 @@ set(SHADER_ENTRIES
     # Its bloom's bright pass; gaussian_blur.slang and blit.slang do the rest.
     "sc2_bloom.slang|vsSc2Bloom|vertex|kSc2BloomVS"
     "sc2_bloom.slang|psSc2BloomDownscale|fragment|kSc2BloomDownscalePS"
+    # Its ambient occlusion, the Extreme preset's (psssao.fx), and its blur.
+    "sc2_ssao.slang|vsSc2Ssao|vertex|kSc2SsaoVS"
+    "sc2_ssao.slang|psSc2Ssao|fragment|kSc2SsaoPS"
+    "sc2_ssao.slang|psSc2SsaoBlur|fragment|kSc2SsaoBlurPS"
     # Diablo II Resurrected's display transform (its SDR table), the Diablo2r frame's.
     "d2r_tonemap.slang|vsD2rTonemap|vertex|kD2rTonemapVS"
     "d2r_tonemap.slang|psD2rTonemap|fragment|kD2rTonemapPS"
@@ -2012,6 +2016,7 @@ if(WDX_ENABLE_M3)
         src/renderer/profiles/sc2_heroes/sc2_model_catalog.cpp
         src/renderer/profiles/sc2_heroes/sc2_shadow.cpp
         src/renderer/sc2/m3_deferred_light_service.cpp
+        src/renderer/sc2/sc2_ssao_service.cpp
     )
     target_compile_definitions(WhiteoutFlakesLib PUBLIC WDX_ENABLE_M3=1)
     message(STATUS "WhiteoutFlakes: .m3 loading ENABLED")

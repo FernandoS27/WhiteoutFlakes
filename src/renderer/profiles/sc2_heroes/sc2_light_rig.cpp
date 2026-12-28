@@ -132,9 +132,15 @@ Sc2LightRig RigFromLightInfo(const io::Sc2LightInfo& info) {
     r.correctGamma = info.correctGamma;
     r.keyShadows = info.directionalLightShadows;
     r.shadowPenumbraSize = info.Param("ShadowPenumbraSize", 0.05f);
-    r.aoRadius = info.Param("AOOcclusionRadius", 0.1f);
-    r.aoNoOcclusion = info.Param("AONoOcclusion", 0.02f);
-    r.aoPower = info.Param("AOOcclusionPower", 1.97f);
+    r.ao.radius = info.Param("AOOcclusionRadius", r.ao.radius);
+    r.ao.fullOcclusion = info.Param("AOFullOcclusion", r.ao.fullOcclusion);
+    r.ao.noOcclusion = info.Param("AONoOcclusion", r.ao.noOcclusion);
+    r.ao.power = info.Param("AOOcclusionPower", r.ao.power);
+    r.ao.separateDetail = info.separateDetailSsao;
+    r.ao.detailRadius = info.Param("AODetailOcclusionRadius", r.ao.detailRadius);
+    r.ao.detailFullOcclusion = info.Param("AODetailFullOcclusion", r.ao.detailFullOcclusion);
+    r.ao.detailNoOcclusion = info.Param("AODetailNoOcclusion", r.ao.detailNoOcclusion);
+    r.ao.detailPower = info.Param("AODetailOcclusionPower", r.ao.detailPower);
     r.ambientEnvMul = info.ambientEnvironmentMultiplier;
     r.ambientEnvMap = info.ambientEnvironmentMap;
     return r;
@@ -172,9 +178,10 @@ Sc2LightRig BlendSc2LightRigs(const Sc2LightRig& a, const Sc2LightRig& b, f32 t)
     r.whitePoint = mix(a.whitePoint, b.whitePoint);
     r.bloomThreshold = mix(a.bloomThreshold, b.bloomThreshold);
     r.shadowPenumbraSize = mix(a.shadowPenumbraSize, b.shadowPenumbraSize);
-    r.aoRadius = mix(a.aoRadius, b.aoRadius);
-    r.aoNoOcclusion = mix(a.aoNoOcclusion, b.aoNoOcclusion);
-    r.aoPower = mix(a.aoPower, b.aoPower);
+    using Ao = renderer::sc2::Sc2SsaoLight;
+    for (const auto field : {&Ao::radius, &Ao::fullOcclusion, &Ao::noOcclusion, &Ao::power, &Ao::detailRadius,
+                             &Ao::detailFullOcclusion, &Ao::detailNoOcclusion, &Ao::detailPower})
+        r.ao.*field = mix(a.ao.*field, b.ao.*field);
     r.ambientEnvMul = mix(a.ambientEnvMul, b.ambientEnvMul);
     for (const auto field :
          {&core::Sc2Grade::inputLow, &core::Sc2Grade::inputHigh, &core::Sc2Grade::inputGamma, &core::Sc2Grade::outputLow,

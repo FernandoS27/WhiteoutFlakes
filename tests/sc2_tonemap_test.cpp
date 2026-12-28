@@ -329,6 +329,8 @@ constexpr const char* kCore = R"(<?xml version="1.0" encoding="us-ascii"?>
         <AmbientColor value="0.1,0.2,0.3"/>
         <Param index="HDRExposure" value="2.000000"/>
         <Param index="HDRWhitePoint" value="3.000000"/>
+        <UseSeparateDetailSSAO value="1"/>
+        <Param index="AOOcclusionPower" value="2.500000"/>
         <DirectionalLight index="Key">
             <Color value="1.000000,1.000000,1.000000"/>
             <ColorMultiplier value="0.800000"/>
@@ -362,6 +364,8 @@ constexpr const char* kCore = R"(<?xml version="1.0" encoding="us-ascii"?>
     <CLight id="Child" parent="Plain">
         <ToDInfoArray index="0" OperatorHDR="4">
             <DirectionalLightShadows value="0"/>
+            <UseSeparateDetailSSAO value="0"/>
+            <Param index="AOFullOcclusion" value="0.050000"/>
         </ToDInfoArray>
         <AmbientEnvironmentMap value="Assets\Textures\cube.dds"/>
     </CLight>
@@ -412,6 +416,13 @@ TEST_CASE("A record resolves through every layer below it", "[sc2-tonemap][sc2-l
     CHECK_FALSE(child->directionalLightShadows);
     CHECK(child->Param("HDRExposure") == 1.5f);
     CHECK(child->key.color.y == 0.8f);
+    CHECK(plain->separateDetailSsao);
+    CHECK_FALSE(child->separateDetailSsao);
+    const auto ao = whiteout::flakes::renderer::profiles::sc2_heroes::RigFromLightInfo(*child).ao;
+    CHECK_FALSE(ao.separateDetail);
+    CHECK(ao.power == 2.5f);
+    CHECK(ao.fullOcclusion == 0.05f);
+    CHECK(ao.detailPower == 3.61f); // named nowhere: the core <SLightInfo>'s
     CHECK(child->ambientEnvironmentMap == "Assets\\Textures\\cube.dds");
 
     CHECK_FALSE(catalog.Resolve("Missing"));

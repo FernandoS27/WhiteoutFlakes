@@ -70,7 +70,7 @@ public:
         // actor coexists: its PSO declares the same attachment count and
         // masks the extra writes.
         // The prepass and the screen mask (SC2_RENDER_PLAN.md D7): the opaque
-        // surfaces' depth and normal, the AO from them (Gtao, its apply off),
+        // surfaces' depth and normal, the game's AO from them (in Gtao's slot),
         // the key light's cascade, and the mask both reach the material
         // through. The game computes AO and shadow ahead of its forward pass,
         // so they scale the ambient, fill and key lights alone. The predicates

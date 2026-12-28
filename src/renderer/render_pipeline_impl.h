@@ -30,6 +30,7 @@
 #if WDX_ENABLE_M3
 #include "renderer/profiles/sc2_heroes/m3_standard_shading.h"
 #include "renderer/profiles/sc2_heroes/sc2_shadow.h"
+#include "renderer/sc2/sc2_ssao_service.h"
 #endif
 #if WDX_ENABLE_D3
 #include "renderer/profiles/diablo3/d3_particle_shading.h"
@@ -366,6 +367,7 @@ struct RenderPipeline::Impl {
 #if WDX_ENABLE_M3
     // StarCraft II's screen mask and key cascade (D7), and this frame's halves.
     std::unique_ptr<profiles::sc2_heroes::Sc2ScreenMaskService> sc2ScreenMask_;
+    std::unique_ptr<renderer::sc2::Sc2SsaoService> sc2Ssao_;
     profiles::sc2_heroes::Sc2ShadowFrame frameSc2Shadow_;
     bool frameSc2Prepass_ = false;
     bool frameSc2ShadowOn_ = false;

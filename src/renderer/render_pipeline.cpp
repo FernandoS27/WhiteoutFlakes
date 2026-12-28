@@ -1801,6 +1801,10 @@ bool RenderPipeline::InitBlsShaders(gfx::GfxApi api) {
         impl_->sc2ScreenMask_ = std::make_unique<profiles::sc2_heroes::Sc2ScreenMaskService>();
         impl_->sc2ScreenMask_->Init(*impl_->gfx_, impl_->gfx_->GetApi());
     }
+    if (!impl_->sc2Ssao_) {
+        impl_->sc2Ssao_ = std::make_unique<renderer::sc2::Sc2SsaoService>();
+        impl_->sc2Ssao_->Init(*impl_->gfx_, impl_->gfx_->GetApi());
+    }
 #endif
     if (!impl_->assao_) {
         impl_->assao_ = std::make_unique<assao::AssaoService>();
@@ -2590,6 +2594,10 @@ void RenderPipeline::CleanupGFX() {
         if (impl_->sc2ScreenMask_) {
             impl_->sc2ScreenMask_->Shutdown();
             impl_->sc2ScreenMask_.reset();
+        }
+        if (impl_->sc2Ssao_) {
+            impl_->sc2Ssao_->Shutdown();
+            impl_->sc2Ssao_.reset();
         }
 #endif
 #if WDX_ENABLE_M2
@@ -3502,7 +3510,7 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
         v.width = target.width;
         v.height = target.height;
         v.linearDepth = target.linearDepth;
-        v.ambientOcclusion = v.ao ? target.gtao.lastAoOutput : gfx::TextureHandle::Invalid;
+        v.ambientOcclusion = v.ao ? target.aoBuffer : gfx::TextureHandle::Invalid;
         v.fallback = rs_.Textures().GetDefaults().White;
         v.fallbackDepth = mask->FallbackDepth();
         v.compare = rs_.Samplers().ShadowComparison();
@@ -3634,9 +3642,9 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
     // and the grid's ground joins the normals wherever it is nearer.
     auto runPrepass = [&] {
 #if WDX_ENABLE_M3
-        // StarCraft II's (D7): into the G-buffer's own depth and normal, so
-        // GTAO reads it as it reads the scene pass's; the scene pass then
-        // clears and draws as before.
+        // StarCraft II's (D7): into the G-buffer's own depth and normal, which
+        // its AO and its screen mask read; the scene pass then clears and draws
+        // as before.
         if (useHdr && profile.Shadows() == core::ShadowRule::Sc2) {
             view = FrameCamera().ViewLH();
             proj = FrameCamera().ProjectionLH(frameAspect);
@@ -3938,10 +3946,6 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
             const bool aoOnly = dbg.gtaoAoOnly;
             g->SetEnabled(rs_.Settings().AoEnabled() || aoOnly);
             g->SetDebugAoOnly(aoOnly);
-            // StarCraft II reads the AO through its screen mask, on the ambient
-            // and fill light alone, so nothing is multiplied into the scene.
-            const bool sc2 = profile.Shadows() == core::ShadowRule::Sc2;
-            g->SetApplyEnabled(!sc2);
             {
                 const u32 q = rs_.Settings().AoQuality();
                 const u32 qMax = static_cast<u32>(gtao::Quality::Count) - 1;
@@ -3956,15 +3960,12 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
                 WDX_CPU_ZONE("GTAO");
                 WDX_GPU_ZONE(cmd, "GTAO");
                 g->Run(cmd, target, view, proj, static_cast<u32>(frameCounter));
-#if WDX_ENABLE_M3
-                impl_->frameSc2Ao_ = sc2;
-#endif
 
                 // Post-process IBL bent-normal boost. Same probe-pair
                 // selection logic as the BLS HD lit pass (see
                 // GeosetPassHd::BindPassResources): day/night blend when
                 // DnC is active, otherwise the static from/to probes.
-                if (!sc2 && g->Params().bentBoost > 0.0f) {
+                if (g->Params().bentBoost > 0.0f) {
                     gtao::GtaoService::IblBoostInputs in;
                     const bool useDayNight = impl_->iblDayNightLoaded_ &&
                                              rs_.GetDncService() != nullptr &&
@@ -4027,8 +4028,36 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
         impl_->assao_->Run(cmd, v, {target.hdrColor, kHdrSceneFormat, !aoOnly});
     };
 
+#if WDX_ENABLE_M3
+    // StarCraft II's own, from the prepass. Its screen mask takes it to the
+    // ambient and fill light alone, so nothing is multiplied into the scene.
+    auto runSc2Ssao = [&] {
+        target.gtao.prevValid = false;
+        if (!impl_->sc2Ssao_ || !impl_->frameSc2Prepass_ || !(rs_.Settings().AoEnabled() || dbg.gtaoAoOnly))
+            return;
+        WDX_CPU_ZONE("Sc2Ssao");
+        WDX_GPU_ZONE(cmd, "Sc2Ssao");
+        renderer::sc2::Sc2SsaoView v;
+        v.light = rs_.Loader().Sc2LightRigs().Rig(rs_.Settings(), rs_.Scene().Sc2EventLight()).ao;
+        v.lens = renderer::sc2::Sc2UnprojectOf(proj, FrameCamera().GetDistance());
+        v.worldScale = profile.WorldScale();
+        v.width = target.width;
+        v.height = target.height;
+        v.linearDepth = target.linearDepth;
+        v.normals = target.normalBuffer;
+        v.scratch = {target.aoBufferRaw, target.aoBufferDenoised};
+        impl_->frameSc2Ao_ = impl_->sc2Ssao_->Run(cmd, v, target.aoBuffer);
+    };
+#endif
+
     const auto* wc3Hd = dynamic_cast<const profiles::wc3::Wc3HdProfile*>(&profile);
     auto runAoPass = [&] {
+#if WDX_ENABLE_M3
+        if (profile.Shadows() == core::ShadowRule::Sc2) {
+            runSc2Ssao();
+            return;
+        }
+#endif
         if (wc3Hd && rs_.Settings().GetAoMethod() == AoMethod::Assao)
             runWc3Assao();
         else
@@ -5578,14 +5607,13 @@ core::IRenderProfile& RenderPipeline::ProfileForMode(RenderMode mode) {
             return rs_.GetPostProcessService() != nullptr && rs_.Settings().Sc2BloomEnabled();
         });
         // The prepass and the mask run whenever the mask can: its halves
-        // are 1 when their source is off. GTAO's own toggles live in its pass.
+        // are 1 when their source is off. The AO's toggle lives in its pass.
         auto sc2Mask = [this] {
             return impl_->sc2ScreenMask_ != nullptr && impl_->m3Shading_ != nullptr;
         };
         sc2->SetPassPredicate(core::PassSlot::Normals, sc2Mask);
         sc2->SetPassPredicate(core::PassSlot::ShadowMask, sc2Mask);
-        sc2->SetPassPredicate(core::PassSlot::Gtao,
-                              [this] { return rs_.GetGtaoService() != nullptr; });
+        sc2->SetPassPredicate(core::PassSlot::Gtao, [this] { return impl_->sc2Ssao_ != nullptr; });
         sc2->SetPassPredicate(core::PassSlot::Distortion, [this] {
             return rs_.GetDistortionService() != nullptr && rs_.Settings().D3DistortionEnabled();
         });

@@ -59,6 +59,8 @@ struct Sc2LightInfo {
     bool correctGamma = false;
     /// The grading's flag; its numbers are the `Colorization…` params.
     bool colorize = false;
+    /// The AO's second set of samples (the `AODetail…` params).
+    bool separateDetailSsao = false;
     Sc2DirectionalLight key, fill, back;
     /// <Param index="Name" value="v"/>, by name (HDRExposure, HDRWhitePoint, …).
     std::unordered_map<std::string, f32> params;

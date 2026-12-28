@@ -11,6 +11,7 @@
 
 #include "core/sc2_display.h"
 #include "io/install_ref.h"
+#include "renderer/sc2/sc2_ssao_service.h"
 #include "whiteout/flakes/types.h"
 
 #include <memory>
@@ -59,13 +60,11 @@ struct Sc2LightRig {
     // The colour map the frame ends in.
     core::Sc2Grade grade;
     // Read for the phases that use them: CorrectGamma (off on every shipped
-    // rig), the key's shadows, the screen-space AO, the ambient cube.
+    // rig), the key's shadows, the ambient cube.
     bool correctGamma = false;
     bool keyShadows = true;
     f32 shadowPenumbraSize = 0.05f;
-    f32 aoRadius = 0.1f;
-    f32 aoNoOcclusion = 0.02f;
-    f32 aoPower = 1.97f;
+    renderer::sc2::Sc2SsaoLight ao;
     f32 ambientEnvMul = 1.0f;
     std::string ambientEnvMap;
 };
