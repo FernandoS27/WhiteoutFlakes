@@ -18,8 +18,11 @@
 #if WDX_ENABLE_M3
 #include "renderer/profiles/sc2_heroes/sc2_light_rig.h"
 #endif
+#include "settings/setting_descriptors.h"
 #include "ui/pick_lists.h"
+#include "ui/setting_rows.h"
 #include "ui/ui_metrics.h"
+#include "ui/wc3_tileset.h"
 #include "ui/widgets.h"
 
 #include <imgui.h>
@@ -41,6 +44,8 @@ namespace {
 using renderer::RenderSettings;
 
 constexpr std::array<const char*, 4> kIblKeys = {"ibl.portrait", "ibl.daynight", "ibl.dungeon", "ibl.sunset"};
+/// `AoMethod`'s names, in its order.
+constexpr std::array<const char*, 2> kAoMethodKeys = {"aomethod.gtao", "aomethod.assao"};
 /// Off, then one to three cascades.
 constexpr std::array<const char*, 4> kShadowKeys = {"shadow.off", "shadow.1", "shadow.2", "shadow.3"};
 constexpr i32 kMaxShadowCascades = 3;
@@ -131,13 +136,30 @@ bool Wc3IblRow(RenderSettings& render) {
 bool Wc3ShadowRow(renderer::RenderService& service) {
     auto* shadow = service.GetShadowService();
     i32 sel = (shadow && shadow->IsEnabled()) ? std::clamp(shadow->Params().cascadeCount, 0, kMaxShadowCascades) : 0;
-    if (!ui::KeyCombo(i18n::tr("settings.general.shadows"), sel, kShadowKeys) || !shadow)
+    const bool picked = ui::KeyCombo(i18n::tr("settings.general.shadows"), sel, kShadowKeys);
+    ImGui::SetItemTooltip("%s", i18n::tr("settings.general.shadows.tip"));
+    if (!picked || !shadow)
         return false;
     shadow::ShadowParams p = shadow->Params();
     p.enabled = sel > 0;
     p.cascadeCount = sel > 0 ? sel : 1;
     shadow->SetParams(p);
     return true;
+}
+
+bool Wc3AoRows(RenderSettings& render) {
+    bool changed = false;
+    ImGui::BeginDisabled(!render.AoEnabled());
+    i32 method = static_cast<i32>(render.GetAoMethod());
+    if (ui::KeyCombo(i18n::tr("settings.general.ao_method"), method, kAoMethodKeys)) {
+        render.SetAoMethod(static_cast<AoMethod>(method));
+        changed = true;
+    }
+    ImGui::SetItemTooltip("%s", i18n::tr("settings.general.ao_method.tip"));
+    if (render.GetAoMethod() == AoMethod::Assao)
+        changed |= ui::SettingCheckbox(render, settings::kAoFullUpClose);
+    ImGui::EndDisabled();
+    return changed;
 }
 
 bool Wc3LightRigRows(renderer::RenderService& service) {
@@ -147,38 +169,44 @@ bool Wc3LightRigRows(renderer::RenderService& service) {
     // layer to read it from. A path the catalog does not know — an older ini, a
     // hand-edited one — still shows and still loads.
     if (auto* dnc = service.GetDncService()) {
+        // Until one is picked, it is the tileset's.
         const auto catalog = dnc::DncCatalog();
         const std::string current = dnc->UnitMdlPath();
-        const i32 sel = dnc::DncCatalogIndexOf(current);
+        const bool followed = dnc::DncFollowsTileset(current);
+        const i32 sel = dnc::DncCatalogIndexOf(dnc->RigPath());
         const dnc::DncVariant variant = dnc::DncVariantOf(current);
+        char follow[160];
+        std::snprintf(follow, sizeof(follow), i18n::tr("settings.general.dnc_from_tileset"),
+                      ui::TilesetLabel(io::GetCurrentTileset()));
 
         ImGui::SetNextItemWidth(ui::kSettingsWideFieldWidth);
-        const std::string preview = (sel >= 0) ? dnc::DncEntryLabel(catalog[sel]) : current;
+        const std::string preview = followed ? follow : sel >= 0 ? dnc::DncEntryLabel(catalog[sel]) : current;
         if (ImGui::BeginCombo(i18n::tr("settings.general.dnc_model"), preview.c_str())) {
+            if (ImGui::Selectable(follow, followed)) {
+                dnc->SetUnitMdl(dnc::DncPathForVariant({}, variant));
+                changed = true;
+            }
+            ImGui::Separator();
             for (usize i = 0; i < catalog.size(); ++i) {
                 const auto& e = catalog[i];
-                if (ImGui::Selectable(dnc::DncEntryLabel(e).c_str(), static_cast<i32>(i) == sel)) {
+                if (ImGui::Selectable(dnc::DncEntryLabel(e).c_str(), !followed && static_cast<i32>(i) == sel)) {
                     dnc->SetUnitMdl(dnc::DncPathForVariant(e.path, variant));
                     changed = true;
                 }
                 if (ImGui::IsItemHovered()) {
-                    std::string tilesets;
-                    for (const auto& ts : dnc::DncTilesets()) {
-                        if (ts.family != e.family)
-                            continue;
-                        if (!tilesets.empty())
-                            tilesets += ", ";
-                        tilesets += std::string(ts.name);
-                    }
+                    std::string letters;
+                    for (const auto& ts : dnc::DncTilesets())
+                        if (ts.family == e.family)
+                            letters += ts.code;
                     ImGui::SetTooltip("%.*s\n%s %s", static_cast<i32>(e.path.size()), e.path.data(),
-                                      i18n::tr("settings.general.dnc_tilesets"), tilesets.c_str());
+                                      i18n::tr("settings.general.dnc_tilesets"), ui::TilesetLabels(letters).c_str());
                 }
             }
             ImGui::EndCombo();
         }
         ImGui::SameLine();
         if (ImGui::Button(i18n::tr("settings.general.dnc_reset"))) {
-            dnc->SetUnitMdl(dnc::DncService::kDefaultUnitMdl);
+            dnc->SetUnitMdl({});
             changed = true;
         }
 

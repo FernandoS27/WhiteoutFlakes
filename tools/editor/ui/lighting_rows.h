@@ -33,6 +33,8 @@ bool Wc3TimeOfDayRows(renderer::RenderService& service);
 bool Wc3IblRow(renderer::RenderSettings& render);
 /// The sun's cascades, which only the Reforged frame reads.
 bool Wc3ShadowRow(renderer::RenderService& service);
+/// What makes the Reforged frame's ambient occlusion, and ASSAO's own option.
+bool Wc3AoRows(renderer::RenderSettings& render);
 /// The day and night rig, and the mod layer it is read from.
 bool Wc3LightRigRows(renderer::RenderService& service);
 

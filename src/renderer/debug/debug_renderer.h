@@ -8,6 +8,7 @@
 #include "whiteout/flakes/types.h"
 
 #include <cstring>
+#include <span>
 #include <vector>
 
 namespace whiteout::flakes::renderer {
@@ -18,7 +19,7 @@ namespace whiteout::flakes::renderer::debug {
 
 template <class LV>
 void DrawWireLines(gfx::IGFXDevice* gfx, gfx::IGFXCommandList* cmd, gfx::BufferHandle cbPerFrame,
-                   const std::vector<LV>& lines) {
+                   const std::vector<LV>& lines, std::span<const gfx::Viewport> repeats = {}) {
     if (lines.empty() || !gfx)
         return;
     gfx::BufferDesc bd;
@@ -35,7 +36,12 @@ void DrawWireLines(gfx::IGFXDevice* gfx, gfx::IGFXCommandList* cmd, gfx::BufferH
 
         cmd->BindConstantBuffer(gfx::ShaderStage::Vertex, 0, cbPerFrame);
         cmd->BindVertexBuffer(0, tempVB, sizeof(LV));
-        cmd->Draw(static_cast<u32>(lines.size()), 0);
+        if (repeats.empty())
+            cmd->Draw(static_cast<u32>(lines.size()), 0);
+        for (const gfx::Viewport& at : repeats) {
+            cmd->SetViewport(at);
+            cmd->Draw(static_cast<u32>(lines.size()), 0);
+        }
     }
     gfx->Destroy(tempVB);
 }

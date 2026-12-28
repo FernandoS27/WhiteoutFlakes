@@ -100,11 +100,7 @@ void PreviewWorkspace::BuildWc3Look() {
     namespace wem = ::whiteout::models::wem;
     ViewerApp& app = ctx_.app;
     const DocumentState& state = app.Documents().ActiveState();
-    // By the profile it is shown as, or by its format for a native file.
-    const wem::ProfileId shown = state.ShownProfile();
-    const bool wc3 = shown != wem::ProfileId::Count ? wem::IsWc3(shown)
-                                                    : IsModelKind(state.modelPath, ModelKind::Wc3Model);
-    if (!wc3)
+    if (!ShownAsWc3(state))
         return;
     const bool open = ui::RibbonButton("##wc3lookbtn", ui::Icon::Settings, i18n::tr("toolbar.wc3"));
     const ui::PopupAnchor anchor = ui::ItemPopupAnchor();
@@ -152,17 +148,9 @@ void PreviewWorkspace::BuildWc3Look() {
     ImGui::EndDisabled();
     if (editing && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
         ImGui::SetTooltip("%s", i18n::tr("toolbar.wc3.editing"));
-    // The tileset reloads nothing, so it stays live while editing.
-    if (ImGui::BeginMenu(i18n::tr("menu.view.tileset"))) {
-        const i32 count = static_cast<i32>(io::Tileset::Count);
-        const i32 current = static_cast<i32>(io::GetCurrentTileset());
-        for (i32 i = 0; i < count; ++i)
-            if (ImGui::MenuItem(io::TilesetName(static_cast<io::Tileset>(i)), nullptr, i == current)) {
-                app.Service().Replaceables().SetTileset(static_cast<io::Tileset>(i));
-                ctx_.MarkSettingsDirty();
-            }
-        ImGui::EndMenu();
-    }
+    ImGui::Separator();
+    // These change the textures alone, so they stay live while editing.
+    tileset_.Build();
     ImGui::PopItemFlag();
     ImGui::EndPopup();
 }

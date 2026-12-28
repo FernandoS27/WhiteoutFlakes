@@ -1,13 +1,15 @@
 #pragma once
 
 #include "../gfx/gfx.h"
+#include "io/wc3/replaceable_resolver.h"
 #include "model/model_instance.h"
-#include "whiteout/flakes/content_provider.h" // RequestId for Slot::pendingLoad
 #include "whiteout/flakes/types.h"
 #include "whiteout/flakes/util/replaceable_paths.h"
 
 #include <atomic>
+#include <functional>
 #include <map>
+#include <string>
 #include <unordered_map>
 #include <vector>
 
@@ -17,6 +19,7 @@ class IContentProvider;
 
 namespace whiteout::flakes::renderer::assets {
 
+class AssetManager;
 class TextureAssetManager;
 
 enum class ReplaceableKind : u8 {
@@ -35,7 +38,15 @@ public:
 
     void SetContentProvider(io::IContentProvider* p);
 
-    // Re-bake every registered actor whose Actor::teamColorDirty bit is set,
+    // How an actor's scene shows its model, asked when its files are looked up;
+    // the model's path and name are the slot's own.
+    void SetSceneQuery(std::function<io::ReplaceableScene(const model::Actor&)> query) {
+        sceneOf_ = std::move(query);
+    }
+
+    // Moves on every file-backed replaceable whose file turned out missing (an
+    // HD diffuse of an SD tree, say) to the one that stands in for it, then
+    // re-bakes every registered actor whose Actor::teamColorDirty bit is set,
     // clearing the bit. Hosts mutate team color via Actor::SetTeamColor (or
     // by writing teamColor + teamColorDirty directly); the renderer calls
     // this once per frame so the texture pixels catch up. Children inherit
@@ -44,18 +55,19 @@ public:
     // (this method does NOT walk parent→children relationships).
     void RebakeDirtyActors();
 
-    void SetTileset(io::Tileset ts);
+    // Reads every texture again that the tileset decides: these, and any other
+    // of @p assets a tileset has its own copy of.
+    void SetTileset(io::Tileset ts, AssetManager& assets);
 
-    // Marks every actor with a file-backed replaceable (ids 11 and up) for the
-    // next RebakeDirtyActors, which reads those files again: for a content
-    // provider that received them after the actor was spawned.
+    // Looks every file-backed replaceable (ids 11 and up) up again: when the
+    // tables or the files came after the actor, or its scene's say changed.
     void RereadFiles();
 
     bool ConsumeDirty() {
         return dirty_.exchange(false);
     }
 
-    void RegisterModelSlot(model::Actor& mi, i32 textureId, i32 replaceableId);
+    void RegisterModelSlot(model::Actor& mi, const model::TextureData& texture);
 
     void UnregisterModel(model::Actor& mi);
 
@@ -92,13 +104,20 @@ private:
     std::unordered_map<u32, gfx::TextureHandle> sdTeamGlowByColor_;
 
     struct Slot {
-        i32 textureId;
-        u8 replaceableId;
-        // Outstanding async load for the canonical asset (replaceable IDs
-        // 11–37). kInvalidRequestId when no load is in flight. Cancelled
-        // on re-bake (team color / tileset change) and on UnregisterModel
-        // so the callback never writes into a destroyed actor's pixels.
-        io::RequestId pendingLoad = io::kInvalidRequestId;
+        i32 textureId = 0;
+        i32 replaceableId = 0;
+        u32 wrapFlags = 0x3;
+        // For the file-backed ones: how the file is looked up, what may be it,
+        // best first, and which of those is bound. Settled once that one is in,
+        // or none was.
+        io::ReplaceableUse use;
+        std::vector<std::string> files;
+        usize file = 0;
+        bool settled = true;
+
+        bool FileBacked() const {
+            return replaceableId >= 11;
+        }
     };
     // Keyed on (scene, handle), not on Actor* — a heap pointer's value is an
     // allocator artifact, so both the map's iteration order and (with a hashed
@@ -116,18 +135,15 @@ private:
     std::map<u64, ActorSlots> slots_;
 
     io::IContentProvider* contentProvider_ = nullptr;
+    std::function<io::ReplaceableScene(const model::Actor&)> sceneOf_;
+    // Slots with a file on its way: 0 leaves RebakeDirtyActors nothing to walk.
+    usize unsettled_ = 0;
 
-    void BakeSlot(model::Actor& mi, i32 textureId, i32 replaceableId);
-
-    // Async completion for canonical-asset reads kicked off in BakeSlot.
-    // Runs on the render thread via IContentProvider::Pump().
-    // Drop every in-flight canonical-asset request. Their callbacks capture
-    // `this`, so they must not outlive it; the actor they target is looked up
-    // by handle at completion rather than captured.
-    void CancelPendingRequests();
-
-    void OnCanonicalAssetLoaded(u64 actor, i32 textureId, i32 replaceableId,
-                                io::RequestResult&& r);
+    void BakeSlot(model::Actor& mi, const Slot& slot);
+    void LookUpFiles(const model::Actor& mi, Slot& slot);
+    // Stages the slot's current file, or its flat stand-in past the last one.
+    void StageFile(model::Actor& mi, Slot& slot);
+    void StepMissingFiles();
 };
 
 } // namespace whiteout::flakes::renderer::assets

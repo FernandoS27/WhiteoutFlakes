@@ -61,5 +61,6 @@ _wf_assets_needs_get_subkind
 _wf_assets_needs_get_path
 _wf_assets_apply
 _wf_assets_retry_unloaded
+_wf_assets_missing
 _wf_assets_stat
 _wf_gpu_bytes

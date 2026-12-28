@@ -60,6 +60,7 @@ struct CornEffectsFrameInputs {
     Matrix44f world = Matrix44f::identity();
     Vector4f viewportRect = {1280, 720, 0, 0};
     f32 effectTime = 0.0f;
+    f32 normalStrength = 1.0f; // IRenderProfile::NormalStrength
     f32 cornEffectsScale = 100.0f;
     gfx::Format rtvFormat = gfx::Format::R11G11B10_FLOAT;
     gfx::Format dsvFormat = gfx::Format::D24_UNORM_S8_UINT;

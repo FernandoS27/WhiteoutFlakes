@@ -19,8 +19,9 @@ using hotkeys::Hotkey;
 using hotkeys::Pressed;
 
 PreviewWorkspace::PreviewWorkspace(UiContext& ctx)
-    : WorkspaceUi(Workspace::Preview), ctx_(ctx), d3Icons_(ctx.app.Service()), d4Icons_(ctx.app.Service()),
-      wowIcons_(ctx.app.Service()), d4Body_(ctx, d4Icons_), wowBody_(ctx, wowIcons_), inventory_(ctx) {}
+    : WorkspaceUi(Workspace::Preview), ctx_(ctx), tileset_(ctx), d3Icons_(ctx.app.Service()),
+      d4Icons_(ctx.app.Service()), wowIcons_(ctx.app.Service()), d4Body_(ctx, d4Icons_),
+      wowBody_(ctx, wowIcons_), inventory_(ctx) {}
 
 void PreviewWorkspace::Panels(UiFrame&) {
     loading_ = false;

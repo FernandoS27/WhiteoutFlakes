@@ -161,6 +161,8 @@ void VulkanCommandList::OnPassBegin(bool startingNewFrame) {
     passBlocked_ = false;
     deadVertexSlots_ = 0;
     indexDead_ = false;
+    storageSetBound_ = false;
+    MovePassStorage(true);
     if (!startingNewFrame)
         return;
     // EnsureRecording reset the command buffer and descriptor pools, so every
@@ -778,11 +780,89 @@ void VulkanCommandList::BeginRenderPassLoad(TextureHandle color, TextureHandle d
     currentVpH_ = static_cast<f32>(height);
 }
 
+void VulkanCommandList::SetPassStorage(std::span<const TextureHandle> textures) {
+    assert(textures.size() <= passStorage_.size());
+    passStorage_.fill(TextureHandle::Invalid);
+    std::copy_n(textures.begin(), std::min(textures.size(), passStorage_.size()), passStorage_.begin());
+}
+
+void VulkanCommandList::MovePassStorage(bool writable) {
+    auto& state = device_.State();
+    auto& frame = state.frames[state.frameIndex];
+    std::array<vk::ImageMemoryBarrier2, kMaxPixelStorage> barriers{};
+    u32 count = 0;
+    for (const TextureHandle h : passStorage_) {
+        auto* texture = state.textures.Get(static_cast<u64>(h));
+        if (!texture || !texture->image)
+            continue;
+        const vk::ImageLayout to =
+            writable ? vk::ImageLayout::eGeneral : vk::ImageLayout::eShaderReadOnlyOptimal;
+        barriers[count++] = vk::ImageMemoryBarrier2{
+            .srcStageMask = writable ? vk::PipelineStageFlagBits2::eAllCommands
+                                     : vk::PipelineStageFlagBits2::eFragmentShader,
+            .srcAccessMask =
+                writable ? vk::AccessFlagBits2::eMemoryWrite : vk::AccessFlagBits2::eShaderWrite,
+            .dstStageMask = vk::PipelineStageFlagBits2::eFragmentShader,
+            .dstAccessMask = writable ? vk::AccessFlagBits2::eShaderRead | vk::AccessFlagBits2::eShaderWrite
+                                      : vk::AccessFlagBits2::eShaderRead,
+            .oldLayout = texture->currentLayout,
+            .newLayout = to,
+            .image = vk::Image(texture->image),
+            .subresourceRange = {texture->aspect, 0, VK_REMAINING_MIP_LEVELS, 0, VK_REMAINING_ARRAY_LAYERS},
+        };
+        texture->currentLayout = to;
+    }
+    if (count > 0)
+        frame.commandBuffer.pipelineBarrier2(
+            {.imageMemoryBarrierCount = count, .pImageMemoryBarriers = barriers.data()});
+    if (!writable)
+        passStorage_.fill(TextureHandle::Invalid);
+}
+
+bool VulkanCommandList::BindPassStorage() {
+    if (!pixelStoragePipeline_ || storageSetBound_)
+        return true;
+    auto& state = device_.State();
+    auto& frame = state.frames[state.frameIndex];
+    const VkDescriptorSetLayout layout = *state.storageSetLayout;
+    VkDescriptorSet set = VK_NULL_HANDLE;
+    if (!AllocateFrameSets(state, frame, &layout, 1, &set))
+        return false;
+    std::array<vk::DescriptorImageInfo, kMaxPixelStorage> infos{};
+    std::array<vk::WriteDescriptorSet, kMaxPixelStorage> writes{};
+    u32 count = 0;
+    for (u32 i = 0; i < kMaxPixelStorage; ++i) {
+        auto* texture = state.textures.Get(static_cast<u64>(passStorage_[i]));
+        if (!texture)
+            continue;
+        infos[count] = vk::DescriptorImageInfo{.imageView = vk::ImageView(texture->view),
+                                               .imageLayout = vk::ImageLayout::eGeneral};
+        writes[count] = vk::WriteDescriptorSet{
+            .dstSet = vk::DescriptorSet(set),
+            .dstBinding = i,
+            .descriptorCount = 1,
+            .descriptorType = vk::DescriptorType::eStorageImage,
+            .pImageInfo = &infos[count],
+        };
+        ++count;
+    }
+    if (count > 0)
+        state.device.updateDescriptorSets(
+            vk::ArrayProxy<const vk::WriteDescriptorSet>{count, writes.data()}, nullptr);
+    frame.commandBuffer.bindDescriptorSets(vk::PipelineBindPoint::eGraphics, *state.storagePipelineLayout,
+                                           kStorageImageSetIndex, vk::DescriptorSet(set), nullptr);
+    storageSetBound_ = true;
+    return true;
+}
+
 void VulkanCommandList::EndRenderPass() {
     auto& state = device_.State();
     auto& frame = state.frames[state.frameIndex];
     if (!frame.recording)
         return;
+    if (!passBlocked_)
+        frame.commandBuffer.endRendering();
+    MovePassStorage(false);
     if (passBlocked_) {
         // Begin never opened one.
         activeColorAttachment_ = TextureHandle::Invalid;
@@ -791,7 +871,6 @@ void VulkanCommandList::EndRenderPass() {
         activeColorFormat_ = static_cast<u32>(vk::Format::eUndefined);
         return;
     }
-    frame.commandBuffer.endRendering();
 
     // A subresource pass's targets: only their (mip, layer) left ShaderReadOnly.
     if (subresourceCount_ > 0) {
@@ -941,6 +1020,7 @@ void VulkanCommandList::BindPipeline(PipelineHandle h) {
                      static_cast<unsigned long long>(h));
     }
     lastBoundPipeline_ = h;
+    pixelStoragePipeline_ = pipeline->pixelStorage;
     frame.commandBuffer.bindPipeline(pipeline->isCompute ? vk::PipelineBindPoint::eCompute
                                                          : vk::PipelineBindPoint::eGraphics,
                                      *pipeline->pipeline);
@@ -1078,6 +1158,8 @@ void VulkanCommandList::BindSampler(ShaderStage stage, u32 slot, SamplerHandle s
 }
 
 bool VulkanCommandList::FlushDescriptors() {
+    if (!BindPassStorage())
+        return false;
     if (!cbSetDirty_ && !srvSetDirty_ && !samplerSetDirty_)
         return true;
 

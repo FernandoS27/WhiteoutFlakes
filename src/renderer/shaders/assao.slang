@@ -1,5 +1,5 @@
 // ============================================================================
-// WhiteoutFlakes Renderer — World of Warcraft 12.1's ASSAO
+// WhiteoutFlakes Renderer — ASSAO, World of Warcraft 12.1's and Warcraft III's
 //
 // Intel's Adaptive SSAO as 12.1 ships it (`SSAO_Render` 0x14355CA90,
 // `ASSAO_Draw` 0x143564700, M2_FLAGS_RE.md §5.1i): one entry per retail
@@ -8,9 +8,14 @@
 // checked against it by the E0 oracle (`--case assao`). The registers are
 // retail's, so the oracle binds both alike, save the load counter (t5).
 //
-// ASSAO works in 12.1's view space, +z forward and in yards: the prepare passes
-// take the prepass copy's view z to yards, and the magic normals turn our
-// prepass normals (−z forward) on read. The magic normals need no yards: their
+// Warcraft III embeds the library's own programs in its executable
+// (0x14286B2A8 to 0x1428A79F8). They are the same but for the depth mips, which
+// have an entry of their own, and the normals, which the game turns to view
+// space here and our scene pass writes there.
+//
+// ASSAO works in view space, +z forward, in the game's units (WoW's yards): the
+// prepare passes scale the depth copy, and the magic normals turn our prepass
+// normals (−z forward) on read. The magic normals need no scale: their
 // positions scale as one and their edges are relative.
 //
 // Unreached by 12.1 and not ported: generateq2 (no `ssao` value maps to
@@ -64,7 +69,7 @@ struct AssaoConstants
     float normalsUnpackMul;            // [14]
     float normalsUnpackAdd;
     float detailAoStrength;
-    float yardsPerUnit;                // 12.1's Dummy0: the copy is in renderer units
+    float depthScale;                  // the games' Dummy0: the copy is in renderer units
 }
 
 // The magic-normals pass's cb1.
@@ -346,12 +351,21 @@ struct AssaoFourDepths
     float d3 : SV_Target3;
 }
 
-// The 2×2 block's depths, one per deinterleaved texture. 12.1 hands ASSAO
-// linear depth, so no unprojection.
+// What an R16F half depth can hold. Where nothing drew, Warcraft III's depth is
+// past it, and an infinity there turns the weighted mips to NaN.
+static const float kAssaoFarthest = 65504.0;
+
+float4 AssaoBlockDepths(float2 svPos)
+{
+    return min(gT0.GatherRed(gPointClamp, svPos * assao.viewport2xPixelSize) * assao.depthScale, kAssaoFarthest);
+}
+
+// The 2×2 block's depths, one per deinterleaved texture. Both games' depth is
+// linear already, so no unprojection.
 [shader("fragment")]
 AssaoFourDepths psAssaoPrepareDepths(float4 svPos : SV_POSITION)
 {
-    let d = gT0.GatherRed(gPointClamp, svPos.xy * assao.viewport2xPixelSize) * assao.yardsPerUnit;
+    let d = AssaoBlockDepths(svPos.xy);
     AssaoFourDepths o;
     o.d0 = d.w;
     o.d1 = d.z;
@@ -370,7 +384,7 @@ struct AssaoTwoDepths
 [shader("fragment")]
 AssaoTwoDepths psAssaoPrepareDepthsHalf(float4 svPos : SV_POSITION)
 {
-    let d = gT0.GatherRed(gPointClamp, svPos.xy * assao.viewport2xPixelSize) * assao.yardsPerUnit;
+    let d = AssaoBlockDepths(svPos.xy);
     AssaoTwoDepths o;
     o.d0 = d.w;
     o.d3 = d.y;
@@ -386,6 +400,36 @@ AssaoFourDepths psAssaoPrepareDepthMip(float4 svPos : SV_POSITION, float2 uv : T
     o.d1 = dot(gT1.GatherRed(gPointClamp, uv).wzxy, float4(0.25, 0.25, 0.25, 0.25));
     o.d2 = dot(gT2.GatherRed(gPointClamp, uv).wzxy, float4(0.25, 0.25, 0.25, 0.25));
     o.d3 = dot(gT3.GatherRed(gPointClamp, uv).wzxy, float4(0.25, 0.25, 0.25, 0.25));
+    return o;
+}
+
+// Warcraft III's, and Intel's: the 2×2's mean by how near each is to the
+// nearest, over the radius the generators would take there.
+float AssaoWeightedDepth(float4 depths)
+{
+    let nearest = min(min(depths.x, depths.y), min(depths.z, depths.w));
+    let radius = (saturate(abs(nearest) * assao.effectSamplingRadiusNearLimitRec) * 0.8 + 0.2) * assao.effectRadius;
+    let falloff = -1.0 / (radius * radius);
+    let away = depths - nearest;
+    let weights = max(away * away * falloff + 1.0, 0.0);
+    return dot(weights, depths) / dot(weights, float4(1.0, 1.0, 1.0, 1.0));
+}
+
+float4 AssaoLoadBlock(Texture2D depths, int2 corner)
+{
+    return float4(depths.Load(int3(corner, 0)).x, depths.Load(int3(corner + int2(1, 0), 0)).x,
+                  depths.Load(int3(corner + int2(0, 1), 0)).x, depths.Load(int3(corner + int2(1, 1), 0)).x);
+}
+
+[shader("fragment")]
+AssaoFourDepths psAssaoPrepareDepthMipWeighted(float4 svPos : SV_POSITION)
+{
+    let corner = int2(svPos.xy) * 2;
+    AssaoFourDepths o;
+    o.d0 = AssaoWeightedDepth(AssaoLoadBlock(gT0, corner));
+    o.d1 = AssaoWeightedDepth(AssaoLoadBlock(gT1, corner));
+    o.d2 = AssaoWeightedDepth(AssaoLoadBlock(gT2, corner));
+    o.d3 = AssaoWeightedDepth(AssaoLoadBlock(gT3, corner));
     return o;
 }
 

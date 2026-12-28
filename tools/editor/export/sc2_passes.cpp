@@ -3,13 +3,18 @@
 
 #include "sc2_passes.h"
 
+#include "color_math.h"
 #include "export_text.h"
+#include "texture_io.h"
 
 #include <whiteout/models/wem/anim/m3_uv.h>
 #include <whiteout/models/wem/anim/rests.h>
 #include <whiteout/models/wem/anim/track_read.h>
+#include <whiteout/models/wem/geometry/render_view.h>
 #include <whiteout/models/wem/materials/features.h>
 #include <whiteout/models/wem/materials/native.h>
+#include <whiteout/models/wem/physics/cloth_cage.h>
+#include <whiteout/textures/texture.h>
 
 #include <algorithm>
 #include <array>
@@ -17,7 +22,9 @@
 #include <cstring>
 #include <optional>
 #include <set>
+#include <span>
 #include <string>
+#include <tuple>
 #include <utility>
 
 namespace whiteout::flakes {
@@ -26,6 +33,7 @@ namespace {
 
 namespace nat = ::whiteout::models::wem::native;
 namespace wem = ::whiteout::models::wem;
+namespace tx = ::whiteout::textures;
 
 using nat::M3LayerBlendOp;
 using nat::M3TextureLayer;
@@ -252,12 +260,8 @@ u32 AddSlotLike(wem::Model& model, u32 like, const char* what) {
     return made;
 }
 
-/// A slot wearing @p section's material that fades by its weight alone.
-u32 AddWeightedSlot(wem::Document& document, u32 mi, const DrawnSection& section,
-                    wem::ProfileId source) {
-    const u32 slot = AddSlotLike(document.models[mi], section.slot, " (weighted)");
-    CloneSlotChannels(document, mi, section.slot, slot,
-                      [](const wem::TrackTarget&) { return true; });
+/// Gives all of what @p slot wears a weight of @p rest, and returns its channel.
+u32 AddPassWeight(wem::Document& document, u32 mi, u32 slot, wem::ProfileId source, f32 rest) {
     wem::AnimChannelTable& table = document.models[mi].animChannels;
     wem::AnimChannel weight;
     weight.id = table.nextFreeId();
@@ -268,8 +272,18 @@ u32 AddWeightedSlot(wem::Document& document, u32 mi, const DrawnSection& section
     weight.target.channel = wem::Channel::SectionWeight;
     weight.valueType = wem::geom::AttrType::F32;
     weight.initValue.resize(sizeof(f32));
-    std::memcpy(weight.initValue.data(), &section.weight.rest, sizeof(f32));
+    std::memcpy(weight.initValue.data(), &rest, sizeof(f32));
     table.add(weight);
+    return weight.id;
+}
+
+/// A slot wearing @p section's material that fades by its weight alone.
+u32 AddWeightedSlot(wem::Document& document, u32 mi, const DrawnSection& section,
+                    wem::ProfileId source) {
+    const u32 slot = AddSlotLike(document.models[mi], section.slot, " (weighted)");
+    CloneSlotChannels(document, mi, section.slot, slot,
+                      [](const wem::TrackTarget&) { return true; });
+    const u32 weight = AddPassWeight(document, mi, slot, source, section.weight.rest);
     if (section.weight.channel == wem::kInvalidIndex)
         return slot;
     for (wem::Clip& clip : document.clips) {
@@ -281,7 +295,7 @@ u32 AddWeightedSlot(wem::Document& document, u32 mi, const DrawnSection& section
                 if (container.subTracks[t].channel != section.weight.channel)
                     continue;
                 wem::SubTrack copy = container.subTracks[t];
-                copy.channel = weight.id;
+                copy.channel = weight;
                 container.subTracks.push_back(std::move(copy));
             }
         }
@@ -340,6 +354,39 @@ u32 OrdinalOf(const wem::CompositeBody& body, wem::SurfaceChannel channel, u32 n
     return wem::kInvalidIndex;
 }
 
+/// A layer of a surface that has an ordinal, by which its tracks name it.
+struct PlacedLayer {
+    u32 ordinal = 0;
+    wem::SurfaceChannel channel = wem::SurfaceChannel::Color;
+    u32 which = 0; ///< The diffuse or the decal, the first emissive or mask or the second.
+    std::optional<M3TextureLayer> nat::M3Standard::* layer = nullptr;
+};
+
+std::vector<PlacedLayer> PlacedLayersOf(const nat::M3Standard& standard,
+                                        const wem::CompositeBody& body) {
+    constexpr std::array<std::pair<wem::SurfaceChannel,
+                                   std::array<std::optional<M3TextureLayer> nat::M3Standard::*, 2>>,
+                         3>
+        stacks = {{{wem::SurfaceChannel::Color,
+                    {&nat::M3Standard::diffuseLayer, &nat::M3Standard::decalLayer}},
+                   {wem::SurfaceChannel::Emissive,
+                    {&nat::M3Standard::emissiveLayer1, &nat::M3Standard::emissiveLayer2}},
+                   {wem::SurfaceChannel::Coverage,
+                    {&nat::M3Standard::alphaLayer1, &nat::M3Standard::alphaLayer2}}}};
+    std::vector<PlacedLayer> placed;
+    for (const auto& [channel, layers] : stacks) {
+        u32 nth = 0;
+        for (u32 which = 0; which < layers.size(); ++which) {
+            if (!IsActive(standard.*layers[which]))
+                continue;
+            const u32 ordinal = OrdinalOf(body, channel, nth++);
+            if (ordinal != wem::kInvalidIndex)
+                placed.push_back({ordinal, channel, which, layers[which]});
+        }
+    }
+    return placed;
+}
+
 /// Whether the keys of @p channel hold more than one value.
 bool Varies(const wem::Document& document, u32 mi, const wem::AnimChannel& channel) {
     const std::size_t size = wem::geom::AttrTypeSize(channel.valueType);
@@ -363,20 +410,36 @@ bool Varies(const wem::Document& document, u32 mi, const wem::AnimChannel& chann
     return false;
 }
 
-/// Whether a clip moves the coordinates of @p ordinal on @p slot.
-bool Moves(const wem::Document& document, u32 mi, wem::ProfileId source, u32 slot,
-           const wem::CommonMaterial& common, u32 ordinal) {
+/// One track of a layer's coordinates: what it moves, where it plays, its keys.
+using UvMotion = std::tuple<wem::Channel, u32, u32, std::vector<f32>, std::vector<u8>>;
+
+/// How the clips move the coordinates of @p ordinal on @p slot; empty when none
+/// does.
+std::vector<UvMotion> MotionOf(const wem::Document& document, u32 mi, wem::ProfileId source,
+                               u32 slot, const wem::CommonMaterial& common, u32 ordinal) {
+    std::vector<UvMotion> motion;
     for (const wem::AnimChannel& channel : document.models[mi].animChannels.channels) {
         const wem::TrackTarget& target = channel.target;
         if (target.kind != wem::TrackTarget::Kind::MaterialFeature ||
-            target.material.profile != source || target.material.slot != slot)
+            target.material.profile != source || target.material.slot != slot ||
+            std::none_of(common.features.begin(), common.features.end(),
+                         [&](const wem::MaterialFeature& feature) {
+                             return feature.id == target.sub && feature.layer == ordinal &&
+                                    feature.kind() == wem::FeatureKind::UvAnimation;
+                         }) ||
+            !Varies(document, mi, channel))
             continue;
-        for (const wem::MaterialFeature& feature : common.features)
-            if (feature.id == target.sub && feature.layer == ordinal &&
-                feature.kind() == wem::FeatureKind::UvAnimation && Varies(document, mi, channel))
-                return true;
+        for (u32 c = 0; c < document.clips.size(); ++c) {
+            if (document.clips[c].model != mi)
+                continue;
+            for (u32 k = 0; k < document.clips[c].containers.size(); ++k)
+                for (const wem::SubTrack& track : document.clips[c].containers[k].subTracks)
+                    if (track.channel == channel.id)
+                        motion.emplace_back(target.channel, c, k, track.times, track.values);
+        }
     }
-    return false;
+    std::sort(motion.begin(), motion.end());
+    return motion;
 }
 
 /// Keeps the layers of @p common that @p keep names, and says where each went.
@@ -397,6 +460,22 @@ std::vector<u32> KeepLayers(wem::CommonMaterial& common, const std::set<u32>& ke
         if (feature.layer < place.size())
             feature.layer = place[feature.layer];
     return place;
+}
+
+/// Points @p target, a track's on a material, at where `KeepLayers` put its
+/// layer. False where the layer, or the feature @p kept no longer holds, went.
+bool FollowLayers(wem::TrackTarget& target, const std::vector<wem::MaterialFeature>& kept,
+                  const std::vector<u32>& place) {
+    if (target.kind == wem::TrackTarget::Kind::MaterialFeature)
+        return std::any_of(kept.begin(), kept.end(), [&](const wem::MaterialFeature& feature) {
+            return feature.id == target.sub;
+        });
+    if (!wem::NamesOrdinal(target))
+        return true;
+    if (target.sub >= place.size() || place[target.sub] == wem::kInvalidIndex)
+        return false;
+    target.sub = place[target.sub];
+    return true;
 }
 
 /// One material a surface is cut into, and where its layers' ordinals went.
@@ -433,6 +512,20 @@ void ClearSurface(nat::M3Standard& standard) {
         layer->reset();
 }
 
+/// Whether @p glow and every mask of @p standard lie on one UV set the diffuse
+/// does not: the glow leads there, and the diffuse only tints it.
+bool GlowLeads(const nat::M3Standard& standard, u32 glow) {
+    bool masked = false;
+    for (const std::optional<M3TextureLayer>* mask :
+         {&standard.alphaLayer1, &standard.alphaLayer2}) {
+        const std::optional<u32> uvSet = UvSetOf(*mask);
+        if (uvSet && *uvSet != glow)
+            return false;
+        masked = masked || uvSet.has_value();
+    }
+    return masked && UvSetOf(standard.diffuseLayer) != glow;
+}
+
 /// The materials the surface on @p slot is drawn with once each layer that
 /// lies apart has its own: the body, its decal, its glow. Empty when none does.
 std::vector<CutMaterial> CutApart(const wem::Document& document, u32 mi,
@@ -440,12 +533,17 @@ std::vector<CutMaterial> CutApart(const wem::Document& document, u32 mi,
     const wem::Material* material = MaterialOf(set, slot);
     const nat::M3Standard* standard = material != nullptr ? Sc2StandardOf(*material) : nullptr;
     const wem::CompositeBody* body = material != nullptr ? material->Common().composite() : nullptr;
-    // Over a cutout or a blend, a pass of its own would show in the holes.
-    if (standard == nullptr || body == nullptr || !IsPlainOpaque(*standard) ||
+    // Over a cutout or a blend, a pass of its own would show in the holes. Two
+    // additive passes under the same masks add up to the one.
+    const bool additive =
+        standard != nullptr && (standard->blendMode == nat::M3BlendMode::Add ||
+                                standard->blendMode == nat::M3BlendMode::AlphaAdd);
+    if (standard == nullptr || body == nullptr || (!additive && !IsPlainOpaque(*standard)) ||
         !UvSetOf(standard->diffuseLayer))
         return {};
     const u32 diffuse = OrdinalOf(*body, wem::SurfaceChannel::Color, 0);
-    const bool diffuseMoves = Moves(document, mi, set.profile, slot, material->Common(), diffuse);
+    const std::vector<UvMotion> diffuseMotion =
+        MotionOf(document, mi, set.profile, slot, material->Common(), diffuse);
 
     std::set<u32> glow, decal;
     const std::array<const std::optional<M3TextureLayer>*, 2> emissives = {
@@ -460,11 +558,14 @@ std::vector<CutMaterial> CutApart(const wem::Document& document, u32 mi,
             continue;
         const u32 ordinal = OrdinalOf(*body, wem::SurfaceChannel::Emissive, nth++);
         const std::optional<u32> uvSet = UvSetOf(*emissives[e]);
-        if (ordinal == wem::kInvalidIndex || !uvSet || !IsAdditiveOp(ops[e]) ||
-            (glowSet && glowSet != uvSet))
+        if (ordinal == wem::kInvalidIndex || !uvSet ||
+            !(IsAdditiveOp(ops[e]) ||
+              (additive && ops[e] == M3LayerBlendOp::TeamColorEmissiveAdd)) ||
+            (glowSet && glowSet != uvSet) || (additive && GlowLeads(*standard, *uvSet)))
             continue;
         if (uvSet != UvSetOf(standard->diffuseLayer) ||
-            Moves(document, mi, set.profile, slot, material->Common(), ordinal) != diffuseMoves) {
+            MotionOf(document, mi, set.profile, slot, material->Common(), ordinal) !=
+                diffuseMotion) {
             apart[e] = true;
             glowSet = uvSet;
             glow.insert(ordinal);
@@ -475,7 +576,7 @@ std::vector<CutMaterial> CutApart(const wem::Document& document, u32 mi,
     const bool decalHasAlpha =
         decalSet.has_value() && standard->decalLayer->colorType == nat::M3ColorChannelSelect::RGBA;
     const bool decalApart =
-        decalSet.has_value() && decalSet != UvSetOf(standard->diffuseLayer) &&
+        !additive && decalSet.has_value() && decalSet != UvSetOf(standard->diffuseLayer) &&
         (decalHasAlpha || (standard->decalLayer->colorType == nat::M3ColorChannelSelect::RGB &&
                            decalOp != M3LayerBlendOp::Lerp));
     std::optional<nat::M3BlendMode> decalBlend;
@@ -548,18 +649,25 @@ std::vector<CutMaterial> CutApart(const wem::Document& document, u32 mi,
             kept.emissiveLayer1.reset();
         if (!apart[1])
             kept.emissiveLayer2.reset();
-        kept.blendMode = nat::M3BlendMode::Add;
+        if (additive) {
+            kept.alphaLayer1 = standard->alphaLayer1;
+            kept.alphaLayer2 = standard->alphaLayer2;
+            for (u32 ordinal = 0; ordinal < body->layers.size(); ++ordinal)
+                if (body->layers[ordinal].target == wem::SurfaceChannel::Coverage)
+                    glow.insert(ordinal);
+        } else {
+            kept.blendMode = nat::M3BlendMode::Add;
+        }
         SetStandard(lit.material, std::move(kept));
         wem::CommonMaterial& common = lit.material.InitCommon();
-        common.blend = wem::BlendMode::Additive;
+        if (!additive)
+            common.blend = wem::BlendMode::Additive;
         lit.place = KeepLayers(common, glow);
         lit.what = " (glow)";
     }
     return cut;
 }
 
-/// A scalar channel's value at @p t of @p clip: linear between keys, held past
-/// them, the channel's rest where the clip keys nothing (StarCraft II's read).
 /// A layer's grid, and the frame it rests on.
 struct Flipbook {
     u32 columns = 1;
@@ -584,35 +692,24 @@ std::map<u32, Flipbook> RestFlipbooks(wem::Material& material) {
         return books;
     nat::M3Standard placed = *standard;
     std::map<u32, wem::m3_uv::UvValues> cells;
-    const std::array<std::pair<wem::SurfaceChannel, std::vector<std::optional<M3TextureLayer>*>>, 3>
-        stacks = {
-            {{wem::SurfaceChannel::Color, {&placed.diffuseLayer, &placed.decalLayer}},
-             {wem::SurfaceChannel::Emissive, {&placed.emissiveLayer1, &placed.emissiveLayer2}},
-             {wem::SurfaceChannel::Coverage, {&placed.alphaLayer1, &placed.alphaLayer2}}}};
-    for (const auto& [channel, layers] : stacks) {
-        u32 nth = 0;
-        for (std::optional<M3TextureLayer>* layer : layers) {
-            if (!IsActive(*layer))
-                continue;
-            const u32 ordinal = OrdinalOf(*body, channel, nth++);
-            Flipbook book;
-            book.columns = (*layer)->flipbookColumns & 0xFFu;
-            book.rows = (*layer)->flipbookRows & 0xFFu;
-            // A particle's cell is its emitter's to say.
-            if (ordinal == wem::kInvalidIndex || book.columns * book.rows <= 1 ||
-                (*layer)->uvMapping == nat::M3UVMappingMode::ParticleFlipbook)
-                continue;
-            wem::m3_uv::UvValues& cell = cells[ordinal];
-            cell.offset = book.offsetOf((*layer)->currentFrame.initValue);
-            cell.tiling = {1.0f / static_cast<f32>(book.columns),
-                           1.0f / static_cast<f32>(book.rows)};
-            (*layer)->uvOffset.initValue = cell.offset;
-            (*layer)->uvAngle.initValue = {0.0f, 0.0f, 0.0f};
-            (*layer)->uvTiling.initValue = cell.tiling;
-            (*layer)->flipbookColumns = 0;
-            (*layer)->flipbookRows = 0;
-            books.emplace(ordinal, book);
-        }
+    for (const PlacedLayer& at : PlacedLayersOf(*standard, *body)) {
+        M3TextureLayer& layer = *(placed.*at.layer);
+        Flipbook book;
+        book.columns = layer.flipbookColumns & 0xFFu;
+        book.rows = layer.flipbookRows & 0xFFu;
+        // A particle's cell is its emitter's to say.
+        if (book.columns * book.rows <= 1 ||
+            layer.uvMapping == nat::M3UVMappingMode::ParticleFlipbook)
+            continue;
+        wem::m3_uv::UvValues& cell = cells[at.ordinal];
+        cell.offset = book.offsetOf(layer.currentFrame.initValue);
+        cell.tiling = {1.0f / static_cast<f32>(book.columns), 1.0f / static_cast<f32>(book.rows)};
+        layer.uvOffset.initValue = cell.offset;
+        layer.uvAngle.initValue = {0.0f, 0.0f, 0.0f};
+        layer.uvTiling.initValue = cell.tiling;
+        layer.flipbookColumns = 0;
+        layer.flipbookRows = 0;
+        books.emplace(at.ordinal, book);
     }
     if (books.empty())
         return books;
@@ -671,30 +768,667 @@ void StepFrames(wem::SubTrack& track, const Flipbook& book) {
     track.tcb.clear();
 }
 
-f32 ScalarAt(const wem::Clip& clip, const wem::AnimChannel& channel, f32 t) {
-    f32 rest = 0.0f;
-    if (channel.initValue.size() >= sizeof(f32))
-        std::memcpy(&rest, channel.initValue.data(), sizeof(f32));
-    const wem::SubTrack* sub = wem::FindSubTrack(clip, channel.id);
-    if (sub == nullptr || sub->times.empty())
-        return rest;
-    const std::size_t stride = wem::ValuesPerKey(sub->interp) * sizeof(f32);
-    const auto key = [&](std::size_t k) {
-        f32 v = 0.0f;
-        if ((k + 1) * stride <= sub->values.size())
-            std::memcpy(&v, sub->values.data() + k * stride, sizeof(f32));
-        return v;
+// --- the fades of one surface ----------------------------------------------
+
+/// One multiplier of a surface's that a clip drives, and what its fade is of.
+struct LayerFade {
+    enum class Of {
+        Paint, ///< The surface: its diffuse, or an emissive that multiplies it.
+        Glow,  ///< One emissive's light.
+        Cover, ///< What of the surface shows.
+        Pass,  ///< The same, by a composite's section weight, whatever the blend.
     };
-    std::size_t after = 0;
-    while (after < sub->times.size() && sub->times[after] <= t)
-        ++after;
+    const wem::AnimChannel* channel = nullptr;
+    Of of = Of::Paint;
+    u32 component = 0; ///< Of the channel's value; a solid mask fades by its colour's alpha.
+    u32 ordinal = wem::kInvalidIndex;
+    std::optional<M3TextureLayer> nat::M3Standard::* layer = nullptr;
+    f32 rest = 1.0f;
+};
+
+f32 FloatAt(std::span<const u8> bytes, std::size_t at) {
+    f32 value = 0.0f;
+    if (at + sizeof(value) <= bytes.size())
+        std::memcpy(&value, bytes.data() + at, sizeof(value));
+    return value;
+}
+
+/// What the clips drive on @p slot of @p set that crosses as a fade. A decal's
+/// is no fade of the surface under it, nor is a colour layer's alpha, its team
+/// mask's.
+std::vector<LayerFade> FadesOf(const wem::Document& document, u32 mi,
+                               const wem::ProfileMaterialSet& set, u32 slot) {
+    std::vector<LayerFade> fades;
+    const wem::Material* material = MaterialOf(set, slot);
+    const nat::M3Standard* standard = material != nullptr ? Sc2StandardOf(*material) : nullptr;
+    const wem::CompositeBody* body = material != nullptr ? material->Common().composite() : nullptr;
+    if (standard == nullptr || body == nullptr)
+        return fades;
+    const std::vector<PlacedLayer> layers = PlacedLayersOf(*standard, *body);
+    for (const wem::AnimChannel& channel : document.models[mi].animChannels.channels) {
+        const wem::TrackTarget& target = channel.target;
+        if (target.kind != wem::TrackTarget::Kind::MaterialLayer ||
+            target.material.profile != set.profile || target.material.slot != slot)
+            continue;
+        LayerFade fade;
+        fade.channel = &channel;
+        if (IsPassWeight(target)) {
+            fade.of = LayerFade::Of::Pass;
+            fade.rest = FloatAt(channel.initValue, 0);
+            fades.push_back(fade);
+            continue;
+        }
+        const auto at = std::find_if(layers.begin(), layers.end(), [&](const PlacedLayer& layer) {
+            return layer.ordinal == target.sub;
+        });
+        if (at == layers.end() || !wem::KeyedAnywhere(document, mi, channel.id))
+            continue;
+        const M3TextureLayer& layer = *(standard->*at->layer);
+        const bool alpha = target.channel == wem::Channel::Alpha;
+        if (!alpha && target.channel != wem::Channel::Weight &&
+            !(target.channel == wem::Channel::Color &&
+              at->channel == wem::SurfaceChannel::Coverage &&
+              channel.valueType == wem::geom::AttrType::F32x4 &&
+              nat::hasFlag(layer.flags, nat::M3TextureLayerFlag::Color)))
+            continue;
+        switch (at->channel) {
+        case wem::SurfaceChannel::Coverage:
+            fade.of = LayerFade::Of::Cover;
+            fade.component = target.channel == wem::Channel::Color ? 3u : 0u;
+            break;
+        case wem::SurfaceChannel::Emissive: {
+            const M3LayerBlendOp op =
+                at->which == 0 ? standard->emissiveBlendMode1 : standard->emissiveBlendMode2;
+            if (IsAdditiveOp(op) || op == M3LayerBlendOp::Lerp)
+                fade.of = LayerFade::Of::Glow;
+            else if (op != M3LayerBlendOp::Mod && op != M3LayerBlendOp::Mod2x)
+                continue; // the team's, by the layer's alpha
+            if (alpha && op != M3LayerBlendOp::Add && op != M3LayerBlendOp::Lerp)
+                continue;
+            break;
+        }
+        default:
+            if (alpha || (at->which == 1 && IsActive(standard->diffuseLayer)))
+                continue;
+            break;
+        }
+        fade.ordinal = at->ordinal;
+        fade.layer = at->layer;
+        fade.rest = FloatAt(channel.initValue, fade.component * sizeof(f32));
+        fades.push_back(fade);
+    }
+    return fades;
+}
+
+/// @p track's component @p component at @p t: linear between keys, held past
+/// them (StarCraft II's read).
+f32 KeyedAt(const wem::SubTrack& track, wem::geom::AttrType type, u32 component, f32 t) {
+    const std::size_t stride = wem::ValuesPerKey(track.interp) * wem::geom::AttrTypeSize(type);
+    const auto key = [&](std::size_t k) {
+        return FloatAt(track.values, k * stride + component * sizeof(f32));
+    };
+    const std::size_t after = static_cast<std::size_t>(
+        std::upper_bound(track.times.begin(), track.times.end(), t) - track.times.begin());
     if (after == 0)
         return key(0);
-    if (after >= sub->times.size() || sub->interp == wem::Interpolation::Step)
+    if (after >= track.times.size() || track.interp == wem::Interpolation::Step)
         return key(after - 1);
-    const f32 span = sub->times[after] - sub->times[after - 1];
-    const f32 f = span > 0.0f ? (t - sub->times[after - 1]) / span : 0.0f;
+    const f32 span = track.times[after] - track.times[after - 1];
+    const f32 f = span > 0.0f ? (t - track.times[after - 1]) / span : 0.0f;
     return key(after - 1) + (key(after) - key(after - 1)) * f;
+}
+
+/// The most the clips drive @p fade to; its rest counts where one does not.
+f32 PeakOf(const wem::Document& document, u32 mi, const LayerFade& fade) {
+    f32 peak = 0.0f;
+    for (const wem::Clip& clip : document.clips) {
+        if (clip.model != mi)
+            continue;
+        const wem::SubTrack* track = wem::FindSubTrack(clip, fade.channel->id);
+        if (track == nullptr || track->times.empty()) {
+            if (!wem::IsGlobalLoop(clip))
+                peak = std::max(peak, fade.rest);
+            continue;
+        }
+        for (const f32 time : track->times)
+            peak = std::max(peak, KeyedAt(*track, fade.channel->valueType, fade.component, time));
+    }
+    return peak;
+}
+
+bool IsAdditiveBlend(const nat::M3Standard& standard) {
+    return standard.blendMode == nat::M3BlendMode::Add ||
+           standard.blendMode == nat::M3BlendMode::AlphaAdd;
+}
+
+/// Whether the blend of @p standard reads the masks as how much shows, which
+/// one that only cuts by them does not.
+bool ShowsByMasks(const nat::M3Standard& standard) {
+    return standard.blendMode == nat::M3BlendMode::AlphaAdd ||
+           standard.blendMode == nat::M3BlendMode::AlphaBlend;
+}
+
+/// The value @p fade is written against, the most it needs of what its map can
+/// hold: a glow's has a gain past the texel, a mask's peak is a full texel, and
+/// a diffuse past 1 would clip. Its rest where it only goes down from there, or
+/// where the fade has nowhere to go.
+f32 LevelOf(const nat::M3Standard& standard, const LayerFade& fade, f32 peak) {
+    if (fade.of == LayerFade::Of::Pass)
+        return 1.0f;
+    const f32 rest = fade.rest > 0.0f ? fade.rest : 1.0f;
+    if ((fade.rest > 0.0f && peak <= fade.rest) || peak <= 0.0f ||
+        (fade.of == LayerFade::Of::Cover && !ShowsByMasks(standard)))
+        return rest;
+    return fade.of == LayerFade::Of::Paint ? std::max(fade.rest, std::min(peak, 1.0f)) : peak;
+}
+
+/// The levels of material @p material of @p set, by the layer's ordinal and
+/// what of it is driven, over every slot that wears it.
+std::map<std::pair<u32, wem::Channel>, f32> FadeLevelsOf(const wem::Document& document, u32 mi,
+                                                         const wem::ProfileMaterialSet& set,
+                                                         u32 material) {
+    std::map<std::pair<u32, wem::Channel>, f32> levels;
+    const nat::M3Standard* standard = Sc2StandardOf(set.materials[material]);
+    for (u32 slot = 0; standard != nullptr && slot < set.slotBindings.size(); ++slot) {
+        if (MaterialIndexOf(set, slot) != material)
+            continue;
+        for (const LayerFade& fade : FadesOf(document, mi, set, slot)) {
+            const f32 level = LevelOf(*standard, fade, PeakOf(document, mi, fade));
+            const auto [at, fresh] =
+                levels.try_emplace({fade.ordinal, fade.channel->target.channel}, level);
+            if (!fresh)
+                at->second = std::max(at->second, level);
+        }
+    }
+    return levels;
+}
+
+/// How strong a glow of @p layer's is at these multipliers: `Add` and `Lerp`
+/// weigh it by an alpha the multiply scales too.
+f32 GlowStrength(const M3TextureLayer& layer, M3LayerBlendOp op, f32 multiply, f32 alphaFactor) {
+    multiply = std::max(multiply, 0.0f);
+    if (op != M3LayerBlendOp::Add && op != M3LayerBlendOp::Lerp)
+        return multiply;
+    const f32 weight = std::max(alphaFactor, 0.0f) * multiply;
+    return multiply * (nat::hasFlag(layer.flags, nat::M3TextureLayerFlag::ColorClamp)
+                           ? std::min(weight, 1.0f)
+                           : weight);
+}
+
+/// One slot's fades as a Warcraft III material plays them.
+class SlotFades {
+public:
+    /// @p gain is the emissive gain of the Reforged layer, 0 where the target
+    /// has none and the glow fades with the surface.
+    SlotFades(const wem::Document& document, u32 mi, const wem::ProfileMaterialSet& set, u32 slot,
+              f32 gain, const std::array<f32, 2>& glows)
+        : document_(document), model_(mi), standard_(*Sc2StandardOf(*MaterialOf(set, slot))),
+          fades_(FadesOf(document, mi, set, slot)), gain_(gain), glows_(glows),
+          additive_(IsAdditiveBlend(standard_)) {
+        const auto levels = FadeLevelsOf(document, mi, set, MaterialIndexOf(set, slot));
+        animated_ =
+            std::any_of(document.clips.begin(), document.clips.end(), [&](const auto& clip) {
+                return clip.model == mi && !wem::IsGlobalLoop(clip);
+            });
+        for (const LayerFade& fade : fades_) {
+            const auto level = levels.find({fade.ordinal, fade.channel->target.channel});
+            levels_.push_back(level != levels.end() ? level->second : 1.0f);
+            const bool covers = fade.of == LayerFade::Of::Pass ||
+                                (fade.of == LayerFade::Of::Cover && ShowsByMasks(standard_));
+            paint_ |= fade.of == LayerFade::Of::Paint;
+            glow_ |= fade.of == LayerFade::Of::Glow;
+            cover_ |= covers;
+            const wem::Clip* loop = LoopOf(*fade.channel);
+            loops_.push_back(loop);
+            if (fade.of != LayerFade::Of::Cover || covers) {
+                oneLoop_ = owner_.has_value() ? (*owner_ == loop && oneLoop_) : loop != nullptr;
+                owner_ = loop;
+            }
+        }
+    }
+
+    bool colours() const {
+        return paint_ || (glow_ && gain_ <= 0.0f) || (additive_ && cover_);
+    }
+    bool showsBy() const {
+        return !additive_ && cover_;
+    }
+    bool gains() const {
+        return gain_ > 0.0f && (glow_ || paint_);
+    }
+
+    /// Whether @p clip is one the tracks are written in: the loop that drives
+    /// all of them, or each animation.
+    bool playsIn(const wem::Clip& clip) const {
+        return oneLoop_ ? &clip == *owner_ : !animated_ || !wem::IsGlobalLoop(clip);
+    }
+
+    struct Value {
+        f32 colour = 1.0f; ///< Linear, as StarCraft II multiplies.
+        f32 alpha = 1.0f;
+        f32 gain = 1.0f;
+    };
+
+    Value at(const wem::Clip& clip, f32 t) const {
+        f32 paint = 1.0f, cover = 1.0f;
+        std::array<f32, 2> multiply{}, alpha{};
+        const std::array<const M3TextureLayer*, 2> layers = {
+            IsActive(standard_.emissiveLayer1) ? &*standard_.emissiveLayer1 : nullptr,
+            IsActive(standard_.emissiveLayer2) ? &*standard_.emissiveLayer2 : nullptr};
+        for (std::size_t e = 0; e < layers.size(); ++e)
+            if (layers[e] != nullptr) {
+                multiply[e] = Authored(layers[e]->rgbMultiply.initValue);
+                alpha[e] = Authored(layers[e]->mapAlpha.initValue);
+            }
+        std::array<f32, 2> multiplyLevel = multiply, alphaLevel = alpha;
+        for (std::size_t f = 0; f < fades_.size(); ++f) {
+            const LayerFade& fade = fades_[f];
+            const f32 value = std::max(valueAt(clip, f, t), 0.0f);
+            if (fade.of == LayerFade::Of::Glow) {
+                const std::size_t e = fade.layer == &nat::M3Standard::emissiveLayer1 ? 0 : 1;
+                const bool factor = fade.channel->target.channel == wem::Channel::Alpha;
+                (factor ? alpha : multiply)[e] = value;
+                (factor ? alphaLevel : multiplyLevel)[e] = levels_[f];
+            } else if (fade.of == LayerFade::Of::Paint) {
+                paint *= value / levels_[f];
+            } else if (fade.of == LayerFade::Of::Pass || ShowsByMasks(standard_)) {
+                cover *= value / levels_[f];
+            }
+        }
+        f32 lit = 0.0f, full = 0.0f;
+        const std::array<M3LayerBlendOp, 2> ops = {standard_.emissiveBlendMode1,
+                                                   standard_.emissiveBlendMode2};
+        for (std::size_t e = 0; e < layers.size(); ++e) {
+            if (layers[e] == nullptr || (!IsAdditiveOp(ops[e]) && ops[e] != M3LayerBlendOp::Lerp))
+                continue;
+            const f32 level = GlowStrength(*layers[e], ops[e], multiplyLevel[e], alphaLevel[e]);
+            lit += glows_[e] *
+                   (level > 0.0f ? GlowStrength(*layers[e], ops[e], multiply[e], alpha[e]) / level
+                                 : 1.0f);
+            full += glows_[e];
+        }
+        const f32 glow = full > 0.0f ? lit / full : 1.0f;
+
+        Value value;
+        value.colour = paint;
+        if (gain_ > 0.0f) {
+            // The geoset colour is over the glow too, whose gain pays it back:
+            // past a point there is none to pay from.
+            constexpr f32 kMostGain = 64.0f;
+            if (paint_)
+                value.colour = std::max(paint, glow / kMostGain);
+            value.gain = value.colour > 0.0f ? gain_ * glow / value.colour : 0.0f;
+        } else if (glow_) {
+            value.colour = paint_ ? 0.5f * (paint + glow) : glow;
+        }
+        if (additive_)
+            value.colour *= cover;
+        value.alpha = cover;
+        return value;
+    }
+
+    /// When @p clip is keyed: where a fade is, and between those as often as
+    /// the values need to run straight from one key to the next.
+    std::vector<f32> timesIn(const wem::Clip& clip) const {
+        constexpr f32 kMillisecond = 0.001f;
+        const f32 duration = std::max(clip.duration, 0.0f);
+        std::vector<f32> keyed = {0.0f, duration};
+        for (std::size_t f = 0; f < fades_.size(); ++f) {
+            const wem::Clip* from = &clip;
+            const wem::SubTrack* track = trackIn(clip, f, from);
+            if (track == nullptr)
+                continue;
+            const f32 turn = from != &clip && from->duration > kMillisecond ? from->duration : 0.0f;
+            for (f32 start = 0.0f; start <= duration; start += turn) {
+                for (const f32 time : track->times) {
+                    // A step holds until the key after it.
+                    if (track->interp == wem::Interpolation::Step)
+                        keyed.push_back(start + time - kMillisecond);
+                    keyed.push_back(start + time);
+                }
+                if (turn == 0.0f)
+                    break;
+                keyed.push_back(start + turn - kMillisecond);
+            }
+        }
+        std::erase_if(keyed, [&](f32 time) { return time < 0.0f || time > duration; });
+        std::sort(keyed.begin(), keyed.end());
+        keyed.erase(std::unique(keyed.begin(), keyed.end(),
+                                [](f32 a, f32 b) { return b - a < 0.5f * kMillisecond; }),
+                    keyed.end());
+        std::vector<f32> times = {keyed.front()};
+        for (std::size_t k = 1; k < keyed.size(); ++k) {
+            straighten(clip, keyed[k - 1], keyed[k], 4, times);
+            times.push_back(keyed[k]);
+        }
+        return times;
+    }
+
+    /// The layer of @p clip that the first of the fades is keyed in.
+    std::size_t containerIn(const wem::Clip& clip) const {
+        for (std::size_t c = 0; c < clip.containers.size(); ++c)
+            for (const wem::SubTrack& track : clip.containers[c].subTracks)
+                for (const LayerFade& fade : fades_)
+                    if (track.channel == fade.channel->id)
+                        return c;
+        return 0;
+    }
+
+    /// @p linear as the byte-side colour both of Warcraft III's shaders decode.
+    static f32 Encoded(f32 linear) {
+        return linear <= 1.0f ? color::LinearToSrgb(linear)
+                              : 1.055f * std::pow(linear, 1.0f / 2.4f) - 0.055f;
+    }
+
+private:
+    static f32 Authored(f32 value) {
+        return value > 0.0f ? value : 1.0f;
+    }
+
+    /// The world-clocked loop that alone drives @p channel, if one does.
+    const wem::Clip* LoopOf(const wem::AnimChannel& channel) const {
+        const wem::Clip* loop = nullptr;
+        for (const wem::Clip& clip : document_.clips) {
+            const wem::SubTrack* track =
+                clip.model == model_ ? wem::FindSubTrack(clip, channel.id) : nullptr;
+            if (track == nullptr || track->times.empty())
+                continue;
+            if (!wem::IsGlobalLoop(clip))
+                return nullptr;
+            loop = &clip;
+        }
+        return loop;
+    }
+
+    /// The keys @p clip shows fade @p f by: its own, or those of the loop that
+    /// plays beside it, which @p from then is.
+    const wem::SubTrack* trackIn(const wem::Clip& clip, std::size_t f,
+                                 const wem::Clip*& from) const {
+        const u32 channel = fades_[f].channel->id;
+        const wem::SubTrack* own = wem::FindSubTrack(clip, channel);
+        if (own != nullptr && !own->times.empty())
+            return own;
+        from = loops_[f];
+        return from != nullptr ? wem::FindSubTrack(*from, channel) : nullptr;
+    }
+
+    f32 valueAt(const wem::Clip& clip, std::size_t f, f32 t) const {
+        const LayerFade& fade = fades_[f];
+        const wem::Clip* from = &clip;
+        const wem::SubTrack* track = trackIn(clip, f, from);
+        if (track == nullptr)
+            return fade.rest;
+        if (from != &clip && from->duration > 0.0f)
+            t = std::fmod(t, from->duration);
+        return KeyedAt(*track, fade.channel->valueType, fade.component, t);
+    }
+
+    void straighten(const wem::Clip& clip, f32 from, f32 to, int depth,
+                    std::vector<f32>& times) const {
+        constexpr f32 kNear = 1.0f / 128.0f;
+        if (depth == 0 || to - from < 0.01f)
+            return;
+        const f32 middle = 0.5f * (from + to);
+        const Value a = at(clip, from), b = at(clip, to), is = at(clip, middle);
+        const auto bends = [](f32 x, f32 y, f32 z, f32 scale) {
+            return std::abs(0.5f * (x + y) - z) > kNear * scale;
+        };
+        if (!bends(Encoded(a.colour), Encoded(b.colour), Encoded(is.colour), 1.0f) &&
+            !bends(a.alpha, b.alpha, is.alpha, 1.0f) &&
+            !bends(a.gain, b.gain, is.gain, std::max(gain_, 1.0f)))
+            return;
+        straighten(clip, from, middle, depth - 1, times);
+        times.push_back(middle);
+        straighten(clip, middle, to, depth - 1, times);
+    }
+
+    const wem::Document& document_;
+    const u32 model_;
+    const nat::M3Standard& standard_;
+    const std::vector<LayerFade> fades_;
+    std::vector<f32> levels_;             ///< by fade
+    std::vector<const wem::Clip*> loops_; ///< by fade, the one that alone drives it
+    const f32 gain_;
+    const std::array<f32, 2> glows_;
+    const bool additive_;
+    bool paint_ = false;
+    bool glow_ = false;
+    bool cover_ = false;
+    bool animated_ = false; ///< the model has an animation beside its loops
+    std::optional<const wem::Clip*> owner_;
+    bool oneLoop_ = false;
+};
+
+// --- a mask no one set of coordinates holds -------------------------------
+
+/// Reads what a mask layer leaves of a surface at a point of its UV set.
+class MaskSampler {
+public:
+    MaskSampler(const M3TextureLayer& layer, const tx::Texture& map)
+        : layer_(layer), map_(map.copyAsFormat(tx::PixelFormat::RGBA8)), width_(map_.width()),
+          height_(map_.height()) {
+        wem::m3_uv::UvValues values;
+        values.offset = layer.uvOffset.initValue;
+        values.angle = layer.uvAngle.initValue.z;
+        const Vector2f tiling = layer.uvTiling.initValue;
+        values.tiling = {tiling.x != 0.0f ? tiling.x : 1.0f, tiling.y != 0.0f ? tiling.y : 1.0f};
+        place_ = wem::m3_uv::MatrixOf(values);
+        switch (layer.colorType) {
+        case nat::M3ColorChannelSelect::Red:
+            channel_ = 0;
+            break;
+        case nat::M3ColorChannelSelect::Green:
+            channel_ = 1;
+            break;
+        case nat::M3ColorChannelSelect::Blue:
+            channel_ = 2;
+            break;
+        default:
+            break;
+        }
+    }
+
+    f32 at(const Vector2f& uv) const {
+        const auto texel = [](f32 along, u32 size, bool wraps) {
+            const f32 in = wraps ? along - std::floor(along) : std::clamp(along, 0.0f, 1.0f);
+            return std::min(static_cast<u32>(in * static_cast<f32>(size)), size - 1);
+        };
+        const auto along = [&](int row) {
+            return place_.m[row][0] * uv.x + place_.m[row][1] * uv.y + place_.m[row][2];
+        };
+        const u32 x =
+            texel(along(0), width_, nat::hasFlag(layer_.flags, nat::M3TextureLayerFlag::UVWrapX));
+        const u32 y =
+            texel(along(1), height_, nat::hasFlag(layer_.flags, nat::M3TextureLayerFlag::UVWrapY));
+        const std::size_t texelAt = (static_cast<std::size_t>(y) * width_ + x) * 4 + channel_;
+        const auto authored = [](f32 value) { return value > 0.0f ? value : 1.0f; };
+        const f32 shown = static_cast<f32>(map_.mipData(0)[texelAt]) / 255.0f *
+                          authored(layer_.mapAlpha.initValue);
+        const bool invert = nat::hasFlag(layer_.flags, nat::M3TextureLayerFlag::ColorInvert);
+        return std::clamp((invert ? 1.0f - shown : shown) * authored(layer_.rgbMultiply.initValue) +
+                              layer_.rgbAdd.initValue,
+                          0.0f, 1.0f);
+    }
+
+private:
+    const M3TextureLayer& layer_;
+    const tx::Texture map_;
+    u32 width_ = 0;
+    u32 height_ = 0;
+    std::size_t channel_ = 3;
+    wem::Matrix3x2f place_;
+};
+
+/// The still masks of the blended surface on @p slot that do not lie as the
+/// map they are to be composed into does, on another UV set or under one that
+/// moves.
+std::vector<PlacedLayer> MasksApart(const wem::Document& document,
+                                    const wem::ProfileMaterialSet& set, u32 slot) {
+    const wem::Material* material = MaterialOf(set, slot);
+    const nat::M3Standard* standard = material != nullptr ? Sc2StandardOf(*material) : nullptr;
+    const wem::CompositeBody* body = material != nullptr ? material->Common().composite() : nullptr;
+    if (standard == nullptr || body == nullptr || !ShowsByMasks(*standard))
+        return {};
+    const std::vector<PlacedLayer> layers = PlacedLayersOf(*standard, *body);
+    const auto lead = std::find_if(layers.begin(), layers.end(), [&](const PlacedLayer& layer) {
+        return layer.channel != wem::SurfaceChannel::Coverage && UvSetOf(standard->*layer.layer);
+    });
+    if (lead == layers.end() || (lead->channel == wem::SurfaceChannel::Color && lead->which != 0))
+        return {};
+    const auto motion = [&](const PlacedLayer& layer) {
+        return MotionOf(document, 0, set.profile, slot, material->Common(), layer.ordinal);
+    };
+    const std::vector<LayerFade> fades = FadesOf(document, 0, set, slot);
+    std::vector<PlacedLayer> apart;
+    for (const PlacedLayer& layer : layers) {
+        const std::optional<u32> uvSet = UvSetOf(standard->*layer.layer);
+        if (layer.channel == wem::SurfaceChannel::Coverage && uvSet && motion(layer).empty() &&
+            (uvSet != UvSetOf(standard->*lead->layer) || !motion(*lead).empty()) &&
+            std::none_of(fades.begin(), fades.end(),
+                         [&](const LayerFade& fade) { return fade.ordinal == layer.ordinal; }))
+            apart.push_back(layer);
+    }
+    return apart;
+}
+
+/// One face of a slot's sections, or the two of a quad, and how much each of
+/// its passes shows there.
+struct BandedFace {
+    u32 mesh = 0;
+    u32 section = 0;
+    std::vector<u32> faces;
+    f32 area = 0.0f;
+    std::vector<f32> shown;
+};
+
+/// The faces of @p slot's sections, under @p masks, a list for each pass.
+/// @p tells says of each whether a level a face holds what its masks do: most
+/// of what they vary by is from face to face.
+std::vector<BandedFace> FacesUnder(
+    const wem::Model& model, u32 slot,
+    const std::vector<std::vector<std::pair<u32, MaskSampler>>>& masks, std::vector<bool>& tells) {
+    constexpr f32 kMostWithin = 0.4f, kLeastSpread = 0.2f;
+    namespace geom = wem::geom;
+    std::vector<BandedFace> faces;
+    std::vector<f64> squares(masks.size()), betweens(masks.size()), sums(masks.size());
+    std::vector<f32> least(masks.size(), 1.0f), most(masks.size(), 0.0f);
+    f64 area = 0.0;
+    geom::RenderMeshDesc desc;
+    desc.attributes.push_back({geom::names::kPosition, utils::AttributeClass::Position});
+    std::set<u32> uvSets;
+    for (const auto& pass : masks)
+        for (const auto& [uvSet, mask] : pass)
+            uvSets.insert(uvSet);
+    for (const u32 uvSet : uvSets)
+        desc.attributes.push_back({geom::names::uv(uvSet), utils::AttributeClass::UV});
+    const std::size_t stride = sizeof(Vector3f) + uvSets.size() * sizeof(Vector2f);
+
+    for (u32 m = 0; m < model.meshes.size(); ++m) {
+        const wem::Mesh& mesh = model.meshes[m];
+        if (std::none_of(
+                mesh.sections.begin(), mesh.sections.end(),
+                [&](const wem::MeshSection& section) { return section.materialSlot == slot; }))
+            continue;
+        const geom::RenderMesh view = geom::BuildRenderMesh(mesh, desc);
+        if (view.vertices.vertex_stride != stride ||
+            view.triangleFace.size() * 3 != view.indices.size()) {
+            tells.assign(masks.size(), false);
+            return {};
+        }
+        // The two triangles of a quad are one face here: they share the edge
+        // that is the longest of both.
+        std::map<u32, std::size_t> placeOf;               // a face to its place in `faces`
+        std::map<std::array<u32, 3>, std::size_t> quadOf; // a section and a longest edge to it
+        for (const geom::RenderRange& range : view.ranges) {
+            if (range.materialSlot != slot)
+                continue;
+            for (u32 t = range.firstIndex / 3; t < (range.firstIndex + range.indexCount) / 3; ++t) {
+                const auto corner = [&](u32 c) {
+                    return view.vertices.data.data() +
+                           std::size_t{view.indices[t * 3 + c]} * stride;
+                };
+                std::array<Vector3f, 3> at;
+                for (u32 c = 0; c < 3; ++c)
+                    std::memcpy(&at[c], corner(c), sizeof(Vector3f));
+                const Vector3f a{at[1].x - at[0].x, at[1].y - at[0].y, at[1].z - at[0].z};
+                const Vector3f b{at[2].x - at[0].x, at[2].y - at[0].y, at[2].z - at[0].z};
+                const Vector3f n{a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z,
+                                 a.x * b.y - a.y * b.x};
+                const f32 size = std::sqrt(n.x * n.x + n.y * n.y + n.z * n.z) * 0.5f;
+                std::array<u32, 3> longest{range.section, 0, 0};
+                f32 length = -1.0f;
+                for (u32 c = 0; c < 3; ++c) {
+                    const Vector3f& from = at[c];
+                    const Vector3f& to = at[(c + 1) % 3];
+                    const f32 square = (to.x - from.x) * (to.x - from.x) +
+                                       (to.y - from.y) * (to.y - from.y) +
+                                       (to.z - from.z) * (to.z - from.z);
+                    if (square <= length)
+                        continue;
+                    length = square;
+                    const u32 a0 = view.vertexToWemVertex[view.indices[t * 3 + c]];
+                    const u32 b0 = view.vertexToWemVertex[view.indices[t * 3 + (c + 1) % 3]];
+                    longest = {range.section, std::min(a0, b0), std::max(a0, b0)};
+                }
+                const u32 slotFace = view.triangleFace[t];
+                auto place = placeOf.find(slotFace);
+                if (place == placeOf.end()) {
+                    const auto [quad, first] = quadOf.try_emplace(longest, faces.size());
+                    if (first)
+                        faces.push_back(
+                            {m, range.section, {}, 0.0f, std::vector<f32>(masks.size())});
+                    place = placeOf.emplace(slotFace, quad->second).first;
+                    faces[quad->second].faces.push_back(slotFace);
+                }
+                BandedFace& face = faces[place->second];
+                constexpr u32 kSteps = 6;
+                constexpr f32 kPoints = static_cast<f32>(kSteps * (kSteps + 1) / 2);
+                for (std::size_t p = 0; p < masks.size(); ++p) {
+                    for (u32 i = 0; i < kSteps; ++i)
+                        for (u32 j = 0; j + i < kSteps; ++j) {
+                            const f32 u =
+                                (static_cast<f32>(i) + 1.0f / 3.0f) / static_cast<f32>(kSteps);
+                            const f32 v =
+                                (static_cast<f32>(j) + 1.0f / 3.0f) / static_cast<f32>(kSteps);
+                            f32 shown = 1.0f;
+                            for (const auto& [uvSet, mask] : masks[p]) {
+                                const std::size_t offset =
+                                    sizeof(Vector3f) +
+                                    sizeof(Vector2f) * static_cast<std::size_t>(std::distance(
+                                                           uvSets.begin(), uvSets.find(uvSet)));
+                                std::array<Vector2f, 3> uv;
+                                for (u32 c = 0; c < 3; ++c)
+                                    std::memcpy(&uv[c], corner(c) + offset, sizeof(Vector2f));
+                                shown *= mask.at(
+                                    {uv[0].x + (uv[1].x - uv[0].x) * u + (uv[2].x - uv[0].x) * v,
+                                     uv[0].y + (uv[1].y - uv[0].y) * u + (uv[2].y - uv[0].y) * v});
+                            }
+                            face.shown[p] += shown * size / kPoints;
+                            squares[p] += static_cast<f64>(shown) * shown * size / kPoints;
+                        }
+                }
+                face.area += size;
+            }
+        }
+    }
+    for (BandedFace& face : faces) {
+        area += face.area;
+        for (std::size_t p = 0; p < masks.size(); ++p) {
+            face.shown[p] /= std::max(face.area, 1e-12f);
+            sums[p] += static_cast<f64>(face.shown[p]) * face.area;
+            betweens[p] += static_cast<f64>(face.shown[p]) * face.shown[p] * face.area;
+            least[p] = std::min(least[p], face.shown[p]);
+            most[p] = std::max(most[p], face.shown[p]);
+        }
+    }
+    for (std::size_t p = 0; p < masks.size(); ++p) {
+        const f64 mean = sums[p] / std::max(area, 1e-12);
+        const f64 varies = squares[p] / std::max(area, 1e-12) - mean * mean;
+        const f64 within = (squares[p] - betweens[p]) / std::max(area, 1e-12);
+        tells[p] = !masks[p].empty() && most[p] - least[p] >= kLeastSpread &&
+                   within <= varies * kMostWithin;
+    }
+    return faces;
 }
 
 } // namespace
@@ -909,18 +1643,7 @@ void SplitSc2Layers(wem::Document& document, Sc2SlotPasses& passes, wem::Diagnos
             std::fill(set.slotBindings[pass].byLook.begin(), set.slotBindings[pass].byLook.end(),
                       made->second[c]);
             CloneSlotChannels(document, 0, slot, pass, [&](wem::TrackTarget& target) {
-                if (target.kind == wem::TrackTarget::Kind::MaterialFeature)
-                    return std::any_of(kept.begin(), kept.end(),
-                                       [&](const wem::MaterialFeature& feature) {
-                                           return feature.id == target.sub;
-                                       });
-                if (!wem::NamesOrdinal(target))
-                    return true;
-                if (target.sub >= cut[c].place.size() ||
-                    cut[c].place[target.sub] == wem::kInvalidIndex)
-                    return false;
-                target.sub = cut[c].place[target.sub];
-                return true;
+                return FollowLayers(target, kept, cut[c].place);
             });
             entry->second.push_back(pass);
         }
@@ -943,6 +1666,137 @@ void SplitSc2Layers(wem::Document& document, Sc2SlotPasses& passes, wem::Diagnos
                  std::to_string(apart) +
                      " StarCraft II surface(s) hand the glow or decal that lies apart from their "
                      "diffuse to a pass of its own",
+                 wem::ElementRef(wem::ElementKind::Document, 0), wem::ProfileId::Wc3Reforged);
+}
+
+void BandSc2Masks(wem::Document& document, Sc2SlotPasses& passes, io::IContentProvider* provider,
+                  wem::Diagnostics& out) {
+    constexpr f32 kLevels = 4.0f;
+    constexpr std::size_t kMostBands = 8;
+    const wem::ProfileId source =
+        document.models.empty() ? wem::ProfileId::Count : SourceOf(document.models.front());
+    if (source == wem::ProfileId::Count || document.carries(wem::ProfileId::Wc3Reforged) ||
+        document.carries(wem::ProfileId::Wc3Definitive))
+        return;
+    ExportTextureCache cache(document, provider);
+    wem::Model& model = document.models.front();
+    std::set<u32> drawn;
+    for (const wem::Mesh& mesh : model.meshes)
+        for (const wem::MeshSection& section : mesh.sections)
+            if ((section.profiles & wem::ProfileBit(source)) != 0)
+                drawn.insert(section.materialSlot);
+
+    u32 banded = 0;
+    std::map<std::pair<u32, std::set<u32>>, u32>
+        without; // a material and its masks to the one free of them
+    for (const u32 slot : drawn) {
+        const auto held = passes.find(slot);
+        const std::vector<u32> before =
+            held != passes.end() ? held->second : std::vector<u32>{slot};
+        std::vector<std::set<u32>> ordinals(before.size());
+        std::vector<std::vector<std::pair<u32, MaskSampler>>> masks(before.size());
+        for (std::size_t p = 0; p < before.size(); ++p) {
+            const wem::ProfileMaterialSet& set = *model.setFor(source);
+            for (const PlacedLayer& mask : MasksApart(document, set, before[p])) {
+                const std::optional<M3TextureLayer>& layer =
+                    Sc2StandardOf(*MaterialOf(set, before[p]))->*mask.layer;
+                const tx::Texture* map = layer->colorType != nat::M3ColorChannelSelect::RGB
+                                             ? cache.Decode(layer->texturePath)
+                                             : nullptr;
+                if (map == nullptr || map->width() == 0 || map->height() == 0)
+                    continue;
+                ordinals[p].insert(mask.ordinal);
+                masks[p].emplace_back(*UvSetOf(layer), MaskSampler(*layer, *map));
+            }
+        }
+        if (std::all_of(masks.begin(), masks.end(), [](const auto& pass) { return pass.empty(); }))
+            continue;
+        std::vector<bool> tells(before.size(), false);
+        const std::vector<BandedFace> faces = FacesUnder(model, slot, masks, tells);
+        std::map<std::vector<u32>, std::vector<const BandedFace*>>
+            bands; // each pass's level to the faces at it
+        for (const BandedFace& face : faces) {
+            std::vector<u32> levels(before.size(), static_cast<u32>(kLevels));
+            for (std::size_t p = 0; p < before.size(); ++p)
+                if (tells[p])
+                    levels[p] = static_cast<u32>(std::lround(face.shown[p] * kLevels));
+            bands[levels].push_back(&face);
+        }
+        if (bands.size() < 2 || bands.size() > kMostBands)
+            continue;
+
+        ++banded;
+        std::map<std::pair<std::size_t, u32>, u32>
+            slotOf; // a pass at a level to the slot that shows it
+        const auto passAt = [&](std::size_t p, u32 level) {
+            const auto [made, fresh] = slotOf.try_emplace({p, level});
+            if (!fresh)
+                return made->second;
+            const u32 like = before[p];
+            const u32 pass = made->second = AddSlotLike(model, like, " (band)");
+            wem::ProfileMaterialSet& set = *model.setFor(source);
+            const u32 material = MaterialIndexOf(set, like);
+            wem::Material free = set.materials[material];
+            nat::M3Standard kept = EditableStandard(free);
+            std::set<u32> keep;
+            for (u32 ordinal = 0; ordinal < free.Common().composite()->layers.size(); ++ordinal)
+                if (ordinals[p].count(ordinal) == 0)
+                    keep.insert(ordinal);
+            for (const PlacedLayer& layer : PlacedLayersOf(kept, *free.Common().composite()))
+                if (ordinals[p].count(layer.ordinal) != 0)
+                    (kept.*layer.layer).reset();
+            SetStandard(free, std::move(kept));
+            const std::vector<u32> place = KeepLayers(free.InitCommon(), keep);
+            const auto [bare, first] = without.try_emplace({material, ordinals[p]},
+                                                           static_cast<u32>(set.materials.size()));
+            if (first)
+                set.materials.push_back(std::move(free));
+            std::fill(set.slotBindings[pass].byLook.begin(), set.slotBindings[pass].byLook.end(),
+                      bare->second);
+            const std::vector<wem::MaterialFeature> features =
+                set.materials[bare->second].Common().features;
+            CloneSlotChannels(document, 0, like, pass, [&](wem::TrackTarget& target) {
+                return FollowLayers(target, features, place);
+            });
+            if (static_cast<f32>(level) < kLevels)
+                AddPassWeight(document, 0, pass, source, static_cast<f32>(level) / kLevels);
+            return pass;
+        };
+        for (const auto& [levels, at] : bands) {
+            std::vector<u32> after;
+            for (std::size_t p = 0; p < before.size(); ++p)
+                if (!tells[p])
+                    after.push_back(before[p]);
+                else if (levels[p] != 0)
+                    after.push_back(passAt(p, levels[p]));
+            const u32 band = AddSlotLike(model, slot, " (band)");
+            std::map<std::pair<u32, u32>, u32>
+                sectionOf; // a mesh's section to its part in this band
+            for (const BandedFace* face : at) {
+                wem::Mesh& mesh = model.meshes[face->mesh];
+                const auto [made, fresh] = sectionOf.try_emplace({face->mesh, face->section});
+                if (fresh) {
+                    made->second = static_cast<u32>(mesh.sections.size());
+                    wem::MeshSection part = mesh.sections[face->section];
+                    part.materialSlot = band;
+                    if (after.empty())
+                        part.profiles &= ~LeaveOutMask(wem::ProfileId::Count);
+                    mesh.sections.push_back(std::move(part));
+                    wem::CloneSectionChannels(document, 0, face->mesh, face->section, made->second);
+                }
+                for (const u32 f : face->faces)
+                    mesh.editFaceSections()[f] = made->second;
+            }
+            if (!after.empty())
+                passes[band] = std::move(after);
+        }
+        LeaveOutSections(model, LeaveOutMask(wem::ProfileId::Count),
+                         [&](u32 worn) { return worn == slot; });
+    }
+    if (banded != 0)
+        out.info(wem::DiagCode::LossyKindConversion,
+                 std::to_string(banded) + " StarCraft II surface(s) are cut by the level of a mask "
+                                          "that does not lie as their maps do",
                  wem::ElementRef(wem::ElementKind::Document, 0), wem::ProfileId::Wc3Reforged);
 }
 
@@ -1011,140 +1865,107 @@ void DressSc2Composites(wem::Document& document, wem::ProfileId profile) {
     }
 }
 
-void CrossSc2LayerFades(wem::Document& document, wem::Diagnostics& out, wem::ProfileId into) {
+nat::M3Standard AtSc2FadeLevels(const wem::Document& document, u32 mi,
+                                const wem::ProfileMaterialSet& set, u32 material) {
+    nat::M3Standard held = *Sc2StandardOf(set.materials[material]);
+    const wem::CompositeBody* body = set.materials[material].Common().composite();
+    if (body == nullptr)
+        return held;
+    const auto levels = FadeLevelsOf(document, mi, set, material);
+    for (const PlacedLayer& at : PlacedLayersOf(held, *body)) {
+        M3TextureLayer& layer = *(held.*at.layer);
+        const auto raise = [&](wem::Channel channel, auto&& to) {
+            if (const auto level = levels.find({at.ordinal, channel}); level != levels.end())
+                to(level->second);
+        };
+        raise(wem::Channel::Weight, [&](f32 level) { layer.rgbMultiply.initValue = level; });
+        raise(wem::Channel::Alpha, [&](f32 level) { layer.mapAlpha.initValue = level; });
+        raise(wem::Channel::Color,
+              [&](f32 level) { layer.color.initValue.a = color::UnitToByte(level); });
+    }
+    return held;
+}
+
+void CrossSc2LayerFades(wem::Document& document, wem::Diagnostics& out, wem::ProfileId into,
+                        const Sc2GlowShares& glows) {
     for (u32 mi = 0; mi < document.models.size(); ++mi) {
         wem::Model& model = document.models[mi];
         const wem::ProfileId source = SourceOf(model);
         if (source == wem::ProfileId::Count)
             continue;
-        const wem::ProfileMaterialSet* set = model.setFor(source);
+        const wem::ProfileMaterialSet& set = *model.setFor(source);
+        const wem::ProfileMaterialSet* derived =
+            into != wem::ProfileId::Count && wem::IsWc3Hd(into) ? model.setFor(into) : nullptr;
+        std::set<u32> faded;
+        for (u32 slot = 0; slot < set.slotBindings.size(); ++slot)
+            if (!FadesOf(document, mi, set, slot).empty())
+                faded.insert(slot);
+        // An earlier crossing's, whose levels the maps may no longer be at.
+        if (into != wem::ProfileId::Count)
+            DropSc2Tracks(document, mi, [&](const wem::TrackTarget& target) {
+                return target.kind == wem::TrackTarget::Kind::MaterialLayer &&
+                       target.material.profile == into && faded.count(target.material.slot) != 0 &&
+                       (target.channel == wem::Channel::Emissive ||
+                        (target.sub == wem::kWholeMaterial &&
+                         (target.channel == wem::Channel::Color ||
+                          target.channel == wem::Channel::Alpha)));
+            });
         std::vector<wem::AnimChannel> made;
         u32 nextId = model.animChannels.nextFreeId();
-        for (u32 slot = 0; slot < set->slotBindings.size(); ++slot) {
-            const wem::Material* material = MaterialOf(*set, slot);
-            const nat::M3Standard* standard =
-                material != nullptr ? Sc2StandardOf(*material) : nullptr;
-            const wem::CompositeBody* body =
-                material != nullptr ? material->Common().composite() : nullptr;
-            if (standard == nullptr || body == nullptr)
-                continue;
-            // Each driven multiplier, and what the export already holds of it:
-            // the rest of every layer the bake composes (with the
-            // unauthored-zero guard), not that of an emissive it leaves alone,
-            // nor the weight of a composite's pass, which fades it whatever its
-            // blend.
-            struct Fade {
-                const wem::AnimChannel* channel;
-                bool coverage;
-                f32 baked;
-                bool pass = false;
-            };
-            std::vector<Fade> fades;
-            for (const wem::AnimChannel& channel : model.animChannels.channels) {
-                const wem::TrackTarget& target = channel.target;
-                if (IsPassWeight(target) && target.material.profile == source &&
-                    target.material.slot == slot) {
-                    fades.push_back({&channel, true, 1.0f, true});
-                    continue;
-                }
-                if (target.kind != wem::TrackTarget::Kind::MaterialLayer ||
-                    target.material.profile != source || target.material.slot != slot ||
-                    target.sub >= body->layers.size() ||
-                    (target.channel != wem::Channel::Weight &&
-                     target.channel != wem::Channel::Alpha) ||
-                    !wem::KeyedAnywhere(document, mi, channel.id))
-                    continue;
-                const wem::SurfaceChannel surface = body->layers[target.sub].target;
-                const bool coverage = surface == wem::SurfaceChannel::Coverage;
-                // A colour layer's alpha is its team mask, not a fade.
-                if (target.channel == wem::Channel::Alpha && !coverage)
-                    continue;
-                if (!coverage && surface != wem::SurfaceChannel::Color &&
-                    surface != wem::SurfaceChannel::Emissive)
-                    continue;
-                f32 rest = 0.0f;
-                if (channel.initValue.size() >= sizeof(f32))
-                    std::memcpy(&rest, channel.initValue.data(), sizeof(f32));
-                const bool composed = surface != wem::SurfaceChannel::Emissive ||
-                                      IsAdditiveOp(standard->emissiveBlendMode1);
-                const f32 baked = composed && rest > 0.0f ? rest : 1.0f;
-                fades.push_back({&channel, coverage, baked});
-            }
-            if (fades.empty())
-                continue;
-            // Additive output is colour times coverage, so both ride the
-            // geoset's colour and its alpha stays the visibility's; under alpha
-            // blending the coverage is the alpha.
-            const bool additive = standard->blendMode == nat::M3BlendMode::Add ||
-                                  standard->blendMode == nat::M3BlendMode::AlphaAdd;
-            const bool coverageCounts = standard->blendMode == nat::M3BlendMode::AlphaAdd ||
-                                        standard->blendMode == nat::M3BlendMode::AlphaBlend;
-            const bool anyColour =
-                std::any_of(fades.begin(), fades.end(), [](const Fade& f) { return !f.coverage; });
-            const auto fadesAlpha = [&](const Fade& f) {
-                return f.pass || (f.coverage && coverageCounts);
-            };
-            const bool anyCoverage = std::any_of(fades.begin(), fades.end(), fadesAlpha);
-            const bool colourTrack = anyColour || (additive && anyCoverage);
-            const bool alphaTrack = !additive && anyCoverage;
-            if (!colourTrack && !alphaTrack)
-                continue;
+        for (const u32 slot : faded) {
+            f32 gain = 0.0f;
+            const wem::Material* worn = derived != nullptr ? MaterialOf(*derived, slot) : nullptr;
+            if (const wem::PbrDeferredBody* body = worn != nullptr ? worn->Common().pbr() : nullptr)
+                if (const wem::TextureInput* glow = body->find(wem::PbrSlot::Emissive);
+                    glow != nullptr && glow->hasTexture())
+                    gain = std::max(
+                        {body->emissiveFactor.x, body->emissiveFactor.y, body->emissiveFactor.z});
+            const auto shares = glows.find({mi, MaterialIndexOf(set, slot)});
+            const SlotFades fades(document, mi, set, slot, gain,
+                                  shares != glows.end() ? shares->second
+                                                        : std::array<f32, 2>{1.0f, 1.0f});
 
-            wem::AnimChannel colour;
-            colour.target.kind = wem::TrackTarget::Kind::MaterialLayer;
-            colour.target.material.profile = into != wem::ProfileId::Count ? into : source;
-            colour.target.material.slot = slot;
-            colour.target.sub = wem::kWholeMaterial;
-            colour.target.channel = wem::Channel::Color;
-            colour.valueType = wem::geom::AttrType::F32x3;
-            wem::AnimChannel alpha = colour;
-            alpha.target.channel = wem::Channel::Alpha;
-            alpha.valueType = wem::geom::AttrType::F32;
-            if (colourTrack)
-                colour.id = nextId++;
-            if (alphaTrack)
-                alpha.id = nextId++;
+            const auto channelFor = [&](wem::Channel channel, u32 sub, wem::geom::AttrType type) {
+                wem::AnimChannel& added = made.emplace_back();
+                added.id = nextId++;
+                added.target.kind = wem::TrackTarget::Kind::MaterialLayer;
+                added.target.material.profile = into != wem::ProfileId::Count ? into : source;
+                added.target.material.slot = slot;
+                added.target.sub = sub;
+                added.target.channel = channel;
+                added.valueType = type;
+                return added.id;
+            };
+            constexpr u32 kNone = wem::kInvalidIndex;
+            const u32 colour = fades.colours()
+                                   ? channelFor(wem::Channel::Color, wem::kWholeMaterial,
+                                                wem::geom::AttrType::F32x3)
+                                   : kNone;
+            const u32 alpha = fades.showsBy() ? channelFor(wem::Channel::Alpha, wem::kWholeMaterial,
+                                                           wem::geom::AttrType::F32)
+                                              : kNone;
+            const u32 emissive =
+                fades.gains() ? channelFor(wem::Channel::Emissive, 0, wem::geom::AttrType::F32)
+                              : kNone;
+            if (colour == kNone && alpha == kNone && emissive == kNone)
+                continue;
             for (wem::Clip& clip : document.clips) {
-                if (clip.model != mi)
+                if (clip.model != mi || !fades.playsIn(clip))
                     continue;
-                std::vector<f32> times = {0.0f, std::max(clip.duration, 0.0f)};
-                std::size_t container = 0;
-                bool placed = false;
-                for (const Fade& fade : fades) {
-                    for (std::size_t c = 0; c < clip.containers.size(); ++c)
-                        for (const wem::SubTrack& sub : clip.containers[c].subTracks)
-                            if (sub.channel == fade.channel->id) {
-                                times.insert(times.end(), sub.times.begin(), sub.times.end());
-                                if (!placed) {
-                                    container = c;
-                                    placed = true;
-                                }
-                            }
+                const std::vector<f32> times = fades.timesIn(clip);
+                std::vector<f32> colours, alphas, gains;
+                for (const f32 time : times) {
+                    const SlotFades::Value value = fades.at(clip, time);
+                    colours.insert(colours.end(), 3, SlotFades::Encoded(value.colour));
+                    alphas.push_back(value.alpha);
+                    gains.push_back(value.gain);
                 }
-                std::sort(times.begin(), times.end());
-                times.erase(std::unique(times.begin(), times.end()), times.end());
-                std::vector<f32> colours, alphas;
-                for (const f32 t : times) {
-                    f32 sum = 0.0f, cover = 1.0f;
-                    u32 sources = 0;
-                    for (const Fade& fade : fades) {
-                        const f32 ratio =
-                            std::max(ScalarAt(clip, *fade.channel, t), 0.0f) / fade.baked;
-                        if (fade.coverage) {
-                            cover *= fadesAlpha(fade) ? ratio : 1.0f;
-                        } else {
-                            sum += ratio;
-                            ++sources;
-                        }
-                    }
-                    const f32 rgb = (sources != 0 ? sum / static_cast<f32>(sources) : 1.0f) *
-                                    (additive ? cover : 1.0f);
-                    colours.insert(colours.end(), {rgb, rgb, rgb});
-                    alphas.push_back(cover);
-                }
+                const std::size_t container = fades.containerIn(clip);
                 if (clip.containers.empty())
                     clip.containers.emplace_back();
                 const auto track = [&](u32 id, const std::vector<f32>& values) {
+                    if (id == kNone)
+                        return;
                     wem::SubTrack sub;
                     sub.channel = id;
                     sub.interp = wem::Interpolation::Linear;
@@ -1153,23 +1974,20 @@ void CrossSc2LayerFades(wem::Document& document, wem::Diagnostics& out, wem::Pro
                     sub.values.assign(bytes, bytes + values.size() * sizeof(f32));
                     clip.containers[container].subTracks.push_back(std::move(sub));
                 };
-                if (colourTrack)
-                    track(colour.id, colours);
-                if (alphaTrack)
-                    track(alpha.id, alphas);
+                track(colour, colours);
+                track(alpha, alphas);
+                track(emissive, gains);
             }
-            if (colourTrack)
-                made.push_back(colour);
-            if (alphaTrack)
-                made.push_back(alpha);
         }
         DropPassWeights(document, mi);
+        const std::size_t crossed = made.size();
         for (wem::AnimChannel& channel : made)
             model.animChannels.add(std::move(channel));
-        if (!made.empty())
+        if (crossed != 0)
             out.info(wem::DiagCode::LossyKindConversion,
-                     std::to_string(made.size()) +
-                         " StarCraft II layer fade(s) cross as geoset colour or alpha",
+                     std::to_string(crossed) +
+                         " StarCraft II layer fade(s) cross as geoset colour or alpha, or as the "
+                         "layer's emissive gain",
                      wem::ElementRef(wem::ElementKind::Document, 0), wem::ProfileId::Wc3Reforged);
     }
 }

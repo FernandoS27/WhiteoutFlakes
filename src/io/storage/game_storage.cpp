@@ -48,6 +48,14 @@ bool GameStorage::ReadById(u32 fileId, SourceRead& out) const {
     return false;
 }
 
+bool GameStorage::VariesByTileset(const std::string& path) const {
+    for (const auto& s : sources_) {
+        if (s->VariesByTileset(path))
+            return true;
+    }
+    return false;
+}
+
 u32 GameStorage::FileIdForPath(const std::string& path) const {
     for (const auto& s : sources_) {
         if (const u32 id = s->FileIdForPath(path))

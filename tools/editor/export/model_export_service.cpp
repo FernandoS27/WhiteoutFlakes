@@ -31,7 +31,6 @@
 #include "renderer/scene_manager.h"
 #include "settings_ini.h"
 #include "whiteout/flakes/util/path_utf8.h"
-#include "whiteout/flakes/util/replaceable_paths.h"
 #if WDX_ENABLE_M2
 #include "io/m2/m2_model_adapter.h"
 #include "io/wow/wmo_model_adapter.h"
@@ -827,6 +826,12 @@ ExportSubject ModelExportService::SubjectFor(renderer::model::IModelSource& sour
         subject.provider->SetArtTier(service_.EffectiveArtTier());
     if (const wem::ProfileId game = documents_.ActiveState().sourceGame; game != wem::ProfileId::Count)
         subject.m3Profile = game;
+    subject.replaceables = ReplaceablesShown(service_, documents_.ActiveState());
+    // As the model on screen names itself, for ReplaceablesOf to know it by.
+    if (const auto* mdx = dynamic_cast<const io::MdxModelAdapter*>(&source);
+        mdx && playback_.FocusActor() && playback_.FocusActor()->animation.Source().get() == mdx)
+        if (!mdx->ModelPath().empty())
+            subject.replaceables.modelPath = mdx->ModelPath();
     if (const model::Actor* actor = playback_.FocusActor()) {
         const auto& owner = actor->animation.Source();
         if (owner && dynamic_cast<renderer::model::IModelSource*>(owner.get()) == &source)
@@ -1047,7 +1052,6 @@ std::optional<std::vector<std::string>> ModelExportService::CheckM3(
     request.options = options;
     // War3 (Mod) names a texture, which the rules do not read.
     request.options.war3ModTextures = false;
-    request.tileset = GetCurrentTileset();
     request.checkOnly = true;
     M3ExportReport report = ExportModelAsM3(request);
     if (!report.ok) {
@@ -1077,9 +1081,6 @@ ExportRun ModelExportService::PrepareM3(const std::filesystem::path& outPath, co
     request.options = options;
     if (faceBones_ && options.reduceBones)
         request.options.faceBones = faceBones_();
-    // The tileset the viewer resolves replaceables with is the one the export
-    // resolves them with.
-    request.tileset = GetCurrentTileset();
     if (options.war3ModTextures) {
         // The StarCraft II root Settings names, else the one the scan found.
         io::FileContentProvider& provider = service_.DefaultScene().GetContentProvider();

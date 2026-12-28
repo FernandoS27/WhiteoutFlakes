@@ -122,13 +122,17 @@ std::span<const char* const> Wc3ModChain(Wc3ArtTier tier) {
     }
 }
 
-std::vector<std::string> Wc3ModChain(Wc3ArtTier tier, std::string_view locale) {
+std::vector<std::string> Wc3ModChain(Wc3ArtTier tier, std::string_view locale, char tileset) {
     const std::span<const char* const> chain = Wc3ModChain(tier);
     std::vector<std::string> out;
-    out.reserve(chain.size() + 3);
-    for (const char* prefix : chain)
+    out.reserve(chain.size() + 6);
+    for (const char* prefix : chain) {
+        const std::string_view p = prefix;
+        if (tileset && (p == kSd || p == kHd || p == kDe))
+            out.push_back(std::string(p) + "_tilesets\\" + Lower(tileset) + ".w3mod:");
         if (*prefix)
             out.emplace_back(prefix);
+    }
     if (!locale.empty()) {
         std::string overlay = "_locales\\";
         for (char c : locale)
@@ -152,6 +156,21 @@ bool HasWc3ModChain(std::string_view stored) {
         if (Lower(stored[i]) != kWc3Root[i])
             return false;
     return true;
+}
+
+std::string_view Wc3TilesetEntry(std::string_view stored) {
+    constexpr std::string_view kFolder = "_tilesets";
+    if (!HasWc3ModChain(stored))
+        return {};
+    const auto colon = stored.rfind(':');
+    // `...:_tilesets\a.w3mod:`, the last mod before the path.
+    constexpr usize kSegment = kFolder.size() + 1 + std::string_view("a.w3mod").size();
+    if (colon < kSegment)
+        return {};
+    for (usize i = 0; i < kFolder.size(); ++i)
+        if (Lower(stored[colon - kSegment + i]) != kFolder[i])
+            return {};
+    return stored.substr(colon + 1);
 }
 
 std::string_view StripWc3ModRoot(std::string_view stored) {

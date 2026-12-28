@@ -226,6 +226,8 @@ public:
     enum class FetchState : u8 { Unrequested, Pending, Loaded, Missing };
     FetchState FetchStateOf(AssetKind kind, std::string_view path) const;
     FetchState FetchStateOf(AssetKind kind, const ContentRef& ref) const;
+    /// @brief The same of one slot: what its own tier's file came to.
+    FetchState FetchStateOf(SlotId slot) const;
 
     /// @brief Monotonic counter bumped each time a slot's payload swaps.
     ///        Consumers cache the last-seen generation to detect changes
@@ -297,11 +299,16 @@ public:
     ///        chance without an app restart. Returns the count re-queued.
     std::size_t RetryUnloaded();
 
+    /// @brief Fetch every texture whose ref @p pred picks again, because the
+    ///        file behind it became another one. Each draws what it has until
+    ///        the new bytes are in. Returns the count re-queued.
+    std::size_t RefetchTextures(const std::function<bool(const ContentRef&)>& pred);
+
     /// @brief The host could not fetch @p ref, or could not decode it, for
-    ///        the slots of (@p kind, @p subKind, @p tier): they keep the
+    ///        the slots of (@p kind, @p subKind, @p tier, or any): they keep the
     ///        placeholder, and FetchStateOf reports them missing until a
     ///        RetryUnloaded re-queues them.
-    void MarkMissing(AssetKind kind, AssetSubKind subKind, const ContentRef& ref, Wc3ArtTier tier);
+    void MarkMissing(AssetKind kind, AssetSubKind subKind, const ContentRef& ref, std::optional<Wc3ArtTier> tier);
 
     /// @brief Number of refs currently queued in the needs list.
     std::size_t PendingNeedsCount() const;

@@ -450,11 +450,24 @@
       <tr><td><span class="ui">ライティング</span></td><td><span class="ui">ゲーム内</span>はマップの光です。<span class="ui">グルー</span>はポートレートとロード画面の光です。<span class="ui">ダイナミック</span>は 1 日の間に動いていく太陽です。</td></tr>
       <tr><td><span class="ui">Reforged グラフィック</span></td><td>クラシックも含め、すべてのモデルを Reforged と同じ方法で描きます。</td></tr>
       <tr><td><span class="ui">Warcraft III のアート</span></td><td>どのエディションのファイルを読み込むかです。<span class="ui">描画モードに従う</span>は、モデルの描き方に合うものを読み込みます。</td></tr>
-      <tr><td><span class="ui">タイルセット</span></td><td>ゲームでモデルが立つ土地です。木や崖は、ここからテクスチャを取ります。</td></tr>
+      <tr><td><span class="ui">タイルセット</span></td><td>ゲームでモデルが立つ土地です。木や崖はここからテクスチャを取り、モデルはここから光を取ります。</td></tr>
+      <tr><td><span class="ui">テクスチャ</span></td><td>多くの木のように、ゲームがそのモデルに複数のテクスチャを持つときに表示されます。<span class="ui">タイルセットに従う</span>はタイルセットのものを使います。<span class="ui">荒廃した土地の上</span>は、荒廃した土地でモデルがまとうテクスチャを表示します。</td></tr>
     </tbody>
   </table>
 </div>
-<p><span class="ui">Reforged グラフィック</span>、<span class="ui">Warcraft III のアート</span>、<span class="ui">タイルセット</span>は<span class="ui">Warcraft III</span>ボタンの中にあります。最初の 2 つはファイルを読み込み直すので、モデルの編集中はグレー表示になります。</p>
+<p><span class="ui">Reforged グラフィック</span>、<span class="ui">Warcraft III のアート</span>、<span class="ui">タイルセット</span>、<span class="ui">テクスチャ</span>は<span class="ui">Warcraft III</span>ボタンの中にあります。最初の 2 つはファイルを読み込み直すので、モデルの編集中はグレー表示になります。</p>
+<p>Reforged と Definitive Edition のモデルには、さらに 4 つの設定があります。1 つ目は<span class="ui">アンビエントオクルージョン</span>の下にあり、<span class="ui">設定</span>とビューバーの<span class="ui">ライティング</span>メニューの両方で変えられます。残りの 3 つは<span class="ui">設定</span>の Warcraft III のページにあります。</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>コントロール</th><th>動作</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">方式（Warcraft III HD）</span></td><td>隅やひだの影をどう計算するかです。<span class="ui">GTAO</span>はこのプログラム独自の方法です。<span class="ui">ASSAO（ゲームの方式）</span>は Warcraft III が描くものです。近くでは薄く、<span class="ui">近くでも最大の強さ</span>にすると近くでも遠くと同じ強さになります。</td></tr>
+      <tr><td><span class="ui">トーンマッピング (HD)</span></td><td>オフではゲームと同じく、白を超えた光は切り捨てられます。オンでは最も明るい部分がやわらげられ、画面は少し暗く、平坦になります。</td></tr>
+      <tr><td><span class="ui">アンチエイリアス (HD)</span></td><td>輪郭の段差をなめらかにする、ゲーム自身の方法です。ゲームと同じく、初期状態はオフです。</td></tr>
+      <tr><td><span class="ui">スーパーサンプリング (HD)</span></td><td>ウィンドウより大きく、最大 200 % で描いてから平均して縮小します。すべてがなめらかになりますが、負荷は最も大きく、200 % ではピクセル数が 4 倍になります。</td></tr>
+    </tbody>
+  </table>
+</div>
 
 <h2 id="animations">アニメーション</h2>
 <p>アニメーションを持つモデルは、立っているアニメーションを再生しながら開きます。リボンの<span class="ui">アニメーション</span>にすべてが並び、選ぶと再生されます。</p>

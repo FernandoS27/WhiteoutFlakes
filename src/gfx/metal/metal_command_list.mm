@@ -238,7 +238,9 @@ void MetalCommandList::BeginLoadPass(const TextureHandle* colors, u32 colorCount
         }
 
         auto* colorTex = colorCount > 0 ? state.textures.Get(static_cast<u64>(colors[0])) : nullptr;
-        if (!colorTex || !colorTex->texture) {
+        // No colour at all is a depth-only pass; a colour with no image is not.
+        const bool depthOnly = colorCount == 0 || colors[0] == TextureHandle::Invalid;
+        if (depthOnly ? !state.textures.Get(static_cast<u64>(depth)) : (!colorTex || !colorTex->texture)) {
             std::fprintf(stderr, "[gfx/metal] BeginRenderPassLoad: color attachment unavailable\n");
             return;
         }
@@ -289,7 +291,7 @@ void MetalCommandList::BeginLoadPass(const TextureHandle* colors, u32 colorCount
         [frame.renderEncoder setStencilReferenceValue:stencilRef_];
         if (frame.renderEncoder)
             frame.renderEncoder.label = [NSString stringWithFormat:@"wf.pass.load:%p",
-                                                                    colorTex->texture];
+                                                                    colorTex ? colorTex->texture : nil];
 
         for (auto& cb : pendingCBs_)
             cb = {};
@@ -437,7 +439,13 @@ bool MetalCommandList::BeginColorSubresourcePass(const TextureHandle* colors, u3
     }
 }
 
+void MetalCommandList::SetPassStorage(std::span<const TextureHandle> textures) {
+    passStorage_.fill(TextureHandle::Invalid);
+    std::copy_n(textures.begin(), std::min(textures.size(), passStorage_.size()), passStorage_.begin());
+}
+
 void MetalCommandList::EndRenderPass() {
+    passStorage_.fill(TextureHandle::Invalid);
     @autoreleasepool {
         auto& state = device_.State();
         FrameContext& frame = state.frames[state.currentFrame];
@@ -785,6 +793,19 @@ void MetalCommandList::FlushBindings() {
                 [frame.renderEncoder setVertexBuffer:buf->buffer
                                               offset:ps.storageOffset
                                              atIndex:sbIdx];
+        }
+    }
+
+    // The textures the pixel program writes: its own indices, in the order of
+    // the pass's storage slots.
+    if (auto* pso = state.pipelines.Get(static_cast<u64>(lastBoundPipeline_));
+        pso && !pso->storageTextureIndices.empty()) {
+        usize next = 0;
+        for (const TextureHandle h : passStorage_) {
+            auto* tex = state.textures.Get(static_cast<u64>(h));
+            if (!tex || !tex->texture || next >= pso->storageTextureIndices.size())
+                continue;
+            [frame.renderEncoder setFragmentTexture:tex->texture atIndex:pso->storageTextureIndices[next++]];
         }
     }
 

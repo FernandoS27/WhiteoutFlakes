@@ -1,0 +1,37 @@
+# Warcraft III doodads whose bark or stone is a replaceable texture
+# (WC3_RENDER_COMPLETION_PLAN.md P0-P2), for `render-diff.ps1 -Replaceable`.
+# Storage paths, read from the install; one under `_hd.w3mod:` or `_de.w3mod:`
+# is drawn HD. `|tileset=<letter>` picks a tileset (L without), `|dist=` the camera,
+# `|seq=` a sequence whose first frame has the whole model in it.
+
+war3.w3mod:doodads/ashenvale/plants/ashencanopytree/ashencanopytree0.mdx|dist=1400
+war3.w3mod:_hd.w3mod:doodads/ashenvale/plants/ashencanopytree/ashencanopytree0.mdx|dist=1400|seq=Stand 1
+war3.w3mod:_de.w3mod:doodads/ashenvale/plants/ashencanopytree/ashencanopytree0.mdx|dist=1400|seq=Stand 1
+war3.w3mod:_hd.w3mod:doodads/ashenvale/plants/ashencanopytree/ruinscanopytree0.mdx|dist=1400|tileset=Z
+
+war3.w3mod:doodads/terrain/lordaerontree/lordaerontree0.mdx|dist=700
+war3.w3mod:doodads/terrain/lordaerontree/lordaerontree0.mdx|dist=700|tileset=W
+war3.w3mod:_hd.w3mod:doodads/terrain/lordaerontree/lordaerontree0.mdx|dist=700
+war3.w3mod:_hd.w3mod:doodads/terrain/lordaerontree/lordaerontree0.mdx|dist=700|tileset=F
+war3.w3mod:_de.w3mod:doodads/terrain/lordaerontree/lordaerontree0.mdx|dist=700
+war3.w3mod:_hd.w3mod:doodads/terrain/lordaerontree/lordaerontree0s.mdx|dist=300
+war3.w3mod:_hd.w3mod:doodads/terrain/cityscapetree/cityscapetree0.mdx|dist=700|tileset=Y
+war3.w3mod:doodads/terrain/ashentree/ashentree0.mdx|dist=700|tileset=A
+war3.w3mod:_hd.w3mod:doodads/terrain/ashentree/ashentree0.mdx|dist=700|tileset=A
+war3.w3mod:_hd.w3mod:doodads/terrain/outlandmushroomtree/outlandmushroomtree0.mdx|dist=700|tileset=O
+war3.w3mod:_hd.w3mod:doodads/terrain/shrooms/shrooms0.mdx|dist=700|tileset=G
+
+# Bridges and cliffs: ID 11, whose stone comes from the tileset's overlay.
+war3.w3mod:doodads/terrain/treebridge0/treebridge0.mdx|dist=900
+war3.w3mod:_hd.w3mod:doodads/terrain/treebridge0/treebridge0.mdx|dist=900
+war3.w3mod:doodads/terrain/rockbridgesmall0/rockbridgesmall0.mdx|dist=900
+war3.w3mod:doodads/terrain/rockbridgesmall0/rockbridgesmall0.mdx|dist=900|tileset=N
+war3.w3mod:_hd.w3mod:doodads/terrain/rockbridgesmall0/rockbridgesmall0.mdx|dist=900
+war3.w3mod:_hd.w3mod:doodads/terrain/rockbridgesmall0/rockbridgesmall0.mdx|dist=900|tileset=N
+war3.w3mod:_hd.w3mod:doodads/terrain/stratholmebridgelarge45/stratholmebridgelarge45.mdx|dist=1400|tileset=Y|seq=Stand 1
+war3.w3mod:doodads/lordaeronsummer/terrain/bridgerampsmall45/bridgerampsmall45.mdx|dist=600
+war3.w3mod:_hd.w3mod:doodads/terrain/cliffdoodad/citycliffdoodadcave1/citycliffdoodadcave1.mdx|dist=700|tileset=Y
+
+# A model only the overlay has another copy of. The path names no tier: one that
+# does is pinned to that copy, past any overlay.
+doodads/terrain/rockchunks/rockchunks0.mdx|dist=400|tileset=G

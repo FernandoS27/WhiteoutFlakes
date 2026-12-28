@@ -18,6 +18,7 @@
 #include "enums.h"
 #include "gfx_types.h"
 #include "types.h"
+#include "util/replaceable_paths.h" // ReplaceableUse
 
 #include <array>
 #include <functional>
@@ -799,6 +800,8 @@ struct TextureData {
     ///        do not, which leaves the filename guess in charge. See
     ///        AssetManager's kTextureLinearSubKind.
     bool linearData = false;
+    /// @brief For a `replaceableId` from 11 up, which a file answers.
+    io::ReplaceableUse replaceable;
 
     std::string sharedKey;
 };

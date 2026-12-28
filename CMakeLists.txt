@@ -389,24 +389,25 @@ set(SHADER_ENTRIES
     "wow_shadow_mask.slang|vsShadowMask|vertex|kWowShadowMaskVS"
     "wow_shadow_mask.slang|psShadowMask|fragment|kWowShadowMaskPS"
     "wow_sun_count.slang|csWowSunCount|compute|kWowSunCountCS"
-    "wow_assao.slang|vsAssao|vertex|kWowAssaoVS"
-    "wow_assao.slang|psSsaoNormals|fragment|kWowSsaoNormalsPS"
-    "wow_assao.slang|psAssaoPrepareDepths|fragment|kWowAssaoPrepareDepthsPS"
-    "wow_assao.slang|psAssaoPrepareDepthsHalf|fragment|kWowAssaoPrepareDepthsHalfPS"
-    "wow_assao.slang|psAssaoPrepareDepthMip|fragment|kWowAssaoPrepareDepthMipPS"
-    "wow_assao.slang|psAssaoGenerateQ0|fragment|kWowAssaoGenerateQ0PS"
-    "wow_assao.slang|psAssaoGenerateQ1|fragment|kWowAssaoGenerateQ1PS"
-    "wow_assao.slang|psAssaoGenerateQ3Base|fragment|kWowAssaoGenerateQ3BasePS"
-    "wow_assao.slang|psAssaoGenerateQ3|fragment|kWowAssaoGenerateQ3PS"
-    "wow_assao.slang|psAssaoSmartBlur|fragment|kWowAssaoSmartBlurPS"
-    "wow_assao.slang|psAssaoNonSmartBlur|fragment|kWowAssaoNonSmartBlurPS"
-    "wow_assao.slang|psAssaoApply|fragment|kWowAssaoApplyPS"
-    "wow_assao.slang|psAssaoNonSmartApply|fragment|kWowAssaoNonSmartApplyPS"
-    "wow_assao.slang|psAssaoNonSmartHalfApply|fragment|kWowAssaoNonSmartHalfApplyPS"
-    "wow_assao.slang|psAssaoGenerateImportanceMap|fragment|kWowAssaoImportanceMapPS"
-    "wow_assao.slang|psAssaoPostprocessImportanceMapA|fragment|kWowAssaoImportanceMapAPS"
-    "wow_assao.slang|psAssaoPostprocessImportanceMapB|fragment|kWowAssaoImportanceMapBPS"
-    "wow_assao.slang|psAssaoLoadCounter|fragment|kWowAssaoLoadCounterPS"
+    "assao.slang|vsAssao|vertex|kAssaoVS"
+    "assao.slang|psSsaoNormals|fragment|kSsaoNormalsPS"
+    "assao.slang|psAssaoPrepareDepths|fragment|kAssaoPrepareDepthsPS"
+    "assao.slang|psAssaoPrepareDepthsHalf|fragment|kAssaoPrepareDepthsHalfPS"
+    "assao.slang|psAssaoPrepareDepthMip|fragment|kAssaoPrepareDepthMipPS"
+    "assao.slang|psAssaoPrepareDepthMipWeighted|fragment|kAssaoPrepareDepthMipWeightedPS"
+    "assao.slang|psAssaoGenerateQ0|fragment|kAssaoGenerateQ0PS"
+    "assao.slang|psAssaoGenerateQ1|fragment|kAssaoGenerateQ1PS"
+    "assao.slang|psAssaoGenerateQ3Base|fragment|kAssaoGenerateQ3BasePS"
+    "assao.slang|psAssaoGenerateQ3|fragment|kAssaoGenerateQ3PS"
+    "assao.slang|psAssaoSmartBlur|fragment|kAssaoSmartBlurPS"
+    "assao.slang|psAssaoNonSmartBlur|fragment|kAssaoNonSmartBlurPS"
+    "assao.slang|psAssaoApply|fragment|kAssaoApplyPS"
+    "assao.slang|psAssaoNonSmartApply|fragment|kAssaoNonSmartApplyPS"
+    "assao.slang|psAssaoNonSmartHalfApply|fragment|kAssaoNonSmartHalfApplyPS"
+    "assao.slang|psAssaoGenerateImportanceMap|fragment|kAssaoImportanceMapPS"
+    "assao.slang|psAssaoPostprocessImportanceMapA|fragment|kAssaoImportanceMapAPS"
+    "assao.slang|psAssaoPostprocessImportanceMapB|fragment|kAssaoImportanceMapBPS"
+    "assao.slang|psAssaoLoadCounter|fragment|kAssaoLoadCounterPS"
     "m2_decal.slang|vsM2Decal|vertex|kM2DecalVS"
     "m2_decal.slang|psM2Decal|fragment|kM2DecalPS"
     "m2_projected.slang|vsM2Projected|vertex|kM2ProjectedVS"
@@ -558,6 +559,9 @@ set(SHADER_ENTRIES
     # Its tone curve.
     "ow_tonemap.slang|vsOwTonemap|vertex|kOwTonemapVS"
     "ow_tonemap.slang|psOwTonemap|fragment|kOwTonemapPS"
+    # Warcraft III's HDR scene onto the back buffer, with no curve.
+    "wc3_present.slang|vsWc3Present|vertex|kWc3PresentVS"
+    "wc3_present.slang|psWc3Present|fragment|kWc3PresentPS"
     # Diablo II Resurrected's effect material (Diablo_Uber), over cornflakes'
     # quads and a side stream of each particle's material inputs.
     "d2r_fx.slang|vsD2rFx|vertex|kD2rFxVS"
@@ -1737,6 +1741,8 @@ add_library(WhiteoutFlakesLib STATIC
     src/renderer/core/render_profile.cpp
     src/renderer/profiles/wc3/wc3_classify.cpp
     src/renderer/profiles/wc3/wc3_lighting_frame.cpp
+    src/renderer/profiles/wc3/wc3_post_config.cpp
+    src/renderer/profiles/wc3/wc3_fog_service.cpp
     src/renderer/profiles/wc3/wc3_debug_programs.cpp
     src/renderer/core/mesh_overlay.cpp
     src/renderer/core/d4_display.cpp
@@ -1829,11 +1835,13 @@ add_library(WhiteoutFlakesLib STATIC
     src/renderer/shadow/key_shadow_frame.cpp
     src/renderer/shadow/shadow_pass.cpp
     src/renderer/gtao/gtao_service.cpp
+    src/renderer/assao/assao_service.cpp
     src/renderer/dof/dof_service.cpp
     src/renderer/refraction/refraction_service.cpp
     src/renderer/depth_copy/depth_copy_service.cpp
     src/renderer/distortion/distortion_service.cpp
     src/renderer/post_process/post_process_service.cpp
+    src/renderer/post_process/cmaa_service.cpp
     src/renderer/bls/bls_container.cpp
     src/renderer/bls/bls_shader_cache.cpp
     src/renderer/bls/bls_permuter.cpp
@@ -1871,6 +1879,7 @@ add_library(WhiteoutFlakesLib STATIC
     src/io/load_task.cpp
     src/io/path_utf8.cpp
     src/io/replaceable_paths.cpp
+    src/io/wc3/replaceable_resolver.cpp
     src/io/event_data.cpp
     src/io/sc2/sc2_event_data.cpp
     src/io/sc2/sc2_event_options.cpp
@@ -1882,6 +1891,7 @@ add_library(WhiteoutFlakesLib STATIC
     # be opened as are exactly what WDX_ENABLE_M2 / _M3 / _D3 leave reachable,
     # and wem_profiles.cpp is what states that. See WEM_INTEGRATION_DESIGN.md.
     src/io/wem/wem_profiles.cpp
+    src/io/wem/wem_replaceables.cpp
     src/io/wem/wem_import.cpp
     src/io/wem/wem_export.cpp
     src/io/wem/interchange_import.cpp
@@ -2656,6 +2666,7 @@ add_library(WhiteoutFlakesConvert STATIC
     # The one crossing a slot rename cannot make: StarCraft II's
     # specular/gloss baked into a Reforged occlusion/roughness/metalness map.
     tools/editor/export/sc2_pbr_export.cpp
+    tools/editor/export/sc2_loops.cpp
     tools/editor/export/sc2_passes.cpp
     # WoW particle emitters as PopcornFX effects (M2_CORN_EMITTER_DESIGN.md):
     # building the effects the crossing plans, with the CornSyrup library.
@@ -3541,6 +3552,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/ui/setting_rows.cpp
     # What lights the view, for a game's Settings page and the viewport bar both.
     tools/editor/ui/lighting_rows.cpp
+    tools/editor/ui/wc3_tileset.cpp
     # Where the chrome is, and therefore where the 3D view is.
     tools/editor/ui/ui_layout.cpp
     # How the user arranged it: the panels' widths, which float, the rail's order.

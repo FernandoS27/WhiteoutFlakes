@@ -169,6 +169,8 @@ TextureHandle VulkanDevice::CreateTexture(const TextureDesc& desc, const void* i
         ici.usage |= VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT;
     if (hasFlag(desc.usage, TextureUsage::DepthStencil))
         ici.usage |= VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT;
+    if (hasFlag(desc.usage, TextureUsage::Storage))
+        ici.usage |= VK_IMAGE_USAGE_STORAGE_BIT;
     // Sampled images that get uploaded on the transfer queue need
     // CONCURRENT sharing (QFOT barriers buy back nothing on modern
     // drivers). RTs stay EXCLUSIVE — they don't cross families.

@@ -40,8 +40,8 @@
 
 #include "baked_texture.h"
 
+#include "io/wc3/replaceable_resolver.h"
 #include "whiteout/flakes/types.h"
-#include "whiteout/flakes/util/replaceable_paths.h" // Tileset
 
 #include <whiteout/models/wem/diagnostics.h>
 #include <whiteout/models/wem/document.h>
@@ -68,15 +68,12 @@ struct Wc3TargetVolume;
 /// The Warcraft III replaceable texture ids the export spends.
 inline constexpr u32 kReplaceableTeamColor = 1;
 inline constexpr u32 kReplaceableTeamGlow = 2;
-inline constexpr u32 kReplaceableCliff = 11;
-inline constexpr u32 kReplaceableTreeFirst = 31;
-inline constexpr u32 kReplaceableTreeLast = 37;
 
 /// The Classic arm's knobs (WC3_SD_MATERIAL_TO_SC2_DESIGN.md §5).
 struct Wc3ToSc2Options {
-    /// Which tileset resolves the replaceables the game keys on one (11 the
-    /// cliff texture, 31–37 the trees). Cursor (21) has no file and stays out.
-    io::Tileset tileset = io::Tileset::LordaeronSummer;
+    /// Whose replaceable textures they are, a tree's or a cliff's: the files
+    /// the game would show in this scene. A cursor has none and stays out.
+    io::ReplaceableScene replaceables;
     /// Bake a keyed pass's alpha to 0/255 where it sits over another pass, so
     /// the StarCraft II lerp reproduces Warcraft III's 0.75 key instead of
     /// softening it. Moves pixels; off by default, as Blizzard's own

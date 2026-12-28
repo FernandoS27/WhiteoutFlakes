@@ -476,6 +476,7 @@ WemSourceResult BuildWemSource(const WemDocument& parsed, wem::ProfileId profile
         ::whiteout::mdx::Model model = converted.take();
         NameIdTextures(*source, model);
         auto adapter = std::make_shared<MdxModelAdapter>(std::move(model), basePath, provider);
+        adapter->SetModelPath(parsed.path);
         if (parsed.document.defaultProfile == wem::ProfileId::Generic)
             adapter->ReadMapsBySlot();
         // A cloth's drawn faces are moved by the editor's host, which rewrites

@@ -1,10 +1,8 @@
 #pragma once
 
 // PostProcessService — owns the HD post-process pipeline that runs between
-// the GTAO / IBL boost block and the tonemap pass. Today: HDR bloom (4
-// fullscreen draws + 1 blit-back). Phase 3 will add CMAA here once the gfx
-// layer grows UAV/Storage texture support; until then this service is just
-// the bloom driver.
+// the GTAO / IBL boost block and the tonemap pass: HDR bloom (4 fullscreen
+// draws + 1 blit-back). The anti-aliasing after it is cmaa_service.h's.
 //
 // Lifecycle mirrors GtaoService: Init at device-creation time, Shutdown
 // before the device drops, RunBloom once per HD frame between IBL boost
@@ -38,6 +36,10 @@ struct BloomParams {
     f32 baseIntensity = 1.0f;    // Gain on the scene layer in the combine.
     f32 baseSaturation = 1.0f;   // Saturation on the scene layer.
     f32 blurSigma = 4.0f;        // Gaussian σ for the separable blur.
+    // Taps of that blur, 15 at most. The centre and whole pairs are added up,
+    // then this many are divided and drawn: an even count leaves the last one
+    // out of the picture but not out of the sum, as `ComputeBlurConstants` does.
+    i32 blurTaps = 15;
 };
 
 class PostProcessService {

@@ -257,10 +257,10 @@ struct FilmicCurve {
 
 // The curve a frame's tonemap applies: the HD frame's ACES at an exposure,
 // StarCraft II's operator at its rig's constants, or Diablo II Resurrected's
-// or Diablo IV's display transform at an exposure (core/d4_display.h), or
-// Overwatch's filmic curve at an exposure.
+// or Diablo IV's display transform at an exposure (core/d4_display.h),
+// Overwatch's filmic curve at an exposure, or Warcraft III's none at one.
 struct DisplayCurve {
-    enum class Kind : u8 { Aces, Sc2, D2r, D4, Ow };
+    enum class Kind : u8 { Aces, Sc2, D2r, D4, Ow, Linear };
     Kind kind = Kind::Aces;
     f32 exposure = 1.0f;
     u8 sc2Operator = 1;
@@ -319,6 +319,18 @@ inline void SceneThroughDisplay(const Display& display, const Inverse& inverse, 
         rgb[k] *= inv;
 }
 
+// Where no curve bends the scene: the display colour in linear light over the
+// exposure, dimmed as SceneThroughDisplay dims.
+inline void LinearSceneFor(f32 exposure, bool dim, f32 rgb[3]) {
+    f32 scale = 1.0f / std::max(exposure, 1e-6f);
+    for (i32 k = 0; k < 3; ++k)
+        rgb[k] = SrgbToLinear(rgb[k]);
+    if (dim)
+        scale = std::min(scale, 1.0f / std::max({rgb[0], rgb[1], rgb[2], 1e-6f}));
+    for (i32 k = 0; k < 3; ++k)
+        rgb[k] *= scale;
+}
+
 inline void D4SceneFor(const DisplayCurve& c, bool dim, f32 rgb[3]) {
     const std::span<const u16> table = c.d4Clut ? *c.d4Clut : D4Clut();
     SceneThroughDisplay([&](const f32 x[3], f32 out[3]) { D4Display(table, x, out, c.d4WhiteLevel); },
@@ -330,6 +342,10 @@ inline void D4SceneFor(const DisplayCurve& c, bool dim, f32 rgb[3]) {
 // The scene colour that tonemaps exactly onto display colour @p rgb: the HDR
 // clear behind a background colour.
 inline void HdrClearColorFor(const DisplayCurve& c, f32 rgb[3]) {
+    if (c.kind == DisplayCurve::Kind::Linear) {
+        detail::LinearSceneFor(c.exposure, false, rgb);
+        return;
+    }
     if (c.kind == DisplayCurve::Kind::Aces) {
         for (i32 k = 0; k < 3; ++k)
             rgb[k] = HdrForDisplay(rgb[k], c.exposure);
@@ -355,6 +371,10 @@ inline void HdrClearColorFor(const DisplayCurve& c, f32 rgb[3]) {
 // HdrSceneColorFor through @p c: a mark's colour, dimmed (same hue) until no
 // channel needs a scene value past 1.
 inline void HdrMarkColorFor(const DisplayCurve& c, f32 rgb[3]) {
+    if (c.kind == DisplayCurve::Kind::Linear) {
+        detail::LinearSceneFor(c.exposure, true, rgb);
+        return;
+    }
     if (c.kind == DisplayCurve::Kind::Aces) {
         HdrSceneColorFor(rgb, c.exposure);
         return;

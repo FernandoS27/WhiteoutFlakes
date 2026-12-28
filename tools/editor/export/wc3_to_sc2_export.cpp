@@ -17,6 +17,7 @@
 #include "renderer/bls/bls_mat_params.h"
 #include "renderer/ibl/env_probe.h"
 #include "renderer/profiles/sc2_heroes/sc2_team_colors.h"
+#include "io/wem/wem_replaceables.h"
 #include "whiteout/flakes/content_provider.h"
 #include "whiteout/flakes/util/path_utf8.h"
 #include "whiteout/flakes/util/team_glow_data.h"
@@ -1347,13 +1348,12 @@ bool TeamPlateDrawsAlone(const wem::Document& document) {
 /// instead, at `kTeamGlowSize`, under the name Blizzard's own conversions use;
 /// the replaceable id stays for the material fold to read. Replaceable 1 gets
 /// the alpha-0 stock, so a plate with nothing textured over it is a solid team
-/// colour (design §5.2 R3); 11 and 31–37 resolve through the tileset the way
-/// the renderer resolves them.
+/// colour (design §5.2 R3); a tree's, a bridge's and a cliff's are the files
+/// the renderer shows.
 void ResolveReplaceables(wem::Document& document, io::IContentProvider* provider,
                          const Wc3ToSc2Options& options, Wc3ToSc2Result& result,
                          wem::Diagnostics& out) {
-    bool tablesLoaded = false;
-    int resolved = 0;
+    int resolved = io::NameReplaceableFiles(document, options.replaceables, provider);
     const bool plateAlone = TeamPlateDrawsAlone(document);
     for (std::size_t i = 0; i < document.textures.size(); ++i) {
         wem::TextureRef& ref = document.textures[i];
@@ -1386,14 +1386,6 @@ void ResolveReplaceables(wem::Document& document, io::IContentProvider* provider
             }
             path = kStockTeamColorPath;
             result.baked.insert_or_assign(static_cast<u32>(i), StockTeamTexture());
-        } else if (ref.replaceableId == kReplaceableCliff ||
-                   (ref.replaceableId >= kReplaceableTreeFirst &&
-                    ref.replaceableId <= kReplaceableTreeLast)) {
-            if (!tablesLoaded && provider != nullptr) {
-                LoadGameDataFiles(provider);
-                tablesLoaded = true;
-            }
-            path = ReplaceableCanonicalPath(static_cast<i32>(ref.replaceableId), options.tileset);
         }
         if (path.empty()) {
             continue;
@@ -1406,7 +1398,7 @@ void ResolveReplaceables(wem::Document& document, io::IContentProvider* provider
         out.info(wem::DiagCode::LossyKindConversion,
                  std::to_string(resolved) + " replaceable texture(s) resolved to the file the "
                                             "game would supply (tileset " +
-                     std::string(io::TilesetName(options.tileset)) + ")",
+                     std::string(io::TilesetName(options.replaceables.tileset)) + ")",
                  wem::ElementRef(wem::ElementKind::Document, 0), wem::ProfileId::Sc2);
     }
 }
@@ -1486,10 +1478,14 @@ void RestateClassicTextures(wem::Document& document, io::IContentProvider* provi
 
     ExportTextureCache cache(document, provider);
     const auto classOf = [&](u32 index) {
-        if (index >= document.textures.size() || document.textures[index].replaceableId != 0) {
+        if (index >= document.textures.size()) {
             return AlphaClass::Unknown;
         }
+        const u32 id = document.textures[index].replaceableId;
         const std::string path = PathOfTexture(document, index);
+        if (id != 0 && (id < io::kFirstFileReplaceable || path.empty())) {
+            return AlphaClass::Unknown;
+        }
         const tx::Texture* texture = cache.Decode(path);
         return texture != nullptr ? AlphaClassOf(*texture, path, out) : AlphaClass::Unknown;
     };
@@ -2027,7 +2023,7 @@ Wc3SetCrossing CrossMaterialsToWc3(wem::Document& document, wem::ProfileId profi
         return crossing;
     }
     // In the export's order, each pass on the new set alone.
-    CrossSc2LayerFades(document, diagnostics, profile);
+    Sc2GlowShares glows;
     if (hd && !textures) {
         diagnostics.warn(wem::DiagCode::LossyKindConversion,
                          "the StarCraft II surface conversion needs to write textures; with them turned off the "
@@ -2039,13 +2035,17 @@ Wc3SetCrossing CrossMaterialsToWc3(wem::Document& document, wem::ProfileId profi
         // The `.mdx` export's restatement of a StarCraft II normal map.
         constexpr tx::pbr::NormalRestatement kNormal{/*swapXY=*/false, /*invertY=*/false};
         const u32 shared = static_cast<u32>(document.textures.size());
-        Sc2PbrBakeResult pbr = BakeSc2AsReforgedPbr(document, provider, kNormal, diagnostics);
+        Sc2PbrBakeResult pbr =
+            BakeSc2AsReforgedPbr(document, provider, kNormal, diagnostics,
+                                 Vector3f{1.0f, 1.0f, 1.0f}, /*fadesCross=*/true);
+        glows = std::move(pbr.glows);
         if (definitive) {
             wem::RenameProfile(document, wem::ProfileId::Wc3Reforged, wem::ProfileId::Wc3Definitive);
         }
         crossing.written = WriteBakedBeside(
             document, SeparateFromSource(document, profile, provider, shared, std::move(pbr.baked), "_hd"), folder, diagnostics);
     }
+    CrossSc2LayerFades(document, diagnostics, profile, glows);
     DressSc2Composites(document, profile);
     LeaveOutSc2Effects(document, diagnostics, profile);
     crossing.ok = true;

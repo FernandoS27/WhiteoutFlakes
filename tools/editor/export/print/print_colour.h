@@ -29,8 +29,6 @@ public:
 
     /// Document texture @p texture as RGBA8, or null when it will not decode.
     const ::whiteout::textures::Texture* get(u32 texture);
-    /// The file at @p path (a replaceable's stock texture), the same way.
-    const ::whiteout::textures::Texture* byPath(const std::string& path);
     /// True the first time it is asked about @p texture: a failure is said once.
     bool firstFailure(u32 texture) {
         return failed_.insert(texture).second;
@@ -40,7 +38,6 @@ private:
     const StagedInterchange& staged_;
     io::IContentProvider* provider_;
     std::map<u32, std::optional<::whiteout::textures::Texture>> byIndex_;
-    std::map<std::string, std::optional<::whiteout::textures::Texture>> byPath_;
     std::set<u32> failed_;
 };
 

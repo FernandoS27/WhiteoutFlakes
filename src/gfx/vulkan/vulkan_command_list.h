@@ -40,6 +40,7 @@ public:
                              u8 clearStencil) override;
     bool BeginColorSubresourcePass(const TextureHandle* colors, u32 colorCount, u32 mip,
                                    u32 slice, const f32 (*clearColors)[4]) override;
+    void SetPassStorage(std::span<const TextureHandle> textures) override;
     void EndRenderPass() override;
 
     void BeginGpuZone(const char* name) override;
@@ -74,6 +75,11 @@ private:
     bool FlushDescriptors();
     // Each Begin*Pass: a new command buffer starts with nothing bound.
     void OnPassBegin(bool startingNewFrame);
+    // SetPassStorage's images, writable for the pass and readable after it.
+    void MovePassStorage(bool writable);
+    // Set 3 for a `pixelStorage` pipeline; the sets below it stay bound, since
+    // the two pipeline layouts agree on them. False when it cannot be made.
+    bool BindPassStorage();
     // A draw whose pipeline or vertex buffers did not resolve, or whose pass has
     // no image to draw into, is skipped rather than run on an older binding.
     bool DrawBlocked() const {
@@ -116,6 +122,9 @@ private:
     u32 stencilRef_ = 0;
     bool srvSetDirty_ = false;
     bool samplerSetDirty_ = false;
+    std::array<TextureHandle, kMaxPixelStorage> passStorage_{};
+    bool pixelStoragePipeline_ = false;
+    bool storageSetBound_ = false;
 
     // UAV storage buffer bound for the next compute Dispatch (slot 0). The
     // capture compute shader is the only compute user; one slot suffices.

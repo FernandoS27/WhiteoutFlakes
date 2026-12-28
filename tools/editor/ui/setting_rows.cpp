@@ -21,7 +21,13 @@ bool SettingCheckbox(renderer::RenderSettings& settings, const settings::BoolSet
 }
 
 bool SettingSlider(renderer::RenderSettings& settings, const settings::FloatSetting& setting) {
+    return SettingSlider(settings, setting, setting.min);
+}
+
+bool SettingSlider(renderer::RenderSettings& settings, const settings::FloatSetting& setting, f32 unset) {
     f32 value = (settings.*setting.get)();
+    if (value < setting.min)
+        value = unset;
     if (setting.fieldWidth)
         ImGui::SetNextItemWidth(kSettingsFieldWidth);
     if (!ui::SliderFloat(i18n::tr(setting.labelKey), &value, setting.min, setting.max, setting.format,

@@ -16,8 +16,14 @@
   "look.light": "{{UI:lighting.ingame}} is the light of a map. {{UI:lighting.glue}} is the light of portraits and loading screens. {{UI:lighting.dynamic}} is a sun that moves through the day.",
   "look.hd": "Draws every model the way Reforged does, classic ones too.",
   "look.art": "Which edition's files are read. {{UI:menu.view.art_tier_auto}} reads the ones that go with how the model is drawn.",
-  "look.tileset": "The land the model stands on in the game. Trees and cliffs take their textures from it.",
-  "look.p2": "{{UI:menu.view.reforged}}, {{UI:menu.view.art_tier}} and {{UI:menu.view.tileset}} are under the {{UI:toolbar.wc3}} button. The first two load the file again, so they are greyed while the model is being edited.",
+  "look.tileset": "The land the model stands on in the game. Trees and cliffs take their textures from it, and the model its light.",
+  "look.texture": "Shown when the game has several textures for the model, as it does for many trees. {{UI:menu.view.tileset.follow}} takes the tileset's. {{UI:menu.view.blighted}} shows the texture the model wears on blighted ground.",
+  "look.p2": "{{UI:menu.view.reforged}}, {{UI:menu.view.art_tier}}, {{UI:menu.view.tileset}} and {{UI:menu.view.tileset.texture}} are under the {{UI:toolbar.wc3}} button. The first two load the file again, so they are greyed while the model is being edited.",
+  "look.p3": "Reforged and Definitive Edition models have four more settings. The first is under {{UI:settings.general.ao}}, in {{UI:menu.settings}} and in the view bar's {{UI:toolbar.lighting}} menu. The other three are on the Warcraft III page of {{UI:menu.settings}}.",
+  "look.ao": "How the shade in corners and folds is worked out. {{UI:aomethod.gtao}} is the viewer's own. {{UI:aomethod.assao}} is what Warcraft III draws. It is faint up close, and {{UI:settings.general.ao_full}} makes it as strong there as from far away.",
+  "look.tone": "Off, as in the game, light past white is cut off. On, the bright end is softened instead, and the picture is a little darker and flatter.",
+  "look.aa": "The game's own way of smoothing the steps along edges. It is off by default, as in the game.",
+  "look.ss": "Draws the picture larger than the window, up to 200 %, and averages it down. This smooths everything and costs the most: 200 % is four times the pixels.",
 
   "edit.p2": "One model can hold a set of materials for each edition. <a href=\"profiles.html\">Profiles</a> adds, changes and removes them.",
 

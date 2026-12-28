@@ -298,7 +298,7 @@ void EffectAids::BuildTexture(edit::EditSession& session, u32 node) {
         const wem::TextureRef& ref = document.textures[p.texture];
         if (ui::IsTeamReplaceable(ref.replaceableId)) {
             dl->AddRectFilled(lo, hi, ui::TeamSwatch(ctx_.app.Playback().FocusActor()), 4.0f);
-        } else if (const std::string key = ui::ImageKey(ref); key.empty()) {
+        } else if (const std::string key = ui::ImageKey(document, p.texture); key.empty()) {
             textureMissing_ = true;
         } else if (paneCache_) {
             const tools::TextureThumbnail& got =
@@ -493,7 +493,7 @@ void EffectAids::BuildLife(edit::EditSession& session, u32 node) {
     // The film strip: the cell shown at each moment, head and then tail.
     const tools::TextureThumbnail* image = nullptr;
     if (p.texture < document.textures.size() && rowCache_) {
-        const std::string key = ui::ImageKey(document.textures[p.texture]);
+        const std::string key = ui::ImageKey(document, p.texture);
         if (!key.empty() && !ui::IsTeamReplaceable(document.textures[p.texture].replaceableId)) {
             const tools::TextureThumbnail& got = rowCache_->Acquire(key, frame_);
             if (got.ok)
@@ -645,7 +645,7 @@ void EffectAids::BuildNumbers(edit::EditSession& session, u32 node) {
         warnings.push_back({"effects.warn.latitude", kEmission, "edit.field.latitude"});
     bool missing = textureMissing_ || p.texture >= document.textures.size();
     if (!missing && !ui::IsTeamReplaceable(document.textures[p.texture].replaceableId))
-        missing = ui::ImageKey(document.textures[p.texture]).empty();
+        missing = ui::ImageKey(document, p.texture).empty();
     if (missing)
         warnings.push_back({"effects.warn.missing_texture", "edit.section.appearance", "edit.field.texture"});
     if (p.squirt) {
@@ -788,7 +788,7 @@ void EffectAids::BuildRibbonMaterial(edit::EditSession& session, u32 node) {
     Backdrop(dl, layer.filter, a, b);
     ImVec2 lo((a.x + b.x - height) * 0.5f, a.y), hi((a.x + b.x + height) * 0.5f, b.y);
     if (layer.texture < document.textures.size() && paneCache_) {
-        const std::string key = ui::ImageKey(document.textures[layer.texture]);
+        const std::string key = ui::ImageKey(document, layer.texture);
         if (!key.empty()) {
             const tools::TextureThumbnail& image = paneCache_->Acquire(key, frame_);
             if (image.ok) {
@@ -864,7 +864,7 @@ void EffectAids::BuildTrail(edit::EditSession& session, u32 node) {
     const ImVec2 uv0(cellU * static_cast<f32>(slot / cols), cellV * static_cast<f32>(slot % cols));
     const ImVec2 uv1(uv0.x + cellU, uv0.y + cellV);
     if (layer.texture < document.textures.size() && rowCache_) {
-        const std::string key = ui::ImageKey(document.textures[layer.texture]);
+        const std::string key = ui::ImageKey(document, layer.texture);
         if (!key.empty()) {
             const tools::TextureThumbnail& image = rowCache_->Acquire(key, frame_);
             if (image.ok)

@@ -49,7 +49,7 @@ struct LightingContext {
 i32 BuildLightPalette(FrameInputs& frame, const LightingContext& ctx, const Matrix44f& viewMatrix,
                       const Vector3f& geosetCentroidWS);
 
-// `fogMode` is DrawFogMode's answer for the draw (the SD PS fog digit).
+// `fogMode` is DrawSdFogMode's answer for the draw (the SD PS fog digit).
 RenderState MakeSdMeshRenderState(const MatParams& mat, i32 activeLights, bool unlit,
                                   bool hasBones = false, i32 fogMode = 0);
 

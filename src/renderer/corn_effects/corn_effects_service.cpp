@@ -769,7 +769,7 @@ bool CornEffectsService::ConsolidatePending() {
         cb.outputAlphaScale = 1.0f;
         cb.effectTime       = frameInputs_.effectTime;
         cb.useNdf           = bls::IntBits(1);
-        cb.normalStrength   = 1.0f;
+        cb.normalStrength   = frameInputs_.normalStrength;
     }
     return true;
 }
@@ -876,6 +876,7 @@ void CornEffectsService::DrawPreparedSlice(const PreparedSlice& s, gfx::Format d
             fi.view = frameInputs_.view;
             fi.projection = frameInputs_.projection;
             fi.effectTime = frameInputs_.effectTime;
+            fi.normalStrength = frameInputs_.normalStrength;
             if (lit) {
                 fi.mainLight = light.mainLight;
                 fi.envFromMipCount = light.envFromMipCount;

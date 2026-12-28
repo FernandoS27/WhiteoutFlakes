@@ -450,11 +450,24 @@
       <tr><td><span class="ui">光照</span></td><td><span class="ui">游戏内</span>是地图中的光照。<span class="ui">界面</span>是肖像和载入画面的光照。<span class="ui">动态</span>是随一天的时间移动的太阳。</td></tr>
       <tr><td><span class="ui">重制版图形</span></td><td>按 Reforged 的方式绘制所有模型，经典版模型也不例外。</td></tr>
       <tr><td><span class="ui">Warcraft III 美术资源</span></td><td>读取哪个版本的文件。<span class="ui">跟随渲染模式</span>会读取与模型绘制方式相符的那些。</td></tr>
-      <tr><td><span class="ui">地形纹理集</span></td><td>模型在游戏中所处的地形。树木和悬崖的纹理取自这里。</td></tr>
+      <tr><td><span class="ui">地形纹理集</span></td><td>模型在游戏中所处的地形。树木和悬崖的纹理取自这里，模型的光照也取自这里。</td></tr>
+      <tr><td><span class="ui">纹理</span></td><td>当游戏为该模型准备了多张纹理时出现，许多树木都是如此。<span class="ui">跟随地形纹理集</span>使用地形纹理集的那一张。<span class="ui">位于荒芜之地</span>显示模型在荒芜之地上所用的纹理。</td></tr>
     </tbody>
   </table>
 </div>
-<p><span class="ui">重制版图形</span>、<span class="ui">Warcraft III 美术资源</span>和<span class="ui">地形纹理集</span>都在<span class="ui">Warcraft III</span>按钮之下。前两项会重新载入文件，所以在编辑模型时会变灰。</p>
+<p><span class="ui">重制版图形</span>、<span class="ui">Warcraft III 美术资源</span>、<span class="ui">地形纹理集</span>和<span class="ui">纹理</span>都在<span class="ui">Warcraft III</span>按钮之下。前两项会重新载入文件，所以在编辑模型时会变灰。</p>
+<p>Reforged 和 Definitive Edition 的模型还有四项设置。第一项在<span class="ui">环境光遮蔽</span>下面，位于<span class="ui">设置</span>以及视图栏的<span class="ui">光照</span>菜单中。其余三项在<span class="ui">设置</span>的 Warcraft III 页面上。</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>控件</th><th>作用</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">方法（魔兽争霸 III HD）</span></td><td>角落和褶皱处的阴影如何计算。<span class="ui">GTAO</span>是本程序自己的方法。<span class="ui">ASSAO（游戏所用）</span>是 Warcraft III 的画法，近看时很淡，<span class="ui">近处也用全强度</span>让它在近处也和远处一样强。</td></tr>
+      <tr><td><span class="ui">色调映射 (高清)</span></td><td>关闭时与游戏相同，超过白色的光会被截断。打开时，最亮的部分会变得柔和，画面也会稍暗、稍平。</td></tr>
+      <tr><td><span class="ui">抗锯齿 (高清)</span></td><td>游戏自带的边缘锯齿平滑方法。与游戏一样，默认关闭。</td></tr>
+      <tr><td><span class="ui">超采样 (高清)</span></td><td>以大于窗口的尺寸绘制画面，最高 200 %，再取平均缩小。它能让一切都更平滑，开销也最大：200 % 是四倍的像素。</td></tr>
+    </tbody>
+  </table>
+</div>
 
 <h2 id="animations">动画</h2>
 <p>带有动画的模型打开时会播放它的站立动画。功能区中的<span class="ui">动画</span>列出全部动画，选中一个就会播放。</p>

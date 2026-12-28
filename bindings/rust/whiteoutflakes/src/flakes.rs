@@ -153,6 +153,30 @@ impl TryFrom<i32> for LightingMode {
     }
 }
 
+/// How a Warcraft III HD frame's ambient occlusion is made.
+#[repr(i32)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum AoMethod {
+    /// The viewer's own, which every other game uses too.
+    Gtao = 0,
+    /// The game's, with its values.
+    Assao = 1,
+}
+
+impl TryFrom<i32> for AoMethod {
+    type Error = crate::Error;
+    fn try_from(v: i32) -> Result<Self, crate::Error> {
+        match v {
+            0 => Ok(AoMethod::Gtao),
+            1 => Ok(AoMethod::Assao),
+            other => Err(crate::Error::UnknownEnum {
+                name: "AoMethod",
+                value: other,
+            }),
+        }
+    }
+}
+
 /// Image-Based-Lighting probe set selection.
 #[repr(i32)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -383,7 +407,7 @@ impl TryFrom<i32> for ProductId {
     }
 }
 
-/// The 16 canonical WC3 tilesets, ordered to match the in-game World Editor enum so persisted indices round-trip.
+/// The 22 tilesets of `UI/WorldEditData.txt`. A saved setting holds the number, so a new one goes last.
 #[repr(i32)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Tileset {
@@ -403,8 +427,14 @@ pub enum Tileset {
     BlackCitadel = 13,
     Underground = 14,
     Village = 15,
+    Dalaran = 16,
+    VillageFall = 17,
+    CityscapeRuins = 18,
+    LordaeronCapital = 19,
+    LordaeronCapitalRuins = 20,
+    Undercity = 21,
     /// Sentinel: number of valid tilesets, not a value itself.
-    Count = 16,
+    Count = 22,
 }
 
 impl TryFrom<i32> for Tileset {
@@ -427,7 +457,13 @@ impl TryFrom<i32> for Tileset {
             13 => Ok(Tileset::BlackCitadel),
             14 => Ok(Tileset::Underground),
             15 => Ok(Tileset::Village),
-            16 => Ok(Tileset::Count),
+            16 => Ok(Tileset::Dalaran),
+            17 => Ok(Tileset::VillageFall),
+            18 => Ok(Tileset::CityscapeRuins),
+            19 => Ok(Tileset::LordaeronCapital),
+            20 => Ok(Tileset::LordaeronCapitalRuins),
+            21 => Ok(Tileset::Undercity),
+            22 => Ok(Tileset::Count),
             other => Err(crate::Error::UnknownEnum {
                 name: "Tileset",
                 value: other,
@@ -2255,6 +2291,24 @@ impl SettingsView {
         }
     }
 
+    /// What makes a Warcraft III HD frame's ambient occlusion.
+    pub fn ao_method(&self) -> AoMethod {
+        // SAFETY: handle is live for the duration of the call.
+        unsafe {
+            AoMethod::try_from(ffi::whiteout_flakes_FlakesSettingsView_AoMethod(
+                self.raw.as_ptr(),
+            ))
+            .expect("unknown enum discriminant from the native library (ABI version skew)")
+        }
+    }
+
+    pub fn set_ao_method(&mut self, arg: AoMethod) {
+        // SAFETY: handle is live for the duration of the call.
+        unsafe {
+            ffi::whiteout_flakes_FlakesSettingsView_SetAoMethod(self.raw.as_ptr(), arg as i32);
+        }
+    }
+
     /// LOD override (`-1` = auto-pick by screen size, `0..3` = forced).
     pub fn lod_override(&self) -> i32 {
         // SAFETY: handle is live for the duration of the call.
@@ -2655,7 +2709,7 @@ impl DncView {
         unsafe { ffi::whiteout_flakes_FlakesDncView_HoursPerDay(self.raw.as_ptr()) }
     }
 
-    /// Replace the DNC unit-MDL path (re-loads from the content provider).
+    /// Replace the DNC unit-MDL path (re-loads from the content provider); empty takes the rig of the scene's tileset.
     pub fn set_unit_mdl(&mut self, arg: &str) {
         let arg_cstr = std::ffi::CString::new(arg).unwrap_or_default();
         // SAFETY: handle is live for the duration of the call.
@@ -4255,6 +4309,7 @@ impl Default for StorageBrowser {
 //   - AssetsView::ApplyAsset_kind_subKind_path_bytes_foundExt (parameter shape)
 //   - AssetsView::DrainNeeds (parameter shape)
 //   - AssetsView::IsTextureCached (parameter shape)
+//   - AssetsView::MarkMissing (parameter shape)
 //   - CameraView::GetTarget (return whiteout::Vector3f)
 //   - CameraView::SetDirectPose (parameter shape)
 //   - LoaderView::SpawnUnitFromSource (parameter shape)
@@ -4944,6 +4999,13 @@ pub mod ffi {
         pub fn whiteout_flakes_FlakesSettingsView_SetAoQuality(
             self_: *mut whiteout_FlakesSettingsView,
             arg: u32,
+        );
+        pub fn whiteout_flakes_FlakesSettingsView_AoMethod(
+            self_: *mut whiteout_FlakesSettingsView,
+        ) -> i32;
+        pub fn whiteout_flakes_FlakesSettingsView_SetAoMethod(
+            self_: *mut whiteout_FlakesSettingsView,
+            arg: i32,
         );
         pub fn whiteout_flakes_FlakesSettingsView_LodOverride(
             self_: *mut whiteout_FlakesSettingsView,

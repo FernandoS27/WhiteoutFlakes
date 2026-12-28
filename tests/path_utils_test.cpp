@@ -199,9 +199,9 @@ TEST_CASE("Replaceable IDs without a canonical path report null") {
     REQUIRE(ReplaceableCanonicalPath(-1, Tileset::LordaeronSummer) == nullptr);
 }
 
-TEST_CASE("Cliff ID 11 falls back to the shipped cliff texture") {
-    // With no game data loaded there is no per-tileset cliff table, and every
-    // tileset must still resolve to something rather than null.
+TEST_CASE("Cliff ID 11 names the cliff every tileset has a copy of") {
+    // The tileset's own stone is in its overlay, under the same name; with no
+    // game data loaded the name is still there to ask for.
     for (int i = 0; i < static_cast<int>(Tileset::Count); ++i) {
         const char* p = ReplaceableCanonicalPath(11, static_cast<Tileset>(i));
         REQUIRE(p != nullptr);

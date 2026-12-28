@@ -49,6 +49,10 @@ struct Viewport {
     bool edgedFaces = false;
     // And every geoset's vertices, as dots (`verticesWanted`).
     bool vertexDots = false;
+
+    // Warcraft III HD's anti-aliasing and supersampling, as the settings have
+    // them. The main view's and an export's: a thumbnail is drawn without.
+    bool antialias = false;
 };
 
 } // namespace whiteout::flakes::renderer

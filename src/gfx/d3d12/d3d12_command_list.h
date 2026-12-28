@@ -29,6 +29,7 @@ public:
                              u8 clearStencil) override;
     bool BeginColorSubresourcePass(const TextureHandle* colors, u32 colorCount, u32 mip,
                                    u32 slice, const f32 (*clearColors)[4]) override;
+    void SetPassStorage(std::span<const TextureHandle> textures) override;
     void EndRenderPass() override;
 
     // GPU profiler zones are Vulkan-only today. Stubs keep the
@@ -94,6 +95,7 @@ private:
     bool lastWasCompute_ = false;
     bool haveAnyPipeline_ = false;
     bool native_ = false;
+    bool pixelStorage_ = false;
 
     // The heaps last given to SetDescriptorHeaps; either ring can move to a
     // fresh heap mid-list.
@@ -121,6 +123,8 @@ private:
     std::array<D3D12_CPU_DESCRIPTOR_HANDLE, kSrvsPerStage> srvCs_{};
 
     std::array<D3D12_CPU_DESCRIPTOR_HANDLE, kUavsForCompute> uavCs_{};
+    // SetPassStorage's, until the pass ends.
+    std::array<D3D12_CPU_DESCRIPTOR_HANDLE, kMaxPixelStorage> uavPs_{};
 
     std::array<D3D12_CPU_DESCRIPTOR_HANDLE, kSamplersPerStage> samplerVs_{};
     std::array<D3D12_CPU_DESCRIPTOR_HANDLE, kSamplersPerStage> samplerPs_{};

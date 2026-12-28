@@ -187,6 +187,9 @@ struct DrawTraceOptions {
     bool shadows = false;
     /// A shader fog mode (bls::FogParams::mode); 0 is off.
     i32 fogMode = 0;
+    /// Warcraft III's tileset by its letter (io::TilesetLetter); empty keeps
+    /// Lordaeron Summer.
+    std::string tileset;
     bool lazyAnim = false;
     /// The `WindSettings` row bone-wind models sway to; -1 keeps the setting's.
     i32 wowWindRow = -1;
@@ -196,6 +199,13 @@ struct DrawTraceOptions {
     /// keeps the settings'.
     i32 wowLight = -1;
     i32 wowTime = -1;
+    /// Warcraft III HD's occlusion: 0 GTAO, 1 ASSAO, 2 ASSAO at full strength up
+    /// close, 3 none; -1 keeps the setting's.
+    i32 wc3Ao = -1;
+    /// Warcraft III HD's anti-aliasing.
+    bool wc3Aa = false;
+    /// And its supersampling, in percent.
+    i32 wc3Ss = 100;
     /// WoW's Shadow Quality entry (0 Low .. 5 Ultra High); -1 keeps the setting's.
     i32 wowShadows = -1;
     /// WoW's SSAO (0 Off .. 4 Ultra); -1 keeps the setting's.

@@ -48,7 +48,10 @@ enum class GraphicsRP : u32 {
     SRV_TABLE_PS,
     SAMPLER_TABLE_PS,
     SAMPLER_TABLE_VS,
-    Count
+    Count,
+    // The `pixelStorage` pipelines' own root signature has one more.
+    STORAGE_TABLE_PS = Count,
+    CountWithStorage
 };
 enum class ComputeRP : u32 {
     CBV_0 = 0,
@@ -221,7 +224,8 @@ struct TextureEntry {
     bool hasSrv = false;
     bool hasRtv = false;
     bool hasDsv = false;
-    // A native program's storage volume (gfx_native.h).
+    // Written by a pixel program (TextureUsage::Storage), or a native
+    // program's storage volume (gfx_native.h).
     D3D12_CPU_DESCRIPTOR_HANDLE uavCpu{0};
     bool hasUav = false;
     // A single cube's TEXTURECUBE view, which a native program declares where
@@ -260,6 +264,8 @@ struct PipelineEntry {
     bool isCompute = false;
     // On the native root signature (gfx_native.h).
     bool native = false;
+    // On the root signature with the pixel stage's u0..u3.
+    bool pixelStorage = false;
 
     void Release() {
         SafeRelease(pso);

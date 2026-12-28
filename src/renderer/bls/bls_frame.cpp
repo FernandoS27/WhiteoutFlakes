@@ -66,6 +66,11 @@ void BuildSdVsCbA(SdVsCbA& out, const FrameInputs& in, const MatParams& mat) {
     }
 }
 
+namespace {
+constexpr i32 kLinearFog = 1;
+constexpr i32 kVolumetricFog = 4;
+} // namespace
+
 f32 EngineFogLinear(f32 x) {
     return x * (x * (0.305f * x + 0.682f) + 0.0125f);
 }
@@ -74,12 +79,18 @@ i32 DrawFogMode(const FogParams& fog, const MatParams& mat) {
     return mat.FogEnabled() ? std::clamp(fog.mode, 0, 6) : 0;
 }
 
+i32 DrawSdFogMode(const FogParams& fog, const MatParams& mat) {
+    const i32 mode = DrawFogMode(fog, mat);
+    return mode == kVolumetricFog ? kLinearFog : mode;
+}
+
 void BuildSdPsCbA(SdPsCbA& out, const FrameInputs& in, const MatParams& mat) {
     std::memset(&out, 0, sizeof(out));
     out.alphaRef = ResolveAlphaRef(mat);
     const FogParams& f = in.fog;
-    out.fogColorStart = {f.colorSrgb.x, f.colorSrgb.y, f.colorSrgb.z, f.start};
-    out.fogEnd = f.end;
+    const bool volumetric = f.mode == kVolumetricFog;
+    out.fogColorStart = {f.colorSrgb.x, f.colorSrgb.y, f.colorSrgb.z, volumetric ? f.radialInner : f.start};
+    out.fogEnd = volumetric ? f.radialOuter : f.end;
     out.fogDensity = f.density;
 }
 
@@ -166,8 +177,7 @@ void BuildHdPsCb(HdPsCb& out, const FrameInputs& in, const MatParams& mat) {
     // GetShadowSettings()+65 picks 0.01 or 0.0001; only the cube shadows read it.
     out.shadowDepthBias = 0.0001f;
     out.useNdf = IntBits(in.useNdf ? 1 : 0);
-    // GetNormalStrengthSetting() defaults to 1.
-    out.normalStrength = 1.0f;
+    out.normalStrength = in.normalStrength;
     out.fogMode = IntBits(DrawFogMode(in.fog, mat));
 
     const MainLight& L = in.mainLight;

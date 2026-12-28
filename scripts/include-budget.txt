@@ -136,7 +136,8 @@ reach tools/editor/edit/edit_step.h        54
 # 230: the wardrobe of Diablo II Resurrected's players, features/d2r_wardrobe.cpp (specs/D2R_WARDROBE_MODE_DESIGN.md).
 # 232: World of Warcraft's wardrobe, features/wow_wardrobe.cpp, and its body panel, ui/workspaces/preview/wow_body_panel.cpp (specs/WOW_WARDROBE_MODE_DESIGN.md).
 # 233: app/reference_images.cpp: the reference planes of the active tab, no longer the viewer's.
-reach tools/editor/documents/document.h   233
+# 234: ui/wc3_tileset.cpp, Warcraft III's tileset, texture and blight menus, which read the active tab (specs/WC3_RENDER_COMPLETION_PLAN.md, P3).
+reach tools/editor/documents/document.h   234
 # 89: the Soft Body's panel, view and strip (ui/soft_*.cpp).
 # 90: the test ground and aim marker, ui/workspaces/workshop/pose_stages/game_stage_preview_overlay.cpp (EDIT_MODE_SC2_PROFILE_PLAN.md S7.4-S7.5).
 # 91: the Workshop's Reduce Bones panel, ui/workspaces/workshop/reduce_bones/bone_reduce_editor.cpp (BONE_REDUCTION_RESEARCH.md §10).
@@ -192,7 +193,8 @@ reach tools/editor/edit/edit_document.h     168
 # 191 (166): C, T.
 # 192: ui/backend_notice.cpp: what the viewer says when it opened on another graphics backend than the chosen one (INTEGRATION_FIX_PLAN.md, C7).
 # 196: the Wardrobe of Preview, ui/workspaces/preview/d4_body_panel, inventory_panel, wardrobe_kit.cpp and mcp/tools_wardrobe.cpp (specs/D4_WARDROBE_MODE_DESIGN.md).
-reach tools/editor/app/viewer_app.h        196
+# 197: ui/wc3_tileset.cpp, Warcraft III's tileset, texture and blight menus, which read the active tab (specs/WC3_RENDER_COMPLETION_PLAN.md, P3).
+reach tools/editor/app/viewer_app.h        197
 
 # ---- One edit kind each -------------------------------------------------------
 # 126: the Soft Body's sources: a span and a kick's marks are an AnimEdit.

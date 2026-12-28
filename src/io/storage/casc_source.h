@@ -8,7 +8,9 @@
 //
 //   Warcraft III  a TVFS mod chain (`war3.w3mod:` / `_hd.w3mod:` / `_de.w3mod:`)
 //                 that every path is tried under, in an order the selected art
-//                 tier picks, plus the Reforged frame-suffix rename.
+//                 tier picks, plus the Reforged frame-suffix rename. Each
+//                 mod reads the current tileset's overlay before itself, and a
+//                 path nothing holds is looked up in `FileAliases.json`.
 //   World of Warcraft  bare paths, but the root is keyed by fileDataID and
 //                 carries no names at all without a community listfile.
 //   StarCraft II / Heroes  readable names, but every asset lives under a mod
@@ -25,6 +27,7 @@
 #include "storage_source.h"
 
 #include "whiteout/flakes/enums.h"
+#include "whiteout/flakes/util/replaceable_paths.h" // Tileset
 
 #if WHITEOUT_HAS_CASC
 
@@ -35,6 +38,8 @@
 #include <span>
 #include <mutex>
 #include <string>
+#include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace whiteout::flakes::io {
@@ -98,6 +103,7 @@ public:
     bool ReadById(u32 fileId, SourceRead& out) const override;
     u32 FileIdForPath(const std::string& path) const override;
     std::string PathForFileId(u32 fileId) const override;
+    bool VariesByTileset(const std::string& path) const override;
     void ForEach(const std::function<void(std::string_view)>& each) const override;
     std::shared_ptr<const void> Identity() const override {
         return shared_;
@@ -113,14 +119,23 @@ private:
     CascSource(std::shared_ptr<const SharedCasc> shared, const CascSourceOptions& opts,
                std::string_view speechLocale);
 
-    // The prefixes a read tries for @p tier: one empty prefix for a product
-    // without a mod chain.
-    std::span<const char* const> Prefixes(Wc3ArtTier tier) const;
+    // The prefixes a read tries for @p tier under the current tileset: one
+    // empty prefix for a product without a mod chain.
+    std::span<const std::string> Prefixes(Wc3ArtTier tier) const;
+
+    // `stem` under `prefixes`, then with a frame suffix dropped where the
+    // product has such renames.
+    bool ReadNamed(const std::string& stem, const std::string& ext, std::span<const std::string> prefixes,
+                   SourceRead& out) const;
+
+    // The path the install's `FileAliases.json` gives a missing `stem`, which
+    // the game asks for once every mod missed (`FindFileInternal`), or null.
+    const std::string* AliasOf(const std::string& stem) const;
 
     // One stem, every extension this source knows, under each of `prefixes` in
     // turn. True on a hit.
     bool ReadStem(const std::string& stem, const std::string& ext,
-                  std::span<const char* const> prefixes, SourceRead& out) const;
+                  std::span<const std::string> prefixes, SourceRead& out) const;
 
     // One prefix, the asked extension then its alternates. True on a hit.
     bool ReadPrefixed(const std::string& prefix, const std::string& stem, const std::string& ext,
@@ -139,10 +154,13 @@ private:
     // reads through one handle need nothing here.
     std::shared_ptr<const SharedCasc> shared_;
     bool modChain_ = false;
-    // Warcraft III: each tier's chain with the install's speech locale
-    // (Wc3ModChain), and the prefixes a read walks, pointing into it.
-    std::array<std::vector<std::string>, 3> chains_;
-    std::array<std::vector<const char*>, 3> chainPrefixes_;
+    // Warcraft III: the prefixes a read walks, by tier and tileset, with the
+    // install's speech locale (Wc3ModChain).
+    std::array<std::array<std::vector<std::string>, static_cast<usize>(Tileset::Count)>, 3> chains_;
+    mutable std::once_flag aliasesOnce_;
+    mutable std::unordered_map<std::string, std::string> aliases_;
+    mutable std::once_flag tilesetStemsOnce_;
+    mutable std::unordered_set<std::string> tilesetStems_;
     bool fileIds_ = false;
     bool frameSuffixFallback_ = false;
     bool assetPrefixFallback_ = false;

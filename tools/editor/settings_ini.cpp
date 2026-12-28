@@ -165,7 +165,7 @@ void LoadSettingsIni(RenderService& service, bool& loopNonLoopingPolicy, bool& f
         i32 v = 0;
         const i32 n = static_cast<i32>(io::Tileset::Count);
         if (ParseInt(*s, v) && v >= 0 && v < n)
-            service.Replaceables().SetTileset(static_cast<io::Tileset>(v));
+            service.SetTileset(static_cast<io::Tileset>(v));
     }
     if (auto* s = ini.Get(KeyOf("IblMode"))) {
         i32 v = 0;
@@ -253,9 +253,20 @@ void LoadSettingsIni(RenderService& service, bool& loopNonLoopingPolicy, bool& f
         if (v >= 0 && v <= 2)
             service.Settings().SetAoQuality(static_cast<u32>(v));
     }
+    if (auto* s = ini.Get(KeyOf("AoMethod"))) {
+        const i32 v = std::atoi(s->c_str());
+        if (v >= 0 && v <= static_cast<i32>(AoMethod::Assao))
+            service.Settings().SetAoMethod(static_cast<AoMethod>(v));
+    }
+    settings::Load(service.Settings(), ini, settings::kAoFullUpClose);
     settings::Load(service.Settings(), ini, settings::kAoBentBoost);
     settings::Load(service.Settings(), ini, settings::kBloomEnabled);
     settings::Load(service.Settings(), ini, settings::kBloomLevels);
+    settings::LoadWc3Bloom(service.Settings(), ini);
+    settings::Load(service.Settings(), ini, settings::kWc3ToneMapping);
+    settings::Load(service.Settings(), ini, settings::kWc3Antialiasing);
+    if (auto* s = ini.Get(KeyOf("Wc3Supersampling")))
+        service.Settings().SetWc3Supersampling(std::atoi(s->c_str()));
     settings::Load(service.Settings(), ini, settings::kD3Bloom);
     settings::Load(service.Settings(), ini, settings::kD4RouteB);
     if (auto* s = ini.Get(KeyOf("D2rAntialiasing"))) {
@@ -286,9 +297,13 @@ void LoadSettingsIni(RenderService& service, bool& loopNonLoopingPolicy, bool& f
             if (ParseBool(*s, v))
                 dnc->SetTodScale(v ? 1.0f : 0.0f);
         }
-        if (auto* s = ini.Get(KeyOf("DncModel")); s && !s->empty() && *s != dnc->UnitMdlPath()) {
+        // `DncModel` is the key's old name, from when there always was a rig by
+        // name: the one it was saved with untouched means none was picked.
+        constexpr std::string_view kOldDefault = "Environment/DNC/DNCLordaeron/DNCLordaeronUnit/DNCLordaeronUnit.mdl";
+        if (const auto* s = ini.Get(KeyOf("DncRig")))
             dnc->SetUnitMdl(*s);
-        }
+        else if (const auto* old = ini.Get(KeyOf("DncModel")); old && *old != kOldDefault)
+            dnc->SetUnitMdl(*old);
     }
 }
 
@@ -386,9 +401,15 @@ void SaveSettingsIni(const RenderService& service, bool loopNonLoopingPolicy, bo
     settings::SaveWowPlayerState(service.Settings(), ini);
     settings::Save(service.Settings(), ini, settings::kAoEnabled);
     ini.Set(KeyOf("AoQuality"), ToString(static_cast<i32>(service.Settings().AoQuality())));
+    ini.Set(KeyOf("AoMethod"), ToString(static_cast<i32>(service.Settings().GetAoMethod())));
+    settings::Save(service.Settings(), ini, settings::kAoFullUpClose);
     settings::Save(service.Settings(), ini, settings::kAoBentBoost);
     settings::Save(service.Settings(), ini, settings::kBloomEnabled);
     settings::Save(service.Settings(), ini, settings::kBloomLevels);
+    settings::Save(service.Settings(), ini, settings::kWc3BloomLevels);
+    settings::Save(service.Settings(), ini, settings::kWc3ToneMapping);
+    settings::Save(service.Settings(), ini, settings::kWc3Antialiasing);
+    ini.Set(KeyOf("Wc3Supersampling"), ToString(service.Settings().Wc3Supersampling()));
     settings::Save(service.Settings(), ini, settings::kD3Bloom);
     settings::Save(service.Settings(), ini, settings::kD4RouteB);
     ini.Set(KeyOf("D2rAntialiasing"), ToString(static_cast<i32>(service.Settings().GetD2rAntialiasing())));
@@ -400,7 +421,7 @@ void SaveSettingsIni(const RenderService& service, bool loopNonLoopingPolicy, bo
     if (const auto* dnc = service.GetDncService()) {
         ini.Set(KeyOf("TimeOfDay"), FloatToString(dnc->GetTimeOfDay()));
         ini.Set(KeyOf("AnimateTod"), dnc->GetTodScale() > 0.0f ? "1" : "0");
-        ini.Set(KeyOf("DncModel"), held.dncModel.value_or(dnc->UnitMdlPath()));
+        ini.Set(KeyOf("DncRig"), held.dncModel.value_or(dnc->UnitMdlPath()));
     }
 
     ini.Save(path);

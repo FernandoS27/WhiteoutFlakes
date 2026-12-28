@@ -699,8 +699,24 @@ RenderService::TextureFetch RenderService::TextureFetchState(std::string_view pa
     }
 }
 
+void RenderService::SetTileset(io::Tileset tileset) {
+    Replaceables().SetTileset(tileset, *impl_->assets_);
+    for (const auto& [scene, services] : impl_->sceneServices_)
+        if (services->dnc)
+            services->dnc->SetTileset(io::TilesetLetter(tileset));
+}
+
+io::ReplaceableScene RenderService::ReplaceablesOf(const SceneManager& scene) {
+    return {.tileset = io::GetCurrentTileset(),
+            .tier = EffectiveArtTier(scene),
+            .row = scene.ReplaceableRow(),
+            .blighted = scene.Blighted()};
+}
+
 void RenderService::RetryUnloadedAssets() {
     impl_->assets_->RetryUnloaded();
+    // One that settled on a stand-in may find its own file now.
+    impl_->replaceables_->RereadFiles();
 #if WDX_ENABLE_D3
     // The one host-agnostic funnel every provider reconfiguration already goes
     // through, which is exactly what the Diablo III SNO cache needs: a sno id
@@ -709,6 +725,32 @@ void RenderService::RetryUnloadedAssets() {
     // Handed-out shared_ptrs stay valid; only the cache's own references go.
     Loader().D3Cache().Clear();
 #endif
+}
+
+void RenderService::ReadWc3Post(io::IContentProvider& provider) {
+    // The web build keeps the shipped values: they are what the read would give.
+#ifndef __EMSCRIPTEN__
+    SceneServices& svc = *impl_->activeServices_;
+    const std::filesystem::path& folder = Scene().PE1BasePath();
+    if (svc.wc3PostProvider == &provider && svc.wc3PostFolder == folder)
+        return;
+    svc.wc3Post = {};
+    const auto shipped = provider.ReadFile("PostProcessingConfig.txt");
+    if (shipped)
+        svc.wc3Post.Apply(*shipped);
+    if (const auto map = provider.ReadFile("PostProcessing.txt"))
+        svc.wc3Post.Apply(*map);
+    // Without an install yet, the next model asks again.
+    svc.wc3PostProvider = shipped ? &provider : nullptr;
+    svc.wc3PostFolder = folder;
+#else
+    (void)provider;
+#endif
+}
+
+const profiles::wc3::Wc3PostConfig& RenderService::Wc3Post() const {
+    static const profiles::wc3::Wc3PostConfig kShipped;
+    return impl_->activeServices_ ? impl_->activeServices_->wc3Post : kShipped;
 }
 
 void RenderService::EnsureWc3GameData() {
@@ -720,6 +762,7 @@ void RenderService::EnsureWc3GameData() {
     // rather than behind the once-per-session gate, and is cheap once
     // satisfied because it is already in hand.
     EnsureDncService().RealiseAsset();
+    ReadWc3Post(*cp);
     // The probes are per device, and applying the mode is a destroy and reload
     // of both cube maps — not the free flag-flip this used to assume. This
     // runs on every model load, and a grid of thumbnails is one model load per
@@ -1953,6 +1996,10 @@ void RenderService::CreateDeviceAssetManagers(gfx::IGFXDevice& gfx) {
     impl_->samplers_ = std::make_unique<SamplerAssetManager>(gfx);
     impl_->textures_ = std::make_unique<TextureAssetManager>(gfx);
     impl_->replaceables_ = std::make_unique<ReplaceableTextureManager>(gfx, *impl_->textures_);
+    impl_->replaceables_->SetSceneQuery([this](const model::Actor& actor) {
+        const auto found = impl_->scenes_.find(actor.scene);
+        return ReplaceablesOf(found != impl_->scenes_.end() ? *found->second : *impl_->activeScene_);
+    });
     // AssetManager rides on top of TextureAssetManager — it borrows the
     // shared "white" handle as the placeholder texture for every Texture
     // slot until real bytes arrive. The .pkb / .pkfx parser also lives
@@ -2094,8 +2141,8 @@ dnc::DncService& RenderService::EnsureDncService() {
     if (!svc.dnc) {
         svc.dnc = std::make_unique<dnc::DncService>(Scene().ActiveContentProvider());
         // A new scene opens looking like the one the host has been configuring
-        // rather than snapping back to the built-in Lordaeron default — the
-        // settings ini seeds the default scene, and tabs inherit from it.
+        // rather than snapping back to the built-in one — the settings ini
+        // seeds the default scene, and tabs inherit from it.
         if (auto* seed = DefaultSceneDnc(); seed && seed != svc.dnc.get()) {
             svc.dnc->SetUnitMdl(seed->UnitMdlPath());
             svc.dnc->SetHoursPerDay(seed->GetHoursPerDay());
@@ -2108,6 +2155,7 @@ dnc::DncService& RenderService::EnsureDncService() {
     } else {
         svc.dnc->SetContentProvider(Scene().ActiveContentProvider());
     }
+    svc.dnc->SetTileset(io::TilesetLetter(io::GetCurrentTileset()));
     // Which layer an unpinned path resolves from — the ACTIVE scene's own
     // effective mode, now that scenes carry it themselves.
     svc.dnc->SetArtTierPreference(EffectiveArtTier());

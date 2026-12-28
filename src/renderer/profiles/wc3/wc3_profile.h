@@ -9,6 +9,7 @@
 // notices.
 
 #include "core/render_profile.h"
+#include "renderer/profiles/wc3/wc3_post_config.h"
 #include "renderer/render_settings.h"
 
 #include <array>
@@ -26,7 +27,8 @@ using core::TargetDesc;
 using core::TargetSlot;
 
 // Gamma, LDR, one colour target and one depth target. The whole point of the
-// abstraction is that this case stays this small.
+// abstraction is that this case stays this small. No shadow maps: the game
+// draws them in HD alone.
 class Wc3SdProfile final : public core::IRenderProfile {
 public:
     // `sceneHdrInSd` answers "does THIS frame's SD colour route through the
@@ -42,18 +44,12 @@ public:
         targets_ = {
             TargetDesc{TargetSlot::SceneColor, gfx::Format::R8G8B8A8_UNORM, 1.0f},
             TargetDesc{TargetSlot::Depth, gfx::Format::D24_UNORM_S8_UINT, 1.0f},
-            TargetDesc{TargetSlot::ShadowMap, gfx::Format::D32_FLOAT, 1.0f},
             TargetDesc{TargetSlot::Backbuffer, gfx::Format::R8G8B8A8_UNORM, 1.0f},
         };
-        passes_.push_back({PassSlot::ShadowMap,
-                           [] { return false; }, // replaced via SetPassPredicate
-                           0,
-                           0,
-                           TargetBit(TargetSlot::ShadowMap)});
         passes_.push_back({PassSlot::OpaqueColor,
                            nullptr,
                            0,
-                           TargetBit(TargetSlot::ShadowMap),
+                           0,
                            TargetBits({TargetSlot::SceneColor, TargetSlot::Depth})});
         passes_.push_back({PassSlot::TransparentScene,
                            nullptr,
@@ -92,6 +88,10 @@ public:
     bool LinearShading() const override {
         return false;
     }
+    // Declares no Bloom pass; the rule says whose values its settings are.
+    core::BloomRule Bloom() const override {
+        return core::BloomRule::Wc3;
+    }
     f32 WorldScale() const override {
         return 1.0f; // identity: WC3 authors in renderer units
     }
@@ -124,10 +124,13 @@ private:
     std::vector<shading::IShadingModel*> models_;
 };
 
-// Linear, HDR, a G-buffer for GTAO, and a tonemap that is not optional.
+// Linear, HDR and a G-buffer for GTAO. The way out is the game's: no curve
+// unless its file or the user turns the tone mapping on.
 class Wc3HdProfile final : public core::IRenderProfile {
 public:
-    explicit Wc3HdProfile(RenderSettings& settings) : settings_(settings) {
+    /// @p post answers with the active scene's values; the shipped ones without.
+    explicit Wc3HdProfile(RenderSettings& settings, std::function<const Wc3PostConfig&()> post = {})
+        : settings_(settings), post_(std::move(post)) {
         targets_ = {
             TargetDesc{TargetSlot::SceneColor, gfx::Format::R11G11B10_FLOAT, 1.0f},
             TargetDesc{TargetSlot::Depth, gfx::Format::D24_UNORM_S8_UINT, 1.0f},
@@ -153,18 +156,18 @@ public:
                            TargetBit(TargetSlot::ShadowMap),
                            TargetBits({TargetSlot::SceneColor, TargetSlot::Depth,
                                        TargetSlot::LinearDepth, TargetSlot::Normal})});
-        // Submitted inside the same render-pass block as the G-buffer pass,
-        // so it lands before GTAO multiplies AO into the composited colour.
-        passes_.push_back({PassSlot::TransparentScene,
-                           nullptr,
-                           TargetBit(TargetSlot::Depth),
-                           0,
-                           TargetBit(TargetSlot::SceneColor)});
+        // Onto the opaques alone, as the game's: the scene pass stops for it
+        // where the backend can, before the smoke and the glows.
         passes_.push_back({PassSlot::Gtao,
                            [this] { return settings_.AoEnabled(); },
                            TargetBits({TargetSlot::LinearDepth, TargetSlot::Normal}),
                            0,
                            TargetBits({TargetSlot::AmbientOcclusion, TargetSlot::SceneColor})});
+        passes_.push_back({PassSlot::TransparentScene,
+                           nullptr,
+                           TargetBit(TargetSlot::Depth),
+                           0,
+                           TargetBit(TargetSlot::SceneColor)});
         // 3.0.0's post order is Bloom -> Distortion -> DoF (WC3_HD_PIPELINE_3_0_RE.md,
         // frame order): bloom composites into the scene colour first, so depth
         // of field blurs the bloomed image. The distortion is PopcornFX's, and
@@ -182,6 +185,13 @@ public:
         passes_.push_back({PassSlot::Dof,
                            [this] { return settings_.DofEnabled(); },
                            TargetBits({TargetSlot::SceneColor, TargetSlot::LinearDepth}),
+                           0,
+                           TargetBit(TargetSlot::SceneColor)});
+        // The last word on the scene before it goes out, as in the game
+        // (`GBuffer::ApplyAntiAliasing`).
+        passes_.push_back({PassSlot::Antialias,
+                           [this] { return settings_.Wc3Antialiasing(); },
+                           TargetBit(TargetSlot::SceneColor),
                            0,
                            TargetBit(TargetSlot::SceneColor)});
         passes_.push_back({PassSlot::Tonemap,
@@ -211,6 +221,19 @@ public:
     bool LinearShading() const override {
         return true;
     }
+    core::TonemapRule Tonemap() const override {
+        return settings_.Wc3ToneCurve() || Post().tonemap ? core::TonemapRule::Bls : core::TonemapRule::Linear;
+    }
+    core::BloomRule Bloom() const override {
+        return core::BloomRule::Wc3;
+    }
+    f32 NormalStrength() const override {
+        return Post().normalMapStrength;
+    }
+    const Wc3PostConfig& Post() const {
+        static const Wc3PostConfig kShipped;
+        return post_ ? post_() : kShipped;
+    }
     f32 WorldScale() const override {
         return 1.0f;
     }
@@ -237,6 +260,7 @@ public:
 
 private:
     RenderSettings& settings_;
+    std::function<const Wc3PostConfig&()> post_;
     std::vector<PassEntry> passes_;
     std::vector<TargetDesc> targets_;
     std::vector<shading::IShadingModel*> models_;

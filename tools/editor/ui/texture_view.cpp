@@ -1,15 +1,19 @@
 #include "ui/texture_view.h"
 
+#include "io/wem/wem_replaceables.h"
 #include "localization.h"
 #include "renderer/model/model_instance.h"
 #include "renderer/model/model_source_utils.h"
 #include "texture_thumbnail_cache.h"
-#include "whiteout/flakes/util/replaceable_paths.h"
 
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
+#include <map>
+#include <memory>
+#include <optional>
 #include <string_view>
+#include <utility>
 
 namespace whiteout::flakes {
 
@@ -33,12 +37,40 @@ std::span<const ReplaceableTexture> KnownReplaceables() {
 
 namespace whiteout::flakes::ui {
 
-std::string ImageKey(const ::whiteout::models::wem::TextureRef& texture) {
-    if (texture.replaceableId != 0) {
-        const char* path = ReplaceableCanonicalPath(static_cast<i32>(texture.replaceableId));
-        return path ? renderer::model::NormalizeTextureKey(std::string_view(path)) : std::string();
-    }
-    return renderer::model::NormalizeTextureKey(std::string_view(texture.path));
+namespace {
+
+/// What ShowReplaceables was last given, and the files found with it: finding
+/// one reads the storage, and a panel asks every frame.
+struct ShownReplaceables {
+    std::optional<io::ReplaceableScene> scene;
+    io::IContentProvider* provider = nullptr;
+    std::shared_ptr<const io::ReplaceableTables> tables;
+    std::map<std::pair<u32, io::ReplaceableMap>, std::string> keys;
+};
+ShownReplaceables g_shown;
+
+} // namespace
+
+void ShowReplaceables(const io::ReplaceableScene* scene, io::IContentProvider* provider) {
+    auto tables = io::CurrentReplaceableTables();
+    const bool same = scene ? g_shown.scene == *scene : !g_shown.scene;
+    if (same && g_shown.provider == provider && g_shown.tables == tables)
+        return;
+    g_shown = {scene ? std::optional(*scene) : std::nullopt, provider, std::move(tables), {}};
+}
+
+std::string ImageKey(const ::whiteout::models::wem::Document& document, u32 texture) {
+    if (texture >= document.textures.size())
+        return {};
+    const ::whiteout::models::wem::TextureRef& ref = document.textures[texture];
+    if (ref.replaceableId == 0 || !g_shown.scene)
+        return renderer::model::NormalizeTextureKey(std::string_view(ref.path));
+    const auto [found, asked] =
+        g_shown.keys.try_emplace({ref.replaceableId, io::MapOfTexture(document, texture)});
+    if (asked)
+        found->second = renderer::model::NormalizeTextureKey(
+            std::string_view(io::ReplaceableFile(document, texture, *g_shown.scene, g_shown.provider)));
+    return found->second;
 }
 
 bool IsTeamReplaceable(u32 id) {
@@ -118,7 +150,7 @@ void DrawThumbnail(ImDrawList* dl, tools::TextureThumbnailCache* cache, u64 fram
             dl->AddRectFilled(a, b, TeamSwatch(focus), 3.0f);
             return;
         }
-        const std::string key = ImageKey(ref);
+        const std::string key = ImageKey(document, texture);
         if (!key.empty()) {
             const tools::TextureThumbnail& image = cache->Acquire(key, frame);
             if (image.ok) {

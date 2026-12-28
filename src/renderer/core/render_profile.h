@@ -207,6 +207,12 @@ public:
         return BloomRule::Reforged;
     }
 
+    /// @brief How far a normal map bends the surface: Warcraft III's
+    ///        `NormalMapStrength`, for what draws with its programs.
+    virtual f32 NormalStrength() const {
+        return 1.0f;
+    }
+
     /// @brief Does the scene draw into the offscreen scene target, which the
     ///        Tonemap slot then puts on the back buffer? Every float scene does;
     ///        a gamma one does when the frame reads it back (Diablo III's bloom

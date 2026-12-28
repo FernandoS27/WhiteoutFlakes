@@ -24,6 +24,7 @@
 
 #include <array>
 #include <memory>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -67,6 +68,7 @@ struct DrawItem;
 struct CollectedDrawLists;
 }
 namespace bls {
+struct FogParams;
 struct FrameInputs;
 }
 namespace model {
@@ -302,6 +304,15 @@ public:
     // frame look like", and ModelLoader has to ask it for WorldScale at spawn.
     // Keeping it private would mean a one-off forwarder per question.
     core::IRenderProfile& ActiveProfile();
+    /// Everything of a target but its colour, at the scene's size.
+    void CreateSceneTextures(RenderTarget& target, i32 width, i32 height);
+    void DestroySceneTextures(RenderTarget& target);
+    /// The scene's textures at @p percent of the output's size, made anew when
+    /// they are at another.
+    void FitScene(RenderTarget& target, i32 percent);
+    /// The fog this draw applies: the host's, but none for the opaques of a
+    /// frame that fogs them in one pass afterwards.
+    bls::FogParams DrawFog() const;
 
     // The same frame, selected for work that runs BETWEEN frames — asset loads.
     //
@@ -342,6 +353,10 @@ public:
     // ---- Surface size + per-frame CB exposed for non-friend consumers
     //      (DebugRenderer, BLS pass templates, etc.) ----
     i32 Width() const;
+    /// Where a hardware line is drawn to be a window's pixel wide: again, a
+    /// scene's pixel apart, and last under the pass's own viewport. Empty when
+    /// the two pixels are one.
+    std::span<const gfx::Viewport> LineRepeats() const;
     i32 Height() const;
     // The camera the in-flight frame is rendering from. Valid only while a
     // RenderFrame/RenderViewport call is on the stack; outside a frame it

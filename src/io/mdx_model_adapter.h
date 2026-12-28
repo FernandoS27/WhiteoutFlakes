@@ -42,6 +42,14 @@ public:
     ///        whatever its file is called: an interchange file's maps follow no
     ///        naming of Warcraft III's.
     void ReadMapsBySlot();
+    /// @brief Where the model was read from: which destructable's textures its
+    ///        replaceable ones are. Without it they go by the model's own name.
+    void SetModelPath(std::string path) {
+        modelPath_ = std::move(path);
+    }
+    const std::string& ModelPath() const {
+        return modelPath_;
+    }
     std::vector<::whiteout::flakes::renderer::model::TextureData> GetTextures() override;
     std::vector<::whiteout::flakes::renderer::model::MaterialData> GetMaterials() override;
     ::whiteout::flakes::renderer::model::SkeletonData GetSkeleton() override;
@@ -116,6 +124,20 @@ private:
     std::vector<i32> deformable_;
     std::shared_ptr<const ::whiteout::models::wem::MdxExportMap> drawnMap_;
     std::vector<bool> linear_; ///< By texture; empty leaves it to the file names.
+    std::string modelPath_;
+
+    /// The maps the materials take each file-backed replaceable texture as. An
+    /// HD layer's three entries say only a number each, and the slot which file
+    /// of it: an entry two kinds of slot share is drawn from two textures, the
+    /// second one numbered past the model's own.
+    struct ReplaceableEntry {
+        u32 textureId;
+        ReplaceableMap map;
+        i32 drawnId;
+    };
+    std::vector<ReplaceableEntry> replaceableEntries_;
+    void CollectReplaceableEntries();
+    i32 DrawnTexture(i32 textureId, ReplaceableMap map) const;
 
     i32 MapPE2FilterMode(whiteout::u32 mdxMode) const;
     i32 MapShadingFlags(whiteout::mdx::Layer::ShadingFlag sf) const;

@@ -154,6 +154,33 @@ public:
         artTier_.reset();
     }
 
+    /// @brief The destructable the scene's model takes its textures from when
+    ///        the host picks one of several, by its four letters; empty lets
+    ///        the tileset pick. A change is seen after
+    ///        ReplaceableTextureManager::RereadFiles.
+    const std::string& ReplaceableRow() const {
+        return replaceableRow_;
+    }
+    void SetReplaceableRow(std::string row) {
+        replaceableRow_ = std::move(row);
+    }
+    /// @brief Whether its trees stand on blight, whose own textures some have.
+    bool Blighted() const {
+        return blighted_;
+    }
+    void SetBlighted(bool on) {
+        blighted_ = on;
+    }
+
+    /// @brief Whether it shows a unit's portrait, which Warcraft III gives
+    ///        post-processing values of its own.
+    bool Portrait() const {
+        return portrait_;
+    }
+    void SetPortrait(bool on) {
+        portrait_ = on;
+    }
+
     /// @brief The tier a render mode alone implies: SD reads Classic art, HD
     ///        reads Reforged. Deliberately not Definitive — a host that only
     ///        set a render mode gets exactly the art it got before 3.0.0, and
@@ -397,6 +424,9 @@ private:
     ProductId product_ = ProductId::Neutral;
     std::optional<::whiteout::flakes::RenderMode> renderMode_;
     std::optional<::whiteout::flakes::Wc3ArtTier> artTier_;
+    std::string replaceableRow_;
+    bool blighted_ = false;
+    bool portrait_ = false;
     std::optional<bool> sceneHdrInSd_;
 
     std::vector<std::unique_ptr<::whiteout::flakes::renderer::Camera>> cameras_;

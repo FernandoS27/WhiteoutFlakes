@@ -56,6 +56,7 @@ public:
     TextureHandle CreateColorTarget(i32 w, i32 h, Format f) override;
     TextureHandle CreateDepthTarget(i32 w, i32 h, Format f) override;
     bool IsTextureSrgb(TextureHandle) const override;
+    bool SupportsPixelStorage(Format format) const override;
 
     IGFXCommandList* GetImmediateContext() override;
 
@@ -87,6 +88,9 @@ public:
     }
     ID3D12RootSignature* GetGraphicsRS() const {
         return graphicsRS_;
+    }
+    ID3D12RootSignature* GetStorageRS() const {
+        return storageRS_;
     }
     ID3D12RootSignature* GetComputeRS() const {
         return computeRS_;
@@ -204,6 +208,8 @@ private:
     bool cmdListOpen_ = false;
 
     ID3D12RootSignature* graphicsRS_ = nullptr;
+    // graphicsRS_ and a table of the textures a pixel program writes.
+    ID3D12RootSignature* storageRS_ = nullptr;
     ID3D12RootSignature* computeRS_ = nullptr;
     ID3D12RootSignature* nativeRS_ = nullptr;
 

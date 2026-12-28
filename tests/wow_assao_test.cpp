@@ -1,4 +1,4 @@
-// World of Warcraft 12.1's ASSAO (profiles/wow/wow_assao.h, M2_FLAGS_RE.md
+// World of Warcraft 12.1's ASSAO (assao/assao_service.h, M2_FLAGS_RE.md
 // §5.1i): the settings SSAO_Render hands it, its pass sizes, and its cb0 per
 // pass as ASSAO_UpdateConstants fills it, each checked against the formula the
 // RE reads, quirks included. The programs themselves are the E0 oracle's
@@ -7,8 +7,10 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include "renderer/profiles/wc3/wc3_post_config.h"
 #include "renderer/profiles/wow/wow_assao.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstring>
@@ -16,11 +18,13 @@
 using Catch::Approx;
 using whiteout::flakes::f32;
 using whiteout::flakes::u32;
+namespace assao = whiteout::flakes::renderer::assao;
+namespace wc3 = whiteout::flakes::renderer::profiles::wc3;
 namespace wow = whiteout::flakes::renderer::profiles::wow;
 
 TEST_CASE("WoW ASSAO takes the assao CVars, and the zone's SSAOSettings row over four", "[wow][ao]") {
     wow::WowZoneLight none;
-    const wow::WowAssaoSettings ultra = wow::WowAssaoSettingsFor(4, none);
+    const assao::AssaoSettings ultra = wow::WowAssaoSettingsFor(4, none);
     CHECK(ultra.quality == 3);
     CHECK(ultra.radius == 1.85f);
     CHECK(ultra.shadowMultiplier == 1.1f);
@@ -40,7 +44,7 @@ TEST_CASE("WoW ASSAO takes the assao CVars, and the zone's SSAOSettings row over
     zone.ssaoShadowMult = 0.75f;
     zone.ssaoShadowPower = 3.0f;
     zone.ssaoShadowClamp = 0.5f;
-    const wow::WowAssaoSettings s = wow::WowAssaoSettingsFor(4, zone);
+    const assao::AssaoSettings s = wow::WowAssaoSettingsFor(4, zone);
     CHECK(s.radius == 8.0f);
     CHECK(s.shadowMultiplier == 0.75f);
     CHECK(s.shadowPower == 3.0f);
@@ -50,34 +54,34 @@ TEST_CASE("WoW ASSAO takes the assao CVars, and the zone's SSAOSettings row over
 
 TEST_CASE("WoW ASSAO's half and quarter sizes round up; its depths keep 8x8 above quality 1",
           "[wow][ao]") {
-    const wow::WowAssaoSizes s = wow::WowAssaoSizesFor(1281, 721, 3);
+    const assao::AssaoSizes s = assao::AssaoSizesFor(1281, 721, 3);
     CHECK(s.halfWidth == 641);
     CHECK(s.halfHeight == 361);
     CHECK(s.quarterWidth == 321);
     CHECK(s.quarterHeight == 181);
     CHECK(s.halfDepthWidth == 641);
-    const wow::WowAssaoSizes tiny = wow::WowAssaoSizesFor(9, 5, 3);
+    const assao::AssaoSizes tiny = assao::AssaoSizesFor(9, 5, 3);
     CHECK(tiny.halfWidth == 5);
     CHECK(tiny.halfDepthWidth == 8);
     CHECK(tiny.halfDepthHeight == 8);
-    CHECK(wow::WowAssaoSizesFor(9, 5, 1).halfDepthWidth == 5);
+    CHECK(assao::AssaoSizesFor(9, 5, 1).halfDepthWidth == 5);
 }
 
 TEST_CASE("WoW ASSAO's cb0 is ASSAO_UpdateConstants', row for row", "[wow][ao]") {
     // The shader's layout: 15 rows, ints at [3].xy and [8].y.
-    CHECK(offsetof(wow::WowAssaoConstants, perPassFullResCoordOffset) == 48);
-    CHECK(offsetof(wow::WowAssaoConstants, effectRadius) == 80);
-    CHECK(offsetof(wow::WowAssaoConstants, depthPrecisionOffsetMod) == 112);
-    CHECK(offsetof(wow::WowAssaoConstants, passIndex) == 132);
-    CHECK(offsetof(wow::WowAssaoConstants, patternRotScaleMatrices) == 144);
-    CHECK(offsetof(wow::WowAssaoConstants, yardsPerUnit) == 236);
+    CHECK(offsetof(assao::AssaoConstants, perPassFullResCoordOffset) == 48);
+    CHECK(offsetof(assao::AssaoConstants, effectRadius) == 80);
+    CHECK(offsetof(assao::AssaoConstants, depthPrecisionOffsetMod) == 112);
+    CHECK(offsetof(assao::AssaoConstants, passIndex) == 132);
+    CHECK(offsetof(assao::AssaoConstants, patternRotScaleMatrices) == 144);
+    CHECK(offsetof(assao::AssaoConstants, depthScale) == 236);
 
-    const wow::WowAssaoSettings s = wow::WowAssaoSettingsFor(4, wow::WowZoneLight{});
-    const wow::WowAssaoSizes sz = wow::WowAssaoSizesFor(1280, 720, 3);
+    const assao::AssaoSettings s = wow::WowAssaoSettingsFor(4, wow::WowZoneLight{});
+    const assao::AssaoSizes sz = assao::AssaoSizesFor(1280, 720, 3);
     const f32 p0 = 1.2f;
     const f32 p5 = 2.1f;
     const f32 eps = 9.3132257e-10f;
-    const wow::WowAssaoConstants c = wow::WowBuildAssaoConstants(s, sz, p0, p5, 3, 0.01f);
+    const assao::AssaoConstants c = assao::BuildAssaoConstants(s, sz, p0, p5, 3, 0.01f);
     CHECK(c.viewportPixelSize[0] == 1.0f / 1280.0f);
     CHECK(c.halfViewportPixelSize[1] == 1.0f / 360.0f);
     CHECK(c.ndcToViewMul[0] == 2.0f / (p0 + eps));
@@ -109,10 +113,10 @@ TEST_CASE("WoW ASSAO's cb0 is ASSAO_UpdateConstants', row for row", "[wow][ao]")
     CHECK(c.quarterResPixelSize[0] == 1.0f / 320.0f);
     CHECK(c.normalsUnpackMul == 2.0f);
     CHECK(c.normalsUnpackAdd == -1.0f);
-    CHECK(c.yardsPerUnit == 0.01f);
+    CHECK(c.depthScale == 0.01f);
 
     // Pass 2 is the bottom-left texel.
-    const wow::WowAssaoConstants c2 = wow::WowBuildAssaoConstants(s, sz, p0, p5, 2, 0.01f);
+    const assao::AssaoConstants c2 = assao::BuildAssaoConstants(s, sz, p0, p5, 2, 0.01f);
     CHECK(c2.perPassFullResCoordOffset[0] == 0);
     CHECK(c2.perPassFullResCoordOffset[1] == 1);
     CHECK(c2.perPassFullResUVOffset[1] == 1.0f / 720.0f);
@@ -131,37 +135,78 @@ TEST_CASE("WoW ASSAO's cb0 is ASSAO_UpdateConstants', row for row", "[wow][ao]")
 }
 
 TEST_CASE("WoW ASSAO's lowest quality shrinks the radius but not the near limit's", "[wow][ao]") {
-    wow::WowAssaoSettings s = wow::WowAssaoSettingsFor(1, wow::WowZoneLight{});
-    const wow::WowAssaoSizes sz = wow::WowAssaoSizesFor(640, 480, s.quality);
-    const wow::WowAssaoConstants c = wow::WowBuildAssaoConstants(s, sz, 1.0f, 1.0f, 0, 1.0f);
+    assao::AssaoSettings s = wow::WowAssaoSettingsFor(1, wow::WowZoneLight{});
+    const assao::AssaoSizes sz = assao::AssaoSizesFor(640, 480, s.quality);
+    const assao::AssaoConstants c = assao::BuildAssaoConstants(s, sz, 1.0f, 1.0f, 0, 1.0f);
     CHECK(c.effectRadius == Approx(1.85f * 0.8f));
     CHECK(c.negRecEffectRadius == Approx(-1.0f / (1.85f * 0.8f)));
     // The raw setting, ×1.5 at quality ≤ 0.
     CHECK(c.effectSamplingRadiusNearLimitRec == Approx(1.0f / (1.85f * 1.2f * 1.5f)));
     // Quality 0 (`SSAO` 2) widens the near limit too, at the full radius.
-    const wow::WowAssaoSettings good = wow::WowAssaoSettingsFor(2, wow::WowZoneLight{});
-    const wow::WowAssaoConstants c0 = wow::WowBuildAssaoConstants(good, sz, 1.0f, 1.0f, 0, 1.0f);
+    const assao::AssaoSettings good = wow::WowAssaoSettingsFor(2, wow::WowZoneLight{});
+    const assao::AssaoConstants c0 = assao::BuildAssaoConstants(good, sz, 1.0f, 1.0f, 0, 1.0f);
     CHECK(c0.effectRadius == 1.85f);
     CHECK(c0.effectSamplingRadiusNearLimitRec == Approx(1.0f / (1.85f * 1.2f * 1.5f)));
     // A radius below 0.01 takes 0.01, the near limit still the raw one.
     s.radius = 0.001f;
     s.quality = 3;
-    const wow::WowAssaoConstants tiny = wow::WowBuildAssaoConstants(s, sz, 1.0f, 1.0f, 0, 1.0f);
+    const assao::AssaoConstants tiny = assao::BuildAssaoConstants(s, sz, 1.0f, 1.0f, 0, 1.0f);
     CHECK(tiny.effectRadius == 0.01f);
     CHECK(tiny.effectSamplingRadiusNearLimitRec == Approx(1.0f / (0.001f * 1.2f)));
     s.shadowMultiplier = 5.0f;
     s.shadowClamp = 2.0f;
-    const wow::WowAssaoConstants clamped = wow::WowBuildAssaoConstants(s, sz, 1.0f, 1.0f, 0, 1.0f);
+    const assao::AssaoConstants clamped = assao::BuildAssaoConstants(s, sz, 1.0f, 1.0f, 0, 1.0f);
     CHECK(clamped.effectShadowStrength == 10.0f);
     CHECK(clamped.effectShadowClamp == 1.0f);
 }
 
 TEST_CASE("WoW's magic normals ramp from 50 to 25 degrees", "[wow][ao]") {
-    const wow::WowSsaoNormalsConstants c = wow::WowBuildSsaoNormalsConstants(1280, 720, 1.2f, 2.1f);
+    const assao::SsaoNormalsConstants c = assao::BuildSsaoNormalsConstants(1280, 720, 1.2f, 2.1f);
     CHECK(c.viewRay[0] == Approx(2.0f / (1280.0f * 1.2f)));
     CHECK(c.viewRay[1] == Approx(-2.0f / (720.0f * 2.1f)));
     CHECK(c.viewRay[2] == Approx(-1.0f / 1.2f));
     CHECK(c.viewRay[3] == Approx(1.0f / 2.1f));
     CHECK(c.blend[0] == Approx(3.794776f));
     CHECK(c.blend[1] == Approx(-2.439235f));
+}
+
+TEST_CASE("Warcraft III's ASSAO runs with its file's values", "[wc3][ao]") {
+    const wc3::Wc3AssaoValues shipped;
+    const assao::AssaoSettings s = wc3::Wc3AssaoSettingsFor(shipped, 1920, 1080, false);
+    CHECK(s.quality == 3);
+    CHECK(s.detailShadowStrength == 1.0f);
+    CHECK(wc3::Wc3AssaoSettingsFor(shipped, 1920, 1080, true).detailShadowStrength == 5.0f);
+    // 2560 x 1440 is the most it draws at full quality.
+    CHECK(wc3::Wc3AssaoSettingsFor(shipped, 2560, 1440, false).quality == 3);
+    CHECK(wc3::Wc3AssaoSettingsFor(shipped, 2561, 1440, false).quality == 1);
+    wc3::Wc3AssaoValues low = shipped;
+    low.qualityLevel = -1;
+    CHECK(wc3::Wc3AssaoSettingsFor(low, 3840, 2160, false).quality == -1);
+
+    const assao::AssaoSizes sz = assao::AssaoSizesFor(1920, 1080, 3);
+    const f32 p0 = 1.0f, p5 = 16.0f / 9.0f;
+    const assao::AssaoConstants c = assao::BuildAssaoConstants(s, sz, p0, p5, 0, 1.0f);
+    CHECK(c.effectRadius == 40.0f);
+    CHECK(c.effectShadowStrength == Approx(1.2f * 4.3f));
+    CHECK(c.effectShadowPow == 5.0f);
+    CHECK(c.effectShadowClamp == 1.0f);
+    CHECK(c.effectHorizonAngleThreshold == 0.5f);
+    CHECK(c.effectSamplingRadiusNearLimitRec == Approx(1.0f / (p5 * 40.0f * 1.2f)));
+    CHECK(c.negRecEffectRadius == Approx(-1.0f / 40.0f));
+    CHECK(c.adaptiveSampleCountLimit == 0.45f);
+    CHECK(c.invSharpness == 0.0f);
+    CHECK(c.detailAoStrength == 1.0f);
+    // Every pattern at half its radius.
+    CHECK(c.patternRotScaleMatrices[0][0] == Approx(0.5f * (0.972f - 1.5f * 0.07f)));
+    // Nothing at the camera, all of it from 1,300 units on.
+    const auto strength = [](const assao::AssaoConstants& k, f32 z) {
+        return std::min(std::max(z * k.effectFadeOutMul + k.effectFadeOutAdd, 0.0f), 1.0f);
+    };
+    CHECK(strength(c, 0.0f) == Approx(0.0f).margin(1e-6));
+    CHECK(strength(c, 650.0f) == Approx(0.5f));
+    CHECK(strength(c, 1300.0f) == Approx(1.0f));
+    CHECK(strength(c, 5000.0f) == 1.0f);
+    assao::AssaoSettings full = s;
+    full.fade = false;
+    CHECK(strength(assao::BuildAssaoConstants(full, sz, p0, p5, 0, 1.0f), 10.0f) == 1.0f);
 }

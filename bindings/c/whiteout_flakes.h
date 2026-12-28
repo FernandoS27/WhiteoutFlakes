@@ -67,6 +67,11 @@ typedef enum {
 } whiteout_flakes_LightingMode;
 
 typedef enum {
+    whiteout_flakes_AoMethod_Gtao,
+    whiteout_flakes_AoMethod_Assao,
+} whiteout_flakes_AoMethod;
+
+typedef enum {
     whiteout_flakes_IblMode_Portrait,
     whiteout_flakes_IblMode_DayNight,
     whiteout_flakes_IblMode_Dungeon,
@@ -144,6 +149,12 @@ typedef enum {
     whiteout_flakes_Tileset_BlackCitadel,
     whiteout_flakes_Tileset_Underground,
     whiteout_flakes_Tileset_Village,
+    whiteout_flakes_Tileset_Dalaran,
+    whiteout_flakes_Tileset_VillageFall,
+    whiteout_flakes_Tileset_CityscapeRuins,
+    whiteout_flakes_Tileset_LordaeronCapital,
+    whiteout_flakes_Tileset_LordaeronCapitalRuins,
+    whiteout_flakes_Tileset_Undercity,
     whiteout_flakes_Tileset_Count,
 } whiteout_flakes_Tileset;
 
@@ -542,6 +553,9 @@ void whiteout_flakes_FlakesSettingsView_SetAoEnabled(whiteout_FlakesSettingsView
 /* GTAO quality preset (0 = Low, 1 = Medium, 2 = High). */
 uint32_t whiteout_flakes_FlakesSettingsView_AoQuality(const whiteout_FlakesSettingsView* self);
 void whiteout_flakes_FlakesSettingsView_SetAoQuality(whiteout_FlakesSettingsView* self, uint32_t arg);
+/* What makes a Warcraft III HD frame's ambient occlusion. */
+int32_t whiteout_flakes_FlakesSettingsView_AoMethod(const whiteout_FlakesSettingsView* self);
+void whiteout_flakes_FlakesSettingsView_SetAoMethod(whiteout_FlakesSettingsView* self, int32_t arg);
 /* LOD override (`-1` = auto-pick by screen size, `0..3` = forced). */
 int32_t whiteout_flakes_FlakesSettingsView_LodOverride(const whiteout_FlakesSettingsView* self);
 void whiteout_flakes_FlakesSettingsView_SetLodOverride(whiteout_FlakesSettingsView* self, int32_t arg);
@@ -626,7 +640,7 @@ float whiteout_flakes_FlakesDncView_TodScale(const whiteout_FlakesDncView* self)
 void whiteout_flakes_FlakesDncView_SetTodScale(whiteout_FlakesDncView* self, float arg);
 /* Length of a full DNC cycle in hours (typically `24`). */
 float whiteout_flakes_FlakesDncView_HoursPerDay(const whiteout_FlakesDncView* self);
-/* Replace the DNC unit-MDL path (re-loads from the content provider). */
+/* Replace the DNC unit-MDL path (re-loads from the content provider); empty takes the rig of the scene's tileset. */
 void whiteout_flakes_FlakesDncView_SetUnitMdl(whiteout_FlakesDncView* self, const char* arg);
 /* Advance the DNC clock by @p dt seconds. */
 void whiteout_flakes_FlakesDncView_Advance(whiteout_FlakesDncView* self, float dt);

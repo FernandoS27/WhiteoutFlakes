@@ -16,6 +16,7 @@
 #include "edit/edit_session.h"
 #include "edit/viewport_profile.h"
 #include "imgui_window_chrome.h"
+#include "io/wc3/replaceable_resolver.h"
 #include "localization.h"
 #include "log_console.h"
 #include "progress_dialog.h"
@@ -24,6 +25,7 @@
 #include "settings_ini.h"
 #include "ui/hotkeys.h"
 #include "ui/tab_bar.h"
+#include "ui/texture_view.h"
 #include "ui/ui_layout.h"
 #include "ui/workspaces/effects/effects_workspace.h"
 #include "ui/workspaces/workshop/portrait/portrait_overlay.h"
@@ -115,6 +117,13 @@ void ViewerUI::BuildChrome(UiFrame& frame) {
     chrome.trayRestore = i18n::tr("window.tray.restore");
     chrome.trayClose = i18n::tr("app.close");
     FollowGoTo();
+    // Before a panel asks for a texture's picture.
+    if (frame.doc.state && ShownAsWc3(*frame.doc.state)) {
+        const io::ReplaceableScene shown = ReplaceablesShown(app.Service(), *frame.doc.state);
+        ui::ShowReplaceables(&shown, app.Service().Scene().ActiveContentProvider());
+    } else {
+        ui::ShowReplaceables(nullptr, nullptr);
+    }
     const ui::Rect view = ui::ViewportRect(app);
     ui::SetWindowChrome(chrome, view.min, view.max);
     // A model's `Evt_Fade` (last tick's), over the view as the game lays it

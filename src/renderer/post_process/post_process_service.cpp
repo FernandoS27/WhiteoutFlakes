@@ -43,7 +43,6 @@ struct BlurCb {
 static_assert(sizeof(BlurCb) == 15 * 16, "BlurCb must be 240 bytes");
 
 constexpr i32 kBlurSampleCount = 15;
-constexpr i32 kBlurPairCount = (kBlurSampleCount - 1) / 2;
 
 // Engine's GBuffer::ComputeGaussian (IDA 0x140436c20). The exact prefactor
 // is `1 / sqrt(2π·θ)` (not the usual `1/(σ√(2π))`) — but every weight is
@@ -332,17 +331,18 @@ void PostProcessService::PackBloomCombineCb() {
 
 void PostProcessService::PackBlurCb(bool horizontal, f32 invW, f32 invH) {
     // Mirrors GBuffer::ComputeBlurConstants (IDA 0x140436890): centre tap
-    // at [0], symmetric +/- pairs at [2i+1] / [2i+2] for i in 0..6 with
-    // sample distance i+1. All weights renormalised so they sum to 1.
+    // at [0], symmetric +/- pairs at [2i+1] / [2i+2] with sample distance i+1,
+    // divided by the sum of them. Taps past the count weigh nothing.
+    const i32 taps = std::clamp(params_.blurTaps, 1, kBlurSampleCount);
     const f32 dx = horizontal ? invW : 0.0f;
     const f32 dy = horizontal ? 0.0f : invH;
     BlurCb cb{};
     cb.data[0][0] = 0.0f;
     cb.data[0][1] = 0.0f;
     cb.data[0][2] = ComputeGaussian(0.0f, params_.blurSigma);
-    cb.data[0][3] = static_cast<f32>(kBlurSampleCount);
+    cb.data[0][3] = static_cast<f32>(taps);
     f32 total = cb.data[0][2];
-    for (i32 i = 0; i < kBlurPairCount; ++i) {
+    for (i32 i = 0; i < taps / 2; ++i) {
         const f32 distance = static_cast<f32>(i + 1);
         const f32 weight = ComputeGaussian(distance, params_.blurSigma);
         const i32 idxPos = 2 * i + 1;
@@ -360,7 +360,7 @@ void PostProcessService::PackBlurCb(bool horizontal, f32 invW, f32 invH) {
     if (total > 1.0e-6f) {
         const f32 inv = 1.0f / total;
         for (i32 k = 0; k < kBlurSampleCount; ++k)
-            cb.data[k][2] *= inv;
+            cb.data[k][2] *= k < taps ? inv : 0.0f;
     }
     if (void* mapped = gfx_->MapBuffer(blurCb_)) {
         std::memcpy(mapped, &cb, sizeof(cb));

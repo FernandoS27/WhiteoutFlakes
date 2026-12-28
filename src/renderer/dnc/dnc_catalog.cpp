@@ -61,27 +61,12 @@ constexpr std::array<DncCatalogEntry, 14> kCatalog{{
 
 // `UI\WorldEditData.txt` [TileSets], with the family both [UnitLights] and
 // [TerrainLights] map each code to — the two tables agree everywhere, so one
-// column covers both. Names come from WESTRING_LOCALE_* in enUS
-// WorldEditGameStrings.txt.
-constexpr std::array<DncTilesetEntry, 18> kTilesets{{
-    {'A', "Ashenvale", kAshenvale},
-    {'B', "Barrens", kLordaeron},
-    {'K', "Black Citadel", kLordaeron},
-    {'Y', "Cityscape", kLordaeron},
-    {'X', "Dalaran", kDalaran},
-    {'J', "Dalaran Ruins", kDalaran},
-    {'D', "Dungeon", kDungeon},
-    {'C', "Felwood", kFelwood},
-    {'I', "Icecrown Glacier", kLordaeron},
-    {'F', "Lordaeron Fall", kLordaeron},
-    {'L', "Lordaeron Summer", kLordaeron},
-    {'W', "Lordaeron Winter", kLordaeron},
-    {'N', "Northrend", kLordaeron},
-    {'O', "Outland", kLordaeron},
-    {'Z', "Sunken Ruins", kLordaeron},
-    {'G', "Underground", kUnderground},
-    {'V', "Village", kLordaeron},
-    {'Q', "Village Fall", kLordaeron},
+// column covers both.
+constexpr std::array<DncTilesetEntry, 22> kTilesets{{
+    {'A', kAshenvale}, {'B', kLordaeron}, {'K', kLordaeron}, {'Y', kLordaeron}, {'P', kDalaran},   {'X', kDalaran},
+    {'J', kDalaran},   {'D', kDungeon},   {'C', kFelwood},   {'I', kLordaeron}, {'e', kLordaeron}, {'R', kDalaran},
+    {'F', kLordaeron}, {'L', kLordaeron}, {'W', kLordaeron}, {'N', kLordaeron}, {'O', kLordaeron}, {'Z', kLordaeron},
+    {'G', kUnderground}, {'u', kUnderground}, {'V', kLordaeron}, {'Q', kLordaeron},
 }};
 
 // `[DayEnvironmentMap]` / `[NightEnvironmentMap]`. Shipped WorldEditData has
@@ -148,9 +133,8 @@ std::span<const DncTilesetEntry> DncTilesets() {
 }
 
 std::string_view DncPathForTileset(char tilesetCode, DncRole role) {
-    const char code = static_cast<char>(std::toupper(static_cast<unsigned char>(tilesetCode)));
     for (const auto& ts : kTilesets)
-        if (ts.code == code)
+        if (ts.code == tilesetCode)
             if (const auto* e = Find(ts.family, role))
                 return e->path;
     // WEUDataGetTileSetLight's fallback for codes with no table entry.
@@ -159,13 +143,17 @@ std::string_view DncPathForTileset(char tilesetCode, DncRole role) {
 }
 
 std::string_view EnvMapForTileset(char tilesetCode, EnvMapPhase phase) {
-    if (std::toupper(static_cast<unsigned char>(tilesetCode)) == 'D')
+    if (tilesetCode == 'D')
         return kEnvMapDungeon;
     return phase == EnvMapPhase::Night ? kEnvMapNightDefault : kEnvMapDayDefault;
 }
 
 std::string_view PortraitEnvMap() {
     return kEnvMapPortrait;
+}
+
+bool DncFollowsTileset(std::string_view path) {
+    return path.empty() || path.back() == ':';
 }
 
 std::string DncPathForVariant(std::string_view path, DncVariant variant) {

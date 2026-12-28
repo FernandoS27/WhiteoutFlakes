@@ -25,6 +25,7 @@
 #include "io/mdx_model_adapter.h"
 #include "io/ow/ow_wem_maps.h"
 #include "io/wem/wem_export.h"
+#include "io/wem/wem_replaceables.h"
 #include "io/storage/casc_source.h"
 #include "whiteout/flakes/content_provider.h"
 #include "whiteout/flakes/event_data.h"
@@ -1191,13 +1192,14 @@ std::map<std::string, std::string> ExportChildModels(const std::vector<std::stri
         if (!model)
             continue;
         io::MdxModelAdapter adapter(std::move(*model), {}, provider);
+        adapter.SetModelPath(source);
         M3ExportRequest child;
         child.subject = {&adapter, provider, chain.assetRoot / io::FsPathFromUtf8(modelPath), stem};
+        child.subject.replaceables = request.subject.replaceables;
         child.options = request.options;
         // A model an actor places stands alone: what it carries goes in it.
         if (child.options.childModels == ChildModels::Separate)
             child.options.childModels = ChildModels::Inline;
-        child.tileset = request.tileset;
         child.starCraft2Install = request.starCraft2Install;
         const M3ExportReport made = ExportInChain(child, chain, depth + 1);
         if (!made.ok) {
@@ -1543,7 +1545,8 @@ void MarkFired(wem::Document& document, u32 firstNode, u32 from, const std::vect
 /// ground splat, as the choice says -- and their keys taken out. Sounds stay
 /// events (`CrossSoundEvents`). @p open holds the spawn models being written in above; a
 /// projector's texture is baked into @p baked, by its row in @p document.
-void InlineEventObjects(wem::Document& document, io::IContentProvider* provider, EventObjects choice,
+void InlineEventObjects(wem::Document& document, io::IContentProvider* provider,
+                        const io::ReplaceableScene& replaceables, EventObjects choice,
                         std::set<std::string>& open, int depth, std::map<u32, BakedTexture>& baked,
                         M3ExportReport& report) {
     if (choice == EventObjects::Off || provider == nullptr || document.models.empty())
@@ -1611,16 +1614,20 @@ void InlineEventObjects(wem::Document& document, io::IContentProvider* provider,
                     const std::string stem =
                         io::PathToUtf8(io::FsPathFromUtf8(export_text::ForwardSlashes(source)).stem());
                     io::MdxModelAdapter adapter(std::move(*model), {}, provider);
+                    adapter.SetModelPath(source);
                     ExportSubject subject{&adapter, provider, {}, stem};
+                    subject.replaceables = replaceables;
                     io::WemExportOptions wemOptions;
                     wemOptions.documentName = stem;
                     M3ExportReport converted;
                     std::optional<wem::Document> child = ConvertThroughWem(subject, wemOptions, converted);
                     report.diagnostics.append(converted.diagnostics);
                     if (child) {
+                        // Here, while the model whose they are is known.
+                        io::NameReplaceableFiles(*child, ReplaceablesOf(subject), provider);
                         std::map<u32, BakedTexture> own;
                         open.insert(key);
-                        InlineEventObjects(*child, provider, choice, open, depth + 1, own, report);
+                        InlineEventObjects(*child, provider, replaceables, choice, open, depth + 1, own, report);
                         open.erase(key);
                         TakeHostProfiles(*child, document);
                         const std::size_t rows = document.textures.size();
@@ -1799,7 +1806,8 @@ void CrossSoundEvents(wem::Document& document, io::IContentProvider* provider, w
 /// @p document on its point, playing where the point shows
 /// (`wem::InlineAttachedModels`). @p open holds the models being written in
 /// above, so one that carries itself stops.
-void InlineChildModels(wem::Document& document, io::IContentProvider* provider, EventObjects events,
+void InlineChildModels(wem::Document& document, io::IContentProvider* provider,
+                       const io::ReplaceableScene& replaceables, EventObjects events,
                        std::set<std::string>& open, int depth, std::map<u32, BakedTexture>& baked,
                        M3ExportReport& report) {
     const ChildModelPaths children = ChildModelsOf(document);
@@ -1832,7 +1840,9 @@ void InlineChildModels(wem::Document& document, io::IContentProvider* provider, 
         const std::string stem =
             io::PathToUtf8(io::FsPathFromUtf8(export_text::ForwardSlashes(source)).stem());
         io::MdxModelAdapter adapter(std::move(*model), {}, provider);
+        adapter.SetModelPath(source);
         ExportSubject subject{&adapter, provider, {}, stem};
+        subject.replaceables = replaceables;
         io::WemExportOptions wemOptions;
         wemOptions.documentName = stem;
         M3ExportReport converted;
@@ -1844,11 +1854,12 @@ void InlineChildModels(wem::Document& document, io::IContentProvider* provider, 
                                     wem::ElementRef());
             continue;
         }
+        io::NameReplaceableFiles(*child, ReplaceablesOf(subject), provider);
         std::set<std::string> spawning;
         std::map<u32, BakedTexture> own;
-        InlineEventObjects(*child, provider, events, spawning, depth + 1, own, report);
+        InlineEventObjects(*child, provider, replaceables, events, spawning, depth + 1, own, report);
         open.insert(key);
-        InlineChildModels(*child, provider, events, open, depth + 1, own, report);
+        InlineChildModels(*child, provider, replaceables, events, open, depth + 1, own, report);
         open.erase(key);
         const std::size_t rows = document.textures.size();
         appended[key] = wem::AppendDocument(document, std::move(*child), report.diagnostics);
@@ -2026,7 +2037,8 @@ M3ExportReport ExportInChain(const M3ExportRequest& request, M3ExportChain& chai
     std::map<u32, BakedTexture> eventBakes;
     if (warcraft && options.childModels == ChildModels::Inline) {
         std::set<std::string> open;
-        InlineChildModels(document, subject.provider, options.eventObjects, open, depth, eventBakes, report);
+        InlineChildModels(document, subject.provider, subject.replaceables, options.eventObjects, open, depth, eventBakes,
+                          report);
     } else if (warcraft && options.childModels == ChildModels::Separate) {
         SeparateChildModels(document, request, chain, depth, report);
     }
@@ -2035,7 +2047,8 @@ M3ExportReport ExportInChain(const M3ExportRequest& request, M3ExportChain& chai
     // crosses with the model's own.
     if (warcraft) {
         std::set<std::string> spawning;
-        InlineEventObjects(document, subject.provider, options.eventObjects, spawning, depth, eventBakes, report);
+        InlineEventObjects(document, subject.provider, subject.replaceables, options.eventObjects, spawning, depth,
+                           eventBakes, report);
         CrossSoundEvents(document, subject.provider, report.diagnostics);
     }
 
@@ -2044,7 +2057,7 @@ M3ExportReport ExportInChain(const M3ExportRequest& request, M3ExportChain& chai
     // whole inverse PBR bake — before anything downstream reads it. A no-op
     // for every other source.
     Wc3ToSc2Options wc3;
-    wc3.tileset = request.tileset;
+    wc3.replaceables = ReplaceablesOf(subject);
     wc3.sharpenTeamKey = options.sharpenTeamKey;
     wc3.standardRefs = options.standardRefs;
     wc3.restateMaterials = !document.carries(wem::ProfileId::Sc2) && !document.carries(wem::ProfileId::Heroes);
@@ -2769,7 +2782,7 @@ Sc2EffectsCrossing CrossWc3EffectsToSc2(wem::Document& document, wem::ProfileId 
     const ModelMark before = MarkOf(document);
     if (choices.childModels == ChildModels::Inline) {
         std::set<std::string> open;
-        InlineChildModels(document, provider, choices.eventObjects, open, 0, baked, report);
+        InlineChildModels(document, provider, choices.replaceables, choices.eventObjects, open, 0, baked, report);
         for (wem::Node& node : document.models.front().nodes.nodes)
             if (const auto* at = std::get_if<wem::AttachmentPayload>(&node.payload);
                 at != nullptr && node.kind == wem::NodeKind::Attachment && at->model != wem::kInvalidIndex)
@@ -2778,7 +2791,7 @@ Sc2EffectsCrossing CrossWc3EffectsToSc2(wem::Document& document, wem::ProfileId 
     }
     {
         std::set<std::string> spawning;
-        InlineEventObjects(document, provider, choices.eventObjects, spawning, 0, baked, report);
+        InlineEventObjects(document, provider, choices.replaceables, choices.eventObjects, spawning, 0, baked, report);
         crossing.writtenIn += report.eventSpawns + report.eventSplats;
     }
     CrossSoundEvents(document, provider, report.diagnostics);
@@ -2796,7 +2809,7 @@ Sc2EffectsCrossing CrossWc3EffectsToSc2(wem::Document& document, wem::ProfileId 
     request.options.convertCornEffects = choices.emitters && choices.popcorn;
     request.options.childModels = choices.childModels;
     request.options.eventObjects = choices.eventObjects;
-    request.tileset = choices.tileset;
+    request.subject.replaceables = choices.replaceables;
     M3ExportChain chain;
     chain.assetRoot = folder;
     const ChildModelPaths children = ChildModelsOf(document);

@@ -200,6 +200,14 @@ public:
         return {};
     }
 
+    /// @brief Whether Warcraft III's tileset decides which file @p path is:
+    ///        what a host reads again after SetCurrentTileset.
+    /// @return False from a provider that knows no tilesets.
+    virtual bool VariesByTileset(const std::string& path) const {
+        (void)path;
+        return false;
+    }
+
     /// @brief One game's opened install, read apart from the provider.
     struct StorageView {
         /// The same object for every provider that reads this install, so what

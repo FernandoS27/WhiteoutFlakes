@@ -53,6 +53,11 @@ public:
         /// Mip levels of the texture `Get` resolves; 1 when unresolved.
         i32 MipLevels(i32 textureId) const noexcept;
 
+        /// The file bound to @p textureId arrived, or never will. False while
+        /// it is on its way, and for a texture that is no file.
+        bool Loaded(i32 textureId) const;
+        bool Missing(i32 textureId) const;
+
         usize Size() const noexcept {
             return entries_.size();
         }

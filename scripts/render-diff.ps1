@@ -194,6 +194,21 @@ param(
     [switch]$Fbx,
     [switch]$Obj,
 
+    # The Warcraft III replaceable-texture arm (WC3_RENDER_COMPLETION_PLAN.md):
+    # trees, bridges and cliffs read from the install, each drawn SD or HD as
+    # its path says, under the tileset its line names; baselines `repl`.
+    # PROGRESSIVE: a phase of that plan legitimately changes what they draw.
+    [switch]$Replaceable,
+
+    # Warcraft III HD's occlusion: 0 GTAO, 1 ASSAO, 2 ASSAO at full strength up
+    # close, 3 none. -1 keeps the default, GTAO; the others have baselines of their own
+    # (`_ao<n>`).
+    [int]$Wc3Ao = -1,
+    # Warcraft III HD's anti-aliasing on (`_aa`).
+    [switch]$Wc3Aa,
+    # And its supersampling in percent, 101 to 200 (`_ss<n>`).
+    [int]$Wc3Ss = 100,
+
     # SD is the default mode; -Hd records the HD profile's baselines instead.
     # A full gate run does both — they are different draw paths.
     [switch]$Hd,
@@ -272,8 +287,8 @@ if (-not (Test-Path $BaselineDir)) {
 
 $mode = if ($Hd) { 'hd' } else { 'sd' }
 if ($Unlit) { $mode += '_unlit' }
-if ((@($M2, $Wmo, $M3, $M3Anim, $M3Ribbon, $M3Particle, $Sc2Mat, $D3, $D2r, $D4, $Ow, $Gltf, $Fbx, $Obj) | Where-Object { $_ }).Count -gt 1) {
-    Write-Error '-M2, -Wmo, -M3, -M3Anim, -M3Ribbon, -M3Particle, -Sc2Mat, -D3, -D2r, -D4, -Ow, -Gltf, -Fbx and -Obj are separate arms: pass one of them.'
+if ((@($M2, $Wmo, $M3, $M3Anim, $M3Ribbon, $M3Particle, $Sc2Mat, $D3, $D2r, $D4, $Ow, $Gltf, $Fbx, $Obj, $Replaceable) | Where-Object { $_ }).Count -gt 1) {
+    Write-Error '-M2, -Wmo, -M3, -M3Anim, -M3Ribbon, -M3Particle, -Sc2Mat, -D3, -D2r, -D4, -Ow, -Gltf, -Fbx, -Obj and -Replaceable are separate arms: pass one of them.'
     exit 2
 }
 if ($Solvers -and -not $M3Anim) {
@@ -395,6 +410,12 @@ if ($Ow) {
         $CorpusFile = "$PSScriptRoot/../tools/particle_diff/corpus_ow.txt"
     }
 }
+if ($Replaceable) {
+    $mode = 'repl'
+    if (-not $PSBoundParameters.ContainsKey('CorpusFile')) {
+        $CorpusFile = "$PSScriptRoot/../tools/particle_diff/corpus_replaceable.txt"
+    }
+}
 if ($Gltf) {
     # The WC3 corpus defaults stand: the arm's inputs are the same models the
     # plain arms draw, just round-tripped through glTF first.
@@ -417,6 +438,9 @@ if ($Sc2Mat) {
     }
 }
 
+if ($Wc3Ao -gt 0) { $mode += "_ao$Wc3Ao" }
+if ($Wc3Aa) { $mode += '_aa' }
+if ($Wc3Ss -gt 100) { $mode += "_ss$Wc3Ss" }
 if ($DebugView -ge 0) { $mode += "_dbg$DebugView" }
 if ($Select -gt 0) { $mode += "_sel$Select" }
 if ($Display -ne '') { $mode += "_disp" + ($Display -replace '\+', '-') }
@@ -435,7 +459,7 @@ $entries = Get-Content $CorpusFile |
     Where-Object { $_ -ne '' } |
     ForEach-Object {
         $line = $_
-        $e = [ordered]@{ Path = $line; Seq = ''; Switch = ''; Layer = ''; Blend = ''; Weight = ''; Anim = ''; Subtrack = ''; NoGlobals = $false; D3Equip = @(); D3Dyes = @(); D3Sheathed = $false; D2rParts = @(); D2rItems = @(); D2rClass = ''; D4Dye = ''; D4Outfit = ''; Frames = ''; Tag = ''; Light = ''; Area = ''; Camera = [ordered]@{} }
+        $e = [ordered]@{ Path = $line; Seq = ''; Switch = ''; Layer = ''; Blend = ''; Weight = ''; Anim = ''; Subtrack = ''; NoGlobals = $false; D3Equip = @(); D3Dyes = @(); D3Sheathed = $false; D2rParts = @(); D2rItems = @(); D2rClass = ''; D4Dye = ''; D4Outfit = ''; Frames = ''; Tag = ''; Light = ''; Area = ''; Tileset = ''; Camera = [ordered]@{} }
         # Any corpus line may carry `|seq=<name>` after the path. `|` and not
         # whitespace, because the WC3/WoW corpora have paths with spaces in
         # them — this is what lets the bare arms pin a model in the one
@@ -453,6 +477,8 @@ $entries = Get-Content $CorpusFile |
                     $e.Camera[$Matches.k] = $Matches.v.Trim()
                     continue
                 }
+                if ($Replaceable -and $token -match '^dist=(?<v>[0-9]+)$') { $e.Camera['dist'] = $Matches.v; continue }
+                if ($Replaceable -and $token -match '^tileset=(?<v>[A-Za-z])$') { $e.Tileset = $Matches.v; continue }
                 if ($token -notmatch '^(?<k>seq|light|area)=(?<v>.+)$' -or ($Matches.k -ne 'seq' -and -not $wow)) {
                     Write-Error "Malformed |token '$($parts[$t])' in: $line"
                     exit 2
@@ -571,6 +597,15 @@ foreach ($entry in $entries) {
     $storage = Get-M3Storage $rel
     # A storage path: a miss shows up as a failed spawn, not here.
     $stored = $wow -or $storage -or $D3 -or $D2r -or $D4 -or $Ow
+    # The corpus names Warcraft III's own models as its loose copy had them
+    # (`war3.w3mod/_hd.w3mod/units/...`); without that copy they are the install's.
+    # -Replaceable has no loose copies: a line without the prefix is a stored path
+    # that no tier or tileset has been picked for yet.
+    if ($Replaceable) { $stored = $true }
+    if (-not $stored -and $rel -match '^war3\.w3mod[:/]' -and -not (Test-Path -LiteralPath (Join-Path $CorpusRoot ($rel -replace ':', '/')))) {
+        $rel = $rel -replace '\.w3mod/', '.w3mod:'
+        $stored = $true
+    }
     $model = if ($Ow) { "contentmanifestfiles/windows-rdev/$rel" } elseif ($stored) { $rel } else { Join-Path $CorpusRoot $rel }
     if (-not $stored -and -not (Test-Path $model)) {
         Write-Host "SKIP (missing): $rel" -ForegroundColor DarkYellow
@@ -593,6 +628,7 @@ foreach ($entry in $entries) {
     $keyPath = if ($storage) { (@{ sc2 = 'Sc2M3'; heroes = 'HotSM3' })[$storage] + '/' + ($rel -split '/')[-1] }
                elseif ($D4) { $rel -replace '^base:', '' }   # no colon in a file name
                elseif ($Ow) { $rel -replace '\.[^.]*$', '' }
+               elseif ($rel -like 'war3.w3mod:*') { $rel -replace '\.w3mod:', '.w3mod/' }
                else { $rel }
     $key = (($keyPath -replace '[\\/ ]', '_') -replace '\.(mdx|m2|m3|app|acr|wmo|model|json)$', '') + "_$mode"
     if ($entry.Seq)  { $key += '_' + ($entry.Seq -replace '[^A-Za-z0-9]', '') }
@@ -610,6 +646,7 @@ foreach ($entry in $entries) {
     if ($entry.Tag) { $key += '_' + ($entry.Tag -replace '[^A-Za-z0-9]', '') }
     if ($entry.Light) { $key += '_light' + ($entry.Light -replace '[^0-9]', '') }
     if ($entry.Area) { $key += '_area' + ($entry.Area -replace '[^0-9]', '') }
+    if ($entry.Tileset) { $key += '_t' + $entry.Tileset }
     if ($entry.Camera.Contains('dist')) { $key += '_d' + ($entry.Camera['dist'] -replace '[^0-9]', '') }
     if ($entry.Camera.Contains('fly')) { $key += '_fly' + ($entry.Camera['fly'] -replace '[^0-9]', '') }
     if ($entry.Camera.Contains('water')) { $key += '_w' + ($entry.Camera['water'] -replace '[^0-9]', '') }
@@ -671,7 +708,9 @@ foreach ($entry in $entries) {
             $argv += @('--draw-trace-aim', $Aim[0], $Aim[1], $Aim[2])
         }
     }
-    if ($Hd) { $argv += '--draw-trace-hd' }
+    if ($Hd -or ($Replaceable -and $rel -match '_(hd|de)\.w3mod:')) { $argv += '--draw-trace-hd' }
+    if ($Replaceable) { $argv += @('--draw-trace-instances', 1, '--draw-trace-camera-target-z', [int]($distance / 6)) }
+    if ($entry.Tileset) { $argv += @('--draw-trace-tileset', $entry.Tileset) }
     if ($DebugLight) { $argv += '--draw-trace-debug-light' }
     if ($Unlit) { $argv += '--draw-trace-unlit' }
     if ($DebugView -ge 0) { $argv += @('--draw-trace-debug-view', $DebugView) }
@@ -707,6 +746,9 @@ foreach ($entry in $entries) {
         if ($RouteA) { $argv += @('--d4-module', 'off') }
         if ($D4Backend) { $argv += @('--backend', $D4Backend) }
     }
+    if ($Wc3Ao -ge 0) { $argv += @('--draw-trace-wc3-ao', $Wc3Ao) }
+    if ($Wc3Aa) { $argv += '--draw-trace-wc3-aa' }
+    if ($Wc3Ss -gt 100) { $argv += @('--draw-trace-wc3-ss', $Wc3Ss) }
     if ($WowShadows -ge 0) { $argv += @('--draw-trace-wow-shadows', $WowShadows) }
     if ($WowSsao -ge 0) { $argv += @('--draw-trace-wow-ssao', $WowSsao) }
     if ($entry.Light) { $argv += @('--draw-trace-wow-light', $entry.Light) }

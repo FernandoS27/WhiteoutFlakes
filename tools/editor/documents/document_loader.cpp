@@ -6,6 +6,7 @@
 #include "documents/playback_controller.h"
 #include "edit/conform.h"
 #include "edit/edit_scope.h"
+#include "edit/portrait.h"
 #include "localization.h"
 #include "session/storage_session.h"
 #include "thumbnail_framing.h"
@@ -44,6 +45,23 @@
 namespace whiteout::flakes {
 
 namespace fs = std::filesystem;
+
+namespace {
+
+/// @p state shows the file at @p path now, in @p scene. The destructable picked
+/// for the last file's textures, and its blight, were for that one, and whether
+/// it is a portrait is a matter of the file's name.
+void NamePath(DocumentState& state, renderer::SceneManager& scene, const fs::path& path) {
+    if (state.modelPath != path) {
+        scene.SetReplaceableRow({});
+        scene.SetBlighted(false);
+    }
+    scene.SetPortrait(edit::IsPortraitModel(path));
+    state.modelPath = path;
+}
+
+} // namespace
+
 namespace model = renderer::model;
 using ::whiteout::models::wem::ProfileId;
 
@@ -372,7 +390,7 @@ bool DocumentLoader::OpenStorageDocumentNow(const std::string& archivePath, bool
         service_.Scene().SetArtTier(tier);
 
         service_.Loader().RequestClearAll();
-        doc.state.modelPath = apath;
+        NamePath(doc.state, service_.Scene(), apath);
         // Heroes and StarCraft II write one format at overlapping versions, so
         // a `.m3` is the game of the install it came out of (P8).
         if (!effect && io::GetLowerExtension(archivePath) == ".m3") {
@@ -458,7 +476,7 @@ RenderMode DocumentLoader::ProbeWc3RenderMode(io::IContentProvider& provider,
 }
 
 bool DocumentLoader::LoadModelInto(Document& doc, const fs::path& path, bool opening) {
-    doc.state.modelPath = path;
+    NamePath(doc.state, service_.Scene(), path);
     service_.Scene().SetPE1BasePath(path.parent_path());
 
     const ModelFormat* format = FindModelFormat(path);
@@ -560,7 +578,7 @@ bool DocumentLoader::LoadModelInto(Document& doc, const fs::path& path, bool ope
 }
 
 bool DocumentLoader::LoadEffectInto(Document& doc, const fs::path& path) {
-    doc.state.modelPath = path;
+    NamePath(doc.state, service_.Scene(), path);
     const std::string effPath = io::PathToUtf8(path);
     // PopcornFX is Reforged-only content in Warcraft III: always HD, whatever
     // the previous document or the Reforged Graphics toggle. Diablo II

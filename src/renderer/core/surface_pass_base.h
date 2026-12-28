@@ -41,7 +41,7 @@ public:
         outFrame.view = outView;
         outFrame.projection = proj;
         outFrame.effectTime = rs_.Scene().GetAnimationTime() * 0.001f;
-        outFrame.fog = render_detail::FogParamsFrom(rs_.Settings().GetWorldFog());
+        outFrame.fog = rs_.Pipeline().DrawFog();
         outFrame.numLights = 0;
         outFrame.viewportRect = {(f32)rs_.Pipeline().Width(), (f32)rs_.Pipeline().Height(), 0.0f,
                                  0.0f};

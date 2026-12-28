@@ -17,6 +17,9 @@
 #include "color_pack.h"
 #include "localization.h"
 #include "number_fields.h"
+#include "renderer/post_process/cmaa_service.h"
+#include "renderer/core/render_profile.h"
+#include "renderer/profiles/wc3/wc3_post_config.h"
 #include "renderer/render_pipeline.h"
 #include "renderer/render_service.h"
 #include "renderer/model/model_loader.h"
@@ -272,6 +275,29 @@ void SettingsWindow::BuildWc3Page() {
         ctx_.MarkSettingsDirty();
     if (ui::Wc3ShadowRow(svc))
         ctx_.MarkSettingsDirty();
+    if (ui::SettingCheckbox(render, settings::kWc3ToneMapping))
+        ctx_.MarkSettingsDirty();
+    const gfx::IGFXDevice* device = svc.Pipeline().Gfx();
+    const bool canSmooth = device && renderer::post_process::CmaaService::Supported(*device);
+    ImGui::BeginDisabled(!canSmooth);
+    if (ui::SettingCheckbox(render, settings::kWc3Antialiasing))
+        ctx_.MarkSettingsDirty();
+    ImGui::EndDisabled();
+    if (!canSmooth && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        ImGui::SetTooltip("%s", i18n::tr("settings.general.wc3_aa.unsupported"));
+    // Steps, not a slider: each one makes every texture of the scene anew.
+    const auto percent = [](i32 value) { return std::to_string(value) + " %"; };
+    ImGui::SetNextItemWidth(ui::kSettingsFieldWidth);
+    if (ImGui::BeginCombo(i18n::tr("settings.general.wc3_ss"), percent(render.Wc3Supersampling()).c_str())) {
+        for (const i32 step : {100, 125, 150, 175, 200}) {
+            if (ImGui::Selectable(percent(step).c_str(), step == render.Wc3Supersampling())) {
+                render.SetWc3Supersampling(step);
+                ctx_.MarkSettingsDirty();
+            }
+        }
+        ImGui::EndCombo();
+    }
+    ImGui::SetItemTooltip("%s", i18n::tr("settings.general.wc3_ss.tip"));
 
     // ---- World fog ----
     // The game reads fog from the map; a viewer has none, so this is the only
@@ -317,8 +343,9 @@ void SettingsWindow::BuildWc3Page() {
             ImGui::SetNextItemWidth(ui::kSettingsFieldWidth);
             changed |= ui::SliderFloat(i18n::tr("settings.fog.radial_strength"), &fog.radialStrength, 0.0f, 1.0f,
                                       "%.2f", ImGuiSliderFlags_AlwaysClamp);
-            changed |= ImGui::Checkbox(i18n::tr("settings.fog.everywhere"), &fog.everywhere);
         }
+        if (fog.mode != 0)
+            changed |= ImGui::Checkbox(i18n::tr("settings.fog.everywhere"), &fog.everywhere);
         if (changed) {
             render.SetWorldFog(fog);
             ctx_.MarkSettingsDirty();
@@ -418,11 +445,21 @@ void SettingsWindow::BuildGeneralPage() {
 
     ImGui::Separator();
 
-    // ---- Ambient occlusion (GTAO) ----
+    // ---- Ambient occlusion ----
     {
         if (ui::SettingCheckbox(render, settings::kAoEnabled))
             ctx_.MarkSettingsDirty();
 
+        ImGui::PushItemWidth(ui::kSettingsFieldWidth);
+        if (ui::Wc3AoRows(render))
+            ctx_.MarkSettingsDirty();
+        ImGui::PopItemWidth();
+
+        // Both are GTAO's, which every game but Warcraft III still draws.
+        const bool assao = render.GetAoMethod() == AoMethod::Assao &&
+                           ctx_.app.Service().Pipeline().LoadTimeProfile().Bloom() == renderer::core::BloomRule::Wc3;
+        ImGui::BeginGroup();
+        ImGui::BeginDisabled(assao);
         i32 quality = static_cast<i32>(render.AoQuality());
         if (quality < 0 || quality >= static_cast<i32>(kAoQualityKeys.size()))
             quality = kDefaultAoQuality;
@@ -434,23 +471,32 @@ void SettingsWindow::BuildGeneralPage() {
 
         if (ui::SettingSlider(render, settings::kAoBentBoost))
             ctx_.MarkSettingsDirty();
+        ImGui::EndDisabled();
+        ImGui::EndGroup();
+        if (assao && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+            ImGui::SetTooltip("%s", i18n::tr("settings.general.ao_gtao_only"));
     }
 
     // ---- Bloom (HD-only) ----
     // A collapsing header keeps three sliders and a reset button from crowding
-    // the page while bloom is off. The reset values mirror the engine's
-    // RegisterBloom (threshold 1.0, intensity 1.25, saturation 1.0).
+    // the page while bloom is off. Warcraft III has three of its own, whose
+    // reset is what its file says; the other games share a set.
     if (ImGui::CollapsingHeader(i18n::tr("settings.bloom.header"))) {
+        const renderer::RenderService& svc = ctx_.app.Service();
+        const bool wc3 = ctx_.app.Service().Pipeline().LoadTimeProfile().Bloom() == renderer::core::BloomRule::Wc3;
+        const auto& game = svc.Wc3Post().BloomFor(svc.Scene().Portrait());
+        const f32 gameLevels[] = {game.threshold, game.intensity, game.saturation};
+        const auto& levels = wc3 ? settings::kWc3BloomLevels : settings::kBloomLevels;
         if (ui::SettingCheckbox(render, settings::kBloomEnabled))
             ctx_.MarkSettingsDirty();
         ImGui::SameLine();
         if (ImGui::SmallButton(i18n::tr("settings.bloom.reset"))) {
-            for (const settings::FloatSetting* level : settings::kBloomLevels)
+            for (const settings::FloatSetting* level : levels)
                 settings::Reset(render, *level);
             ctx_.MarkSettingsDirty();
         }
-        for (const settings::FloatSetting* level : settings::kBloomLevels) {
-            if (ui::SettingSlider(render, *level))
+        for (usize i = 0; i < levels.size(); ++i) {
+            if (ui::SettingSlider(render, *levels[i], gameLevels[i]))
                 ctx_.MarkSettingsDirty();
         }
     }

@@ -303,10 +303,12 @@ bool MakePortraitCamera(wem::Document& document, u32 model, u32 node, wem::Profi
     return true;
 }
 
+bool IsPortraitModel(const std::filesystem::path& model) {
+    return Lower(io::PathToUtf8(model.stem())).ends_with("_portrait");
+}
+
 std::filesystem::path PortraitSiblingOf(const std::filesystem::path& model) {
-    const std::string stem = Lower(io::PathToUtf8(model.stem()));
-    constexpr std::string_view kSuffix = "_portrait";
-    if (model.empty() || (stem.size() >= kSuffix.size() && stem.ends_with(kSuffix)))
+    if (model.empty() || IsPortraitModel(model))
         return {};
     std::error_code error;
     for (const char* suffix : {"_Portrait", "_portrait"})

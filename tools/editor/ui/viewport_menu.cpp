@@ -1301,8 +1301,11 @@ void ViewportMenu::BuildLighting() {
         rows(own, inGameOnly, [&] { return ui::Wc3LightRigRows(service); });
         ImGui::Separator();
         rows(hd, T("viewport.shading.lighting.hd_only"), [&] {
-            const bool probes = ui::Wc3IblRow(settings);
-            return ui::Wc3ShadowRow(service) || probes;
+            bool picked = ui::Wc3IblRow(settings);
+            picked |= ui::Wc3ShadowRow(service);
+            picked |= ui::SettingCheckbox(settings, settings::kAoEnabled);
+            picked |= ui::Wc3AoRows(settings);
+            return picked;
         });
         break;
     }

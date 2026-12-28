@@ -2,7 +2,11 @@
 
 #include "gfx/gfx.h"
 
+#include <array>
+
 struct ID3D11DepthStencilState;
+struct ID3D11DepthStencilView;
+struct ID3D11RenderTargetView;
 
 namespace whiteout::flakes::gfx::d3d11 {
 
@@ -28,6 +32,7 @@ public:
                              u8 clearStencil) override;
     bool BeginColorSubresourcePass(const TextureHandle* colors, u32 colorCount, u32 mip,
                                    u32 slice, const f32 (*clearColors)[4]) override;
+    void SetPassStorage(std::span<const TextureHandle> textures) override;
     void EndRenderPass() override;
 
     // GPU profiler zones are Vulkan-only today. Stubs keep the
@@ -62,8 +67,12 @@ public:
     void Dispatch(u32 gx, u32 gy, u32 gz) override;
 
 private:
+    // The pass's targets, with the textures SetPassStorage named beside them.
+    void SetTargets(u32 count, ID3D11RenderTargetView* const* rtvs, ID3D11DepthStencilView* dsv);
+
     D3D11Device& device_;
     bool inRenderPass_ = false;
+    std::array<TextureHandle, kMaxPixelStorage> passStorage_{};
     // D3D11 sets the reference with the depth-stencil state, so both are kept.
     ID3D11DepthStencilState* depthState_ = nullptr;
     u32 stencilRef_ = 0;

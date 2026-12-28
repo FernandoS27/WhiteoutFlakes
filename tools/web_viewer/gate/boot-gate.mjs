@@ -244,9 +244,9 @@ const DISPOSE_PROBE = (after, ms) => `(() => {
 })();`;
 
 // The engine's Warcraft III files (wf-prefetch.js): the DNC unit, the IBL
-// probes, the event and sound tables, the replaceable trees and CliffTypes.
+// probes, the event and sound tables, the destructable tables and CliffTypes.
 const ENGINE_FILE = new RegExp('dnclordaeronunit|environment/environmentmap/|splats/[a-z]*data\\.slk|' +
-                               'ui/soundinfo/|replaceabletextures/[a-z]*(tree|mushroom)/|terrainart/clifftypes');
+                               'ui/soundinfo/|units/destructable(data\\.slk|skin\\.txt)|terrainart/clifftypes');
 function isEngineFile(url) {
     try {
         return ENGINE_FILE.test(decodeURIComponent(url).toLowerCase().replace(/\\/g, '/'));

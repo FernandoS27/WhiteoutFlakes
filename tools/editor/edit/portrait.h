@@ -186,6 +186,9 @@ struct DrawnRevision {
 bool MakePortraitCamera(wem::Document& document, u32 model, u32 node,
                         wem::ProfileId profile = wem::ProfileId::Count);
 
+/// Whether @p model is a `<name>_Portrait`, by its file's name.
+bool IsPortraitModel(const std::filesystem::path& model);
+
 /// The `<name>_Portrait.mdx` (or `.mdl`) beside @p model, which the game shows
 /// in the unit's portrait in place of @p model itself; empty when there is
 /// none, or when @p model is a portrait model already.

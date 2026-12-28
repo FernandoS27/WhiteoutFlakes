@@ -15,6 +15,8 @@ namespace whiteout::flakes::ui {
 bool SettingCheckbox(renderer::RenderSettings& settings, const settings::BoolSetting& setting);
 /// A slider over the descriptor's range and format. True when moved.
 bool SettingSlider(renderer::RenderSettings& settings, const settings::FloatSetting& setting);
+/// The same for a setting that is unset below its range, where @p unset shows.
+bool SettingSlider(renderer::RenderSettings& settings, const settings::FloatSetting& setting, f32 unset);
 
 /// The colour behind the scene: a field for each channel beside its swatch, or
 /// the swatch alone for a menu. True when changed.

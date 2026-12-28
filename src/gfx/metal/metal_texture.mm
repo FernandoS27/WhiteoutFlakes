@@ -95,6 +95,8 @@ MTLTextureUsage ToMtlTextureUsage(TextureUsage u) {
         out |= MTLTextureUsageShaderRead;
     if (hasFlag(u, TextureUsage::RenderTarget) || hasFlag(u, TextureUsage::DepthStencil))
         out |= MTLTextureUsageRenderTarget;
+    if (hasFlag(u, TextureUsage::Storage))
+        out |= MTLTextureUsageShaderRead | MTLTextureUsageShaderWrite;
     return out == MTLTextureUsageUnknown ? MTLTextureUsageShaderRead : out;
 }
 

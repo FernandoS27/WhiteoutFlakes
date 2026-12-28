@@ -84,6 +84,7 @@ public:
         cmd->BindSampler(gfx::ShaderStage::Pixel, 6, linClamp);
         cmd->BindSampler(gfx::ShaderStage::Pixel, 8, linClamp);
 
+        frame.normalStrength = rs_.Pipeline().ActiveProfile().NormalStrength();
         frame.mainLight = SelectMainLight(lighting, frame.view);
         impl->cornLighting_.mainLight = frame.mainLight;
 

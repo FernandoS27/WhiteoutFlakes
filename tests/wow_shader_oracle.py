@@ -1519,22 +1519,22 @@ def _assao_rows(rng, W, H, p):
 
 # Our entry -> (retail family, the target it draws: full, half, quarter or mip).
 ASSAO_PROGRAMS = {
-    "kWowAssaoPrepareDepthsPS": ("assao_preparedepths", "half"),
-    "kWowAssaoPrepareDepthsHalfPS": ("assao_preparedepthshalf", "half"),
-    "kWowAssaoPrepareDepthMipPS": ("assao_preparedepthmip", "mip"),
-    "kWowAssaoGenerateQ0PS": ("assao_generateq0", "half"),
-    "kWowAssaoGenerateQ1PS": ("assao_generateq1", "half"),
-    "kWowAssaoGenerateQ3BasePS": ("assao_generateq3base", "half"),
-    "kWowAssaoGenerateQ3PS": ("assao_generateq3", "half"),
-    "kWowAssaoSmartBlurPS": ("assao_smartblur", "half"),
-    "kWowAssaoNonSmartBlurPS": ("assao_nonsmartblur", "half"),
-    "kWowAssaoApplyPS": ("assao_apply", "full"),
-    "kWowAssaoNonSmartApplyPS": ("assao_nonsmartapply", "full"),
-    "kWowAssaoNonSmartHalfApplyPS": ("assao_nonsmarthalfapply", "full"),
-    "kWowAssaoImportanceMapPS": ("assao_generateimportancemap", "quarter"),
-    "kWowAssaoImportanceMapAPS": ("assao_postprocessimportancemapa", "quarter"),
-    "kWowAssaoImportanceMapBPS": ("assao_postprocessimportancemapb", "quarter"),
-    "kWowSsaoNormalsPS": ("ssao_normals", "full"),
+    "kAssaoPrepareDepthsPS": ("assao_preparedepths", "half"),
+    "kAssaoPrepareDepthsHalfPS": ("assao_preparedepthshalf", "half"),
+    "kAssaoPrepareDepthMipPS": ("assao_preparedepthmip", "mip"),
+    "kAssaoGenerateQ0PS": ("assao_generateq0", "half"),
+    "kAssaoGenerateQ1PS": ("assao_generateq1", "half"),
+    "kAssaoGenerateQ3BasePS": ("assao_generateq3base", "half"),
+    "kAssaoGenerateQ3PS": ("assao_generateq3", "half"),
+    "kAssaoSmartBlurPS": ("assao_smartblur", "half"),
+    "kAssaoNonSmartBlurPS": ("assao_nonsmartblur", "half"),
+    "kAssaoApplyPS": ("assao_apply", "full"),
+    "kAssaoNonSmartApplyPS": ("assao_nonsmartapply", "full"),
+    "kAssaoNonSmartHalfApplyPS": ("assao_nonsmarthalfapply", "full"),
+    "kAssaoImportanceMapPS": ("assao_generateimportancemap", "quarter"),
+    "kAssaoImportanceMapAPS": ("assao_postprocessimportancemapa", "quarter"),
+    "kAssaoImportanceMapBPS": ("assao_postprocessimportancemapb", "quarter"),
+    "kSsaoNormalsPS": ("ssao_normals", "full"),
 }
 
 
@@ -1673,7 +1673,7 @@ def run_assao(args, retail, ours_dir, fxc, work):
                     cell["worst"], cell["where"], cell["seed"] = worst, where, trial
     # Our sum of postprocessimportancemapb's loads, which 12.1 adds atomically:
     # every third texel each way, whatever the others hold.
-    ours = OurProgram(fxc, ours_dir / "kWowAssaoLoadCounterPS.dxbc", work)
+    ours = OurProgram(fxc, ours_dir / "kAssaoLoadCounterPS.dxbc", work)
     cell = cells.setdefault(("load sum", 0), {"trials": 0, "fail": 0, "worst": 0.0, "where": None,
                                              "seed": None, "name": "load sum (ours)"})
     for trial in range(args.trials):
@@ -1690,7 +1690,7 @@ def run_assao(args, retail, ours_dir, fxc, work):
             cell["fail"] += 1
             cell["worst"], cell["where"], cell["seed"] = math.inf, ("sum", out.bits(0, 0), want), trial
     if "assao" in retail:
-        ours = OurProgram(fxc, ours_dir / "kWowAssaoVS.dxbc", work)
+        ours = OurProgram(fxc, ours_dir / "kAssaoVS.dxbc", work)
         gold = retail["assao"].program(0)
         cell = cells.setdefault(("vertex/assao", 0), {"trials": 0, "fail": 0, "worst": 0.0, "where": None,
                                                       "seed": None, "name": "vertex/assao"})

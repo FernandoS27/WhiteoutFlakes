@@ -575,6 +575,40 @@ TEST_CASE("The two WC3 profiles disagree on format and linearity, as they must")
     REQUIRE(sd.SceneColorFormat() == gfx::Format::R11G11B10_FLOAT);
 }
 
+TEST_CASE("WC3 leaves as the game does: HD without a curve, SD without shadow maps") {
+    using whiteout::flakes::renderer::profiles::wc3::Wc3PostConfig;
+    RenderSettings settings;
+    Wc3SdProfile sd(settings);
+    for (const auto& p : sd.Passes())
+        REQUIRE(p.slot != PassSlot::ShadowMap);
+    for (const auto& t : sd.TargetSet())
+        REQUIRE(t.slot != TargetSlot::ShadowMap);
+
+    Wc3PostConfig config;
+    Wc3HdProfile hd(settings, [&]() -> const Wc3PostConfig& { return config; });
+    REQUIRE(hd.Tonemap() == wfr::core::TonemapRule::Linear);
+    REQUIRE(hd.NormalStrength() == 0.8f);
+    // The user's switch and the game's file both turn the curve on.
+    settings.SetWc3ToneCurve(true);
+    REQUIRE(hd.Tonemap() == wfr::core::TonemapRule::Bls);
+    settings.SetWc3ToneCurve(false);
+    config.tonemap = true;
+    REQUIRE(hd.Tonemap() == wfr::core::TonemapRule::Bls);
+    // The AO goes onto the opaques, before the transparents.
+    int gtao = 0, transparent = 0, index = 0;
+    for (const auto& p : hd.Passes()) {
+        if (p.slot == PassSlot::Gtao)
+            gtao = index;
+        if (p.slot == PassSlot::TransparentScene)
+            transparent = index;
+        ++index;
+    }
+    REQUIRE(gtao < transparent);
+    // Both modes' bloom sliders are Warcraft III's.
+    REQUIRE(sd.Bloom() == wfr::core::BloomRule::Wc3);
+    REQUIRE(hd.Bloom() == wfr::core::BloomRule::Wc3);
+}
+
 #if WDX_ENABLE_M3
 TEST_CASE("SC2 keeps its float chain and G-buffer but shades in gamma space") {
     // SC2_RENDER_PLAN.md U1: the game never decodes a colour, yet its frame

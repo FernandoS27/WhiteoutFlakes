@@ -16,8 +16,14 @@
   "look.light": "{{UI:lighting.ingame}} est la lumière d'une carte. {{UI:lighting.glue}} est celle des portraits et des écrans de chargement. {{UI:lighting.dynamic}} est un soleil qui se déplace au fil de la journée.",
   "look.hd": "Dessine tous les modèles comme le fait Reforged, y compris les classiques.",
   "look.art": "L'édition dont les fichiers sont lus. {{UI:menu.view.art_tier_auto}} lit ceux qui vont avec la façon dont le modèle est dessiné.",
-  "look.tileset": "Le terrain sur lequel le modèle se tient dans le jeu. Les arbres et les falaises y prennent leurs textures.",
-  "look.p2": "{{UI:menu.view.reforged}}, {{UI:menu.view.art_tier}} et {{UI:menu.view.tileset}} sont sous le bouton {{UI:toolbar.wc3}}. Les deux premiers rechargent le fichier, ils sont donc grisés tant que le modèle est en cours de modification.",
+  "look.tileset": "Le terrain sur lequel le modèle se tient dans le jeu. Les arbres et les falaises y prennent leurs textures, et le modèle sa lumière.",
+  "look.texture": "Apparaît quand le jeu a plusieurs textures pour le modèle, comme pour beaucoup d'arbres. {{UI:menu.view.tileset.follow}} prend celle du tileset. {{UI:menu.view.blighted}} montre la texture que le modèle porte sur un sol touché par le fléau.",
+  "look.p2": "{{UI:menu.view.reforged}}, {{UI:menu.view.art_tier}}, {{UI:menu.view.tileset}} et {{UI:menu.view.tileset.texture}} sont sous le bouton {{UI:toolbar.wc3}}. Les deux premiers rechargent le fichier, ils sont donc grisés tant que le modèle est en cours de modification.",
+  "look.p3": "Les modèles de Reforged et de la Definitive Edition ont quatre réglages de plus. Le premier est sous {{UI:settings.general.ao}}, dans {{UI:menu.settings}} et dans le menu {{UI:toolbar.lighting}} de la barre de vue. Les trois autres sont sur la page Warcraft III de {{UI:menu.settings}}.",
+  "look.ao": "La façon de calculer l'ombre des coins et des plis. {{UI:aomethod.gtao}} est la méthode propre au programme. {{UI:aomethod.assao}} est ce que dessine Warcraft III. De près elle est faible, et {{UI:settings.general.ao_full}} lui donne alors la même force que de loin.",
+  "look.tone": "Désactivé, comme dans le jeu, la lumière au-delà du blanc est coupée. Activé, les parties les plus claires sont adoucies, et l'image est un peu plus sombre et plus plate.",
+  "look.aa": "La méthode du jeu pour lisser les marches le long des bords. Elle est désactivée par défaut, comme dans le jeu.",
+  "look.ss": "Dessine l'image plus grande que la fenêtre, jusqu'à 200 %, puis en fait la moyenne. Cela lisse tout et coûte le plus : 200 %, c'est quatre fois plus de pixels.",
 
   "edit.p2": "Un même modèle peut porter un jeu de matériaux par édition. <a href=\"profiles.html\">Profils</a> les ajoute, les change et les retire.",
 

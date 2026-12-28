@@ -46,6 +46,8 @@ struct VulkanDeviceState {
 
     // The device clamps depth for a pipeline with depthClip off.
     bool depthClamp = false;
+    // A pixel program can write an image whose format it does not name.
+    bool pixelStorage = false;
     // VK_EXT_line_rasterization's smooth lines, and widths past one pixel:
     // together, the lines Direct3D draws.
     bool smoothLines = false;
@@ -80,6 +82,11 @@ struct VulkanDeviceState {
     vk::raii::DescriptorSetLayout srvSetLayout = nullptr;
     vk::raii::DescriptorSetLayout samplerSetLayout = nullptr;
     vk::raii::PipelineLayout pipelineLayout = nullptr;
+
+    // The `pixelStorage` pipelines' layout: those three sets, and one of the
+    // images a pixel program writes. Null where the device cannot.
+    vk::raii::DescriptorSetLayout storageSetLayout = nullptr;
+    vk::raii::PipelineLayout storagePipelineLayout = nullptr;
 
     // Fixed compute descriptor layout (set 0): binding 0 = uniform buffer,
     // 1 = sampled image, 2 = storage buffer. Every compute pipeline the
@@ -128,6 +135,7 @@ struct VulkanDeviceState {
 inline constexpr u32 kCbSetIndex = 0;
 inline constexpr u32 kSrvSetIndex = 1;
 inline constexpr u32 kSamplerSetIndex = 2;
+inline constexpr u32 kStorageImageSetIndex = 3;
 inline constexpr u32 kStageBindingShift = 16;
 inline constexpr u32 kCbBindingCount = 32;
 inline constexpr u32 kSrvBindingCount = 32;

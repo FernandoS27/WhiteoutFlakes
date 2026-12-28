@@ -177,6 +177,7 @@ void PipelineView::RenderViewport(RenderTargetId id, CameraHandle camera) {
     ::whiteout::flakes::renderer::Viewport vp;
     vp.target = id;
     vp.camera = &Scn(impl_).Camera(static_cast<i32>(camera));
+    vp.antialias = true;
     Svc(impl_).Pipeline().RenderViewport(vp);
 }
 void PipelineView::Present(RenderTargetId id) {
@@ -430,6 +431,12 @@ u32 SettingsView::AoQuality() const {
 void SettingsView::SetAoQuality(u32 q) {
     Svc(impl_).Settings().SetAoQuality(q);
 }
+AoMethod SettingsView::GetAoMethod() const {
+    return Svc(impl_).Settings().GetAoMethod();
+}
+void SettingsView::SetAoMethod(AoMethod method) {
+    Svc(impl_).Settings().SetAoMethod(method);
+}
 i32 SettingsView::LodOverride() const {
     return Svc(impl_).Settings().LodOverride();
 }
@@ -560,7 +567,7 @@ bool ReplaceablesView::ConsumeDirty() {
     return Svc(impl_).Replaceables().ConsumeDirty();
 }
 void ReplaceablesView::SetTileset(Tileset t) {
-    Svc(impl_).Replaceables().SetTileset(t);
+    Svc(impl_).SetTileset(t);
 }
 void ReplaceablesView::Reread() {
     Svc(impl_).Replaceables().RereadFiles();
@@ -612,6 +619,11 @@ bool AssetsView::ApplyAsset(AssetsView::Kind kind, u8 subKind, const ContentRef&
                             std::span<const u8> bytes, std::string_view foundExt) {
     if (!impl_) return false;
     return Svc(impl_).Assets().ApplyPrepared(ToInternal(kind), subKind, ref, bytes, foundExt);
+}
+
+void AssetsView::MarkMissing(AssetsView::Kind kind, u8 subKind, std::string_view path) {
+    if (impl_)
+        Svc(impl_).Assets().MarkMissing(ToInternal(kind), subKind, ContentRef::FromPath(path), std::nullopt);
 }
 
 AssetsView::Stats AssetsView::GetStats() const {

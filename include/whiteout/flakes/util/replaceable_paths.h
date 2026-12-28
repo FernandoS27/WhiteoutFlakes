@@ -4,12 +4,14 @@
 /// @brief Tileset enumeration + replaceable-texture path resolver.
 ///
 /// WC3 models reference textures by *replaceable ID* — a u32 that maps to
-/// a tileset-dependent on-disk path. This resolver mirrors the engine's
-/// canonical mapping (terrain tiles, cliff sets, water, team-colour /
-/// team-glow synthetics) and lets the texture manager swap entire tile
-/// sets at runtime by changing `SetCurrentTileset`.
+/// a path the destructable that uses the model decides, and the tileset where
+/// several do. The answer for one model and one material slot is
+/// `io/wc3/replaceable_resolver.h`'s; what is here is the tileset itself and
+/// the plain path of an ID, for a host that has no model to ask about.
 
 #include "../types.h"
+
+#include <string>
 
 namespace whiteout::flakes::io {
 class IContentProvider;
@@ -17,8 +19,8 @@ class IContentProvider;
 
 namespace whiteout::flakes::io {
 
-/// @brief The 16 canonical WC3 tilesets, ordered to match the in-game
-///        World Editor enum so persisted indices round-trip.
+/// @brief The 22 tilesets of `UI/WorldEditData.txt`. A saved setting holds
+///        the number, so a new one goes last.
 /// @bind
 enum class Tileset : u8 {
     LordaeronSummer = 0,
@@ -37,7 +39,25 @@ enum class Tileset : u8 {
     BlackCitadel,
     Underground,
     Village,
+    Dalaran,
+    VillageFall,
+    CityscapeRuins,
+    LordaeronCapital,
+    LordaeronCapitalRuins,
+    Undercity,
     Count, ///< Sentinel: number of valid tilesets, not a value itself.
+};
+
+/// Which of a replaceable texture's files a material slot takes. An HD layer
+/// has one of each of the last three; every other layer the plain file.
+enum class ReplaceableMap : u8 { Plain, Diffuse, Normal, Orm };
+
+/// What finds a replaceable texture's file besides its ID: the map, and the
+/// model whose destructable names it.
+struct ReplaceableUse {
+    ReplaceableMap map = ReplaceableMap::Plain;
+    std::string modelPath; ///< Empty for a model that was never a file.
+    std::string modelName; ///< As the model names itself.
 };
 
 /// @brief Display name for a tileset (English, used by host UI dropdowns).
@@ -51,15 +71,14 @@ Tileset GetCurrentTileset();
 
 /// @brief Resolve a replaceable-ID to its canonical path under a specific
 ///        tileset.
-/// @return Static string literal (never `nullptr`; unknown IDs return an
-///         empty string).
+/// @return A string that lives as long as the process; `nullptr` for an ID
+///         without a file (team colour and glow, unknown ones).
 const char* ReplaceableCanonicalPath(i32 replaceableId, Tileset ts);
 
 /// @brief Convenience overload that uses `GetCurrentTileset()`.
 const char* ReplaceableCanonicalPath(i32 replaceableId);
 
-/// @brief Pre-warm engine-side tables (terrain SLK, cliff data, …) by
-///        loading the necessary game-data files through @p cp.
+/// @brief Read the game's destructable and cliff tables through @p cp.
 /// @param cp     Content provider used for the read.
 /// @param force  When `true`, re-load even if a previous successful load
 ///               cached the tables. Default `false`.

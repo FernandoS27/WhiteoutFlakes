@@ -78,6 +78,13 @@ public:
     // hand over nothing.
     virtual void ForEach(const std::function<void(std::string_view)>& each) const = 0;
 
+    // Whether another Warcraft III tileset can answer `path` with another file:
+    // some tileset's overlay holds it (see Wc3ModChain).
+    virtual bool VariesByTileset(const std::string& path) const {
+        (void)path;
+        return false;
+    }
+
     // The opened storage behind this source: one object for every source that
     // shares the open. Null when the source is not shared.
     virtual std::shared_ptr<const void> Identity() const {

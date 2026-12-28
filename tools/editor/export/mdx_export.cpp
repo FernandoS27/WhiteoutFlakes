@@ -20,6 +20,7 @@
 #include "restated_particle_bake.h"
 #include "ribbon_bake.h"
 #include "sc2_corn_build.h"
+#include "sc2_loops.h"
 #include "sc2_passes.h"
 #include "sc2_pbr_export.h"
 #include "texture_bakes.h"
@@ -565,6 +566,7 @@ MdxExportReport ExportModelAsMdx(const MdxExportRequest& request) {
     if (!exported)
         return report;
     wem::Document& document = *exported;
+    StateSc2Loops(document, report.diagnostics);
     // Before a texture is baked for one. A recording names its nodes by their
     // place, so with any the conversion drops them, once it has played them.
     if (bakeRuns.empty())
@@ -668,15 +670,17 @@ MdxExportReport ExportModelAsMdx(const MdxExportRequest& request) {
     if (fromStarCraft) {
         PlaceSc2Flipbooks(document, report.diagnostics);
         passes = PlanSc2CompositePasses(document, options.profile, report.diagnostics);
-        if (wem::IsWc3Hd(options.profile) && options.textures)
+        if (wem::IsWc3Hd(options.profile) && options.textures) {
             SplitSc2Layers(document, passes, report.diagnostics);
-        CrossSc2LayerFades(document, report.diagnostics);
+            BandSc2Masks(document, passes, subject.provider, report.diagnostics);
+        }
     }
     Sc2PbrBakeResult pbr;
     if (wem::IsWc3Hd(options.profile) && fromStarCraft) {
         if (options.textures) {
             pbr = BakeSc2AsReforgedPbr(document, subject.provider, kNormalRestatement,
-                                       report.diagnostics);
+                                       report.diagnostics, Vector3f{1.0f, 1.0f, 1.0f},
+                                       /*fadesCross=*/true);
             BakeD3AsReforgedPbr(document, subject.provider, pbr.baked, report.diagnostics);
         } else if (document.carries(wem::ProfileId::Sc2) ||
                    document.carries(wem::ProfileId::Heroes)) {
@@ -694,8 +698,15 @@ MdxExportReport ExportModelAsMdx(const MdxExportRequest& request) {
         }
     }
 
-    if (fromStarCraft)
+    if (fromStarCraft) {
+        // On the set the bake filled, whose gains and levels the fades are
+        // against; with none, on the source's, which the derive copies.
+        const bool baked = wem::IsWc3Hd(options.profile) && options.textures &&
+                           document.carries(wem::ProfileId::Wc3Reforged);
+        CrossSc2LayerFades(document, report.diagnostics,
+                           baked ? wem::ProfileId::Wc3Reforged : wem::ProfileId::Count, pbr.glows);
         LeaveOutSc2Effects(document, report.diagnostics);
+    }
 
     // Both key by document index, and a bake only ever appends one.
     pbr.baked.merge(wowBakes);

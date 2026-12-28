@@ -450,11 +450,24 @@
       <tr><td><span class="ui">Éclairage</span></td><td><span class="ui">En jeu</span> est la lumière d'une carte. <span class="ui">Glue</span> est celle des portraits et des écrans de chargement. <span class="ui">Dynamique</span> est un soleil qui se déplace au fil de la journée.</td></tr>
       <tr><td><span class="ui">Graphismes Reforged</span></td><td>Dessine tous les modèles comme le fait Reforged, y compris les classiques.</td></tr>
       <tr><td><span class="ui">Graphismes de Warcraft III</span></td><td>L'édition dont les fichiers sont lus. <span class="ui">Suivre le mode de rendu</span> lit ceux qui vont avec la façon dont le modèle est dessiné.</td></tr>
-      <tr><td><span class="ui">Tileset</span></td><td>Le terrain sur lequel le modèle se tient dans le jeu. Les arbres et les falaises y prennent leurs textures.</td></tr>
+      <tr><td><span class="ui">Tileset</span></td><td>Le terrain sur lequel le modèle se tient dans le jeu. Les arbres et les falaises y prennent leurs textures, et le modèle sa lumière.</td></tr>
+      <tr><td><span class="ui">Texture</span></td><td>Apparaît quand le jeu a plusieurs textures pour le modèle, comme pour beaucoup d'arbres. <span class="ui">Selon le tileset</span> prend celle du tileset. <span class="ui">Sur le fléau</span> montre la texture que le modèle porte sur un sol touché par le fléau.</td></tr>
     </tbody>
   </table>
 </div>
-<p><span class="ui">Graphismes Reforged</span>, <span class="ui">Graphismes de Warcraft III</span> et <span class="ui">Tileset</span> sont sous le bouton <span class="ui">Warcraft III</span>. Les deux premiers rechargent le fichier, ils sont donc grisés tant que le modèle est en cours de modification.</p>
+<p><span class="ui">Graphismes Reforged</span>, <span class="ui">Graphismes de Warcraft III</span>, <span class="ui">Tileset</span> et <span class="ui">Texture</span> sont sous le bouton <span class="ui">Warcraft III</span>. Les deux premiers rechargent le fichier, ils sont donc grisés tant que le modèle est en cours de modification.</p>
+<p>Les modèles de Reforged et de la Definitive Edition ont quatre réglages de plus. Le premier est sous <span class="ui">Occlusion ambiante</span>, dans <span class="ui">Paramètres</span> et dans le menu <span class="ui">Éclairage</span> de la barre de vue. Les trois autres sont sur la page Warcraft III de <span class="ui">Paramètres</span>.</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Contrôle</th><th>Ce qu'il fait</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Méthode (Warcraft III HD)</span></td><td>La façon de calculer l'ombre des coins et des plis. <span class="ui">GTAO</span> est la méthode propre au programme. <span class="ui">ASSAO (celle du jeu)</span> est ce que dessine Warcraft III. De près elle est faible, et <span class="ui">Pleine force de près</span> lui donne alors la même force que de loin.</td></tr>
+      <tr><td><span class="ui">Mappage tonal (HD)</span></td><td>Désactivé, comme dans le jeu, la lumière au-delà du blanc est coupée. Activé, les parties les plus claires sont adoucies, et l'image est un peu plus sombre et plus plate.</td></tr>
+      <tr><td><span class="ui">Anticrénelage (HD)</span></td><td>La méthode du jeu pour lisser les marches le long des bords. Elle est désactivée par défaut, comme dans le jeu.</td></tr>
+      <tr><td><span class="ui">Suréchantillonnage (HD)</span></td><td>Dessine l'image plus grande que la fenêtre, jusqu'à 200 %, puis en fait la moyenne. Cela lisse tout et coûte le plus : 200 %, c'est quatre fois plus de pixels.</td></tr>
+    </tbody>
+  </table>
+</div>
 
 <h2 id="animations">Animations</h2>
 <p>Un modèle qui a des animations s'ouvre en jouant celle où il se tient debout. <span class="ui">Animation</span>, dans le ruban, les liste toutes, et en choisir une la joue.</p>

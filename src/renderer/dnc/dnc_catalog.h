@@ -75,8 +75,7 @@ struct DncCatalogEntry {
 
 /// @brief One World Editor tileset and the DNC family it selects.
 struct DncTilesetEntry {
-    char code;               ///< `[TileSets]` key, e.g. `'L'`.
-    std::string_view name;   ///< "Lordaeron Summer"
+    char code;               ///< `[TileSets]` key, e.g. `'L'`. Its case counts.
     std::string_view family; ///< DNC family both light tables map it to.
 };
 
@@ -103,12 +102,16 @@ std::string_view PortraitEnvMap();
 /// @brief Every DNC model in a stock install, grouped by family.
 std::span<const DncCatalogEntry> DncCatalog();
 
-/// @brief The 18 World Editor tilesets, in `[TileSets]` order.
+/// @brief The 22 World Editor tilesets.
 std::span<const DncTilesetEntry> DncTilesets();
 
 /// @brief Unpinned path for @p tilesetCode / @p role, mirroring
 ///        `WEUDataGetTileSetLight`: unknown codes fall back to Lordaeron.
 std::string_view DncPathForTileset(char tilesetCode, DncRole role);
+
+/// @brief Whether @p path, a rig a host picked, names none: the tileset's is
+///        meant, from the layer it is pinned to if it is pinned.
+bool DncFollowsTileset(std::string_view path);
 
 /// @brief Rewrite @p path so it resolves from a specific mod layer.
 std::string DncPathForVariant(std::string_view path, DncVariant variant);

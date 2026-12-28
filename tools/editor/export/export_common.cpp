@@ -3,6 +3,7 @@
 
 #include "export_common.h"
 
+#include "io/mdx_model_adapter.h"
 #include "io/wem/wem_export.h"
 #include "whiteout/flakes/util/path_utf8.h"
 
@@ -22,6 +23,15 @@ TextureExportCounters& TextureExportCounters::operator+=(const TextureExportCoun
     inWar3Mod += other.inWar3Mod;
     inGame += other.inGame;
     return *this;
+}
+
+io::ReplaceableScene ReplaceablesOf(const ExportSubject& subject) {
+    const auto* source = dynamic_cast<const io::MdxModelAdapter*>(subject.source);
+    if (source == nullptr || source->ModelPath().empty() || source->ModelPath() == subject.replaceables.modelPath)
+        return subject.replaceables;
+    return {.modelPath = source->ModelPath(),
+            .tileset = subject.replaceables.tileset,
+            .tier = subject.replaceables.tier};
 }
 
 std::optional<::whiteout::models::wem::KeyReduceOptions> ExportKeyReduction(std::optional<f32> percent) {

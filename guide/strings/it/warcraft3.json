@@ -16,8 +16,14 @@
   "look.light": "{{UI:lighting.ingame}} è la luce di una mappa. {{UI:lighting.glue}} è la luce dei ritratti e delle schermate di caricamento. {{UI:lighting.dynamic}} è un sole che si muove lungo la giornata.",
   "look.hd": "Disegna ogni modello come fa Reforged, anche quelli classici.",
   "look.art": "Di quale edizione si leggono i file. {{UI:menu.view.art_tier_auto}} legge quelli che corrispondono a come viene disegnato il modello.",
-  "look.tileset": "Il terreno su cui il modello sta nel gioco. Gli alberi e le scogliere ne prendono le texture.",
-  "look.p2": "{{UI:menu.view.reforged}}, {{UI:menu.view.art_tier}} e {{UI:menu.view.tileset}} sono sotto il pulsante {{UI:toolbar.wc3}}. I primi due ricaricano il file, quindi sono in grigio mentre il modello viene modificato.",
+  "look.tileset": "Il terreno su cui il modello sta nel gioco. Gli alberi e le scogliere ne prendono le texture, e il modello la luce.",
+  "look.texture": "Compare quando il gioco ha più texture per il modello, come per molti alberi. {{UI:menu.view.tileset.follow}} prende quella del tileset. {{UI:menu.view.blighted}} mostra la texture che il modello ha sul terreno infetto.",
+  "look.p2": "{{UI:menu.view.reforged}}, {{UI:menu.view.art_tier}}, {{UI:menu.view.tileset}} e {{UI:menu.view.tileset.texture}} sono sotto il pulsante {{UI:toolbar.wc3}}. I primi due ricaricano il file, quindi sono in grigio mentre il modello viene modificato.",
+  "look.p3": "I modelli di Reforged e della Definitive Edition hanno altre quattro impostazioni. La prima è sotto {{UI:settings.general.ao}}, in {{UI:menu.settings}} e nel menu {{UI:toolbar.lighting}} della barra della vista. Le altre tre sono nella pagina Warcraft III di {{UI:menu.settings}}.",
+  "look.ao": "Come si calcola l'ombra negli angoli e nelle pieghe. {{UI:aomethod.gtao}} è il metodo del programma. {{UI:aomethod.assao}} è quello che disegna Warcraft III. Da vicino è debole, e {{UI:settings.general.ao_full}} gli dà lì la stessa forza che ha da lontano.",
+  "look.tone": "Disattivata, come nel gioco, la luce oltre il bianco viene tagliata. Attivata, le parti più chiare vengono ammorbidite, e l'immagine è un po' più scura e piatta.",
+  "look.aa": "Il modo in cui il gioco smussa i gradini lungo i bordi. È disattivato in partenza, come nel gioco.",
+  "look.ss": "Disegna l'immagine più grande della finestra, fino al 200 %, e poi ne fa la media. Smussa tutto e costa più di ogni altra cosa: al 200 % i pixel sono quattro volte tanti.",
 
   "edit.p2": "Un modello può contenere una serie di materiali per ogni edizione. <a href=\"profiles.html\">Profili</a> li aggiunge, li cambia e li toglie.",
 

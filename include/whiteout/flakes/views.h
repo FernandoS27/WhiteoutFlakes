@@ -358,6 +358,11 @@ public:
     u32 AoQuality() const;
     void SetAoQuality(u32);
 
+    /// @brief What makes a Warcraft III HD frame's ambient occlusion.
+    /// @bind rename=AoMethod
+    AoMethod GetAoMethod() const;
+    void SetAoMethod(AoMethod);
+
     /// @brief LOD override (`-1` = auto-pick by screen size, `0..3` = forced).
     i32 LodOverride() const;
     void SetLodOverride(i32);
@@ -553,6 +558,11 @@ public:
         return ApplyAsset(kind, subKind, ContentRef::FromPath(path), bytes, foundExt);
     }
 
+    /// @brief There is no file for @p path, as far as the host can ask: not a
+    ///        fetch that failed and may be tried again. What names several files
+    ///        in turn, a destructable's texture, goes on to its next.
+    void MarkMissing(Kind kind, u8 subKind, std::string_view path);
+
     /// @brief Snapshot diagnostic counters.
     /// @bind value_object
     struct Stats {
@@ -657,13 +667,14 @@ public:
     /// @brief Length of a full DNC cycle in hours (typically `24`).
     /// @bind rename=HoursPerDay
     f32 GetHoursPerDay() const;
-    /// @brief Currently-loaded DNC unit-MDL path.
+    /// @brief The DNC unit-MDL path the host set; empty follows the tileset.
     /// @bind skip — the C emitter moves string returns into the wrapper,
     ///              which a `const&` return can't satisfy. Hand-written in
     ///              bindings/c/whiteout_flakes_shims.cpp under the same
     ///              symbol the generator would have produced.
     const std::string& UnitMdlPath() const;
-    /// @brief Replace the DNC unit-MDL path (re-loads from the content provider).
+    /// @brief Replace the DNC unit-MDL path (re-loads from the content provider);
+    ///        empty takes the rig of the scene's tileset.
     void SetUnitMdl(const std::string&);
     /// @brief Advance the DNC clock by @p dt seconds.
     void Advance(f32 dt);

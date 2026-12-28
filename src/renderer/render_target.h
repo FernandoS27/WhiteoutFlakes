@@ -212,8 +212,13 @@ struct RenderTarget {
     // Diablo IV's last frame here, its velocities' other end. Made on first use.
     std::shared_ptr<profiles::diablo4::D4PoseHistory> d4Poses;
 
+    /// The scene's size: every texture here but `color`. Over the output's in a
+    /// supersampled Warcraft III HD frame, the same in all others.
     i32 width = 0;
     i32 height = 0;
+    /// `color`'s, which is the window's.
+    i32 outputWidth = 0;
+    i32 outputHeight = 0;
 };
 
 } // namespace whiteout::flakes::renderer

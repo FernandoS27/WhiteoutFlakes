@@ -43,8 +43,12 @@ struct FogParams {
 f32 EngineFogLinear(f32 srgb);
 
 // The fog mode a draw of `mat` runs: the frame's, unless the material is
-// unfogged. SD PS permutations fold mode 4 into 0 themselves.
+// unfogged.
 i32 DrawFogMode(const FogParams& fog, const MatParams& mat);
+
+// The same for the SD programs, which have no volumetric fog: IStateSync hands
+// them a linear one over its radial band instead.
+i32 DrawSdFogMode(const FogParams& fog, const MatParams& mat);
 
 struct FrameInputs {
     Matrix44f world = Matrix44f::identity();
@@ -62,6 +66,7 @@ struct FrameInputs {
     i32 boneBufferBase = 0;
 
     i32 useNdf = 1;
+    f32 normalStrength = 1.0f; // IRenderProfile::NormalStrength
 
     // IBL mip COUNT of each probe (log2(max(w,h)) + 1), 0 when none is bound.
     f32 envFromMipCount = 0.0f;

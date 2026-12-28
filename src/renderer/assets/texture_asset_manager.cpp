@@ -128,6 +128,18 @@ void TextureAssetManager::ModelScope::Clear() {
     entries_.clear();
 }
 
+bool TextureAssetManager::ModelScope::Loaded(i32 textureId) const {
+    const auto it = entries_.find(textureId);
+    return it != entries_.end() && it->second.slot && assets_ &&
+           assets_->FetchStateOf(it->second.slot.Slot()) == AssetManager::FetchState::Loaded;
+}
+
+bool TextureAssetManager::ModelScope::Missing(i32 textureId) const {
+    const auto it = entries_.find(textureId);
+    return it != entries_.end() && it->second.slot && assets_ &&
+           assets_->FetchStateOf(it->second.slot.Slot()) == AssetManager::FetchState::Missing;
+}
+
 void TextureAssetManager::ModelScope::DropEntry(i32 textureId) {
     auto it = entries_.find(textureId);
     if (it == entries_.end())

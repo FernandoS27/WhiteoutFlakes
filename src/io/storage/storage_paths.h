@@ -71,7 +71,16 @@ std::span<const char* const> Wc3ModChain(Wc3ArtTier tier);
 // most localized sounds live only there. Each tier's locale overlay follows
 // every global one, so a path that resolves without them still resolves to
 // the same bytes. An empty locale gives the chain unchanged.
-std::vector<std::string> Wc3ModChain(Wc3ArtTier tier, std::string_view locale);
+//
+// @p tileset is the letter of the overlay the game opens inside each tier,
+// just above it (`_tilesets\a.w3mod:`, `CGameMod::OpenTileset`): the
+// tileset's cliffs, bridges and water, and a few models. 0 for none. No file
+// is in both a tileset's overlay and a locale's, so their order says nothing.
+std::vector<std::string> Wc3ModChain(Wc3ArtTier tier, std::string_view locale, char tileset = 0);
+
+// Where @p stored lies in a tileset's overlay, the path without the mods; empty
+// where it does not.
+std::string_view Wc3TilesetEntry(std::string_view stored);
 
 // Does this stored path already name a mod chain of its own?
 //

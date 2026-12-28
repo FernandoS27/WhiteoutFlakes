@@ -820,6 +820,14 @@ void whiteout_flakes_FlakesSettingsView_SetAoQuality(whiteout_FlakesSettingsView
     reinterpret_cast<whiteout::flakes::SettingsView*>(self)->SetAoQuality(arg);
 }
 
+int32_t whiteout_flakes_FlakesSettingsView_AoMethod(const whiteout_FlakesSettingsView* self) {
+    return static_cast<int32_t>(reinterpret_cast<const whiteout::flakes::SettingsView*>(self)->GetAoMethod());
+}
+
+void whiteout_flakes_FlakesSettingsView_SetAoMethod(whiteout_FlakesSettingsView* self, int32_t arg) {
+    reinterpret_cast<whiteout::flakes::SettingsView*>(self)->SetAoMethod(static_cast<whiteout::flakes::AoMethod>(arg));
+}
+
 int32_t whiteout_flakes_FlakesSettingsView_LodOverride(const whiteout_FlakesSettingsView* self) {
     return reinterpret_cast<const whiteout::flakes::SettingsView*>(self)->LodOverride();
 }

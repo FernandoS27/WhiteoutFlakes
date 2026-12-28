@@ -11,6 +11,7 @@
 
 namespace whiteout::flakes::io {
 class IContentProvider;
+struct ReplaceableScene;
 }
 namespace whiteout::flakes::edit {
 struct CrossingChoices; // edit/profile_edits.h
@@ -20,10 +21,11 @@ namespace whiteout::flakes {
 
 /// @p document's @p profile set, derived from @p from's, made as that game's export makes
 /// it, its baked maps and effects written beside @p beside and its textures read through
-/// @p provider. False, and why in @p report, when it cannot be made.
+/// @p provider, a Warcraft III model's replaceable ones as @p replaceables shows them. False, and why in @p report, when it cannot be made.
 bool CrossMaterialSet(::whiteout::models::wem::Document& document, ::whiteout::models::wem::ProfileId profile,
                       ::whiteout::models::wem::ProfileId from, const edit::CrossingChoices& choices,
-                      io::IContentProvider* provider, const std::filesystem::path& beside,
+                      io::IContentProvider* provider, const io::ReplaceableScene& replaceables,
+                      const std::filesystem::path& beside,
                       ::whiteout::models::wem::Diagnostics& report);
 
 } // namespace whiteout::flakes

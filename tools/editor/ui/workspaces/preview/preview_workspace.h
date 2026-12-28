@@ -6,6 +6,7 @@
 // Playback and Scene groups, and Frame's key, are the shell's.
 
 #include "ui/icon_cache.h"
+#include "ui/wc3_tileset.h"
 #include "ui/workspaces/preview/d2r_parts_popup.h"
 #include "ui/workspaces/preview/d4_body_panel.h"
 #include "ui/workspaces/preview/inventory_panel.h"
@@ -56,6 +57,7 @@ private:
     }
 
     UiContext& ctx_;
+    ui::Wc3TilesetMenus tileset_;
     D2rPartsPopup d2rParts_;
     /// A game's pictures go by its own numbers, so each has a cache.
     ui::IconCache d3Icons_, d4Icons_, wowIcons_;

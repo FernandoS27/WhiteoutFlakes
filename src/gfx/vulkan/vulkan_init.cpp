@@ -4,6 +4,7 @@
 #include "vulkan_device.h"
 #include "vulkan_device_state.h"
 #include "vulkan_handles.h"
+#include "vulkan_translate.h"
 
 #include "gfx/adapter_names.h"
 
@@ -413,6 +414,16 @@ bool CreateLogicalDevice(VulkanDeviceState& state) {
     state.depthClamp = coreFeatures.depthClamp == vk::True;
     coreFeatures.wideLines = state.physicalDevice.getFeatures().wideLines;
     state.wideLines = coreFeatures.wideLines == vk::True;
+    // GraphicsPipelineDesc::pixelStorage. slangc writes an image without naming
+    // its format, and declares the reading twin of that capability too.
+    {
+        const vk::PhysicalDeviceFeatures has = state.physicalDevice.getFeatures();
+        state.pixelStorage = has.fragmentStoresAndAtomics && has.shaderStorageImageReadWithoutFormat &&
+                             has.shaderStorageImageWriteWithoutFormat;
+        coreFeatures.fragmentStoresAndAtomics = state.pixelStorage;
+        coreFeatures.shaderStorageImageReadWithoutFormat = state.pixelStorage;
+        coreFeatures.shaderStorageImageWriteWithoutFormat = state.pixelStorage;
+    }
     // SamplerDesc::maxAnisotropy, where the device has it.
     coreFeatures.samplerAnisotropy = state.physicalDevice.getFeatures().samplerAnisotropy;
     state.maxSamplerAnisotropy = coreFeatures.samplerAnisotropy == vk::True
@@ -611,6 +622,23 @@ bool CreatePipelineLayout(VulkanDeviceState& state) {
     }
     state.pipelineLayout = std::move(plR.value);
 
+    if (state.pixelStorage) {
+        state.pixelStorage = false;
+        if (buildSet(vk::DescriptorType::eStorageImage, kMaxPixelStorage, false, state.storageSetLayout,
+                     "Storage")) {
+            const std::array<VkDescriptorSetLayout, 4> sets = {rawSets[0], rawSets[1], rawSets[2],
+                                                               *state.storageSetLayout};
+            auto r = state.device.createPipelineLayout({
+                .setLayoutCount = static_cast<u32>(sets.size()),
+                .pSetLayouts = reinterpret_cast<const vk::DescriptorSetLayout*>(sets.data()),
+            });
+            if (r.result == vk::Result::eSuccess) {
+                state.storagePipelineLayout = std::move(r.value);
+                state.pixelStorage = true;
+            }
+        }
+    }
+
     // Compute descriptor layout: one set, three bindings (uniform buffer,
     // sampled image, storage buffer), all visible to the compute stage.
     {
@@ -736,7 +764,7 @@ bool CreateFrameDescriptorPool(VulkanDeviceState& state, vk::raii::DescriptorPoo
     // Uniform + storage descriptors back the compute path (frame-capture
     // copy shader); a small pool is plenty — a handful of dispatches/frame.
     constexpr u32 kComputeDescriptorsPerFrame = 256;
-    const std::array<vk::DescriptorPoolSize, 4> poolSizes = {
+    const std::array<vk::DescriptorPoolSize, 5> poolSizes = {
         vk::DescriptorPoolSize{vk::DescriptorType::eSampledImage,
                                kMaxSrvsPerFrame + kComputeDescriptorsPerFrame},
         vk::DescriptorPoolSize{vk::DescriptorType::eSampler, kMaxSamplersPerFrame},
@@ -744,6 +772,7 @@ bool CreateFrameDescriptorPool(VulkanDeviceState& state, vk::raii::DescriptorPoo
         vk::DescriptorPoolSize{vk::DescriptorType::eStorageBuffer,
                                kMaxDrawsPerFrame * kStorageBindingCount +
                                    kComputeDescriptorsPerFrame},
+        vk::DescriptorPoolSize{vk::DescriptorType::eStorageImage, 64 * kMaxPixelStorage},
     };
     auto r = state.device.createDescriptorPool({
         .maxSets = kMaxSetsPerFrame,
@@ -839,6 +868,14 @@ bool VulkanDevice::Init(bool enableValidation) {
     InitTracyContext(state);
 #endif
     return true;
+}
+
+bool VulkanDevice::SupportsPixelStorage(Format format) const {
+    auto& state = *state_;
+    const vk::Format f = ToVkFormat(format);
+    return state.pixelStorage && f != vk::Format::eUndefined &&
+           bool(state.physicalDevice.getFormatProperties(f).optimalTilingFeatures &
+                vk::FormatFeatureFlagBits::eStorageImage);
 }
 
 Format VulkanDevice::PreferredDepthStencilFormat() const {

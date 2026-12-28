@@ -23,11 +23,17 @@
 #include <whiteout/models/wem/diagnostics.h>
 #include <whiteout/models/wem/document.h>
 
+#include <array>
 #include <functional>
 #include <map>
+#include <utility>
 #include <vector>
 
 namespace whiteout::flakes {
+
+namespace io {
+class IContentProvider;
+}
 
 /// A section's slot to the slots it is drawn with, first to last.
 using Sc2SlotPasses = std::map<u32, std::vector<u32>>;
@@ -76,6 +82,17 @@ Sc2SlotPasses PlanSc2CompositePasses(::whiteout::models::wem::Document& document
 void SplitSc2Layers(::whiteout::models::wem::Document& document, Sc2SlotPasses& passes,
                     ::whiteout::models::wem::Diagnostics& out);
 
+/// @brief Cut each blended surface by how much its masks show of it, where one
+///        lies on another UV set than the map it masks, or that map moves.
+///
+/// A Reforged layer reads its coverage from its base colour, over the one set
+/// of coordinates they share, so such a mask can only cross as its mean. One
+/// that varies along the mesh and little within a face crosses as the fade of
+/// a geoset for each quarter it shows, and nothing where it shows none. Run
+/// before the Warcraft III set is derived.
+void BandSc2Masks(::whiteout::models::wem::Document& document, Sc2SlotPasses& passes,
+                  io::IContentProvider* provider, ::whiteout::models::wem::Diagnostics& out);
+
 /// @brief Draw each composite with its body alone, for a format whose readers
 ///        do not layer one surface over another.
 void KeepSc2CompositeBodies(::whiteout::models::wem::Document& document,
@@ -86,15 +103,35 @@ void KeepSc2CompositeBodies(::whiteout::models::wem::Document& document,
 void DressSc2Composites(::whiteout::models::wem::Document& document,
                         ::whiteout::models::wem::ProfileId profile);
 
+/// How bright each of two emissives is in the one map they were summed into,
+/// by the model and the material's index.
+using Sc2GlowShares = std::map<std::pair<u32, u32>, std::array<f32, 2>>;
+
+/// @brief The standard material @p material of @p set with each multiplier a
+///        clip drives raised from its rest to the level `CrossSc2LayerFades`
+///        writes its fade against, which is what a bake has to hold it at.
+///
+/// A multiplier rests where the artist's timeline stood. An effect that opens
+/// from nothing rests at next to nothing, and a map baked there is all rounding
+/// under a fade of forty-seven.
+::whiteout::models::wem::native::M3Standard AtSc2FadeLevels(
+    const ::whiteout::models::wem::Document& document, u32 mi,
+    const ::whiteout::models::wem::ProfileMaterialSet& set, u32 material);
+
 /// @brief Carry the fades no MDX layer track holds, StarCraft II's layer
 ///        multipliers and a composite's section weights, as the geoset colour
-///        (and, under alpha blending, alpha) of the slot. Run before the
-///        Warcraft III set is derived: the derive copies the tracks across. Or
-///        after, with @p into the derived set's profile, which the tracks are
-///        then made for.
+///        of the slot, its alpha under alpha blending, and the emissive gain of
+///        a Reforged layer, which is what fades a glow over a surface that
+///        stays.
+///
+/// Run before the Warcraft III set is derived, the derive copies the tracks
+/// across, all on the geoset. Run after it, and after the bake, with @p into
+/// the derived set's profile, which the tracks are then made for, and @p glows
+/// the bake's.
 void CrossSc2LayerFades(
     ::whiteout::models::wem::Document& document, ::whiteout::models::wem::Diagnostics& out,
-    ::whiteout::models::wem::ProfileId into = ::whiteout::models::wem::ProfileId::Count);
+    ::whiteout::models::wem::ProfileId into = ::whiteout::models::wem::ProfileId::Count,
+    const Sc2GlowShares& glows = {});
 
 /// @brief Leave out of a Warcraft III file every section drawn with a
 ///        StarCraft II material that is no surface: a displacement, a volume,

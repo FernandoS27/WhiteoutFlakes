@@ -450,11 +450,24 @@
       <tr><td><span class="ui">Lighting</span></td><td><span class="ui">InGame</span> is the light of a map. <span class="ui">Glue</span> is the light of portraits and loading screens. <span class="ui">Dynamic</span> is a sun that moves through the day.</td></tr>
       <tr><td><span class="ui">Reforged Graphics</span></td><td>Draws every model the way Reforged does, classic ones too.</td></tr>
       <tr><td><span class="ui">Warcraft III Art</span></td><td>Which edition's files are read. <span class="ui">Follow Render Mode</span> reads the ones that go with how the model is drawn.</td></tr>
-      <tr><td><span class="ui">Tileset</span></td><td>The land the model stands on in the game. Trees and cliffs take their textures from it.</td></tr>
+      <tr><td><span class="ui">Tileset</span></td><td>The land the model stands on in the game. Trees and cliffs take their textures from it, and the model its light.</td></tr>
+      <tr><td><span class="ui">Texture</span></td><td>Shown when the game has several textures for the model, as it does for many trees. <span class="ui">From the tileset</span> takes the tileset's. <span class="ui">On Blight</span> shows the texture the model wears on blighted ground.</td></tr>
     </tbody>
   </table>
 </div>
-<p><span class="ui">Reforged Graphics</span>, <span class="ui">Warcraft III Art</span> and <span class="ui">Tileset</span> are under the <span class="ui">Warcraft III</span> button. The first two load the file again, so they are greyed while the model is being edited.</p>
+<p><span class="ui">Reforged Graphics</span>, <span class="ui">Warcraft III Art</span>, <span class="ui">Tileset</span> and <span class="ui">Texture</span> are under the <span class="ui">Warcraft III</span> button. The first two load the file again, so they are greyed while the model is being edited.</p>
+<p>Reforged and Definitive Edition models have four more settings. The first is under <span class="ui">Ambient occlusion</span>, in <span class="ui">Settings</span> and in the view bar's <span class="ui">Lighting</span> menu. The other three are on the Warcraft III page of <span class="ui">Settings</span>.</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>Control</th><th>What it does</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Method (Warcraft III HD)</span></td><td>How the shade in corners and folds is worked out. <span class="ui">GTAO</span> is the viewer's own. <span class="ui">ASSAO (the game&#x27;s)</span> is what Warcraft III draws. It is faint up close, and <span class="ui">Full strength up close</span> makes it as strong there as from far away.</td></tr>
+      <tr><td><span class="ui">Tone mapping (HD)</span></td><td>Off, as in the game, light past white is cut off. On, the bright end is softened instead, and the picture is a little darker and flatter.</td></tr>
+      <tr><td><span class="ui">Anti-aliasing (HD)</span></td><td>The game's own way of smoothing the steps along edges. It is off by default, as in the game.</td></tr>
+      <tr><td><span class="ui">Supersampling (HD)</span></td><td>Draws the picture larger than the window, up to 200 %, and averages it down. This smooths everything and costs the most: 200 % is four times the pixels.</td></tr>
+    </tbody>
+  </table>
+</div>
 
 <h2 id="animations">Animations</h2>
 <p>A model that has animations opens playing the one it stands in. <span class="ui">Animation</span>, on the ribbon, lists them all, and picking one plays it.</p>

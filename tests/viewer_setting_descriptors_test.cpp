@@ -145,6 +145,33 @@ TEST_CASE("Descriptor settings keep each key's own read rules", "[viewer][settin
     CHECK_THAT(s.BloomIntensity(), WithinAbs(1.25, 1e-6));
 }
 
+TEST_CASE("Warcraft III's bloom keeps the game's values until it is moved", "[viewer][settings]") {
+    constexpr f32 kUnset = RenderSettings::kWc3BloomFromGame;
+    RenderSettings s;
+    CHECK(s.Wc3BloomThreshold() == kUnset);
+
+    // An ini from before: a level moved off the shared default is carried over.
+    ini::IniMap old;
+    old.Set("Display.BloomThreshold", "1.000");
+    old.Set("Display.BloomIntensity", "2.500");
+    LoadWc3Bloom(s, old);
+    CHECK(s.Wc3BloomThreshold() == kUnset);
+    CHECK_THAT(s.Wc3BloomIntensity(), WithinAbs(2.5, 1e-6));
+    CHECK(s.Wc3BloomSaturation() == kUnset);
+
+    // Its own key wins from then on, at the game's value too.
+    ini::IniMap own;
+    Save(s, own, kWc3BloomLevels);
+    own.Set("Display.BloomThreshold", "3.000");
+    RenderSettings back;
+    LoadWc3Bloom(back, own);
+    CHECK(back.Wc3BloomThreshold() == kUnset);
+    CHECK_THAT(back.Wc3BloomIntensity(), WithinAbs(2.5, 1e-6));
+
+    Reset(s, kWc3BloomIntensity);
+    CHECK(s.Wc3BloomIntensity() == kUnset);
+}
+
 TEST_CASE("World of Warcraft's shadow CVars round-trip one key each", "[viewer][settings]") {
     RenderSettings s;
     const RenderSettings::WowShadows odd{1, 512, false, true, 2, false};

@@ -866,6 +866,15 @@ std::string FileContentProvider::GameStoredPath(ProductId game, const std::strin
     return shipped.storedPath;
 }
 
+bool FileContentProvider::VariesByTileset(const std::string& path) const {
+    if (path.empty() || impl_->active.load(std::memory_order_acquire) != ProductId::Wc3)
+        return false;
+    impl_->EnsureStorage();
+    std::shared_lock sg(impl_->storageMu);
+    const auto& storage = impl_->Slot().storage;
+    return storage && storage->VariesByTileset(path);
+}
+
 IContentProvider::StorageView FileContentProvider::ViewStorage(ProductId game) {
     // Warcraft III's sources read this provider's art tier: none outlives it.
     if (game == ProductId::Wc3 || game == ProductId::Neutral)

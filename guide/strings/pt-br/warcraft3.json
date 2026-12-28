@@ -16,8 +16,14 @@
   "look.light": "{{UI:lighting.ingame}} é a luz de um mapa. {{UI:lighting.glue}} é a luz dos retratos e das telas de carregamento. {{UI:lighting.dynamic}} é um sol que se move ao longo do dia.",
   "look.hd": "Desenha todos os modelos como o Reforged faz, os clássicos também.",
   "look.art": "De qual edição os arquivos são lidos. {{UI:menu.view.art_tier_auto}} lê os que combinam com o modo como o modelo é desenhado.",
-  "look.tileset": "O terreno em que o modelo fica no jogo. As árvores e os penhascos tiram dele as texturas.",
-  "look.p2": "{{UI:menu.view.reforged}}, {{UI:menu.view.art_tier}} e {{UI:menu.view.tileset}} ficam no botão {{UI:toolbar.wc3}}. Os dois primeiros carregam o arquivo de novo, por isso ficam em cinza enquanto o modelo está sendo editado.",
+  "look.tileset": "O terreno em que o modelo fica no jogo. As árvores e os penhascos tiram dele as texturas, e o modelo, a luz.",
+  "look.texture": "Aparece quando o jogo tem várias texturas para o modelo, como acontece com muitas árvores. {{UI:menu.view.tileset.follow}} usa a do tileset. {{UI:menu.view.blighted}} mostra a textura que o modelo tem em terreno com praga.",
+  "look.p2": "{{UI:menu.view.reforged}}, {{UI:menu.view.art_tier}}, {{UI:menu.view.tileset}} e {{UI:menu.view.tileset.texture}} ficam no botão {{UI:toolbar.wc3}}. Os dois primeiros carregam o arquivo de novo, por isso ficam em cinza enquanto o modelo está sendo editado.",
+  "look.p3": "Os modelos do Reforged e da Definitive Edition têm mais quatro configurações. A primeira fica abaixo de {{UI:settings.general.ao}}, em {{UI:menu.settings}} e no menu {{UI:toolbar.lighting}} da barra da vista. As outras três ficam na página do Warcraft III, em {{UI:menu.settings}}.",
+  "look.ao": "Como a sombra dos cantos e das dobras é calculada. {{UI:aomethod.gtao}} é o método do próprio programa. {{UI:aomethod.assao}} é o que o Warcraft III desenha. De perto ele é fraco, e {{UI:settings.general.ao_full}} dá a ele ali a mesma força que tem de longe.",
+  "look.tone": "Desativado, como no jogo, a luz além do branco é cortada. Ativado, as partes mais claras são suavizadas, e a imagem fica um pouco mais escura e plana.",
+  "look.aa": "O jeito do próprio jogo de suavizar os degraus ao longo das bordas. Vem desativado, como no jogo.",
+  "look.ss": "Desenha a imagem maior que a janela, até 200 %, e tira a média ao reduzi-la. Suaviza tudo e é o que mais custa: 200 % são quatro vezes mais pixels.",
 
   "edit.p2": "Um modelo pode ter um conjunto de materiais para cada edição. <a href=\"profiles.html\">Perfis</a> os adiciona, muda e remove.",
 

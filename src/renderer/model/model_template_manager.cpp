@@ -124,6 +124,7 @@ std::shared_ptr<ModelTemplate> ModelTemplateManager::BuildFromBytes(
     auto tmpl = std::make_shared<ModelTemplate>();
     auto adapter =
         std::make_shared<MdxModelAdapter>(std::move(model), texBasePath, contentProvider_);
+    adapter->SetModelPath(mdxPath);
 
     tmpl->adapter = adapter;
     tmpl->meshes = adapter->GetMeshes();

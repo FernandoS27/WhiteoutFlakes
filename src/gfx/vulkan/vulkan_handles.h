@@ -91,6 +91,7 @@ struct ShaderEntry {
 struct PipelineEntry {
     vk::raii::Pipeline pipeline = nullptr;
     bool isCompute = false;
+    bool pixelStorage = false; // on storagePipelineLayout
     // Cross-checked against the active render pass's color format
     // in VulkanCommandList::BindPipeline.
     vk::Format colorFormat = vk::Format::eUndefined;

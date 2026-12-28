@@ -72,6 +72,19 @@ void Reset(RenderSettings& settings, const FloatSetting& setting) {
     (settings.*setting.set)(setting.resetValue);
 }
 
+void LoadWc3Bloom(RenderSettings& settings, const ini::IniMap& ini) {
+    for (usize i = 0; i < kWc3BloomLevels.size(); ++i) {
+        const FloatSetting& own = *kWc3BloomLevels[i];
+        const FloatSetting& shared = *kBloomLevels[i];
+        f32 value = 0.0f;
+        if (ini.Get(KeyOf(own.iniKey)))
+            Load(settings, ini, own);
+        else if (const std::string* stored = ini.Get(KeyOf(shared.iniKey));
+                 stored && ini::ParseFloat(*stored, value) && value != shared.resetValue)
+            (settings.*own.set)(value);
+    }
+}
+
 void LoadWowShadows(RenderSettings& settings, const ini::IniMap& ini) {
     RenderSettings::WowShadows s = settings.GetWowShadows();
     const auto readU32 = [&](std::string_view key, u32& out) {

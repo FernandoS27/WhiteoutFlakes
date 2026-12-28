@@ -89,6 +89,8 @@ endfunction()
 # ---- io ----
 wdx_add_test(slk_test           slk_test.cpp)
 wdx_add_test(path_utils_test    path_utils_test.cpp)
+wdx_add_test(wc3_replaceable_test wc3_replaceable_test.cpp)
+wdx_add_test(wc3_post_config_test wc3_post_config_test.cpp)
 wdx_add_test(texture_usage_test texture_usage_test.cpp)
 # The sphere-map -> cubemap projection StarCraft II's Spherical envio
 # mappings are decoded through. Device-free, so it is unconditional.
@@ -1091,6 +1093,10 @@ target_link_libraries(sc2_corn_export_test PRIVATE WhiteoutFlakesConvert)
 target_include_directories(sc2_corn_export_test PRIVATE
                            "${WhiteoutFlakes_SOURCE_DIR}/src/renderer/corn_effects"
                            "${WhiteoutFlakes_SOURCE_DIR}/src/renderer/corn_effects/cornflakes/internal")
+# StarCraft II's GL* sequences as Warcraft III's global sequences.
+wdx_add_test(sc2_loops_test sc2_loops_test.cpp)
+target_link_libraries(sc2_loops_test PRIVATE WhiteoutFlakesConvert)
+target_include_directories(sc2_loops_test PRIVATE "${WhiteoutFlakes_SOURCE_DIR}/tools/editor")
 # A StarCraft II curve written as thinned lines (SC2_CURVE_LIFT_DESIGN.md §3.5).
 wdx_add_test(sc2_curve_export_test sc2_curve_export_test.cpp)
 target_link_libraries(sc2_curve_export_test PRIVATE WhiteoutFlakesConvert)
@@ -1175,7 +1181,8 @@ set(WDX_CONVERT_HEADERS
     export_common.h export_options.h
     export_text.h export_texture_set.h gltf_export.h interchange_export.h fbx_export.h obj_export.h lod_simplify.h m2_corn_emitters.h
     m2_corn_lanes.h m2_corn_writer.h m3_export.h mdx_export.h multitex_layers.h refraction_particle_bake.h restated_particle_bake.h sc2_corn_build.h sc2_corn_lanes.h
-    sc2_corn_gains.h sc2_corn_reads.h sc2_corn_sheet.h sc2_corn_writer.h sc2_passes.h sc2_pbr_export.h
+    sc2_corn_gains.h sc2_corn_reads.h sc2_corn_sheet.h sc2_corn_writer.h sc2_loops.h sc2_passes.h
+    sc2_pbr_export.h
     sc2_corn_surface.h sc2_ribbon_writer.h sc2_sheet_layer.h
     texture_codec.h texture_io.h wc3_attachment_names.h wc3_to_sc2_export.h)
 if(WDX_ENABLE_M3)
@@ -1699,6 +1706,9 @@ wdx_add_test(bls_permuter_test      bls_permuter_test.cpp)
 # Shaders made on first use, once, shared by equal bytes (WEB_VIEWER_LOAD_TIME_PLAN.md L1).
 wdx_add_test(bls_shader_cache_test  bls_shader_cache_test.cpp)
 target_compile_definitions(bls_shader_cache_test PRIVATE WDX_SOURCE_DIR="${WhiteoutFlakes_SOURCE_DIR}")
+# Warcraft III's anti-aliasing and the texture writes under it, on every backend.
+wdx_add_test(cmaa_service_test      cmaa_service_test.cpp)
+target_compile_definitions(cmaa_service_test PRIVATE WDX_SOURCE_DIR="${WhiteoutFlakes_SOURCE_DIR}")
 # A closed scene gives back every asset it held (PERFORMANCE_FIX_DESIGN.md 3).
 wdx_add_test(asset_claim_test       asset_claim_test.cpp)
 target_include_directories(asset_claim_test PRIVATE "${WhiteoutFlakes_SOURCE_DIR}/src/renderer/corn_effects")

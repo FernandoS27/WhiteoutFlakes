@@ -87,6 +87,9 @@ struct WemDocument {
     wem::Diagnostics diagnostics;
     /// How the file was named, for messages. Never parsed for meaning.
     std::string name;
+    /// The file itself, where a host knows it: what finds a Warcraft III
+    /// doodad's replaceable textures (MdxModelAdapter::SetModelPath).
+    std::string path;
     FileUnits units;
 };
 

@@ -24,7 +24,7 @@
 //     `specularExponent` and not from the map — the map's job is the metalness,
 //     which in Reforged is the specular knob and not a classification.
 //   * **the envio layer -> the F0**, per texel through its mask, in the ratio
-//     of the source cube's brightness to Reforged's stock panorama's
+//     of the source cube's brightness to that of the probe Reforged reflects
 //     (`kReforgedProbeLuminance`). Under `SimulateRoughness` — StarCraft II's
 //     own PBR styling, 1,801 materials there and 4,972 in Heroes — the spec
 //     map IS that mask and the gloss in its alpha is a perceptual roughness,
@@ -60,6 +60,7 @@
 // ============================================================================
 
 #include "baked_texture.h"
+#include "sc2_passes.h"
 
 #include "whiteout/flakes/types.h"
 
@@ -79,6 +80,10 @@ struct Sc2PbrBakeResult {
     /// Keyed by index into `Document::textures`. `toMdx` writes one MDX texture
     /// per document texture in order, so the same index addresses both.
     std::map<u32, BakedTexture> baked;
+
+    /// What each of two emissives summed into one map is of it, for
+    /// `CrossSc2LayerFades`.
+    Sc2GlowShares glows;
 };
 
 /// @brief Give @p document a Warcraft III Reforged material set with its PBR
@@ -95,10 +100,14 @@ struct Sc2PbrBakeResult {
 /// @param teamColor the linear colour a team mask lerps the albedo toward. White
 ///                  for Reforged, whose runtime multiplies its own swatch in; a
 ///                  target with no team slot (glTF) passes the colour it wants.
+/// @param fadesCross  whether `CrossSc2LayerFades` runs after: a multiplier a
+///                  clip drives is then baked at the level its fade is written
+///                  against, not at its rest, which may be next to nothing.
 Sc2PbrBakeResult BakeSc2AsReforgedPbr(::whiteout::models::wem::Document& document,
                                       io::IContentProvider* provider,
                                       const ::whiteout::textures::pbr::NormalRestatement& normal,
                                       ::whiteout::models::wem::Diagnostics& out,
-                                      const Vector3f& teamColor = Vector3f{1.0f, 1.0f, 1.0f});
+                                      const Vector3f& teamColor = Vector3f{1.0f, 1.0f, 1.0f},
+                                      bool fadesCross = false);
 
 } // namespace whiteout::flakes

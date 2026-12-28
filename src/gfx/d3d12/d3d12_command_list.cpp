@@ -40,6 +40,7 @@ void D3D12CommandList::OnFrameBegin() {
         s.ptr = 0;
     for (auto& s : uavCs_)
         s.ptr = 0;
+    uavPs_.fill({});
     for (auto& s : samplerVs_)
         s.ptr = 0;
     for (auto& s : samplerPs_)
@@ -47,6 +48,7 @@ void D3D12CommandList::OnFrameBegin() {
     for (auto& s : samplerCs_)
         s.ptr = 0;
     native_ = false;
+    pixelStorage_ = false;
     Reset();
 }
 
@@ -332,9 +334,29 @@ void D3D12CommandList::BeginRenderPassLoadMrt(const TextureHandle* colors, u32 c
     }
 }
 
+void D3D12CommandList::SetPassStorage(std::span<const TextureHandle> textures) {
+    assert(!inRenderPass_ && textures.size() <= uavPs_.size());
+    uavPs_.fill({});
+    for (usize i = 0; i < std::min(textures.size(), uavPs_.size()); ++i) {
+        auto* e = device_.GetTexture(textures[i]);
+        if (!e || !e->hasUav)
+            continue;
+        // Two passes in a row that write it are ordered by a barrier too.
+        if (e->currentState == D3D12_RESOURCE_STATE_UNORDERED_ACCESS) {
+            D3D12_RESOURCE_BARRIER b{};
+            b.Type = D3D12_RESOURCE_BARRIER_TYPE_UAV;
+            b.UAV.pResource = e->resource;
+            device_.GetCmdList()->ResourceBarrier(1, &b);
+        }
+        TransitionTexture(*e, D3D12_RESOURCE_STATE_UNORDERED_ACCESS);
+        uavPs_[i] = e->uavCpu;
+    }
+}
+
 void D3D12CommandList::EndRenderPass() {
     assert(inRenderPass_ && "EndRenderPass without Begin");
     inRenderPass_ = false;
+    uavPs_.fill({});
     if (subresourceCount_ == 0)
         return;
     D3D12_RESOURCE_BARRIER barriers[kMaxColorAttachments] = {};
@@ -402,12 +424,14 @@ void D3D12CommandList::BindPipeline(PipelineHandle h) {
     if (pso->isCompute) {
         cmd->SetComputeRootSignature(pso->native ? device_.GetNativeRS() : device_.GetComputeRS());
     } else {
-        cmd->SetGraphicsRootSignature(pso->native ? device_.GetNativeRS()
-                                                  : device_.GetGraphicsRS());
+        cmd->SetGraphicsRootSignature(pso->native         ? device_.GetNativeRS()
+                                      : pso->pixelStorage ? device_.GetStorageRS()
+                                                          : device_.GetGraphicsRS());
         cmd->IASetPrimitiveTopology(pso->topology);
     }
     lastWasCompute_ = pso->isCompute;
     native_ = pso->native;
+    pixelStorage_ = pso->pixelStorage;
     haveAnyPipeline_ = true;
 }
 
@@ -628,13 +652,20 @@ void D3D12CommandList::ApplyGraphicsBindings() {
     // Either allocation can move its ring to a fresh heap, and binding a heap
     // drops the tables already set, so both come before the heaps and tables.
     const u32 stride = device_.CbvSrvUavRing().Stride();
-    auto vs = AllocateDescriptors(kSrvsPerStage + kSrvsPerPixelStage);
-    DescriptorHeapRing::Slice ps{{vs.cpu.ptr + static_cast<SIZE_T>(kSrvsPerStage) * stride},
-                                 {vs.gpu.ptr + static_cast<UINT64>(kSrvsPerStage) * stride}};
+    auto vs = AllocateDescriptors(kSrvsPerStage + kSrvsPerPixelStage + (pixelStorage_ ? kMaxPixelStorage : 0));
+    const auto tableAt = [&](u32 index) {
+        return DescriptorHeapRing::Slice{{vs.cpu.ptr + static_cast<SIZE_T>(index) * stride},
+                                         {vs.gpu.ptr + static_cast<UINT64>(index) * stride}};
+    };
+    const DescriptorHeapRing::Slice ps = tableAt(kSrvsPerStage);
+    const DescriptorHeapRing::Slice storage = tableAt(kSrvsPerStage + kSrvsPerPixelStage);
     CopyDescriptorsOrNull(dev, vs.cpu, stride, srvVs_.data(), kSrvsPerStage, device_.GetNullSrv(),
                           D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
     CopyDescriptorsOrNull(dev, ps.cpu, stride, srvPs_.data(), kSrvsPerPixelStage, device_.GetNullSrv(),
                           D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
+    if (pixelStorage_)
+        CopyDescriptorsOrNull(dev, storage.cpu, stride, uavPs_.data(), kMaxPixelStorage, device_.GetNullUav(),
+                              D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
 
     const auto samplerTable = [&](const auto& bound) {
         std::array<D3D12_CPU_DESCRIPTOR_HANDLE, kSamplersPerStage> table;
@@ -655,6 +686,8 @@ void D3D12CommandList::ApplyGraphicsBindings() {
     cmd->SetGraphicsRootDescriptorTable(static_cast<UINT>(GraphicsRP::SRV_TABLE_PS), ps.gpu);
     cmd->SetGraphicsRootDescriptorTable(static_cast<UINT>(GraphicsRP::SAMPLER_TABLE_PS), samplersPs);
     cmd->SetGraphicsRootDescriptorTable(static_cast<UINT>(GraphicsRP::SAMPLER_TABLE_VS), samplersVs);
+    if (pixelStorage_)
+        cmd->SetGraphicsRootDescriptorTable(static_cast<UINT>(GraphicsRP::STORAGE_TABLE_PS), storage.gpu);
 }
 
 void D3D12CommandList::ApplyComputeBindings() {

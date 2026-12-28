@@ -17,6 +17,7 @@
 #include "model/model_loader.h"
 #include "particle.h"
 #include "post_process/post_process_service.h"
+#include "profiles/wc3/wc3_post_config.h"
 #include "render_pipeline.h"
 #include "render_settings.h"
 #include "render_target.h"
@@ -30,6 +31,7 @@
 #include "whiteout/flakes/sound_emitter.h"
 
 #include <atomic>
+#include <filesystem>
 #include <functional>
 #include <memory>
 #include <unordered_map>
@@ -73,6 +75,11 @@ struct SceneServices {
     // rigs. Time of day is per-scene for the same reason. Created lazily by
     // EnsureDncService once the scene has a provider.
     std::unique_ptr<dnc::DncService> dnc;
+    // Per scene, because a map brings its own; for the provider and the folder
+    // they were read through.
+    profiles::wc3::Wc3PostConfig wc3Post;
+    const io::IContentProvider* wc3PostProvider = nullptr;
+    std::filesystem::path wc3PostFolder;
     corn_effects::CornEffectsService corn; // declared last → destroyed first
 };
 

@@ -4,6 +4,7 @@
 #include "renderer/bls/bls_frame.h"
 #include "renderer/bls/bls_mat_params.h"
 #include "renderer/bls/scoped_cb.h"
+#include "renderer/core/render_profile.h"
 #include "renderer/core/surface_table.h"
 #include "renderer/debug/draw_trace_hooks.h"
 #include "renderer/model/model_instance.h"
@@ -96,11 +97,11 @@ void BuildShadowVsCb(bls::HdVsCb& out, const Matrix44f& worldTransform,
 // the fresnel alpha, the normal-map strength and the cloak amount. Nothing sets
 // `cloakAmount` on a WC3 layer — 0 selects the uncloaked alpha, the branch the
 // lit pass takes too — and the manual depth test stays off.
-void BuildShadowPsCb(bls::HdPsCb& out, const wc3::UnpackedLayer& layer) {
+void BuildShadowPsCb(bls::HdPsCb& out, const wc3::UnpackedLayer& layer, f32 normalStrength) {
     std::memset(&out, 0, sizeof(out));
     out.alphaRef = bls::kAlphaKeyRef;
     out.fresnelColor = {0.0f, 0.0f, 0.0f, layer.fresnelOpacity};
-    out.normalStrength = 1.0f;
+    out.normalStrength = normalStrength;
     out.outputAlphaScale = 1.0f;
 }
 
@@ -118,6 +119,7 @@ bool ShadowPass::Run(ShadowService& service) {
         return false;
 
     const auto shadow = rs_.Pipeline().Shadow();
+    const f32 normalStrength = rs_.Pipeline().ActiveProfile().NormalStrength();
     const gfx::BufferHandle vsCb = shadow.vsCb;
     const gfx::BufferHandle psCb = shadow.psCb;
     const auto& backCull = shadow.psos[static_cast<usize>(RenderPipeline::ShadowCull::Back)];
@@ -260,7 +262,7 @@ bool ShadowPass::Run(ShadowService& service) {
 
                     if (alphaTest) {
                         if (auto ps = bls::ScopedCb<bls::HdPsCb>(gfx, psCb)) {
-                            BuildShadowPsCb(*ps, layer);
+                            BuildShadowPsCb(*ps, layer, normalStrength);
                         }
                         cmd->BindConstantBuffer(gfx::ShaderStage::Pixel, 2, psCb);
                         // t0 + its sampler carry the cut-out; t1 only feeds the

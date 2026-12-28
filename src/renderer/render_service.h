@@ -48,8 +48,16 @@ namespace whiteout::interfaces {
 class WorkerPool;
 }
 
+namespace whiteout::flakes::io {
+struct ReplaceableScene;
+class IContentProvider;
+}
+
 namespace whiteout::flakes::renderer {
 
+namespace profiles::wc3 {
+struct Wc3PostConfig;
+}
 class SceneManager;
 class FrameTicker;
 class RenderPipeline;
@@ -253,6 +261,13 @@ public:
     assets::TextureAssetManager& Textures();
     assets::SamplerAssetManager& Samplers();
     assets::ReplaceableTextureManager& Replaceables();
+    /// Shows every Warcraft III scene in @p tileset: the files the tileset
+    /// decides are read again (ReplaceableTextureManager::SetTileset), and a
+    /// light rig and an environment that follow it change.
+    void SetTileset(io::Tileset tileset);
+    /// How @p scene shows a model's replaceable textures, for what shows or
+    /// writes one outside the renderer; the caller fills in the model.
+    io::ReplaceableScene ReplaceablesOf(const SceneManager& scene);
     /// @brief Unified push-based asset registry (slots + needs queue +
     ///        Apply pipeline). Phase-1 skeleton; later phases route
     ///        texture / .pkb / child-MDX through this in place of the
@@ -271,6 +286,10 @@ public:
     /// StarCraft II model. Cheap to call repeatedly: it early-returns once the
     /// tables are populated.
     void EnsureWc3GameData();
+    /// @brief Warcraft III's post-processing values for the active scene: the
+    ///        install's, under those of the map its model lies in. The shipped
+    ///        ones before EnsureWc3GameData read any.
+    const profiles::wc3::Wc3PostConfig& Wc3Post() const;
 
     /// @brief Re-queue every asset that failed to load (still on the placeholder)
     ///        so the next provider pump re-fetches it. Hosts call this after the
@@ -594,6 +613,7 @@ public:
     // and resolves `Auto` against that scene's render mode. Call after
     // publishing a scene, before anything samples GetDncService().
     dnc::DncService& EnsureDncService();
+    void ReadWc3Post(io::IContentProvider& provider);
     // Default scene's DNC, or null before it is built. New scenes inherit its
     // knobs so a fresh tab matches what the host has configured.
     dnc::DncService* DefaultSceneDnc();

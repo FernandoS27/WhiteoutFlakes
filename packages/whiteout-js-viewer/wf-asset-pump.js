@@ -88,6 +88,16 @@ export function applyAsset(viewer, kind, subKind, path, u8, foundExt) {
     }
 }
 
+// Every candidate answered that it has no such file. The engine may have
+// another to ask for: a destructable's texture has up to three names.
+function reportMissing(viewer, kind, subKind, path) {
+    const M = viewer._module;
+    if (!M || !M._wf_assets_missing || !viewer._handle) return;
+    const pathPtr = viewer._cstr(path);
+    M._wf_assets_missing(viewer._handle, kind, subKind, pathPtr);
+    M._free(pathPtr);
+}
+
 // Outcomes. The distinction that matters is "no bytes" (worth asking
 // again) vs "bytes arrived and no slot took them" (not worth asking
 // again, ever): the usual cause of the latter is the slot being released
@@ -112,6 +122,8 @@ async function fetchAndApplyImpl(viewer, pathSolver, kind, subKind, relPath) {
 
     // Did any candidate deliver bytes we were willing to hand to C++?
     let sawBytes = false;
+    // Did all of them say there is no such file, rather than fail?
+    let absent = true;
 
     // An effect's emitters build their draw backend when its bytes are
     // applied, so the effects' shaders must be in by then. They download
@@ -121,7 +133,7 @@ async function fetchAndApplyImpl(viewer, pathSolver, kind, subKind, relPath) {
 
     let urls;
     try { urls = await Promise.resolve(pathSolver(solverKey)); }
-    catch (_) { urls = null; }
+    catch (_) { urls = null; absent = false; }
     if (urls) {
         if (!Array.isArray(urls)) urls = [urls];
         for (const url of urls) {
@@ -131,7 +143,10 @@ async function fetchAndApplyImpl(viewer, pathSolver, kind, subKind, relPath) {
             const timeoutId = setTimeout(() => ac.abort(), FETCH_TIMEOUT_MS);
             try {
                 const r = await fetch(url, { signal: ac.signal });
-                if (!r.ok) continue;
+                if (!r.ok) {
+                    if (r.status !== 404 && r.status !== 410) absent = false;
+                    continue;
+                }
                 const servedExt = extractServedExt(r.url, origExt);
                 // Reject if Hive crossed our kind-family boundary
                 // (pkfx/pkb ↔ mdl/mdx substitution).
@@ -164,13 +179,14 @@ async function fetchAndApplyImpl(viewer, pathSolver, kind, subKind, relPath) {
                 console.warn('[wf] apply REJECTED (' + kindName(kind) + ', '
                     + bytes.byteLength + ' bytes, served as ' + servedExt
                     + ', head=' + hexHead(bytes) + '): ' + relPath + ' (from ' + r.url + ')');
-            } catch (_) { /* try next */ }
+            } catch (_) { absent = false; /* try next */ }
             finally { clearTimeout(timeoutId); }
         }
     }
     if (sawBytes) return FETCH_UNCLAIMED;
     console.warn('[wf] asset MISS (' + kindName(kind)
         + ', all candidates failed): ' + relPath);
+    if (absent) reportMissing(viewer, kind, subKind, relPath);
     return FETCH_FAILED;
 }
 

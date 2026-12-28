@@ -576,8 +576,23 @@ PipelineHandle MetalDevice::CreateGraphicsPipeline(const GraphicsPipelineDesc& d
             rpd.label = @"wf.pso";
 
         NSError* err = nil;
-        id<MTLRenderPipelineState> pso =
-            [state.device newRenderPipelineStateWithDescriptor:rpd error:&err];
+        id<MTLRenderPipelineState> pso = nil;
+        std::vector<u32> storageTextureIndices;
+        if (desc.pixelStorage) {
+            if (@available(macOS 13.0, iOS 16.0, *)) {
+                MTLRenderPipelineReflection* reflection = nil;
+                pso = [state.device newRenderPipelineStateWithDescriptor:rpd
+                                                                 options:MTLPipelineOptionArgumentInfo
+                                                              reflection:&reflection
+                                                                   error:&err];
+                for (id<MTLBinding> b in reflection.fragmentBindings)
+                    if (b.used && b.type == MTLBindingTypeTexture && b.access != MTLBindingAccessReadOnly)
+                        storageTextureIndices.push_back(static_cast<u32>(b.index));
+                std::sort(storageTextureIndices.begin(), storageTextureIndices.end());
+            }
+        } else {
+            pso = [state.device newRenderPipelineStateWithDescriptor:rpd error:&err];
+        }
         if (!pso) {
             std::fprintf(stderr,
                 "[gfx/metal] newRenderPipelineState failed: %s\n",
@@ -659,6 +674,7 @@ PipelineHandle MetalDevice::CreateGraphicsPipeline(const GraphicsPipelineDesc& d
         entry.hasFragment = ps && ps->function;
         entry.phantomBufferIndices = std::move(phantomBufferIndices);
         entry.vertexSlotMask = vertexSlotMask;
+        entry.storageTextureIndices = std::move(storageTextureIndices);
 
         return static_cast<PipelineHandle>(state.pipelines.Insert(std::move(entry)));
     }

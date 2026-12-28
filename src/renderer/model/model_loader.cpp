@@ -1665,7 +1665,7 @@ void ModelLoader::StageActor(Actor* mi, std::shared_ptr<ModelTemplate> tmpl) {
         if (tex.sharedKey.empty())
             st.pixels = tex.pixels;
         if (tex.replaceableId != 0)
-            rs_.Replaceables().RegisterModelSlot(*mi, tex.textureId, tex.replaceableId);
+            rs_.Replaceables().RegisterModelSlot(*mi, tex);
     }
 
     for (auto& mat : tmpl->materials) {
@@ -1809,7 +1809,7 @@ void ModelLoader::UpdateMaterials(u32 handle, const std::vector<MaterialData>& m
         st.pixels = tex.pixels;
         st.sharedKey = tex.sharedKey;
         if (tex.replaceableId != 0)
-            rs_.Replaceables().RegisterModelSlot(*mi, tex.textureId, tex.replaceableId);
+            rs_.Replaceables().RegisterModelSlot(*mi, tex);
     }
 
     for (auto& mat : materials) {
@@ -1837,7 +1837,7 @@ void ModelLoader::StageTextures(Actor& mi, const std::vector<TextureData>& textu
         st.sharedKey = tex.sharedKey;
 
         if (tex.replaceableId != 0)
-            rs_.Replaceables().RegisterModelSlot(mi, tex.textureId, tex.replaceableId);
+            rs_.Replaceables().RegisterModelSlot(mi, tex);
     }
 }
 

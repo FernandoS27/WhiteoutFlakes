@@ -210,6 +210,7 @@ MdxModelAdapter::MdxModelAdapter(whiteout::mdx::Model model, fs::path basePath,
     }
 
     hierarchy_.Build(model_);
+    CollectReplaceableEntries();
 
     const auto& nodes = hierarchy_.Nodes();
     boneGateGeoset_.assign(nodes.size(), -1);
@@ -293,6 +294,56 @@ void MdxModelAdapter::ReadMapsBySlot() {
         linear_[i] = linear_[i] && !colour[i];
 }
 
+namespace {
+
+/// A replaceable texture that is a file, unlike the team's colour and glow.
+bool FileBackedReplaceable(const whiteout::mdx::Model& model, usize textureId) {
+    return textureId < model.textures.size() && model.textures[textureId].replaceableId >= 11;
+}
+
+/// The game reads three files for such a layer (`TextureCreateMultiTex`).
+bool TakesReplaceableMaps(const Layer& layer) {
+    const auto shader = static_cast<u32>(layer.shader);
+    return (shader == 1 || shader == 25) && !layer.subTextures.empty();
+}
+
+constexpr ReplaceableMap kLayerMaps[] = {ReplaceableMap::Diffuse, ReplaceableMap::Normal, ReplaceableMap::Orm};
+
+} // namespace
+
+void MdxModelAdapter::CollectReplaceableEntries() {
+    const auto use = [&](u32 textureId, ReplaceableMap map) {
+        if (!FileBackedReplaceable(model_, textureId))
+            return;
+        bool drawn = false;
+        i32 next = static_cast<i32>(model_.textures.size());
+        for (const ReplaceableEntry& e : replaceableEntries_) {
+            if (e.textureId == textureId && e.map == map)
+                return;
+            drawn = drawn || e.textureId == textureId;
+            next = (std::max)(next, e.drawnId + 1);
+        }
+        replaceableEntries_.push_back({textureId, map, drawn ? next : static_cast<i32>(textureId)});
+    };
+    for (const auto& material : model_.materials)
+        for (const auto& layer : material.layers) {
+            if (!TakesReplaceableMaps(layer)) {
+                use(layer.subTextures.empty() ? static_cast<u32>(layer.textureId) : layer.subTextures[0].textureId,
+                    ReplaceableMap::Plain);
+                continue;
+            }
+            for (usize i = 0; i < std::size(kLayerMaps) && i < layer.subTextures.size(); ++i)
+                use(layer.subTextures[i].textureId, kLayerMaps[i]);
+        }
+}
+
+i32 MdxModelAdapter::DrawnTexture(i32 textureId, ReplaceableMap map) const {
+    for (const ReplaceableEntry& e : replaceableEntries_)
+        if (static_cast<i32>(e.textureId) == textureId && e.map == map)
+            return e.drawnId;
+    return textureId;
+}
+
 std::vector<TextureData> MdxModelAdapter::GetTextures() {
     std::vector<TextureData> result;
     result.reserve(model_.textures.size());
@@ -325,7 +376,17 @@ std::vector<TextureData> MdxModelAdapter::GetTextures() {
 
         td.wrapFlags = static_cast<u32>(tex.flags) & 0x3;
         td.linearData = static_cast<usize>(i) < linear_.size() && linear_[i];
+        if (FileBackedReplaceable(model_, static_cast<usize>(i)))
+            td.replaceable = {ReplaceableMap::Plain, modelPath_, model_.modelName};
         result.push_back(std::move(td));
+    }
+    for (const ReplaceableEntry& e : replaceableEntries_) {
+        if (static_cast<usize>(e.drawnId) >= result.size())
+            result.push_back(result[e.textureId]);
+        TextureData& td = result[static_cast<usize>(e.drawnId)];
+        td.textureId = e.drawnId;
+        td.replaceable.map = e.map;
+        td.linearData = e.map == ReplaceableMap::Normal || e.map == ReplaceableMap::Orm;
     }
     return result;
 }
@@ -405,6 +466,13 @@ std::vector<MaterialData> MdxModelAdapter::GetMaterials() {
                 ld.normalMapId = subAt(1);
                 ld.ormMapId = subAt(2);
                 ld.emissiveMapId = subAt(3);
+                if (TakesReplaceableMaps(layer)) {
+                    ld.textureId = DrawnTexture(ld.textureId, ReplaceableMap::Diffuse);
+                    ld.normalMapId = DrawnTexture(ld.normalMapId, ReplaceableMap::Normal);
+                    ld.ormMapId = DrawnTexture(ld.ormMapId, ReplaceableMap::Orm);
+                } else {
+                    ld.textureId = DrawnTexture(ld.textureId, ReplaceableMap::Plain);
+                }
 
                 if (layer.subTextures.size() > 4) {
                     const i32 tex = (i32)layer.subTextures[4].textureId;
@@ -417,7 +485,7 @@ std::vector<MaterialData> MdxModelAdapter::GetMaterials() {
                 }
 
             } else {
-                ld.textureId = (i32)layer.textureId;
+                ld.textureId = DrawnTexture((i32)layer.textureId, ReplaceableMap::Plain);
             }
 
             md.layers.push_back(ld);

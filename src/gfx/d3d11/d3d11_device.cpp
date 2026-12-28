@@ -325,10 +325,12 @@ TextureHandle D3D11Device::CreateTexture(const TextureDesc& desc, const void* in
         td.BindFlags |= D3D11_BIND_RENDER_TARGET;
     if (isDepth)
         td.BindFlags |= D3D11_BIND_DEPTH_STENCIL;
+    if (hasFlag(desc.usage, TextureUsage::Storage))
+        td.BindFlags |= D3D11_BIND_UNORDERED_ACCESS;
 
     td.Usage = initialPixels ? D3D11_USAGE_IMMUTABLE : D3D11_USAGE_DEFAULT;
     if (hasFlag(desc.usage, TextureUsage::RenderTarget) ||
-        hasFlag(desc.usage, TextureUsage::DepthStencil))
+        hasFlag(desc.usage, TextureUsage::DepthStencil) || hasFlag(desc.usage, TextureUsage::Storage))
         td.Usage = D3D11_USAGE_DEFAULT;
 
     const UINT fillMips = (mipCount == 0) ? 1u : mipCount;
@@ -405,6 +407,9 @@ TextureHandle D3D11Device::CreateTexture(const TextureDesc& desc, const void* in
         }
         device_->CreateDepthStencilView(entry.tex, &dsvDesc, &entry.dsv);
     }
+
+    if (hasFlag(desc.usage, TextureUsage::Storage))
+        device_->CreateUnorderedAccessView(entry.tex, nullptr, &entry.uav);
 
     return static_cast<TextureHandle>(textures_.Insert(std::move(entry)));
 }
@@ -963,6 +968,12 @@ Format D3D11Device::GetSwapChainFormat(SwapChainHandle h) const {
 
 IGFXCommandList* D3D11Device::GetImmediateContext() {
     return immediateCtx_.get();
+}
+
+bool D3D11Device::SupportsPixelStorage(Format format) const {
+    UINT support = 0;
+    return SUCCEEDED(device_->CheckFormatSupport(ToDXGI(format), &support)) &&
+           (support & D3D11_FORMAT_SUPPORT_TYPED_UNORDERED_ACCESS_VIEW) != 0;
 }
 
 Format D3D11Device::PreferredDepthStencilFormat() const {

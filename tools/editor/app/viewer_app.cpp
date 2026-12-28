@@ -588,6 +588,7 @@ void ViewerApp::RenderViewport() {
         edit::ResolveViewport(impl_->edit.ActiveWorkspace(), impl_->viewport, impl_->edit.Session());
     vp.edgedFaces = view.edges;
     vp.vertexDots = view.vertices;
+    vp.antialias = true;
     // The stage's own debug view, grid and backdrop, around this render only.
     impl_->ui->Effects().BeginMainView();
     service_.Pipeline().RenderViewport(vp);

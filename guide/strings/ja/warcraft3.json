@@ -16,8 +16,14 @@
   "look.light": "{{UI:lighting.ingame}}はマップの光です。{{UI:lighting.glue}}はポートレートとロード画面の光です。{{UI:lighting.dynamic}}は 1 日の間に動いていく太陽です。",
   "look.hd": "クラシックも含め、すべてのモデルを Reforged と同じ方法で描きます。",
   "look.art": "どのエディションのファイルを読み込むかです。{{UI:menu.view.art_tier_auto}}は、モデルの描き方に合うものを読み込みます。",
-  "look.tileset": "ゲームでモデルが立つ土地です。木や崖は、ここからテクスチャを取ります。",
-  "look.p2": "{{UI:menu.view.reforged}}、{{UI:menu.view.art_tier}}、{{UI:menu.view.tileset}}は{{UI:toolbar.wc3}}ボタンの中にあります。最初の 2 つはファイルを読み込み直すので、モデルの編集中はグレー表示になります。",
+  "look.tileset": "ゲームでモデルが立つ土地です。木や崖はここからテクスチャを取り、モデルはここから光を取ります。",
+  "look.texture": "多くの木のように、ゲームがそのモデルに複数のテクスチャを持つときに表示されます。{{UI:menu.view.tileset.follow}}はタイルセットのものを使います。{{UI:menu.view.blighted}}は、荒廃した土地でモデルがまとうテクスチャを表示します。",
+  "look.p2": "{{UI:menu.view.reforged}}、{{UI:menu.view.art_tier}}、{{UI:menu.view.tileset}}、{{UI:menu.view.tileset.texture}}は{{UI:toolbar.wc3}}ボタンの中にあります。最初の 2 つはファイルを読み込み直すので、モデルの編集中はグレー表示になります。",
+  "look.p3": "Reforged と Definitive Edition のモデルには、さらに 4 つの設定があります。1 つ目は{{UI:settings.general.ao}}の下にあり、{{UI:menu.settings}}とビューバーの{{UI:toolbar.lighting}}メニューの両方で変えられます。残りの 3 つは{{UI:menu.settings}}の Warcraft III のページにあります。",
+  "look.ao": "隅やひだの影をどう計算するかです。{{UI:aomethod.gtao}}はこのプログラム独自の方法です。{{UI:aomethod.assao}}は Warcraft III が描くものです。近くでは薄く、{{UI:settings.general.ao_full}}にすると近くでも遠くと同じ強さになります。",
+  "look.tone": "オフではゲームと同じく、白を超えた光は切り捨てられます。オンでは最も明るい部分がやわらげられ、画面は少し暗く、平坦になります。",
+  "look.aa": "輪郭の段差をなめらかにする、ゲーム自身の方法です。ゲームと同じく、初期状態はオフです。",
+  "look.ss": "ウィンドウより大きく、最大 200 % で描いてから平均して縮小します。すべてがなめらかになりますが、負荷は最も大きく、200 % ではピクセル数が 4 倍になります。",
 
   "edit.p2": "1 つのモデルに、エディションごとのマテリアル一式を持たせられます。追加、変更、削除は<a href=\"profiles.html\">プロファイル</a>で行います。",
 

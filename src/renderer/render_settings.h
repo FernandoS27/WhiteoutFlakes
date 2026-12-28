@@ -18,7 +18,9 @@
 #include "ground_query.h"
 #include "whiteout/flakes/types.h"
 
+#include <algorithm>
 #include <atomic>
+#include <bit>
 #include <cstring>
 #include <optional>
 #include <string>
@@ -519,6 +521,24 @@ public:
         aoQuality_.store(q);
     }
 
+    // Which AO a Warcraft III HD frame draws; the other games have their own.
+    // The switch above turns off either.
+    AoMethod GetAoMethod() const {
+        return aoMethod_.load();
+    }
+    void SetAoMethod(AoMethod method) {
+        aoMethod_.store(method);
+    }
+
+    // ASSAO at any distance as strong as far away: the game weakens its own
+    // towards the camera (`FadeOutFrom` 1300, `FadeOutTo` 0).
+    bool AoFullUpClose() const {
+        return aoFullUpClose_.load();
+    }
+    void SetAoFullUpClose(bool on) {
+        aoFullUpClose_.store(on);
+    }
+
     // Bent-normal IBL boost strength. 0 = pass disabled (no-op). Tiny
     // values (~0.05) recover some of the indirect-light energy lost when
     // GTAO darkens cavities; bigger values overdrive the model. Stored
@@ -619,6 +639,56 @@ public:
         u32 bits;
         std::memcpy(&bits, &v, sizeof(bits));
         bloomSaturation_.store(bits);
+    }
+
+    // Warcraft III's own three. Unset, below zero, is what the game's file says
+    // (profiles/wc3/wc3_post_config.h).
+    static constexpr f32 kWc3BloomFromGame = -1.0f;
+    f32 Wc3BloomThreshold() const {
+        return std::bit_cast<f32>(wc3BloomThreshold_.load());
+    }
+    void SetWc3BloomThreshold(f32 v) {
+        wc3BloomThreshold_.store(std::bit_cast<u32>(v));
+    }
+    f32 Wc3BloomIntensity() const {
+        return std::bit_cast<f32>(wc3BloomIntensity_.load());
+    }
+    void SetWc3BloomIntensity(f32 v) {
+        wc3BloomIntensity_.store(std::bit_cast<u32>(v));
+    }
+    f32 Wc3BloomSaturation() const {
+        return std::bit_cast<f32>(wc3BloomSaturation_.load());
+    }
+    void SetWc3BloomSaturation(f32 v) {
+        wc3BloomSaturation_.store(std::bit_cast<u32>(v));
+    }
+
+    // ---- Tone curve (Warcraft III HD) ----
+    // The game has the curve and ships it off, so its scene goes out as lit and
+    // is cut at 1. On, tonemap.bls rolls the bright end off instead.
+    bool Wc3ToneCurve() const {
+        return wc3ToneCurve_.load();
+    }
+    void SetWc3ToneCurve(bool on) {
+        wc3ToneCurve_.store(on);
+    }
+
+    // ---- Anti-aliasing (Warcraft III HD) ----
+    // The game's CMAA over the finished scene. It ships off there too.
+    bool Wc3Antialiasing() const {
+        return wc3Antialiasing_.load();
+    }
+    void SetWc3Antialiasing(bool on) {
+        wc3Antialiasing_.store(on);
+    }
+
+    // The scene's size in percent of the window's, 100 to 200. The game's final
+    // copy averages it back down (`GBuffer::CopyToBackbuffer`).
+    i32 Wc3Supersampling() const {
+        return wc3Supersampling_.load();
+    }
+    void SetWc3Supersampling(i32 percent) {
+        wc3Supersampling_.store(std::clamp(percent, 100, 200));
     }
 
     // ---- Refraction particles (WoW) ----
@@ -1050,6 +1120,9 @@ private:
     // we ship, and the lower presets exist mainly as a fallback.
     std::atomic<u32> aoQuality_{2};
 
+    std::atomic<AoMethod> aoMethod_{AoMethod::Gtao};
+    std::atomic<bool> aoFullUpClose_{false};
+
     // Bent-normal IBL boost (float bits in u32 — atomic<f32> isn't
     // portable). 0 disables the boost pass.
     std::atomic<u32> aoBentBoost_{0};
@@ -1073,6 +1146,12 @@ private:
     std::atomic<u32> bloomThreshold_{0x3F800000u}; // 1.0f
     std::atomic<u32> bloomIntensity_{0x3FA00000u}; // 1.25f
     std::atomic<u32> bloomSaturation_{0x3F800000u}; // 1.0f
+    std::atomic<u32> wc3BloomThreshold_{std::bit_cast<u32>(kWc3BloomFromGame)};
+    std::atomic<u32> wc3BloomIntensity_{std::bit_cast<u32>(kWc3BloomFromGame)};
+    std::atomic<u32> wc3BloomSaturation_{std::bit_cast<u32>(kWc3BloomFromGame)};
+    std::atomic<bool> wc3ToneCurve_{false};
+    std::atomic<bool> wc3Antialiasing_{false};
+    std::atomic<i32> wc3Supersampling_{100};
 
     // Depth of field — off by default (the host supplies a focal distance).
     // Defaults mirror WC3: maxBlurSize=10, radiusScale=1, focusScale=1.

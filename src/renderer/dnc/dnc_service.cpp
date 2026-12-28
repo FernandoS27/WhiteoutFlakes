@@ -27,8 +27,7 @@ f32 WrapTod(f32 tod, f32 hoursPerDay) {
 } // namespace
 
 DncService::DncService(IContentProvider* contentProvider)
-    : contentProvider_(contentProvider), cache_(std::make_unique<DncCache>(contentProvider)),
-      unitPath_(kDefaultUnitMdl) {
+    : contentProvider_(contentProvider), cache_(std::make_unique<DncCache>(contentProvider)) {
     // Nothing is read here. The rig is a Warcraft III file, so the first
     // acquire waits for RealiseAsset — see its declaration.
 }
@@ -60,15 +59,12 @@ void DncService::AcquireNow() {
         cache_->Release(unitAsset_);
         unitAsset_ = nullptr;
     }
-    if (unitPath_.empty())
-        return;
     // An already-pinned path (the host picked SD or HD explicitly) is honoured
     // as-is; an unpinned one is pinned to this scene's preference so it never
     // depends on a shared provider's global HD flag.
-    const std::string resolved =
-        (DncVariantOf(unitPath_) == DncVariant::Auto)
-            ? DncPathForVariant(unitPath_, DncVariantForTier(tierPreference_))
-            : unitPath_;
+    std::string resolved = RigPath();
+    if (DncVariantOf(resolved) == DncVariant::Auto)
+        resolved = DncPathForVariant(resolved, DncVariantForTier(tierPreference_));
     unitAsset_ = cache_->Acquire(resolved);
     if (!unitAsset_ || !unitAsset_->HasLight()) {
         // Stay dirty, so the next RealiseAsset tries again. A rig read before
@@ -122,6 +118,21 @@ void DncService::SetUnitMdl(const std::string& path) {
         return;
     unitPath_ = path;
     ReacquireAsset();
+}
+
+std::string DncService::RigPath() const {
+    if (!DncFollowsTileset(unitPath_))
+        return unitPath_;
+    return DncPathForVariant(DncPathForTileset(tileset_, DncRole::Unit), DncVariantOf(unitPath_));
+}
+
+void DncService::SetTileset(char letter) {
+    if (letter == tileset_)
+        return;
+    const std::string before = RigPath();
+    tileset_ = letter;
+    if (RigPath() != before)
+        ReacquireAsset();
 }
 
 bool DncService::HasAsset() const {

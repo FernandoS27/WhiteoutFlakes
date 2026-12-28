@@ -234,7 +234,7 @@ void MaterialPanel::BuildTexturePane(edit::EditSession& session, u32 texture) {
                           ui::TeamSwatch(ctx_.app.Playback().FocusActor()), 4.0f);
         return;
     }
-    const std::string key = ImageKey(ref);
+    const std::string key = ImageKey(document, texture);
     if (key.empty()) {
         ImGui::TextDisabled("%s", T("tex.replaceable.no_file"));
         return;

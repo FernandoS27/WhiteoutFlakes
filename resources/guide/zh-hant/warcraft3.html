@@ -450,11 +450,24 @@
       <tr><td><span class="ui">光照</span></td><td><span class="ui">遊戲內</span>是地圖中的光照。<span class="ui">登入畫面</span>是肖像與載入畫面的光照。<span class="ui">動態</span>是隨一天的時間移動的太陽。</td></tr>
       <tr><td><span class="ui">淬鍊重生圖形</span></td><td>以 Reforged 的方式繪製所有模型，Classic 模型也不例外。</td></tr>
       <tr><td><span class="ui">Warcraft III 美術資源</span></td><td>讀取哪個版本的檔案。<span class="ui">跟隨算繪模式</span>會讀取與模型繪製方式相符的那些。</td></tr>
-      <tr><td><span class="ui">地形貼圖</span></td><td>模型在遊戲中所處的地形。樹木與懸崖的紋理取自這裡。</td></tr>
+      <tr><td><span class="ui">地形貼圖</span></td><td>模型在遊戲中所處的地形。樹木與懸崖的紋理取自這裡，模型的光照也取自這裡。</td></tr>
+      <tr><td><span class="ui">貼圖</span></td><td>當遊戲為該模型準備了多張紋理時出現，許多樹木都是如此。<span class="ui">跟隨地形貼圖</span>使用地形貼圖的那一張。<span class="ui">位於荒蕪之地</span>顯示模型在荒蕪之地上所用的紋理。</td></tr>
     </tbody>
   </table>
 </div>
-<p><span class="ui">淬鍊重生圖形</span>、<span class="ui">Warcraft III 美術資源</span>與<span class="ui">地形貼圖</span>都在<span class="ui">Warcraft III</span>按鈕底下。前兩項會重新載入檔案，所以在編輯模型時會呈灰色。</p>
+<p><span class="ui">淬鍊重生圖形</span>、<span class="ui">Warcraft III 美術資源</span>、<span class="ui">地形貼圖</span>與<span class="ui">貼圖</span>都在<span class="ui">Warcraft III</span>按鈕底下。前兩項會重新載入檔案，所以在編輯模型時會呈灰色。</p>
+<p>Reforged 與 Definitive Edition 的模型還有四項設定。第一項在<span class="ui">環境光遮蔽</span>下面，位於<span class="ui">設定</span>以及檢視列的<span class="ui">光照</span>選單中。其餘三項在<span class="ui">設定</span>的 Warcraft III 頁面上。</p>
+<div class="tw">
+  <table>
+    <thead><tr><th>控制項</th><th>作用</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">方法（魔獸爭霸 III HD）</span></td><td>角落與皺褶處的陰影如何計算。<span class="ui">GTAO</span>是本程式自己的方法。<span class="ui">ASSAO（遊戲所用）</span>是 Warcraft III 的畫法，近看時很淡，<span class="ui">近處也用全強度</span>讓它在近處也和遠處一樣強。</td></tr>
+      <tr><td><span class="ui">色調映射 (高畫質)</span></td><td>關閉時與遊戲相同，超過白色的光會被截斷。開啟時，最亮的部分會變得柔和，畫面也會稍暗、稍平。</td></tr>
+      <tr><td><span class="ui">抗鋸齒 (高畫質)</span></td><td>遊戲內建的邊緣鋸齒平滑方法。與遊戲一樣，預設為關閉。</td></tr>
+      <tr><td><span class="ui">超取樣 (高畫質)</span></td><td>以大於視窗的尺寸繪製畫面，最高 200 %，再取平均縮小。它能讓一切都更平滑，負擔也最大：200 % 是四倍的像素。</td></tr>
+    </tbody>
+  </table>
+</div>
 
 <h2 id="animations">動畫</h2>
 <p>帶有動畫的模型開啟時會播放它的站立動畫。功能區中的<span class="ui">動畫</span>會列出全部動畫，選取一個就會播放。</p>

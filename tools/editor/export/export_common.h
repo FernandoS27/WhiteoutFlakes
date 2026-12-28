@@ -7,6 +7,7 @@
 // ============================================================================
 
 #include "export_options.h"
+#include "io/wc3/replaceable_resolver.h"
 #include "whiteout/flakes/model_source.h"
 #include "whiteout/flakes/types.h"
 
@@ -68,7 +69,15 @@ struct ExportSubject {
     /// filling a model in as it plays it (a `.m2`'s `.anim` files, Diablo
     /// III's clips). Empty runs it in place.
     std::function<bool(const std::function<void()>& work)> onHost;
+    /// How the host shows a Warcraft III model's replaceable textures, for a
+    /// format that has files alone. `ReplaceablesOf` asks for the source's.
+    io::ReplaceableScene replaceables;
 };
+
+/// How @p subject's replaceable textures are asked about: as the host shows
+/// them, and with the source's own path where that is another model's than the
+/// host's -- one the first carries, which the choices made for it are not for.
+io::ReplaceableScene ReplaceablesOf(const ExportSubject& subject);
 
 /// What an export did with the textures of the model it wrote.
 struct TextureExportCounters {

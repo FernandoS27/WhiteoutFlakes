@@ -167,6 +167,7 @@ D3D12Device::~D3D12Device() {
     dsvPool_.Release();
 
     SafeRelease(graphicsRS_);
+    SafeRelease(storageRS_);
     SafeRelease(computeRS_);
     SafeRelease(nativeRS_);
 
@@ -352,7 +353,11 @@ bool D3D12Device::CreateRootSignatures() {
         samplerRangePs.RegisterSpace = 0;
         samplerRangePs.OffsetInDescriptorsFromTableStart = 0;
 
-        D3D12_ROOT_PARAMETER params[static_cast<u32>(GraphicsRP::Count)] = {};
+        D3D12_DESCRIPTOR_RANGE storageRange{};
+        storageRange.RangeType = D3D12_DESCRIPTOR_RANGE_TYPE_UAV;
+        storageRange.NumDescriptors = kMaxPixelStorage;
+
+        D3D12_ROOT_PARAMETER params[static_cast<u32>(GraphicsRP::CountWithStorage)] = {};
 
         for (u32 i = 0; i < kRootCbvsPerStage; ++i) {
             auto& p = params[static_cast<u32>(GraphicsRP::CBV_VS_0) + i];
@@ -403,26 +408,34 @@ bool D3D12Device::CreateRootSignatures() {
             p.ShaderVisibility = D3D12_SHADER_VISIBILITY_VERTEX;
         }
 
+        {
+            auto& p = params[static_cast<u32>(GraphicsRP::STORAGE_TABLE_PS)];
+            p.ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+            p.DescriptorTable.NumDescriptorRanges = 1;
+            p.DescriptorTable.pDescriptorRanges = &storageRange;
+            p.ShaderVisibility = D3D12_SHADER_VISIBILITY_PIXEL;
+        }
+
         // No static samplers: a register can't sit in both a static sampler and
         // the table, and 3.0.0 binds s4..s13 itself. Unbound slots read
         // GetDefaultSamplerPs.
-        D3D12_ROOT_SIGNATURE_DESC rsd{};
-        rsd.NumParameters = static_cast<UINT>(GraphicsRP::Count);
-        rsd.pParameters = params;
-        rsd.Flags = D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT;
+        const auto make = [&](GraphicsRP count, ID3D12RootSignature*& out) {
+            D3D12_ROOT_SIGNATURE_DESC rsd{};
+            rsd.NumParameters = static_cast<UINT>(count);
+            rsd.pParameters = params;
+            rsd.Flags = D3D12_ROOT_SIGNATURE_FLAG_ALLOW_INPUT_ASSEMBLER_INPUT_LAYOUT;
 
-        ID3DBlob* blob = nullptr;
-        ID3DBlob* err = nullptr;
-        HRESULT hr = D3D12SerializeRootSignature(&rsd, D3D_ROOT_SIGNATURE_VERSION_1, &blob, &err);
-        if (FAILED(hr)) {
+            ID3DBlob* blob = nullptr;
+            ID3DBlob* err = nullptr;
+            HRESULT hr = D3D12SerializeRootSignature(&rsd, D3D_ROOT_SIGNATURE_VERSION_1, &blob, &err);
+            if (SUCCEEDED(hr))
+                hr = device_->CreateRootSignature(0, blob->GetBufferPointer(), blob->GetBufferSize(),
+                                                  IID_PPV_ARGS(&out));
+            SafeRelease(blob);
             SafeRelease(err);
-            return false;
-        }
-        hr = device_->CreateRootSignature(0, blob->GetBufferPointer(), blob->GetBufferSize(),
-                                          IID_PPV_ARGS(&graphicsRS_));
-        SafeRelease(blob);
-        SafeRelease(err);
-        if (FAILED(hr))
+            return SUCCEEDED(hr);
+        };
+        if (!make(GraphicsRP::Count, graphicsRS_) || !make(GraphicsRP::CountWithStorage, storageRS_))
             return false;
     }
 
@@ -1147,6 +1160,8 @@ TextureHandle D3D12Device::CreateTexture(const TextureDesc& desc, const void* in
         rd.Flags |= D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL;
     if (isDepth && !isSrv)
         rd.Flags |= D3D12_RESOURCE_FLAG_DENY_SHADER_RESOURCE;
+    if (hasFlag(desc.usage, TextureUsage::Storage))
+        rd.Flags |= D3D12_RESOURCE_FLAG_ALLOW_UNORDERED_ACCESS;
 
     D3D12_CLEAR_VALUE clear{};
     clear.Format = ToDXGI(desc.format);
@@ -1264,6 +1279,12 @@ TextureHandle D3D12Device::CreateTexture(const TextureDesc& desc, const void* in
         }
         device_->CreateDepthStencilView(entry.resource, &dd, entry.dsvCpu);
         entry.hasDsv = true;
+    }
+
+    if (hasFlag(desc.usage, TextureUsage::Storage)) {
+        entry.uavCpu = cbvSrvUavPool_.Allocate();
+        device_->CreateUnorderedAccessView(entry.resource, nullptr, nullptr, entry.uavCpu);
+        entry.hasUav = true;
     }
 
     return static_cast<TextureHandle>(textures_.Insert(std::move(entry)));
@@ -1418,7 +1439,7 @@ void D3D12Device::Destroy(ShaderHandle h) {
 }
 
 PipelineHandle D3D12Device::CreateGraphicsPipeline(const GraphicsPipelineDesc& desc) {
-    return BuildGraphicsPipeline(desc, graphicsRS_, false);
+    return BuildGraphicsPipeline(desc, desc.pixelStorage ? storageRS_ : graphicsRS_, false);
 }
 
 PipelineHandle D3D12Device::BuildGraphicsPipeline(const GraphicsPipelineDesc& desc,
@@ -1531,6 +1552,7 @@ PipelineHandle D3D12Device::BuildGraphicsPipeline(const GraphicsPipelineDesc& de
     PipelineEntry entry{};
     entry.isCompute = false;
     entry.native = native;
+    entry.pixelStorage = desc.pixelStorage && !native;
     entry.topology = ToD3D12Topology(desc.topology);
     HRESULT hr = device_->CreateGraphicsPipelineState(&pd, IID_PPV_ARGS(&entry.pso));
     if (FAILED(hr)) {
@@ -2045,6 +2067,12 @@ Format D3D12Device::GetSwapChainFormat(SwapChainHandle h) const {
 
 IGFXCommandList* D3D12Device::GetImmediateContext() {
     return immediateCtx_.get();
+}
+
+bool D3D12Device::SupportsPixelStorage(Format format) const {
+    D3D12_FEATURE_DATA_FORMAT_SUPPORT support{ToDXGI(format)};
+    return SUCCEEDED(device_->CheckFeatureSupport(D3D12_FEATURE_FORMAT_SUPPORT, &support, sizeof(support))) &&
+           (support.Support1 & D3D12_FORMAT_SUPPORT1_TYPED_UNORDERED_ACCESS_VIEW) != 0;
 }
 
 Format D3D12Device::PreferredDepthStencilFormat() const {

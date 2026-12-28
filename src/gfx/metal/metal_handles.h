@@ -205,6 +205,12 @@ struct PipelineEntry {
     // raw Metal buffer indices (kPhantomVertexBufferIndexBase + i).
     std::vector<u32> phantomBufferIndices;
 
+    // Where the pixel program of a `pixelStorage` pipeline declares the
+    // textures it writes, ascending: the pass's storage slots in use, in order.
+    // slangc numbers them past everything else it saw, so only the compiled
+    // program knows.
+    std::vector<u32> storageTextureIndices;
+
     // Bit N: the vertex descriptor reads vertex-buffer slot N, so Metal buffer
     // index kVertexBufferIndexBase + N is a vertex buffer under this PSO and
     // not a VS storage buffer (MetalCommandList::pendingVsStorage_).

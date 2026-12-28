@@ -31,10 +31,12 @@ struct ReferenceSetup;
 } // namespace whiteout::models::wem
 
 namespace whiteout::flakes::renderer {
+class RenderService;
 using SceneId = u32;
 }
 namespace whiteout::flakes::io {
 class IContentProvider;
+struct ReplaceableScene;
 struct WemDocument;
 }
 
@@ -265,6 +267,14 @@ struct DocumentState {
     /// outside Edit Mode, which is shown as its own format.
     ::whiteout::models::wem::ProfileId ShownProfile() const;
 };
+
+/// Whether @p state's model is drawn as Warcraft III draws one: by the profile
+/// it is shown as, or by its format for a native file.
+bool ShownAsWc3(const DocumentState& state);
+
+/// How @p service shows the replaceable textures of @p state's model, the one on
+/// screen: what an export or a texture list asks about them with.
+io::ReplaceableScene ReplaceablesShown(renderer::RenderService& service, const DocumentState& state);
 
 struct Document {
     renderer::SceneId scene = 0;

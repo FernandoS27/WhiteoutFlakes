@@ -16,8 +16,14 @@
   "look.light": "{{UI:lighting.ingame}}是地图中的光照。{{UI:lighting.glue}}是肖像和载入画面的光照。{{UI:lighting.dynamic}}是随一天的时间移动的太阳。",
   "look.hd": "按 Reforged 的方式绘制所有模型，经典版模型也不例外。",
   "look.art": "读取哪个版本的文件。{{UI:menu.view.art_tier_auto}}会读取与模型绘制方式相符的那些。",
-  "look.tileset": "模型在游戏中所处的地形。树木和悬崖的纹理取自这里。",
-  "look.p2": "{{UI:menu.view.reforged}}、{{UI:menu.view.art_tier}}和{{UI:menu.view.tileset}}都在{{UI:toolbar.wc3}}按钮之下。前两项会重新载入文件，所以在编辑模型时会变灰。",
+  "look.tileset": "模型在游戏中所处的地形。树木和悬崖的纹理取自这里，模型的光照也取自这里。",
+  "look.texture": "当游戏为该模型准备了多张纹理时出现，许多树木都是如此。{{UI:menu.view.tileset.follow}}使用地形纹理集的那一张。{{UI:menu.view.blighted}}显示模型在荒芜之地上所用的纹理。",
+  "look.p2": "{{UI:menu.view.reforged}}、{{UI:menu.view.art_tier}}、{{UI:menu.view.tileset}}和{{UI:menu.view.tileset.texture}}都在{{UI:toolbar.wc3}}按钮之下。前两项会重新载入文件，所以在编辑模型时会变灰。",
+  "look.p3": "Reforged 和 Definitive Edition 的模型还有四项设置。第一项在{{UI:settings.general.ao}}下面，位于{{UI:menu.settings}}以及视图栏的{{UI:toolbar.lighting}}菜单中。其余三项在{{UI:menu.settings}}的 Warcraft III 页面上。",
+  "look.ao": "角落和褶皱处的阴影如何计算。{{UI:aomethod.gtao}}是本程序自己的方法。{{UI:aomethod.assao}}是 Warcraft III 的画法，近看时很淡，{{UI:settings.general.ao_full}}让它在近处也和远处一样强。",
+  "look.tone": "关闭时与游戏相同，超过白色的光会被截断。打开时，最亮的部分会变得柔和，画面也会稍暗、稍平。",
+  "look.aa": "游戏自带的边缘锯齿平滑方法。与游戏一样，默认关闭。",
+  "look.ss": "以大于窗口的尺寸绘制画面，最高 200 %，再取平均缩小。它能让一切都更平滑，开销也最大：200 % 是四倍的像素。",
 
   "edit.p2": "一个模型可以为每个版本各带一套材质。<a href=\"profiles.html\">配置</a>可以添加、更改和移除它们。",
 

@@ -37,7 +37,7 @@ PipelineHandle VulkanDevice::CreateGraphicsPipeline(const GraphicsPipelineDesc& 
 
     auto* vs = state.shaders.Get(static_cast<u64>(desc.vs));
     auto* ps = state.shaders.Get(static_cast<u64>(desc.ps));
-    if (!vs)
+    if (!vs || (desc.pixelStorage && !state.pixelStorage))
         return PipelineHandle::Invalid;
 
     // ---- Shader stages ----
@@ -287,7 +287,7 @@ PipelineHandle VulkanDevice::CreateGraphicsPipeline(const GraphicsPipelineDesc& 
         .pDepthStencilState = &ds,
         .pColorBlendState = &blendState,
         .pDynamicState = &dynState,
-        .layout = *state.pipelineLayout,
+        .layout = desc.pixelStorage ? *state.storagePipelineLayout : *state.pipelineLayout,
     };
 
     // Guards the case where load+create both failed at Init.
@@ -301,6 +301,7 @@ PipelineHandle VulkanDevice::CreateGraphicsPipeline(const GraphicsPipelineDesc& 
     PipelineEntry entry{};
     entry.pipeline = std::move(pR.value);
     entry.isCompute = false;
+    entry.pixelStorage = desc.pixelStorage;
     entry.colorFormat = colorAttachmentCount ? colorFormats[0] : vk::Format::eUndefined;
     return static_cast<PipelineHandle>(state.pipelines.Insert(std::move(entry)));
 }

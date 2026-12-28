@@ -68,6 +68,13 @@ enum class LightingMode : u8 {
     Dynamic = 2, ///< Animated DNC-driven rig.
 };
 
+/// @brief How a Warcraft III HD frame's ambient occlusion is made.
+/// @bind
+enum class AoMethod : u8 {
+    Gtao = 0,  ///< The viewer's own, which every other game uses too.
+    Assao = 1, ///< The game's, with its values.
+};
+
 /// @brief Image-Based-Lighting probe set selection.
 /// @bind
 enum class IblMode : u8 {

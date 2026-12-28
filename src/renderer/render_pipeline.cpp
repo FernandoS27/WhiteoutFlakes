@@ -250,8 +250,8 @@ void RenderPipeline::SetPrimaryTarget(RenderTargetId id) {
     // target reports. Without this, a host that creates several targets
     // before picking one primary would keep stale dimensions.
     if (auto it = impl_->targets_.find(id); it != impl_->targets_.end()) {
-        impl_->width_ = it->second.width;
-        impl_->height_ = it->second.height;
+        impl_->width_ = it->second.outputWidth;
+        impl_->height_ = it->second.outputHeight;
     }
 }
 
@@ -323,6 +323,11 @@ core::DisplayCurve RenderPipeline::FrameDisplayCurve() {
     const f32 exposure = rs_.Settings().GetTonemapExposure();
     core::DisplayCurve c = core::DisplayCurve::Aces(exposure);
     core::IRenderProfile& profile = ActiveProfile();
+    if (profile.Tonemap() == core::TonemapRule::Linear)
+        c.kind = core::DisplayCurve::Kind::Linear;
+    // The game's own exposure goes with its curve, and is 1 where that is off.
+    else if (profile.Bloom() == core::BloomRule::Wc3 && rs_.Wc3Post().tonemap)
+        c.exposure = exposure * rs_.Wc3Post().exposure;
     if (profile.Tonemap() == core::TonemapRule::D2r)
         c.kind = core::DisplayCurve::Kind::D2r;
     if (profile.Tonemap() == core::TonemapRule::D4) {
@@ -468,6 +473,9 @@ RenderTarget* RenderPipeline::PrimaryTarget() {
 
 i32 RenderPipeline::Width() const {
     return impl_->activeTarget_ ? impl_->activeTarget_->width : impl_->width_;
+}
+std::span<const gfx::Viewport> RenderPipeline::LineRepeats() const {
+    return impl_->lineRepeats_;
 }
 i32 RenderPipeline::Height() const {
     return impl_->activeTarget_ ? impl_->activeTarget_->height : impl_->height_;
@@ -749,7 +757,7 @@ void RenderPipeline::DrawParticleEmitter(const particle::EmitterDrawList& dl,
     rs.numTexCoords = 1;
     rs.numWeights = 0;
     rs.numLights = 0;
-    rs.sdFogMode = static_cast<u8>(bls::DrawFogMode(frame.fog, mp));
+    rs.sdFogMode = static_cast<u8>(bls::DrawSdFogMode(frame.fog, mp));
     auto perm = bls::SelectPermutes(rs);
 
     auto req =
@@ -1205,6 +1213,10 @@ void RenderPipeline::UploadGeosetDeforms() {
     }
 }
 
+bls::FogParams RenderPipeline::DrawFog() const {
+    return impl_->frameFogLater_ ? bls::FogParams{} : render_detail::FogParamsFrom(rs_.Settings().GetWorldFog());
+}
+
 void RenderPipeline::PrepareRibbons(std::vector<RibbonDrawUnit>& out, bls::FrameInputs& outFrame) {
     if (!impl_->blsSdProgram_ || !impl_->blsPsoBuilder_)
         return;
@@ -1215,7 +1227,7 @@ void RenderPipeline::PrepareRibbons(std::vector<RibbonDrawUnit>& out, bls::Frame
     outFrame.projection = rs_.Pipeline().FrameCamera().ProjectionRH(aspect);
     outFrame.numLights = 0;
     outFrame.effectTime = rs_.Scene().GetAnimationTime() * 0.001f;
-    outFrame.fog = render_detail::FogParamsFrom(rs_.Settings().GetWorldFog());
+    outFrame.fog = DrawFog();
     outFrame.viewportRect = {(f32)Width(), (f32)Height(), 0.0f, 0.0f};
 
     // Sorted handles: the ribbon unit index this walk assigns is what
@@ -1355,7 +1367,7 @@ void RenderPipeline::PrepareSplats(std::vector<SplatDrawUnit>& out, bls::FrameIn
     outFrame.projection = FrameCamera().ProjectionRH(aspect);
     outFrame.numLights = 0;
     outFrame.effectTime = rs_.Scene().GetAnimationTime() * 0.001f;
-    outFrame.fog = render_detail::FogParamsFrom(rs_.Settings().GetWorldFog());
+    outFrame.fog = DrawFog();
     outFrame.viewportRect = {(f32)Width(), (f32)Height(), 0.0f, 0.0f};
 
     // Over the grid it paints by a hundredth of a model unit.
@@ -1471,7 +1483,7 @@ void RenderPipeline::DrawRibbonStrip(const RibbonDrawUnit& u, const bls::FrameIn
     mp.diffuseColor = {1, 1, 1, 1};
 
     bls::RenderState rs =
-        bls::MakeSdMeshRenderState(mp, 0, true, false, bls::DrawFogMode(frame.fog, mp));
+        bls::MakeSdMeshRenderState(mp, 0, true, false, bls::DrawSdFogMode(frame.fog, mp));
     auto perm = bls::SelectPermutes(rs);
     auto req =
         bls::MakePsoRequest(impl_->blsSdProgram_, bls::VertexLayoutKind::ParticleSD, mp, perm);
@@ -1772,6 +1784,10 @@ bool RenderPipeline::InitBlsShaders(gfx::GfxApi api) {
         impl_->sc2ScreenMask_->Init(*impl_->gfx_, impl_->gfx_->GetApi());
     }
 #endif
+    if (!impl_->assao_) {
+        impl_->assao_ = std::make_unique<assao::AssaoService>();
+        impl_->assao_->Init(*impl_->gfx_, impl_->gfx_->GetApi());
+    }
 #if WDX_ENABLE_M2
     if (!impl_->wowLightBuffer_) {
         impl_->wowLightBuffer_ = std::make_unique<profiles::wow::WowLightBufferService>();
@@ -1784,10 +1800,6 @@ bool RenderPipeline::InitBlsShaders(gfx::GfxApi api) {
     if (!impl_->wowShadowMask_) {
         impl_->wowShadowMask_ = std::make_unique<profiles::wow::WowShadowMaskService>();
         impl_->wowShadowMask_->Init(*impl_->gfx_, impl_->gfx_->GetApi());
-    }
-    if (!impl_->wowAssao_) {
-        impl_->wowAssao_ = std::make_unique<profiles::wow::WowAssaoService>();
-        impl_->wowAssao_->Init(*impl_->gfx_, impl_->gfx_->GetApi());
     }
     if (!impl_->wowSunQuery_) {
         impl_->wowSunQuery_ = std::make_unique<profiles::wow::WowSunQueryService>();
@@ -2038,7 +2050,7 @@ bool RenderPipeline::LoadMissingShaders() {
         im.tonemapSampler_ = im.gfx_->CreateSampler(sd);
     }
 
-    // Post-process service (HDR bloom today, CMAA later). Reuses the
+    // Post-process service (HDR bloom). Reuses the
     // sprite VS + the tonemap pass's 3-vertex fullscreen-triangle VB,
     // so its Init has to come after the tonemap setup above.
     if (im.tonemapVB_ != gfx::BufferHandle::Invalid) {
@@ -2047,6 +2059,10 @@ bool RenderPipeline::LoadMissingShaders() {
         // Depth of field runs the shipped depthoffield.bls through the same
         // sprite VS + fullscreen-triangle VB as bloom/tonemap.
         rs_.EnsureDofService(*im.gfx_, im.gfx_->GetApi(), *im.blsShaderCache_, im.tonemapVB_);
+        if (!im.wc3Fog_) {
+            im.wc3Fog_ = std::make_unique<profiles::wc3::Wc3FogService>();
+            im.wc3Fog_->Init(*im.gfx_, *im.blsShaderCache_, im.tonemapVB_, kHdrSceneFormat);
+        }
         rs_.EnsureDistortionService(*im.gfx_, im.gfx_->GetApi())
             .SetWc3Program(im.blsSpriteVs_, im.blsDistortionPs_, im.tonemapVB_);
     }
@@ -2130,8 +2146,15 @@ void RenderPipeline::SetDayNightProbes(const std::string& dayPath, const std::st
 
 void RenderPipeline::ApplyIblMode(IblMode mode) {
     impl_->iblApplied_ = true;
+    impl_->iblOfDungeon_ = io::GetCurrentTileset() == io::Tileset::Dungeon;
     switch (mode) {
     case IblMode::DayNight:
+        // `[DayEnvironmentMap]`, `[NightEnvironmentMap]`: every tileset has one
+        // pair but the dungeon, whose one probe serves day and night.
+        if (impl_->iblOfDungeon_) {
+            SetEnvProbe(ibl::kDungeonIblPath);
+            return;
+        }
         SetDayNightProbes(ibl::kDayIblPath, ibl::kNightIblPath);
 
         // Still on their way, they have no stand-in: no probe until they land.
@@ -2226,6 +2249,75 @@ void RenderPipeline::ShutdownBlsShaders() {
     impl_->blsShaderCache_.reset();
 }
 
+void RenderPipeline::CreateSceneTextures(RenderTarget& t, i32 w, i32 h) {
+    t.hdrColor = impl_->gfx_->CreateColorTarget(w, h, kHdrSceneFormat);
+    t.hdrColorFormat = kHdrSceneFormat;
+    t.depth = impl_->gfx_->CreateDepthTarget(w, h, impl_->depthStencilFormat_);
+    // G-buffer slot 1 + slot 2 (HD MRT pass writes linear depth + world
+    // normal alongside the HDR scene colour). Always created — SD mode
+    // simply doesn't bind them.
+    t.linearDepth = impl_->gfx_->CreateColorTarget(w, h, kLinearDepthFormat);
+    t.normalBuffer = impl_->gfx_->CreateColorTarget(w, h, kNormalBufferFormat);
+    t.lightBuffer = impl_->gfx_->CreateColorTarget(w, h, kLightBufferFormat);
+    t.shadowMask = impl_->gfx_->CreateColorTarget(w, h, kShadowMaskFormat);
+    t.wowAo = impl_->gfx_->CreateColorTarget(w, h, kWowAoFormat);
+    t.softDepth = impl_->gfx_->CreateColorTarget(w, h, kLinearDepthFormat);
+    t.gbufDiffuse = impl_->gfx_->CreateColorTarget(w, h, kGBufferDiffuseFormat);
+    // GTAO outputs. Four R8 AO slots + one RGBA8 bent normal, full-res.
+    //   Raw       — main-pass output.
+    //   Denoised  — spatial-denoised, pre-temporal.
+    //   aoBuffer  — current-frame final (temporal output, apply input).
+    //   History   — previous-frame final; GtaoService swaps roles per
+    //               frame so we never copy.
+    //   BentNormal— MRT slot 1 of the main pass (RGBA8 view-space).
+    t.aoBufferRaw = impl_->gfx_->CreateColorTarget(w, h, kAoBufferFormat);
+    t.aoBufferDenoised = impl_->gfx_->CreateColorTarget(w, h, kAoBufferFormat);
+    t.aoBuffer = impl_->gfx_->CreateColorTarget(w, h, kAoBufferFormat);
+    t.aoBufferHistory = impl_->gfx_->CreateColorTarget(w, h, kAoBufferFormat);
+    t.bentNormalBuffer = impl_->gfx_->CreateColorTarget(w, h, kBentNormalBufferFormat);
+    t.linearDepthHistory = impl_->gfx_->CreateColorTarget(w, h, kLinearDepthFormat);
+    t.bloomScratchA = impl_->gfx_->CreateColorTarget(w, h, kHdrSceneFormat);
+    t.bloomScratchB = impl_->gfx_->CreateColorTarget(w, h, kHdrSceneFormat);
+    t.width = w;
+    t.height = h;
+}
+
+void RenderPipeline::DestroySceneTextures(RenderTarget& t) {
+    impl_->gfx_->Destroy(t.depth);
+    impl_->gfx_->Destroy(t.hdrColor);
+    impl_->gfx_->Destroy(t.linearDepth);
+    impl_->gfx_->Destroy(t.normalBuffer);
+    impl_->gfx_->Destroy(t.lightBuffer);
+    impl_->gfx_->Destroy(t.shadowMask);
+    impl_->gfx_->Destroy(t.wowAo);
+    impl_->gfx_->Destroy(t.softDepth);
+    impl_->gfx_->Destroy(t.gbufDiffuse);
+    impl_->gfx_->Destroy(t.aoBufferRaw);
+    impl_->gfx_->Destroy(t.aoBufferDenoised);
+    impl_->gfx_->Destroy(t.aoBuffer);
+    impl_->gfx_->Destroy(t.aoBufferHistory);
+    impl_->gfx_->Destroy(t.bentNormalBuffer);
+    impl_->gfx_->Destroy(t.linearDepthHistory);
+    impl_->gfx_->Destroy(t.bloomScratchA);
+    impl_->gfx_->Destroy(t.bloomScratchB);
+    impl_->gfx_->Destroy(t.faceColor);
+    impl_->gfx_->Destroy(t.faceDepth);
+    t.d2rSmaa.Release(*impl_->gfx_);
+    t.d4Taa.Release(*impl_->gfx_);
+    t.faceColor = gfx::TextureHandle::Invalid;
+    t.faceDepth = gfx::TextureHandle::Invalid;
+}
+
+void RenderPipeline::FitScene(RenderTarget& t, i32 percent) {
+    const auto size = profiles::wc3::Wc3SceneSizeFor(t.outputWidth, t.outputHeight, percent);
+    if (size.width == t.width && size.height == t.height)
+        return;
+    DestroySceneTextures(t);
+    CreateSceneTextures(t, size.width, size.height);
+    // The last frame's occlusion went with them.
+    t.gtao = {};
+}
+
 RenderTargetId RenderPipeline::CreateSwapChainTarget(void* nativeWindowHandle, i32 w, i32 h) {
     if (!impl_->gfx_)
         return 0;
@@ -2239,36 +2331,9 @@ RenderTargetId RenderPipeline::CreateSwapChainTarget(void* nativeWindowHandle, i
     target.color = impl_->gfx_->GetSwapChainBackBuffer(target.swap);
     target.colorLinear = impl_->gfx_->GetSwapChainBackBufferLinear(target.swap);
     target.colorFormat = impl_->gfx_->GetSwapChainFormat(target.swap);
-    target.hdrColor = impl_->gfx_->CreateColorTarget(w, h, kHdrSceneFormat);
-    target.hdrColorFormat = kHdrSceneFormat;
-    target.depth = impl_->gfx_->CreateDepthTarget(w, h, impl_->depthStencilFormat_);
-    // G-buffer slot 1 + slot 2 (HD MRT pass writes linear depth + world
-    // normal alongside the HDR scene colour). Always created — SD mode
-    // simply doesn't bind them.
-    target.linearDepth = impl_->gfx_->CreateColorTarget(w, h, kLinearDepthFormat);
-    target.normalBuffer = impl_->gfx_->CreateColorTarget(w, h, kNormalBufferFormat);
-    target.lightBuffer = impl_->gfx_->CreateColorTarget(w, h, kLightBufferFormat);
-    target.shadowMask = impl_->gfx_->CreateColorTarget(w, h, kShadowMaskFormat);
-    target.wowAo = impl_->gfx_->CreateColorTarget(w, h, kWowAoFormat);
-    target.softDepth = impl_->gfx_->CreateColorTarget(w, h, kLinearDepthFormat);
-    target.gbufDiffuse = impl_->gfx_->CreateColorTarget(w, h, kGBufferDiffuseFormat);
-    // GTAO outputs. Four R8 AO slots + one RGBA8 bent normal, full-res.
-    //   Raw       — main-pass output.
-    //   Denoised  — spatial-denoised, pre-temporal.
-    //   aoBuffer  — current-frame final (temporal output, apply input).
-    //   History   — previous-frame final; GtaoService swaps roles per
-    //               frame so we never copy.
-    //   BentNormal— MRT slot 1 of the main pass (RGBA8 view-space).
-    target.aoBufferRaw = impl_->gfx_->CreateColorTarget(w, h, kAoBufferFormat);
-    target.aoBufferDenoised = impl_->gfx_->CreateColorTarget(w, h, kAoBufferFormat);
-    target.aoBuffer = impl_->gfx_->CreateColorTarget(w, h, kAoBufferFormat);
-    target.aoBufferHistory = impl_->gfx_->CreateColorTarget(w, h, kAoBufferFormat);
-    target.bentNormalBuffer = impl_->gfx_->CreateColorTarget(w, h, kBentNormalBufferFormat);
-    target.linearDepthHistory = impl_->gfx_->CreateColorTarget(w, h, kLinearDepthFormat);
-    target.bloomScratchA = impl_->gfx_->CreateColorTarget(w, h, kHdrSceneFormat);
-    target.bloomScratchB = impl_->gfx_->CreateColorTarget(w, h, kHdrSceneFormat);
-    target.width = w;
-    target.height = h;
+    target.outputWidth = w;
+    target.outputHeight = h;
+    CreateSceneTextures(target, w, h);
 
     RenderTargetId id = target.id;
     impl_->targets_[id] = target;
@@ -2301,26 +2366,9 @@ RenderTargetId RenderPipeline::CreateOffscreenTarget(i32 w, i32 h, gfx::Format c
     target.colorFormat = colorFormat;
     // Same auxiliary G-buffer / GTAO / bloom set every target carries (HD MRT
     // and post-process bind these; SD simply doesn't).
-    target.hdrColor = impl_->gfx_->CreateColorTarget(w, h, kHdrSceneFormat);
-    target.hdrColorFormat = kHdrSceneFormat;
-    target.depth = impl_->gfx_->CreateDepthTarget(w, h, impl_->depthStencilFormat_);
-    target.linearDepth = impl_->gfx_->CreateColorTarget(w, h, kLinearDepthFormat);
-    target.normalBuffer = impl_->gfx_->CreateColorTarget(w, h, kNormalBufferFormat);
-    target.lightBuffer = impl_->gfx_->CreateColorTarget(w, h, kLightBufferFormat);
-    target.shadowMask = impl_->gfx_->CreateColorTarget(w, h, kShadowMaskFormat);
-    target.wowAo = impl_->gfx_->CreateColorTarget(w, h, kWowAoFormat);
-    target.softDepth = impl_->gfx_->CreateColorTarget(w, h, kLinearDepthFormat);
-    target.gbufDiffuse = impl_->gfx_->CreateColorTarget(w, h, kGBufferDiffuseFormat);
-    target.aoBufferRaw = impl_->gfx_->CreateColorTarget(w, h, kAoBufferFormat);
-    target.aoBufferDenoised = impl_->gfx_->CreateColorTarget(w, h, kAoBufferFormat);
-    target.aoBuffer = impl_->gfx_->CreateColorTarget(w, h, kAoBufferFormat);
-    target.aoBufferHistory = impl_->gfx_->CreateColorTarget(w, h, kAoBufferFormat);
-    target.bentNormalBuffer = impl_->gfx_->CreateColorTarget(w, h, kBentNormalBufferFormat);
-    target.linearDepthHistory = impl_->gfx_->CreateColorTarget(w, h, kLinearDepthFormat);
-    target.bloomScratchA = impl_->gfx_->CreateColorTarget(w, h, kHdrSceneFormat);
-    target.bloomScratchB = impl_->gfx_->CreateColorTarget(w, h, kHdrSceneFormat);
-    target.width = w;
-    target.height = h;
+    target.outputWidth = w;
+    target.outputHeight = h;
+    CreateSceneTextures(target, w, h);
 
     // Headless targets never become primary and don't touch pipeline-wide
     // width_/height_ — those track the presentable surface.
@@ -2334,27 +2382,7 @@ void RenderPipeline::DestroyTarget(RenderTargetId id) {
     if (it == impl_->targets_.end() || !impl_->gfx_)
         return;
     auto& t = it->second;
-    impl_->gfx_->Destroy(t.depth);
-    impl_->gfx_->Destroy(t.hdrColor);
-    impl_->gfx_->Destroy(t.linearDepth);
-    impl_->gfx_->Destroy(t.normalBuffer);
-    impl_->gfx_->Destroy(t.lightBuffer);
-    impl_->gfx_->Destroy(t.shadowMask);
-    impl_->gfx_->Destroy(t.wowAo);
-    impl_->gfx_->Destroy(t.softDepth);
-    impl_->gfx_->Destroy(t.gbufDiffuse);
-    impl_->gfx_->Destroy(t.aoBufferRaw);
-    impl_->gfx_->Destroy(t.aoBufferDenoised);
-    impl_->gfx_->Destroy(t.aoBuffer);
-    impl_->gfx_->Destroy(t.aoBufferHistory);
-    impl_->gfx_->Destroy(t.bentNormalBuffer);
-    impl_->gfx_->Destroy(t.linearDepthHistory);
-    impl_->gfx_->Destroy(t.bloomScratchA);
-    impl_->gfx_->Destroy(t.bloomScratchB);
-    impl_->gfx_->Destroy(t.faceColor);
-    impl_->gfx_->Destroy(t.faceDepth);
-    t.d2rSmaa.Release(*impl_->gfx_);
-    t.d4Taa.Release(*impl_->gfx_);
+    DestroySceneTextures(t);
     if (t.swap != gfx::SwapChainHandle::Invalid) {
         // color / colorLinear are owned by the swap-chain — released with it.
         impl_->gfx_->DestroySwapChain(t.swap);
@@ -2375,27 +2403,7 @@ void RenderPipeline::ResizePrimaryTarget(i32 w, i32 h) {
         return;
 
     auto& t = *target;
-    impl_->gfx_->Destroy(t.depth);
-    impl_->gfx_->Destroy(t.hdrColor);
-    impl_->gfx_->Destroy(t.linearDepth);
-    impl_->gfx_->Destroy(t.normalBuffer);
-    impl_->gfx_->Destroy(t.lightBuffer);
-    impl_->gfx_->Destroy(t.shadowMask);
-    impl_->gfx_->Destroy(t.wowAo);
-    impl_->gfx_->Destroy(t.softDepth);
-    impl_->gfx_->Destroy(t.gbufDiffuse);
-    impl_->gfx_->Destroy(t.aoBufferRaw);
-    impl_->gfx_->Destroy(t.aoBufferDenoised);
-    impl_->gfx_->Destroy(t.aoBuffer);
-    impl_->gfx_->Destroy(t.aoBufferHistory);
-    impl_->gfx_->Destroy(t.bentNormalBuffer);
-    impl_->gfx_->Destroy(t.linearDepthHistory);
-    impl_->gfx_->Destroy(t.bloomScratchA);
-    impl_->gfx_->Destroy(t.bloomScratchB);
-    impl_->gfx_->Destroy(t.faceColor);
-    impl_->gfx_->Destroy(t.faceDepth);
-    t.d2rSmaa.Release(*impl_->gfx_);
-    t.d4Taa.Release(*impl_->gfx_);
+    DestroySceneTextures(t);
 
     if (t.swap != gfx::SwapChainHandle::Invalid) {
         impl_->gfx_->ResizeSwapChain(t.swap, w, h);
@@ -2414,28 +2422,9 @@ void RenderPipeline::ResizePrimaryTarget(i32 w, i32 h) {
         t.colorFormat = offFmt;
     }
 
-    t.hdrColor = impl_->gfx_->CreateColorTarget(w, h, kHdrSceneFormat);
-    t.hdrColorFormat = kHdrSceneFormat;
-    t.depth = impl_->gfx_->CreateDepthTarget(w, h, impl_->depthStencilFormat_);
-    t.linearDepth = impl_->gfx_->CreateColorTarget(w, h, kLinearDepthFormat);
-    t.normalBuffer = impl_->gfx_->CreateColorTarget(w, h, kNormalBufferFormat);
-    t.lightBuffer = impl_->gfx_->CreateColorTarget(w, h, kLightBufferFormat);
-    t.shadowMask = impl_->gfx_->CreateColorTarget(w, h, kShadowMaskFormat);
-    t.wowAo = impl_->gfx_->CreateColorTarget(w, h, kWowAoFormat);
-    t.softDepth = impl_->gfx_->CreateColorTarget(w, h, kLinearDepthFormat);
-    t.gbufDiffuse = impl_->gfx_->CreateColorTarget(w, h, kGBufferDiffuseFormat);
-    t.aoBufferRaw = impl_->gfx_->CreateColorTarget(w, h, kAoBufferFormat);
-    t.aoBufferDenoised = impl_->gfx_->CreateColorTarget(w, h, kAoBufferFormat);
-    t.aoBuffer = impl_->gfx_->CreateColorTarget(w, h, kAoBufferFormat);
-    t.aoBufferHistory = impl_->gfx_->CreateColorTarget(w, h, kAoBufferFormat);
-    t.bentNormalBuffer = impl_->gfx_->CreateColorTarget(w, h, kBentNormalBufferFormat);
-    t.linearDepthHistory = impl_->gfx_->CreateColorTarget(w, h, kLinearDepthFormat);
-    t.bloomScratchA = impl_->gfx_->CreateColorTarget(w, h, kHdrSceneFormat);
-    t.bloomScratchB = impl_->gfx_->CreateColorTarget(w, h, kHdrSceneFormat);
-    t.faceColor = gfx::TextureHandle::Invalid;
-    t.faceDepth = gfx::TextureHandle::Invalid;
-    t.width = w;
-    t.height = h;
+    t.outputWidth = w;
+    t.outputHeight = h;
+    CreateSceneTextures(t, w, h);
 
     impl_->width_ = w;
     impl_->height_ = h;
@@ -2563,6 +2552,15 @@ void RenderPipeline::CleanupGFX() {
             impl_->depthCopy_->Shutdown();
             impl_->depthCopy_.reset();
         }
+        if (impl_->wc3Fog_) {
+            impl_->wc3Fog_->Shutdown();
+            impl_->wc3Fog_.reset();
+        }
+        impl_->cmaa_.reset();
+        if (impl_->assao_) {
+            impl_->assao_->Shutdown();
+            impl_->assao_.reset();
+        }
 #if WDX_ENABLE_M3
         if (impl_->sc2ScreenMask_) {
             impl_->sc2ScreenMask_->Shutdown();
@@ -2581,10 +2579,6 @@ void RenderPipeline::CleanupGFX() {
         if (impl_->wowShadowMask_) {
             impl_->wowShadowMask_->Shutdown();
             impl_->wowShadowMask_.reset();
-        }
-        if (impl_->wowAssao_) {
-            impl_->wowAssao_->Shutdown();
-            impl_->wowAssao_.reset();
         }
         if (impl_->wowSunQuery_) {
             impl_->wowSunQuery_->Shutdown();
@@ -2926,6 +2920,7 @@ void RenderPipeline::RenderFrame(RenderTargetId targetId) {
     Viewport vp;
     vp.target = targetId;
     vp.camera = &rs_.Scene().Camera();
+    vp.antialias = true;
     RenderViewport(vp);
 }
 
@@ -2984,6 +2979,7 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
     impl_->frameDrawImGui_ = vp.drawImGui && !uiAside;
     impl_->frameEdgedFaces_ = vp.edgedFaces;
     impl_->frameVertexDots_ = vp.vertexDots;
+    impl_->frameAntialias_ = vp.antialias && !mirror;
     struct ActiveFrameGuard {
         RenderService* rs;
         const RenderTarget** target;
@@ -3028,7 +3024,9 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
             rs_.Ticker().UploadPalette(*a);
 
     // Apply any pending settings changes before drawing.
-    if (rs_.Settings().ConsumeIblModeDirty())
+    const bool tilesetMoved =
+        impl_->iblApplied_ && impl_->iblOfDungeon_ != (io::GetCurrentTileset() == io::Tileset::Dungeon);
+    if (rs_.Settings().ConsumeIblModeDirty() || tilesetMoved)
         ApplyIblMode(rs_.Settings().GetIblMode());
 
     auto* cmd = impl_->gfx_->GetImmediateContext();
@@ -3060,6 +3058,17 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
     // Latch it for the frame, beside the mode and before anything asks
     // SceneTargetFormat / SceneExtraRtvFormats — those read the latch.
     impl_->frameProfile_ = &profile;
+    // Before anything reads the target's size or textures.
+    FitScene(target, impl_->frameAntialias_ && &profile == impl_->wc3HdProfile_.get()
+                         ? rs_.Settings().Wc3Supersampling()
+                         : 100);
+    impl_->lineRepeats_.clear();
+    if (target.width > target.outputWidth) {
+        const i32 wide = (target.width + target.outputWidth - 1) / target.outputWidth;
+        for (i32 i = wide * wide - 1; i >= 0; --i)
+            impl_->lineRepeats_.push_back({static_cast<f32>(i % wide), static_cast<f32>(i / wide),
+                                           static_cast<f32>(target.width), static_cast<f32>(target.height), 0, 1});
+    }
     // Only HD's geoset pass reads it, and it is 2M GGX samples on the CPU: an
     // SD session never pays for it.
     if (impl_->frameRenderMode_ == RenderMode::HD &&
@@ -3154,7 +3163,8 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
 #endif
     if (dbg.overlay.Any() || impl_->meshOverlay_) {
         const f32 aspect = Height() > 0 ? static_cast<f32>(Width()) / static_cast<f32>(Height()) : 1.0f;
-        MeshOverlay().BeginFrame(dbg, impl_->frameDebugTarget_, Width(), Height(),
+        // Its widths are in the window's pixels.
+        MeshOverlay().BeginFrame(dbg, impl_->frameDebugTarget_, target.outputWidth, target.outputHeight,
                                  FrameCamera().ProjectionRH(aspect),
                                  rs_.Settings().BackgroundColorRaw());
     }
@@ -3733,22 +3743,23 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
     // 12.1's ASSAO, after the prepass: the AO the mask carries in its .y.
     auto runWowAo = [&] {
 #if WDX_ENABLE_M2
-        if (!impl_->wowAssao_ || impl_->frameDepthCopy_ == gfx::TextureHandle::Invalid ||
+        if (!impl_->assao_ || impl_->frameDepthCopy_ == gfx::TextureHandle::Invalid ||
             impl_->frameNormals_ == gfx::TextureHandle::Invalid)
             return;
         WDX_GPU_ZONE(cmd, "WowAssao");
         const Matrix44f proj = FrameCamera().ProjectionRH(frameAspect);
-        profiles::wow::WowAssaoView v;
+        assao::AssaoView v;
         v.settings = profiles::wow::WowAssaoSettingsFor(rs_.Settings().WowSsao(),
                                                         rs_.Scene().WowZoneLight());
         v.width = target.width;
         v.height = target.height;
         v.p0 = proj.data[0][0];
         v.p5 = proj.data[1][1];
-        v.unitsPerYard = profile.WorldScale();
-        v.depthCopy = impl_->frameDepthCopy_;
+        v.depthScale = 1.0f / profile.WorldScale();
+        v.depth = impl_->frameDepthCopy_;
         v.normals = impl_->frameNormals_;
-        if (impl_->wowAssao_->Run(cmd, v, target.wowAo))
+        v.magicNormals = true;
+        if (impl_->assao_->Run(cmd, v, {target.wowAo, kWowAoFormat}))
             impl_->frameWowAo_ = target.wowAo;
 #endif
     };
@@ -3880,6 +3891,131 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
 #else
         (void)sceneColor;
 #endif
+    };
+
+    // GTAO ambient-occlusion. HD-only — needs the G-buffer slots populated
+    // by the HD opaque MRT pass that just closed. Internally:
+    //   1. reads target.linearDepth + target.normalBuffer as SRVs and
+    //      writes scalar AO to target.aoBuffer.
+    //   2. opens target.hdrColor with loadOp=Load and multiplies the AO
+    //      into the existing colour via Zero-src + SrcColor-dst blend.
+    auto runGtaoPass = [&] {
+        if (auto* g = rs_.GetGtaoService()) {
+            // Forward the user-facing toggle into the service each frame
+            // — cheap atomic load + cheap setter, and keeps the service
+            // state from drifting if the host flips the bool from
+            // another thread (settings UI / .ini reload).
+            const bool aoOnly = dbg.gtaoAoOnly;
+            g->SetEnabled(rs_.Settings().AoEnabled() || aoOnly);
+            g->SetDebugAoOnly(aoOnly);
+            // StarCraft II reads the AO through its screen mask, on the ambient
+            // and fill light alone, so nothing is multiplied into the scene.
+            const bool sc2 = profile.Shadows() == core::ShadowRule::Sc2;
+            g->SetApplyEnabled(!sc2);
+            {
+                const u32 q = rs_.Settings().AoQuality();
+                const u32 qMax = static_cast<u32>(gtao::Quality::Count) - 1;
+                g->SetQuality(static_cast<gtao::Quality>(q > qMax ? qMax : q));
+            }
+            {
+                gtao::GtaoParams params = g->Params();
+                params.bentBoost = rs_.Settings().AoBentBoost();
+                g->SetParams(params);
+            }
+            if (g->IsEnabled()) {
+                WDX_CPU_ZONE("GTAO");
+                WDX_GPU_ZONE(cmd, "GTAO");
+                g->Run(cmd, target, view, proj, static_cast<u32>(frameCounter));
+#if WDX_ENABLE_M3
+                impl_->frameSc2Ao_ = sc2;
+#endif
+
+                // Post-process IBL bent-normal boost. Same probe-pair
+                // selection logic as the BLS HD lit pass (see
+                // GeosetPassHd::BindPassResources): day/night blend when
+                // DnC is active, otherwise the static from/to probes.
+                if (!sc2 && g->Params().bentBoost > 0.0f) {
+                    gtao::GtaoService::IblBoostInputs in;
+                    const bool useDayNight = impl_->iblDayNightLoaded_ &&
+                                             rs_.GetDncService() != nullptr &&
+                                             rs_.Settings().GetLightingMode() ==
+                                                 LightingMode::InGame;
+                    if (useDayNight) {
+                        const auto blend = rs_.GetDncService()->ComputeEnvMapBlend();
+                        const bool dayPrimary = blend.isDaytime;
+                        in.envFromMipEnd =
+                            dayPrimary ? impl_->iblDayMipCount_ : impl_->iblNightMipCount_;
+                        in.envToMipEnd =
+                            dayPrimary ? impl_->iblNightMipCount_ : impl_->iblDayMipCount_;
+                        in.envTransitionT = blend.transitionT;
+                        const auto day = rs_.Textures().GetOwned(kIblDayProbeName);
+                        const auto night = rs_.Textures().GetOwned(kIblNightProbeName);
+                        in.iblFrom = dayPrimary ? day : night;
+                        in.iblTo = dayPrimary ? night : day;
+                    } else {
+                        in.envFromMipEnd = impl_->iblProbeMipCount_;
+                        in.envToMipEnd = impl_->iblProbeMipCount_;
+                        in.envTransitionT = 0.75f;
+                        in.iblFrom = rs_.Textures().GetOwned(kIblFromProbeName);
+                        in.iblTo = rs_.Textures().GetOwned(kIblToProbeName);
+                        if (in.iblTo == gfx::TextureHandle::Invalid)
+                            in.iblTo = in.iblFrom;
+                    }
+                    in.iblSampler = rs_.Samplers().LinearWrap();
+                    if (in.iblFrom != gfx::TextureHandle::Invalid &&
+                        in.iblTo != gfx::TextureHandle::Invalid) {
+                        WDX_CPU_ZONE("GTAO IBL Boost");
+                        WDX_GPU_ZONE(cmd, "GTAO IBL Boost");
+                        g->RunIblBoost(cmd, target, in);
+                    }
+                }
+            }
+        }
+    };
+
+    // Warcraft III's own, ASSAO, with its file's values: multiplied into the
+    // scene, or in its place for the debug view.
+    auto runWc3Assao = [&] {
+        target.gtao.prevValid = false;
+        const profiles::wc3::Wc3AssaoValues& game = rs_.Wc3Post().assao;
+        const bool aoOnly = dbg.gtaoAoOnly;
+        if (!impl_->assao_ || !(aoOnly || (rs_.Settings().AoEnabled() && game.enabled)))
+            return;
+        WDX_CPU_ZONE("Wc3Assao");
+        WDX_GPU_ZONE(cmd, "Wc3Assao");
+        assao::AssaoView v;
+        v.settings = profiles::wc3::Wc3AssaoSettingsFor(game, target.width, target.height,
+                                                        rs_.Scene().Portrait());
+        v.settings.fade = !rs_.Settings().AoFullUpClose();
+        v.width = target.width;
+        v.height = target.height;
+        v.p0 = proj.data[0][0];
+        v.p5 = proj.data[1][1];
+        v.depth = target.linearDepth;
+        v.normals = target.normalBuffer;
+        v.weightedDepthMips = true;
+        impl_->assao_->Run(cmd, v, {target.hdrColor, kHdrSceneFormat, !aoOnly});
+    };
+
+    const auto* wc3Hd = dynamic_cast<const profiles::wc3::Wc3HdProfile*>(&profile);
+    auto runAoPass = [&] {
+        if (wc3Hd && rs_.Settings().GetAoMethod() == AoMethod::Assao)
+            runWc3Assao();
+        else
+            runGtaoPass();
+    };
+    // Whether the profile has its AO between its opaques and its transparents.
+    const auto aoBeforeTransparents = [&profile] {
+        bool opaques = false;
+        for (const auto& entry : profile.Passes()) {
+            if (entry.slot == core::PassSlot::GBuffer)
+                opaques = true;
+            else if (entry.slot == core::PassSlot::TransparentScene)
+                return false;
+            else if (entry.slot == core::PassSlot::Gtao && opaques)
+                return entry.Enabled();
+        }
+        return false;
     };
 
     // The scene block is ONE render pass, and that is why the walk below maps
@@ -4036,6 +4172,11 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
         impl_->d4Shading_->GameLights().Composite(impl_->d4Shading_->Game(), layout, proj);
     }
 #endif
+    // Warcraft III HD fogs its opaques in one pass over their depth, after the
+    // AO. A debug view shows its surfaces, which fog themselves.
+    impl_->frameFogLater_ = !mirror && useHdr && wc3Hd && !dbg.Active() && cmd->SupportsMrtLoad() &&
+                            impl_->wc3Fog_ &&
+                            impl_->wc3Fog_->Draws(render_detail::FogParamsFrom(rs_.Settings().GetWorldFog()));
     {
         WDX_CPU_ZONE("GeosetsOpaque");
         WDX_GPU_ZONE(cmd, "GeosetsOpaque");
@@ -4094,7 +4235,11 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
         sc2Lights = !mirror && dbg.deferredLights && !collectM3Lights().empty();
     }
 #endif
-    if ((cornBreak || sc2Soft || sc2Lights || deviceSoft) && cmd->SupportsMrtLoad()) {
+    // Warcraft III's AO darkens the opaques alone. Its debug view takes the
+    // whole frame's place, so it waits for the pass to end.
+    const bool aoInScene = !mirror && dbg.gtao && !dbg.gtaoAoOnly && useHdr && aoBeforeTransparents();
+    if ((cornBreak || sc2Soft || sc2Lights || deviceSoft || aoInScene || impl_->frameFogLater_) &&
+        cmd->SupportsMrtLoad()) {
         cmd->EndRenderPass();
         if (cornBreak || sc2Soft || deviceSoft) {
             // The Diablos' copy counts the grid as its ground, so a particle fades
@@ -4125,6 +4270,17 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
         if (sc2Lights) {
             runM3DeferredLights(sceneTarget);
             impl_->frameM3LightsInScene_ = true;
+        }
+        if (aoInScene) {
+            runAoPass();
+            impl_->frameAoInScene_ = true;
+        }
+        if (impl_->frameFogLater_) {
+            WDX_GPU_ZONE(cmd, "Wc3Fog");
+            impl_->frameFogLater_ = false;
+            impl_->wc3Fog_->Run(cmd,
+                                {DrawFog(), view, proj, target.width, target.height, target.linearDepth},
+                                sceneTarget);
         }
 #if WDX_ENABLE_D4
         // Diablo IV's unlit decals, over the lit scene and behind its transparents.
@@ -4202,86 +4358,6 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
     }
 #endif
     cmd->EndRenderPass();
-    };
-
-    // GTAO ambient-occlusion. HD-only — needs the G-buffer slots populated
-    // by the HD opaque MRT pass that just closed. Internally:
-    //   1. reads target.linearDepth + target.normalBuffer as SRVs and
-    //      writes scalar AO to target.aoBuffer.
-    //   2. opens target.hdrColor with loadOp=Load and multiplies the AO
-    //      into the existing colour via Zero-src + SrcColor-dst blend.
-    auto runGtaoPass = [&] {
-        if (auto* g = rs_.GetGtaoService()) {
-            // Forward the user-facing toggle into the service each frame
-            // — cheap atomic load + cheap setter, and keeps the service
-            // state from drifting if the host flips the bool from
-            // another thread (settings UI / .ini reload).
-            const bool aoOnly = dbg.gtaoAoOnly;
-            g->SetEnabled(rs_.Settings().AoEnabled() || aoOnly);
-            g->SetDebugAoOnly(aoOnly);
-            // StarCraft II reads the AO through its screen mask, on the ambient
-            // and fill light alone, so nothing is multiplied into the scene.
-            const bool sc2 = profile.Shadows() == core::ShadowRule::Sc2;
-            g->SetApplyEnabled(!sc2);
-            {
-                const u32 q = rs_.Settings().AoQuality();
-                const u32 qMax = static_cast<u32>(gtao::Quality::Count) - 1;
-                g->SetQuality(static_cast<gtao::Quality>(q > qMax ? qMax : q));
-            }
-            {
-                gtao::GtaoParams params = g->Params();
-                params.bentBoost = rs_.Settings().AoBentBoost();
-                g->SetParams(params);
-            }
-            if (g->IsEnabled()) {
-                WDX_CPU_ZONE("GTAO");
-                WDX_GPU_ZONE(cmd, "GTAO");
-                g->Run(cmd, target, view, proj, static_cast<u32>(frameCounter));
-#if WDX_ENABLE_M3
-                impl_->frameSc2Ao_ = sc2;
-#endif
-
-                // Post-process IBL bent-normal boost. Same probe-pair
-                // selection logic as the BLS HD lit pass (see
-                // GeosetPassHd::BindPassResources): day/night blend when
-                // DnC is active, otherwise the static from/to probes.
-                if (!sc2 && g->Params().bentBoost > 0.0f) {
-                    gtao::GtaoService::IblBoostInputs in;
-                    const bool useDayNight = impl_->iblDayNightLoaded_ &&
-                                             rs_.GetDncService() != nullptr &&
-                                             rs_.Settings().GetLightingMode() ==
-                                                 LightingMode::InGame;
-                    if (useDayNight) {
-                        const auto blend = rs_.GetDncService()->ComputeEnvMapBlend();
-                        const bool dayPrimary = blend.isDaytime;
-                        in.envFromMipEnd =
-                            dayPrimary ? impl_->iblDayMipCount_ : impl_->iblNightMipCount_;
-                        in.envToMipEnd =
-                            dayPrimary ? impl_->iblNightMipCount_ : impl_->iblDayMipCount_;
-                        in.envTransitionT = blend.transitionT;
-                        const auto day = rs_.Textures().GetOwned(kIblDayProbeName);
-                        const auto night = rs_.Textures().GetOwned(kIblNightProbeName);
-                        in.iblFrom = dayPrimary ? day : night;
-                        in.iblTo = dayPrimary ? night : day;
-                    } else {
-                        in.envFromMipEnd = impl_->iblProbeMipCount_;
-                        in.envToMipEnd = impl_->iblProbeMipCount_;
-                        in.envTransitionT = 0.75f;
-                        in.iblFrom = rs_.Textures().GetOwned(kIblFromProbeName);
-                        in.iblTo = rs_.Textures().GetOwned(kIblToProbeName);
-                        if (in.iblTo == gfx::TextureHandle::Invalid)
-                            in.iblTo = in.iblFrom;
-                    }
-                    in.iblSampler = rs_.Samplers().LinearWrap();
-                    if (in.iblFrom != gfx::TextureHandle::Invalid &&
-                        in.iblTo != gfx::TextureHandle::Invalid) {
-                        WDX_CPU_ZONE("GTAO IBL Boost");
-                        WDX_GPU_ZONE(cmd, "GTAO IBL Boost");
-                        g->RunIblBoost(cmd, target, in);
-                    }
-                }
-            }
-        }
     };
 
     // M3 deferred local lights — one additive full-screen pass over the
@@ -4573,11 +4649,25 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
             return;
         }
         if (auto* pp = rs_.GetPostProcessService()) {
-            post_process::BloomParams bp = pp->Params();
-            bp.enabled = rs_.Settings().BloomEnabled();
-            bp.threshold = rs_.Settings().BloomThreshold();
-            bp.intensity = rs_.Settings().BloomIntensity();
-            bp.saturation = rs_.Settings().BloomSaturation();
+            const RenderSettings& settings = rs_.Settings();
+            post_process::BloomParams bp;
+            bp.enabled = settings.BloomEnabled();
+            bp.threshold = settings.BloomThreshold();
+            bp.intensity = settings.BloomIntensity();
+            bp.saturation = settings.BloomSaturation();
+            if (profile.Bloom() == core::BloomRule::Wc3) {
+                const profiles::wc3::Wc3PostConfig& post = rs_.Wc3Post();
+                const profiles::wc3::Wc3BloomValues& game = post.BloomFor(rs_.Scene().Portrait());
+                const auto chosen = [](f32 own, f32 gameValue) { return own < 0.0f ? gameValue : own; };
+                bp.enabled |= post.bloomEnabled;
+                bp.threshold = chosen(settings.Wc3BloomThreshold(), game.threshold);
+                bp.intensity = chosen(settings.Wc3BloomIntensity(), game.intensity);
+                bp.saturation = chosen(settings.Wc3BloomSaturation(), game.saturation);
+                bp.baseIntensity = game.baseIntensity;
+                bp.baseSaturation = game.baseSaturation;
+                bp.blurSigma = game.blurAmount;
+                bp.blurTaps = post.blurSampleCount;
+            }
             pp->SetParams(bp);
             if (pp->IsBloomEnabled()) {
                 WDX_CPU_ZONE("Bloom");
@@ -4633,8 +4723,8 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
         im->SetRtvFormat(mirrorFmt);
         WDX_GPU_ZONE(cmd, "ImGui");
         cmd->BeginRenderPassLoad(mirrorDst, gfx::TextureHandle::Invalid, 1.0f, 0);
-        cmd->SetViewport({0, 0, (f32)target.width, (f32)target.height, 0, 1});
-        im->Render(*cmd, target.width, target.height);
+        cmd->SetViewport({0, 0, (f32)target.outputWidth, (f32)target.outputHeight, 0, 1});
+        im->Render(*cmd, target.outputWidth, target.outputHeight);
         cmd->EndRenderPass();
 #endif
     };
@@ -4653,6 +4743,8 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
     impl_->frameDepthCopy_ = gfx::TextureHandle::Invalid;
     impl_->frameSoftDepth_ = gfx::TextureHandle::Invalid;
     impl_->frameM3LightsInScene_ = false;
+    impl_->frameAoInScene_ = false;
+    impl_->frameFogLater_ = false;
     impl_->frameCornDepth_ = gfx::TextureHandle::Invalid;
     impl_->cornLighting_ = {};
     impl_->frameNormals_ = gfx::TextureHandle::Invalid;
@@ -4769,8 +4861,10 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
         // shows (core::ResolveDebugFrame). The redirects above already stayed
         // off for the two resolves, so nothing is left needing them to present.
         case core::PassSlot::Gtao:
+            if (impl_->frameAoInScene_)
+                break;
             if (dbg.gtao)
-                runGtaoPass();
+                runAoPass();
             else
                 target.gtao.prevValid = false;
             break;
@@ -4802,6 +4896,18 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
                 runBloomPass();
             break;
         case core::PassSlot::Antialias:
+            if (profile.Bloom() == core::BloomRule::Wc3) {
+                if (dbg.antialias && impl_->frameAntialias_ && impl_->blsShaderCache_) {
+                    WDX_CPU_ZONE("Antialias");
+                    WDX_GPU_ZONE(cmd, "Antialias");
+                    if (!impl_->cmaa_) {
+                        impl_->cmaa_ = std::make_unique<post_process::CmaaService>();
+                        impl_->cmaa_->Init(*impl_->gfx_, *impl_->blsShaderCache_);
+                    }
+                    impl_->cmaa_->Run(cmd, target.hdrColor, kHdrSceneFormat, target.width, target.height);
+                }
+                break;
+            }
 #if WDX_ENABLE_D4
             if (profile.Tonemap() == core::TonemapRule::D4) {
                 if (dbg.antialias)
@@ -4852,8 +4958,8 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
         im->SetRtvFormat(impl_->gfx_->GetSwapChainFormat(target.swap));
         WDX_GPU_ZONE(cmd, "ImGui");
         cmd->BeginRenderPassLoad(target.color, gfx::TextureHandle::Invalid, 1.0f, 0);
-        cmd->SetViewport({0, 0, (f32)target.width, (f32)target.height, 0, 1});
-        im->Render(*cmd, target.width, target.height);
+        cmd->SetViewport({0, 0, (f32)target.outputWidth, (f32)target.outputHeight, 0, 1});
+        im->Render(*cmd, target.outputWidth, target.outputHeight);
         cmd->EndRenderPass();
     }
 #endif
@@ -4874,14 +4980,13 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
 }
 
 void RenderPipeline::ReleaseProfileTonemap() {
-    for (auto& [fmt, pso] : impl_->profileTonemapPSOs_)
-        impl_->gfx_->Destroy(pso);
-    impl_->profileTonemapPSOs_.clear();
-    impl_->gfx_->Destroy(impl_->profileTonemapVs_);
-    impl_->gfx_->Destroy(impl_->profileTonemapPs_);
-    impl_->profileTonemapVs_ = gfx::ShaderHandle::Invalid;
-    impl_->profileTonemapPs_ = gfx::ShaderHandle::Invalid;
-    impl_->profileTonemapRule_ = core::TonemapRule::Bls;
+    for (auto& tonemap : impl_->profileTonemaps_) {
+        for (auto& [fmt, pso] : tonemap.psos)
+            impl_->gfx_->Destroy(pso);
+        impl_->gfx_->Destroy(tonemap.vs);
+        impl_->gfx_->Destroy(tonemap.ps);
+        tonemap = {};
+    }
 }
 
 gfx::PipelineHandle RenderPipeline::ProfileTonemapPso(gfx::Format dstFormat) {
@@ -4892,15 +4997,13 @@ gfx::PipelineHandle RenderPipeline::ProfileTonemapPso(gfx::Format dstFormat) {
     const bool sc2 = false;
 #endif
     if (!sc2 && rule != core::TonemapRule::D2r && rule != core::TonemapRule::D4 &&
-        rule != core::TonemapRule::Ow)
+        rule != core::TonemapRule::Ow && rule != core::TonemapRule::Linear)
         return gfx::PipelineHandle::Invalid;
-    // One profile's programs at a time: a tab switch to the other game rebuilds.
-    if (impl_->profileTonemapRule_ != rule)
-        ReleaseProfileTonemap();
-    for (const auto& [fmt, cached] : impl_->profileTonemapPSOs_)
+    auto& tonemap = impl_->profileTonemaps_[static_cast<usize>(rule)];
+    for (const auto& [fmt, cached] : tonemap.psos)
         if (fmt == dstFormat)
             return cached;
-    if (impl_->profileTonemapVs_ == gfx::ShaderHandle::Invalid) {
+    if (tonemap.vs == gfx::ShaderHandle::Invalid) {
         using namespace whiteout::flakes::Shaders;
         auto mk = [&](gfx::ShaderStage stage, const u8* dxbc, usize dxbcN, const u8* spv, usize spvN,
                       const u8* wgsl, usize wgslN, const u8* mtl, usize mtlN) {
@@ -4919,20 +5022,22 @@ gfx::PipelineHandle RenderPipeline::ProfileTonemapPso(gfx::Format dstFormat) {
     k##name, sizeof(k##name), k##name##Spv, sizeof(k##name##Spv), k##name##Wgsl,                   \
         sizeof(k##name##Wgsl), k##name##Mtl, sizeof(k##name##Mtl)
         if (sc2) {
-            impl_->profileTonemapVs_ = mk(gfx::ShaderStage::Vertex, WDX_TONEMAP_BLOB(Sc2TonemapVS));
-            impl_->profileTonemapPs_ = mk(gfx::ShaderStage::Pixel, WDX_TONEMAP_BLOB(Sc2TonemapPS));
+            tonemap.vs = mk(gfx::ShaderStage::Vertex, WDX_TONEMAP_BLOB(Sc2TonemapVS));
+            tonemap.ps = mk(gfx::ShaderStage::Pixel, WDX_TONEMAP_BLOB(Sc2TonemapPS));
+        } else if (rule == core::TonemapRule::Linear) {
+            tonemap.vs = mk(gfx::ShaderStage::Vertex, WDX_TONEMAP_BLOB(Wc3PresentVS));
+            tonemap.ps = mk(gfx::ShaderStage::Pixel, WDX_TONEMAP_BLOB(Wc3PresentPS));
         } else if (rule == core::TonemapRule::D4) {
-            impl_->profileTonemapVs_ = mk(gfx::ShaderStage::Vertex, WDX_TONEMAP_BLOB(D4TonemapVS));
-            impl_->profileTonemapPs_ = mk(gfx::ShaderStage::Pixel, WDX_TONEMAP_BLOB(D4TonemapPS));
+            tonemap.vs = mk(gfx::ShaderStage::Vertex, WDX_TONEMAP_BLOB(D4TonemapVS));
+            tonemap.ps = mk(gfx::ShaderStage::Pixel, WDX_TONEMAP_BLOB(D4TonemapPS));
         } else if (rule == core::TonemapRule::Ow) {
-            impl_->profileTonemapVs_ = mk(gfx::ShaderStage::Vertex, WDX_TONEMAP_BLOB(OwTonemapVS));
-            impl_->profileTonemapPs_ = mk(gfx::ShaderStage::Pixel, WDX_TONEMAP_BLOB(OwTonemapPS));
+            tonemap.vs = mk(gfx::ShaderStage::Vertex, WDX_TONEMAP_BLOB(OwTonemapVS));
+            tonemap.ps = mk(gfx::ShaderStage::Pixel, WDX_TONEMAP_BLOB(OwTonemapPS));
         } else {
-            impl_->profileTonemapVs_ = mk(gfx::ShaderStage::Vertex, WDX_TONEMAP_BLOB(D2rTonemapVS));
-            impl_->profileTonemapPs_ = mk(gfx::ShaderStage::Pixel, WDX_TONEMAP_BLOB(D2rTonemapPS));
+            tonemap.vs = mk(gfx::ShaderStage::Vertex, WDX_TONEMAP_BLOB(D2rTonemapVS));
+            tonemap.ps = mk(gfx::ShaderStage::Pixel, WDX_TONEMAP_BLOB(D2rTonemapPS));
         }
 #undef WDX_TONEMAP_BLOB
-        impl_->profileTonemapRule_ = rule;
         if (impl_->profileTonemapCb_ == gfx::BufferHandle::Invalid)
             impl_->profileTonemapCb_ = impl_->gfx_->CreateBuffer({
                 .size = 48,
@@ -4956,14 +5061,13 @@ gfx::PipelineHandle RenderPipeline::ProfileTonemapPso(gfx::Format dstFormat) {
         impl_->d4Clut_ = impl_->gfx_->CreateTexture(desc, table.data());
     }
 #endif
-    if (impl_->profileTonemapVs_ == gfx::ShaderHandle::Invalid ||
-        impl_->profileTonemapPs_ == gfx::ShaderHandle::Invalid ||
+    if (tonemap.vs == gfx::ShaderHandle::Invalid || tonemap.ps == gfx::ShaderHandle::Invalid ||
         impl_->profileTonemapCb_ == gfx::BufferHandle::Invalid ||
         (rule == core::TonemapRule::D4 && impl_->d4Clut_ == gfx::TextureHandle::Invalid))
         return gfx::PipelineHandle::Invalid;
     gfx::GraphicsPipelineDesc d;
-    d.vs = impl_->profileTonemapVs_;
-    d.ps = impl_->profileTonemapPs_;
+    d.vs = tonemap.vs;
+    d.ps = tonemap.ps;
     d.topology = gfx::PrimitiveTopology::TriangleList;
     d.blend.enable = false;
     d.depthStencil.depthTest = false;
@@ -4974,7 +5078,7 @@ gfx::PipelineHandle RenderPipeline::ProfileTonemapPso(gfx::Format dstFormat) {
     d.dsvFormat = impl_->depthStencilFormat_;
     const gfx::PipelineHandle pso = impl_->gfx_->CreateGraphicsPipeline(d);
     if (pso != gfx::PipelineHandle::Invalid)
-        impl_->profileTonemapPSOs_.emplace_back(dstFormat, pso);
+        tonemap.psos.emplace_back(dstFormat, pso);
     return pso;
 }
 
@@ -5099,11 +5203,11 @@ void RenderPipeline::RunTonemapPass(const RenderTarget& target, gfx::TextureHand
 
     const f32 clearLdr[4] = {0.0f, 0.0f, 0.0f, 1.0f};
     cmd->BeginRenderPass(dstColor, gfx::TextureHandle::Invalid, clearLdr, 1.0f, 0);
-    cmd->SetViewport({0, 0, (f32)target.width, (f32)target.height, 0, 1});
+    cmd->SetViewport({0, 0, (f32)target.outputWidth, (f32)target.outputHeight, 0, 1});
 
     if (impl_->tonemapPsCb_ != gfx::BufferHandle::Invalid) {
         if (void* mapped = impl_->gfx_->MapBuffer(impl_->tonemapPsCb_)) {
-            f32 cb[4] = {rs_.Settings().GetTonemapExposure(), 0.0f, 0.0f, 0.0f};
+            f32 cb[4] = {FrameDisplayCurve().exposure, 0.0f, 0.0f, 0.0f};
             std::memcpy(mapped, cb, sizeof(cb));
             impl_->gfx_->UnmapBuffer(impl_->tonemapPsCb_);
         }
@@ -5134,8 +5238,16 @@ void RenderPipeline::RunTonemapPass(const RenderTarget& target, gfx::TextureHand
                                0.0f,
                                0.0f,
                                0.0f};
+            // The game's `ssaa` samples a quarter of an output pixel off its
+            // middle: at 200 % the four scene pixels it stands for.
+            const bool larger = target.width != target.outputWidth || target.height != target.outputHeight;
+            const f32 linear[4] = {curve.exposure, encodes,
+                                   larger ? 0.25f / static_cast<f32>(target.outputWidth) : 0.0f,
+                                   larger ? 0.25f / static_cast<f32>(target.outputHeight) : 0.0f};
             if (curve.kind == core::DisplayCurve::Kind::Ow)
                 std::memcpy(mapped, filmic, sizeof(filmic));
+            else if (curve.kind == core::DisplayCurve::Kind::Linear)
+                std::memcpy(mapped, linear, sizeof(linear));
             else
                 std::memcpy(mapped, cb, sizeof(cb));
             impl_->gfx_->UnmapBuffer(impl_->profileTonemapCb_);
@@ -5173,7 +5285,7 @@ void RenderPipeline::RunTonemapPass(const RenderTarget& target, gfx::TextureHand
         // the engine targets RGBA8).
         im->SetRtvFormat(dstFormat);
         WDX_GPU_ZONE(cmd, "ImGui");
-        im->Render(*cmd, target.width, target.height);
+        im->Render(*cmd, target.outputWidth, target.outputHeight);
     }
 #endif
     cmd->EndRenderPass();
@@ -5185,9 +5297,9 @@ bool RenderPipeline::ReadbackTarget(RenderTargetId id, std::vector<u8>& outRgba,
     if (it == impl_->targets_.end() || !impl_->gfx_)
         return false;
     auto& t = it->second;
-    width = t.width;
-    height = t.height;
-    return impl_->gfx_->ReadbackTexture(t.color, t.width, t.height, outRgba);
+    width = t.outputWidth;
+    height = t.outputHeight;
+    return impl_->gfx_->ReadbackTexture(t.color, width, height, outRgba);
 }
 
 gfx::TextureHandle RenderPipeline::GetTargetColorTexture(RenderTargetId id) const {
@@ -5333,7 +5445,8 @@ core::IRenderProfile& RenderPipeline::ProfileForMode(RenderMode mode) {
         // the profile asks the service for the ACTIVE scene's effective flag.
         auto sd = std::make_unique<profiles::wc3::Wc3SdProfile>(
             rs_.Settings(), [this] { return rs_.EffectiveSceneHdrInSd(); });
-        auto hd = std::make_unique<profiles::wc3::Wc3HdProfile>(rs_.Settings());
+        auto hd = std::make_unique<profiles::wc3::Wc3HdProfile>(
+            rs_.Settings(), [this]() -> const profiles::wc3::Wc3PostConfig& { return rs_.Wc3Post(); });
         const std::vector<shading::IShadingModel*> models{impl_->wc3SdShading_.get(),
                                                           impl_->wc3HdShading_.get()};
         sd->SetShadingModels(models);
@@ -5344,7 +5457,6 @@ core::IRenderProfile& RenderPipeline::ProfileForMode(RenderMode mode) {
             auto* svc = rs_.GetShadowService();
             return svc && svc->IsEnabled();
         };
-        sd->SetPassPredicate(core::PassSlot::ShadowMap, shadowsOn);
         hd->SetPassPredicate(core::PassSlot::ShadowMap, shadowsOn);
         hd->SetPassPredicate(core::PassSlot::Gtao,
                              [this] { return rs_.GetGtaoService() != nullptr; });
@@ -6641,7 +6753,7 @@ void RenderPipeline::RenderTransparentScene() {
             const f32 aspect = (Height() > 0) ? (f32)Width() / (f32)Height() : 1.0f;
             partFrame.projection = rs_.Pipeline().FrameCamera().ProjectionRH(aspect);
             partFrame.effectTime = rs_.Scene().GetAnimationTime() * 0.001f;
-            partFrame.fog = render_detail::FogParamsFrom(rs_.Settings().GetWorldFog());
+            partFrame.fog = DrawFog();
             partFrame.numLights = 0;
             partFrame.viewportRect = {(f32)Width(), (f32)Height(), 0.0f, 0.0f};
         }
@@ -6695,6 +6807,7 @@ void RenderPipeline::RenderTransparentScene() {
         fi.projection = rs_.Pipeline().FrameCamera().ProjectionLH(aspect);
         fi.viewportRect = {(f32)Width(), (f32)Height(), 0.0f, 0.0f};
         fi.effectTime = rs_.Scene().GetAnimationTime() * 0.001f;
+        fi.normalStrength = ActiveProfile().NormalStrength();
         fi.rtvFormat = SceneTargetFormat();
         fi.dsvFormat = impl_->depthStencilFormat_;
         fi.extraRtvCount = SceneExtraRtvFormats(fi.extraRtvFormats);

@@ -134,7 +134,7 @@ bool FrameCapture::EnsureResources(const RenderTarget& target) {
         return false;
     if (capturePSO_ == gfx::PipelineHandle::Invalid)
         return fail("copy compute pipeline failed to build");
-    if (target.width <= 0 || target.height <= 0)
+    if (target.outputWidth <= 0 || target.outputHeight <= 0)
         return fail("target has no size");
 
     // Headless targets (no swap-chain) are captured straight from their own
@@ -174,8 +174,8 @@ bool FrameCapture::EnsureResources(const RenderTarget& target) {
                                          ? redirectColorFormat_
                                          : gfx_->GetSwapChainFormat(target.swap);
 
-    if (color_ != gfx::TextureHandle::Invalid && width_ == target.width &&
-        height_ == target.height && (headless || colorFormat_ == wantColorFmt)) {
+    if (color_ != gfx::TextureHandle::Invalid && width_ == target.outputWidth &&
+        height_ == target.outputHeight && (headless || colorFormat_ == wantColorFmt)) {
         // Refresh the headless alias each frame (just a handle copy) in case
         // the target's backing colour was reallocated (e.g. resize).
         if (headless)
@@ -185,7 +185,7 @@ bool FrameCapture::EnsureResources(const RenderTarget& target) {
 
     // First use or surface resize — rebuild the capture source + ring.
     ReleaseResources();
-    const i32 w = target.width, h = target.height;
+    const i32 w = target.outputWidth, h = target.outputHeight;
     const u64 bytes = static_cast<u64>(w) * static_cast<u64>(h) * 4u;
     if (headless) {
         // The composite already renders into the target's own colour; capture
@@ -276,7 +276,7 @@ void FrameCapture::EndFrame(const RenderTarget& target) {
     // displays while capture is redirecting it.
     const f32 clear[4] = {0.0f, 0.0f, 0.0f, 1.0f};
     cmd->BeginRenderPass(target.color, gfx::TextureHandle::Invalid, clear, 1.0f, 0);
-    cmd->SetViewport({0, 0, (f32)target.width, (f32)target.height, 0, 1});
+    cmd->SetViewport({0, 0, (f32)target.outputWidth, (f32)target.outputHeight, 0, 1});
     cmd->BindPipeline(blitPSO_);
     cmd->BindShaderResource(gfx::ShaderStage::Pixel, 0, color_);
     cmd->BindSampler(gfx::ShaderStage::Pixel, 0, sampler_);

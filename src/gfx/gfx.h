@@ -2,6 +2,7 @@
 
 #include <filesystem>
 #include <memory>
+#include <span>
 #include <string>
 #include <vector>
 #include "gfx/gfx_pipeline_types.h"
@@ -125,6 +126,17 @@ public:
     virtual void BindShaderResourceMip(ShaderStage stage, u32 slot, TextureHandle texture,
                                        u32 mip) {
         BindShaderResource(stage, slot, mip == 0 ? texture : TextureHandle::Invalid);
+    }
+
+    /// @brief The textures the next pass's `pixelStorage` pipelines write:
+    ///        `textures[i]` is u`i`, Invalid for none, kMaxPixelStorage at most.
+    ///
+    /// Theirs until that pass's EndRenderPass, and shader-readable after it. A
+    /// pass's colour targets take the first registers (D3D11 numbers the two
+    /// together): with one, storage starts at u1. Each texture has
+    /// TextureUsage::Storage and a format SupportsPixelStorage answers for.
+    virtual void SetPassStorage(std::span<const TextureHandle> textures) {
+        (void)textures;
     }
 
     virtual void EndRenderPass() = 0;
@@ -316,6 +328,13 @@ public:
     ///        path to decompress BCn → RGBA8 before upload.
     virtual bool SupportsBlockCompression() const {
         return true;
+    }
+
+    /// @brief Whether a pixel program can write a texture of @p format
+    ///        (IGFXCommandList::SetPassStorage).
+    virtual bool SupportsPixelStorage(Format format) const {
+        (void)format;
+        return false;
     }
 
     /// @brief The user locations a vertex program may pass to a pixel program.

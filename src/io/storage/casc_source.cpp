@@ -6,8 +6,11 @@
 #include "io/ow/ow_paths.h"
 #endif
 #include "io/progress.h"
+#include "io/wc3/replaceable_resolver.h" // TilesetLetter
 #include "storage_paths.h"
 #include "whiteout/flakes/util/path_utf8.h"
+
+#include <whiteout/models/gltf/json.h>
 
 #include <algorithm>
 #include <array>
@@ -28,8 +31,7 @@ namespace casc = whiteout::storages::casc;
 // The one prefix a product without a mod chain gets. Prefixing a bare-path
 // root would turn each read into a run of guaranteed misses before the one
 // that was always going to work.
-constexpr const char* kNoPrefix = "";
-constexpr std::array<const char* const, 1> kNoChain = {kNoPrefix};
+const std::array<std::string, 1> kNoChain = {std::string()};
 
 // One `|`-separated cell of a `.build.info` line.
 std::string_view BuildInfoCell(std::string_view line, usize index) {
@@ -108,21 +110,19 @@ CascSource::CascSource(std::shared_ptr<const SharedCasc> shared, const CascSourc
         return;
     constexpr std::array<Wc3ArtTier, 3> kTiers = {Wc3ArtTier::Classic, Wc3ArtTier::Reforged,
                                                   Wc3ArtTier::Definitive};
-    for (usize t = 0; t < kTiers.size(); ++t) {
-        chains_[t] = Wc3ModChain(kTiers[t], speechLocale);
-        for (const std::string& prefix : chains_[t])
-            chainPrefixes_[t].push_back(prefix.c_str());
-    }
+    for (usize t = 0; t < kTiers.size(); ++t)
+        for (usize ts = 0; ts < chains_[t].size(); ++ts)
+            chains_[t][ts] = Wc3ModChain(kTiers[t], speechLocale, TilesetLetter(static_cast<Tileset>(ts)));
 }
 
 // Warcraft III's chain for @p tier; one empty prefix for
 // every other product. The chains themselves live in storage_paths.h, which is
 // what everything else that has an opinion about them reads too.
-std::span<const char* const> CascSource::Prefixes(Wc3ArtTier tier) const {
+std::span<const std::string> CascSource::Prefixes(Wc3ArtTier tier) const {
     if (!modChain_)
         return kNoChain;
     const auto t = static_cast<usize>(tier);
-    return chainPrefixes_[t < chainPrefixes_.size() ? t : 0];
+    return chains_[t < chains_.size() ? t : 0][static_cast<usize>(GetCurrentTileset())];
 }
 
 std::unique_ptr<CascSource> CascSource::Open(std::string root, const CascSourceOptions& opts,
@@ -188,12 +188,64 @@ bool CascSource::ReadPrefixed(const std::string& prefix, const std::string& stem
 }
 
 bool CascSource::ReadStem(const std::string& stem, const std::string& ext,
-                          std::span<const char* const> prefixes, SourceRead& out) const {
-    for (const char* prefix : prefixes) {
+                          std::span<const std::string> prefixes, SourceRead& out) const {
+    for (const std::string& prefix : prefixes) {
         if (ReadPrefixed(prefix, stem, ext, out))
             return true;
     }
     return false;
+}
+
+bool CascSource::ReadNamed(const std::string& stem, const std::string& ext, std::span<const std::string> prefixes,
+                           SourceRead& out) const {
+    if (ReadStem(stem, ext, prefixes, out))
+        return true;
+    if (!frameSuffixFallback_)
+        return false;
+    const auto dash = stem.rfind('-');
+    return dash != std::string::npos && dash + 1 < stem.size() &&
+           std::all_of(stem.begin() + dash + 1, stem.end(),
+                       [](unsigned char ch) { return std::isdigit(ch) != 0; }) &&
+           ReadStem(stem.substr(0, dash), ext, prefixes, out);
+}
+
+const std::string* CascSource::AliasOf(const std::string& stem) const {
+    std::call_once(aliasesOnce_, [this] {
+        const auto data = storage_().readFile("war3.w3mod:filealiases.json");
+        if (!data)
+            return;
+        std::string_view text(reinterpret_cast<const char*>(data->data()), data->size());
+        if (text.starts_with("\xEF\xBB\xBF"))
+            text.remove_prefix(3);
+        const auto parsed = whiteout::models::gltf::json::Parse(text);
+        if (!parsed.ok()) {
+            std::fprintf(stderr, "[casc] FileAliases.json: %s at byte %zu\n", parsed.error.c_str(), parsed.offset);
+            return;
+        }
+        for (usize i = 0; i < parsed.value->size(); ++i) {
+            const auto& row = parsed.value->at(i);
+            const std::string from = NormalizeCascPath(row.stringOf("src"));
+            const std::string to = NormalizeCascPath(row.stringOf("dest"));
+            if (!from.empty() && !to.empty())
+                aliases_.emplace(StripExtension(from), to);
+        }
+    });
+    const auto it = aliases_.find(stem);
+    return it == aliases_.end() ? nullptr : &it->second;
+}
+
+bool CascSource::VariesByTileset(const std::string& path) const {
+    if (!modChain_)
+        return false;
+    std::call_once(tilesetStemsOnce_, [this] {
+        storage_().enumerate([&](const casc::EnumerateEntry& e) {
+            if (const std::string_view entry = Wc3TilesetEntry(e.path); !entry.empty())
+                tilesetStems_.insert(StripExtension(NormalizeCascPath(entry)));
+            return true;
+        });
+    });
+    const std::string norm = NormalizeCascPath(path);
+    return !HasWc3ModChain(norm) && tilesetStems_.contains(StripExtension(norm));
 }
 
 bool CascSource::Read(const std::string& path, Wc3ArtTier tier, SourceRead& out) const {
@@ -220,19 +272,16 @@ bool CascSource::Read(const std::string& path, Wc3ArtTier tier, SourceRead& out)
     // prefix on the end of every chain rescued that, after every real prefix
     // had missed first. The browser hands back exactly these paths, so that
     // was the cost of opening a model from it.
-    const std::span<const char* const> prefixes =
-        modChain_ && HasWc3ModChain(norm) ? std::span<const char* const>(kNoChain) : Prefixes(tier);
+    const bool ownChain = modChain_ && HasWc3ModChain(norm);
+    const std::span<const std::string> prefixes = ownChain ? std::span<const std::string>(kNoChain) : Prefixes(tier);
 
-    if (ReadStem(stem, ext, prefixes, out))
+    if (ReadNamed(stem, ext, prefixes, out))
         return true;
 
-    if (frameSuffixFallback_) {
-        const auto dash = stem.rfind('-');
-        if (dash != std::string::npos && dash + 1 < stem.size() &&
-            std::all_of(stem.begin() + dash + 1, stem.end(),
-                        [](unsigned char ch) { return std::isdigit(ch) != 0; })) {
-            return ReadStem(stem.substr(0, dash), ext, prefixes, out);
-        }
+    if (modChain_ && !ownChain) {
+        if (const std::string* alias = AliasOf(stem))
+            return ReadNamed(StripExtension(*alias), GetLowerExtension(*alias), prefixes, out);
+        return false;
     }
 
     // StarCraft II / Heroes: an `.m3` names its textures relative to whichever

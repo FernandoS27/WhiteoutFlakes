@@ -8,6 +8,30 @@ namespace whiteout::flakes::gfx::d3d11 {
 
 D3D11CommandList::D3D11CommandList(D3D11Device& device) : device_(device) {}
 
+void D3D11CommandList::SetPassStorage(std::span<const TextureHandle> textures) {
+    assert(!inRenderPass_ && textures.size() <= passStorage_.size());
+    passStorage_.fill(TextureHandle::Invalid);
+    std::copy_n(textures.begin(), std::min(textures.size(), passStorage_.size()), passStorage_.begin());
+}
+
+void D3D11CommandList::SetTargets(u32 count, ID3D11RenderTargetView* const* rtvs,
+                                  ID3D11DepthStencilView* dsv) {
+    ID3D11UnorderedAccessView* uavs[kMaxPixelStorage] = {};
+    u32 end = count;
+    for (u32 i = count; i < kMaxPixelStorage; ++i) {
+        auto* entry = device_.GetTexture(passStorage_[i]);
+        uavs[i] = entry ? entry->uav : nullptr;
+        if (uavs[i])
+            end = i + 1;
+    }
+    auto* ctx = device_.GetD3DContext();
+    if (end == count)
+        ctx->OMSetRenderTargets(count, rtvs, dsv);
+    else
+        ctx->OMSetRenderTargetsAndUnorderedAccessViews(count, rtvs, dsv, count, end - count, uavs + count,
+                                                       nullptr);
+}
+
 void D3D11CommandList::BeginRenderPass(TextureHandle color, TextureHandle depth,
                                        const f32 clearColor[4], f32 clearDepth, u8 clearStencil) {
     f32 clears[1][4] = {};
@@ -36,7 +60,7 @@ void D3D11CommandList::BeginRenderPass(const TextureHandle* colors, u32 colorCou
     auto* depthEntry = device_.GetTexture(depth);
     ID3D11DepthStencilView* dsv = depthEntry ? depthEntry->dsv : nullptr;
 
-    ctx->OMSetRenderTargets(boundRtvCount, boundRtvCount ? rtvs : nullptr, dsv);
+    SetTargets(boundRtvCount, boundRtvCount ? rtvs : nullptr, dsv);
 
     UINT outIdx = 0;
     for (u32 i = 0; i < colorCount; ++i) {
@@ -59,7 +83,7 @@ bool D3D11CommandList::BeginDepthSlicePass(TextureHandle depth, u32 arraySlice, 
         return false;
     inRenderPass_ = true;
     auto* ctx = device_.GetD3DContext();
-    ctx->OMSetRenderTargets(0, nullptr, dsv);
+    SetTargets(0, nullptr, dsv);
     ctx->ClearDepthStencilView(dsv, D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL, clearDepth,
                                clearStencil);
     return true;
@@ -88,7 +112,7 @@ bool D3D11CommandList::BeginColorSubresourcePass(const TextureHandle* colors, u3
     }
     inRenderPass_ = true;
     auto* ctx = device_.GetD3DContext();
-    ctx->OMSetRenderTargets(colorCount, rtvs, nullptr);
+    SetTargets(colorCount, rtvs, nullptr);
     if (clearColors)
         for (u32 i = 0; i < colorCount; ++i)
             ctx->ClearRenderTargetView(rtvs[i], clearColors[i]);
@@ -111,7 +135,7 @@ void D3D11CommandList::BeginRenderPassLoad(TextureHandle color, TextureHandle de
     ID3D11RenderTargetView* rtv = colorEntry ? colorEntry->rtv : nullptr;
     ID3D11DepthStencilView* dsv = depthEntry ? depthEntry->dsv : nullptr;
 
-    ctx->OMSetRenderTargets(rtv ? 1 : 0, rtv ? &rtv : nullptr, dsv);
+    SetTargets(rtv ? 1 : 0, rtv ? &rtv : nullptr, dsv);
 
     if (dsv && !loadDepth)
         ctx->ClearDepthStencilView(dsv, D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL, clearDepth,
@@ -134,7 +158,7 @@ void D3D11CommandList::BeginRenderPassLoadMrt(const TextureHandle* colors, u32 c
     }
     auto* depthEntry = device_.GetTexture(depth);
     ID3D11DepthStencilView* dsv = depthEntry ? depthEntry->dsv : nullptr;
-    ctx->OMSetRenderTargets(boundRtvCount, boundRtvCount ? rtvs : nullptr, dsv);
+    SetTargets(boundRtvCount, boundRtvCount ? rtvs : nullptr, dsv);
     if (dsv && !loadDepth)
         ctx->ClearDepthStencilView(dsv, D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL, 1.0f, 0);
 }
@@ -147,7 +171,15 @@ void D3D11CommandList::EndRenderPass() {
     // following pass (e.g. the frame-capture compute reading the composite)
     // trips D3D11's read/write hazard detection, which silently nulls that
     // binding — the shader then reads zeroes.
-    device_.GetD3DContext()->OMSetRenderTargets(0, nullptr, nullptr);
+    auto* ctx = device_.GetD3DContext();
+    ctx->OMSetRenderTargets(0, nullptr, nullptr);
+    if (std::any_of(passStorage_.begin(), passStorage_.end(),
+                    [](TextureHandle h) { return h != TextureHandle::Invalid; })) {
+        ID3D11UnorderedAccessView* const none[kMaxPixelStorage] = {};
+        ctx->OMSetRenderTargetsAndUnorderedAccessViews(0, nullptr, nullptr, 0, kMaxPixelStorage, none,
+                                                       nullptr);
+        passStorage_.fill(TextureHandle::Invalid);
+    }
 }
 
 void D3D11CommandList::SetViewport(const Viewport& vp) {

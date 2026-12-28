@@ -20,7 +20,7 @@ namespace wem = ::whiteout::models::wem;
 
 bool CrossMaterialSet(wem::Document& document, wem::ProfileId profile, wem::ProfileId from,
                       const edit::CrossingChoices& choices, io::IContentProvider* provider,
-                      const std::filesystem::path& beside, wem::Diagnostics& report) {
+                      const io::ReplaceableScene& replaceables, const std::filesystem::path& beside, wem::Diagnostics& report) {
     if (from == wem::ProfileId::Generic)
         return choices.textures && CrossPbrMaterials(document, profile, provider, beside.parent_path(), report);
     if (wem::IsWc3(profile)) {
@@ -49,6 +49,7 @@ bool CrossMaterialSet(wem::Document& document, wem::ProfileId profile, wem::Prof
     }
     Wc3ToSc2Options options;
     options.bake = choices.textures;
+    options.replaceables = replaceables;
     const Sc2SetCrossing crossed =
         CrossMaterialsToSc2(document, profile, provider, beside.parent_path(), report, options);
     if (!crossed.ok) {
@@ -63,6 +64,7 @@ bool CrossMaterialSet(wem::Document& document, wem::ProfileId profile, wem::Prof
     effects.childModels = static_cast<ChildModels>(std::min<u8>(choices.childModels, 3));
     effects.eventObjects = static_cast<EventObjects>(std::min<u8>(choices.eventObjects, 2));
     effects.textures = choices.textures;
+    effects.replaceables = replaceables;
     const Sc2EffectsCrossing made = CrossWc3EffectsToSc2(document, profile, provider,
                                                          beside.parent_path(), io::PathToUtf8(beside.stem()),
                                                          effects, report);

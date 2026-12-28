@@ -66,6 +66,13 @@ int wf_assets_retry_unloaded(WfRenderer* h) {
     return static_cast<int>(h->renderer.Assets().RetryUnloaded());
 }
 
+// Nothing serves this path, and asking again would not change it.
+void wf_assets_missing(WfRenderer* h, int kind, int subKind, const char* path) {
+    if (!h || !path || kind < 0 || kind > 3 || subKind < 0 || subKind > 255) return;
+    h->renderer.Assets().MarkMissing(static_cast<whiteout::flakes::AssetsView::Kind>(kind),
+                                     static_cast<std::uint8_t>(subKind), path);
+}
+
 int wf_assets_apply(WfRenderer* h, int kind, int subKind, const char* path,
                     const void* bytes, int len, const char* foundExt) {
     if (!h || !path || !bytes || len <= 0) return 0;

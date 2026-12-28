@@ -47,6 +47,7 @@ enum class TextureUsage : u32 {
     RenderTarget = 1 << 1,
     DepthStencil = 1 << 2,
     CopySrc = 1 << 3, ///< can be the source of a texture→buffer copy (readback)
+    Storage = 1 << 4, ///< a pixel program can write it (IGFXCommandList::SetPassStorage)
 };
 
 inline TextureUsage operator|(TextureUsage a, TextureUsage b) {
@@ -237,6 +238,9 @@ struct RasterizerDesc {
 // every backend's PSO and render-pass setup.
 constexpr u32 kMaxColorAttachments = 4;
 
+// The textures a pass's pixel programs can write: u0..u3.
+constexpr u32 kMaxPixelStorage = 4;
+
 // Maximum vertex input slots a pipeline can bind. Matches the per-slot
 // arrays the Vulkan / WebGPU / Metal PSO builders already use.
 constexpr u32 kMaxVertexInputSlots = 8;
@@ -294,6 +298,10 @@ struct GraphicsPipelineDesc {
     BlendDesc extraBlend[kMaxExtraColorAttachments] = {};
 
     Format dsvFormat = Format::D24_UNORM_S8_UINT;
+
+    // The pixel program writes textures: drawn only in a pass opened after
+    // IGFXCommandList::SetPassStorage.
+    bool pixelStorage = false;
 
     // The backend may compile it off the frame, its draws doing nothing until
     // it is ready: for a slow program whose draws come every frame, never a

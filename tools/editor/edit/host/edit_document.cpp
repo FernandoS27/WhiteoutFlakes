@@ -51,6 +51,7 @@
 #include "localization.h"
 #include "renderer/model/model_instance.h"
 #include "renderer/model/model_loader.h"
+#include "io/wc3/replaceable_resolver.h"
 #include "renderer/render_service.h"
 #include "renderer/scene_manager.h"
 #include "settings_ini.h"
@@ -698,7 +699,7 @@ bool EditService::OpenBuffer(Document& doc, EntryMade made) {
     });
     // A set added from the other game's is made as that game's export makes
     // it, its baked maps and effects written beside the model.
-    state.edit->State<edit::ProfileHooks>().crossing = [documents = &documents_, session = state.edit.get()](
+    state.edit->State<edit::ProfileHooks>().crossing = [documents = &documents_, service = &service_, session = state.edit.get()](
                                                           wem::Document& document, wem::ProfileId profile,
                                                           wem::ProfileId from, const edit::CrossingChoices& choices,
                                                           wem::Diagnostics& report) {
@@ -709,7 +710,7 @@ bool EditService::OpenBuffer(Document& doc, EntryMade made) {
         if (!doc)
             return false;
         return CrossMaterialSet(document, profile, from, choices, doc->provider.get(),
-                                BesideFile(*session, doc->state), report);
+                                ReplaceablesShown(*service, doc->state), BesideFile(*session, doc->state), report);
     };
     // The rig the model's actor fits, before any edit moves a bone under it.
     edit::NoteFaceFxRig(*state.edit);
@@ -1055,6 +1056,7 @@ bool EditService::StageCopy(DocumentState& state, io::WemDocument& staged) {
     edit::EditSession* session = state.edit.get();
     const wem::ProfileId drawn = session->DrawnProfile();
     staged.document = session->Document();
+    staged.path = io::PathToUtf8(state.modelPath);
     // A model made in the editor has no file to be named after, so it is named
     // by what it calls itself — the only name it has until the first Save.
     staged.name = state.modelPath.empty() ? staged.document.name

@@ -1,6 +1,6 @@
 // The files the engine reads besides a model's: the shader bundles, which
 // wf_init reads, and the engine's Warcraft III files (the DNC unit, the IBL
-// probes, the event-data SLKs, the replaceable trees), which it reads only
+// probes, the event-data SLKs, the destructable tables), which it reads only
 // once a model is there. They go into FetchContentProvider via
 // _wf_provider_put.
 
@@ -43,19 +43,12 @@ const DNC_VARIANTS = [
 ];
 
 const GROUP_FILES = {
-    // Replaceable tree textures (IDs 31-36), and the table naming the cliff
-    // texture (ID 11). The renderer's ReplaceableTextureManager resolves
-    // these via ContentProvider::Request (synchronous, not the AssetManager
-    // needs pump that JS drains), so they have to be pre-pushed or every
-    // tree-textured weapon / club shows up with the white stub. Paths from
-    // src/io/replaceable_paths.cpp.
+    // The tables that name a destructable's texture (replaceable IDs from 11
+    // up) by its model and tileset: src/io/wc3/replaceable_resolver.cpp. The
+    // textures themselves come through the asset pump, like any other.
     trees: [
-        'ReplaceableTextures/LordaeronTree/LordaeronSummerTree.blp',
-        'ReplaceableTextures/AshenvaleTree/AshenTree.blp',
-        'ReplaceableTextures/BarrensTree/BarrensTree.blp',
-        'ReplaceableTextures/NorthrendTree/NorthTree.blp',
-        'ReplaceableTextures/Mushroom/MushroomTree.blp',
-        'ReplaceableTextures/RuinsTree/RuinsTree.blp',
+        'Units/DestructableData.slk',
+        'Units/DestructableSkin.txt',
         'TerrainArt/CliffTypes.slk',
     ],
     // Event-data SLKs — SPN/SPL/UBR resolution + SndEntry lookups

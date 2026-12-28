@@ -40,17 +40,23 @@ public:
     DncService(const DncService&) = delete;
     DncService& operator=(const DncService&) = delete;
 
-    static constexpr const char* kDefaultUnitMdl =
-        "Environment/DNC/DNCLordaeron/DNCLordaeronUnit/DNCLordaeronUnit.mdl";
     static constexpr const char* kDefaultTerrainMdl =
         "Environment/DNC/DNCLordaeron/DNCLordaeronTerrain/DNCLordaeronTerrain.mdl";
     static constexpr const char* kDefaultPortraitMdl =
         "Environment/DNC/DNCLordaeron/DNCLordaeronPortrait/DNCLordaeronPortrait.mdl";
 
+    /// @brief The rig to light units with. Empty follows the tileset, as the
+    ///        game does and as this starts out; a layer's prefix alone
+    ///        (DncPathForVariant of an empty path) follows it within that layer.
     void SetUnitMdl(const std::string& path);
+    /// @brief The path as it was set.
     const std::string& UnitMdlPath() const {
         return unitPath_;
     }
+    /// @brief The rig that lights: @ref UnitMdlPath, or the tileset's own.
+    std::string RigPath() const;
+    /// @brief The tileset shown, by its letter.
+    void SetTileset(char letter);
 
     /// @brief Re-point at another provider (the owning scene was given a new
     ///        one). Reloads the rig through it; a no-op if unchanged.
@@ -156,6 +162,7 @@ private:
     std::unique_ptr<DncCache> cache_;
     DncAsset* unitAsset_ = nullptr;
     std::string unitPath_;
+    char tileset_ = 'L';
     Wc3ArtTier tierPreference_ = Wc3ArtTier::Classic;
     // RealiseAsset has been called: this session wants the rig.
     bool wanted_ = false;

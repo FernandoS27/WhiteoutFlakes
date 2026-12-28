@@ -39,6 +39,7 @@ public:
     // The source opened at @p root alone, however it is spelled.
     bool ReadFrom(const std::string& root, const std::string& path, Wc3ArtTier tier, SourceRead& out) const;
     bool ReadById(u32 fileId, SourceRead& out) const;
+    bool VariesByTileset(const std::string& path) const;
     // First source that recognises the name wins, 0 when none does.
     u32 FileIdForPath(const std::string& path) const;
     std::string PathForFileId(u32 fileId) const;

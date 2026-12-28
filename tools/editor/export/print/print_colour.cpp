@@ -6,7 +6,6 @@
 
 #include "../texture_bakes.h"
 
-#include "whiteout/flakes/util/replaceable_paths.h"
 
 #include <whiteout/models/wem/anim/mdx_uv.h>
 #include <whiteout/models/wem/anim/pose.h>
@@ -362,14 +361,8 @@ struct InputMaker {
                     out.source = Source::Light;
                     return out;
                 }
-                const char* path = ReplaceableCanonicalPath(static_cast<i32>(ref.replaceableId));
-                if (path != nullptr && *path != '\0') {
-                    image = textures.byPath(path);
-                    name = path;
-                }
-            } else {
-                image = textures.get(in.texture);
             }
+            image = textures.get(in.texture);
         }
         if (image == nullptr) {
             out.source = Source::Missing;
@@ -409,22 +402,6 @@ const tx::Texture* PrintTextures::get(u32 texture) {
         if (decoded && (decoded->width() == 0 || decoded->height() == 0))
             decoded.reset();
         found = byIndex_.emplace(texture, std::move(decoded)).first;
-    }
-    return found->second ? &*found->second : nullptr;
-}
-
-const tx::Texture* PrintTextures::byPath(const std::string& path) {
-    auto found = byPath_.find(path);
-    if (found == byPath_.end()) {
-        std::optional<tx::Texture> decoded;
-        if (provider_ != nullptr) {
-            wem::TextureRef ref;
-            ref.path = path;
-            decoded = DecodeRgba8(*provider_, ref);
-        }
-        if (decoded && (decoded->width() == 0 || decoded->height() == 0))
-            decoded.reset();
-        found = byPath_.emplace(path, std::move(decoded)).first;
     }
     return found->second ? &*found->second : nullptr;
 }

@@ -38,9 +38,19 @@ The ribbon's *Look* group says how the model is drawn:
 | *Lighting* | *InGame* is the light of a map. *Glue* is the light of portraits and loading screens. *Dynamic* is a sun that moves through the day. |
 | *Reforged Graphics* | Draws every model the way Reforged does, classic ones too. |
 | *Warcraft III Art* | Which edition's files are read. *Follow Render Mode* reads the ones that go with how the model is drawn. |
-| *Tileset* | The land the model stands on in the game. Trees and cliffs take their textures from it. |
+| *Tileset* | The land the model stands on in the game. Trees and cliffs take their textures from it, and the model its light. |
+| *Texture* | Shown when the game has several textures for the model, as it does for many trees. *From the tileset* takes the tileset's. *On Blight* shows the texture the model wears on blighted ground. |
 
-*Reforged Graphics*, *Warcraft III Art* and *Tileset* are under the *Warcraft III* button. The first two load the file again, so they are greyed while the model is being edited.
+*Reforged Graphics*, *Warcraft III Art*, *Tileset* and *Texture* are under the *Warcraft III* button. The first two load the file again, so they are greyed while the model is being edited.
+
+Reforged and Definitive Edition models have four more settings. The first is under *Ambient occlusion*, in *Settings* and in the view bar's *Lighting* menu. The other three are on the Warcraft III page of *Settings*.
+
+| Control | What it does |
+|---|---|
+| *Method (Warcraft III HD)* | How the shade in corners and folds is worked out. *GTAO* is the viewer's own. *ASSAO (the game's)* is what Warcraft III draws. It is faint up close, and *Full strength up close* makes it as strong there as from far away. |
+| *Tone mapping (HD)* | Off, as in the game, light past white is cut off. On, the bright end is softened instead, and the picture is a little darker and flatter. |
+| *Anti-aliasing (HD)* | The game's own way of smoothing the steps along edges. It is off by default, as in the game. |
+| *Supersampling (HD)* | Draws the picture larger than the window, up to 200 %, and averages it down. This smooths everything and costs the most: 200 % is four times the pixels. |
 
 <a id="animations"></a>
 ## Animations

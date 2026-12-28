@@ -13,6 +13,7 @@
 #include "io/ow/ow_wem_maps.h"
 #include "io/wem/wem_export.h"
 #include "io/wem/wem_import.h"
+#include "io/wem/wem_replaceables.h"
 #include "renderer/profiles/sc2_heroes/sc2_team_colors.h"
 #include "whiteout/flakes/util/path_utf8.h"
 
@@ -151,6 +152,13 @@ StagedInterchange StageInterchangeExport(const ExportSubject& subject,
     const io::ExportProgress& progress = io::ProgressOr(subject.progress);
     if (!subject.modelName.empty())
         document.name = subject.modelName;
+    // The formats know a texture by its file alone, as a print does.
+    if (options.textures && wem::IsWc3(document.assetSource())) {
+        io::NameReplaceableFiles(document, ReplaceablesOf(subject), subject.provider);
+        for (wem::TextureRef& ref : document.textures)
+            if (ref.replaceableId >= io::kFirstFileReplaceable && !ref.path.empty())
+                ref.replaceableId = 0;
+    }
     // The scale the geometry stands at is the one it was authored at; the
     // bake below derives Reforged materials and moves no vertex.
     const wem::ProfileId authored = document.defaultProfile;

@@ -27,8 +27,6 @@
 #include "export_common.h"
 #include "export_options.h"
 
-#include "whiteout/flakes/util/replaceable_paths.h" // Tileset
-
 #include <string>
 
 namespace whiteout::m3 {
@@ -41,9 +39,6 @@ namespace whiteout::flakes {
 struct M3ExportRequest {
     ExportSubject subject;
     M3ExportOptions options;
-    /// Warcraft III only: the tileset the replaceables the game keys on one
-    /// resolve through (11 the cliff texture, 31–37 the trees).
-    io::Tileset tileset = io::Tileset::LordaeronSummer;
     /// With `options.war3ModTextures`: the StarCraft II install War3 (Mod)'s
     /// copies are read from. The map must depend on War3 (Mod) to find them.
     std::string starCraft2Install;
@@ -104,7 +99,8 @@ struct Sc2EffectChoices {
     EventObjects eventObjects = EventObjects::Particles;
     /// What the children written beside the model write of their own.
     bool textures = true;
-    io::Tileset tileset = io::Tileset::LordaeronSummer;
+    /// How their replaceable textures and the children's are shown.
+    io::ReplaceableScene replaceables;
 };
 
 /// What `CrossWc3EffectsToSc2` made.

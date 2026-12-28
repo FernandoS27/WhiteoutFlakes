@@ -20,6 +20,10 @@
 namespace whiteout::flakes::renderer::model {
 struct Actor;
 }
+namespace whiteout::flakes::io {
+class IContentProvider;
+struct ReplaceableScene;
+}
 
 namespace whiteout::flakes {
 
@@ -40,10 +44,15 @@ class TextureThumbnailCache;
 
 namespace whiteout::flakes::ui {
 
-/// Where the image of @p texture comes from: its path as the loader keys it,
-/// or the file a tileset replaceable resolves to. Empty for a replaceable no
+/// How the shown document's replaceable textures look, set each frame before a
+/// panel asks for a picture: the files of @p scene that @p provider has. Null
+/// for a game whose replaceables are no Warcraft III ones.
+void ShowReplaceables(const io::ReplaceableScene* scene, io::IContentProvider* provider);
+
+/// Where the image of document texture @p texture comes from: its path as the
+/// loader keys it, or the file a replaceable shows. Empty for a replaceable no
 /// file backs.
-std::string ImageKey(const ::whiteout::models::wem::TextureRef& texture);
+std::string ImageKey(const ::whiteout::models::wem::Document& document, u32 texture);
 
 /// Team colour and glow are the owning player's swatch: nothing to decode.
 bool IsTeamReplaceable(u32 id);

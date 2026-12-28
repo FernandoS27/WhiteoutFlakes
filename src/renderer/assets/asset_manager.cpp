@@ -168,7 +168,6 @@ void AssetManager::Release(SlotId slot) {
         // shared placeholder lives on TextureAssetManager and outlives
         // every slot.
         if (it->second.kind == AssetKind::Texture &&
-            it->second.loaded &&
             it->second.texHandle != gfx::TextureHandle::Invalid &&
             it->second.texHandle != textures_.GetDefaults().White) {
             toDestroy = it->second.texHandle;
@@ -293,6 +292,15 @@ AssetManager::FetchState AssetManager::FetchStateOf(AssetKind kind, const Conten
     return state;
 }
 
+AssetManager::FetchState AssetManager::FetchStateOf(SlotId slot) const {
+    std::lock_guard<std::mutex> lk(mu_);
+    const auto it = slots_.find(slot);
+    if (it == slots_.end()) return FetchState::Unrequested;
+    return it->second.loaded    ? FetchState::Loaded
+           : it->second.missing ? FetchState::Missing
+                                : FetchState::Pending;
+}
+
 u32 AssetManager::GenerationOf(SlotId slot) const {
     std::lock_guard<std::mutex> lk(mu_);
     auto it = slots_.find(slot);
@@ -304,7 +312,8 @@ gfx::TextureHandle AssetManager::TextureOf(SlotId slot) const {
     auto it = slots_.find(slot);
     if (it == slots_.end() || it->second.kind != AssetKind::Texture)
         return textures_.GetDefaults().White;
-    return it->second.texHandle;
+    // One fetched again whose new file is missing still holds the old texture.
+    return it->second.missing ? textures_.GetDefaults().White : it->second.texHandle;
 }
 
 i32 AssetManager::MipLevelsOf(SlotId slot) const {
@@ -438,8 +447,32 @@ std::size_t AssetManager::RetryUnloaded() {
     return n;
 }
 
+std::size_t AssetManager::RefetchTextures(const std::function<bool(const ContentRef&)>& pred) {
+    std::vector<std::pair<SlotId, ContentRef>> textures;
+    {
+        std::lock_guard<std::mutex> lk(mu_);
+        for (const auto& [id, s] : slots_)
+            if (s.kind == AssetKind::Texture)
+                textures.emplace_back(id, s.ref);
+    }
+    // Outside the lock: the answer may come out of an install.
+    std::erase_if(textures, [&](const auto& t) { return !pred(t.second); });
+    std::lock_guard<std::mutex> lk(mu_);
+    std::size_t n = 0;
+    for (const auto& [id, ref] : textures) {
+        const auto it = slots_.find(id);
+        if (it == slots_.end())
+            continue;
+        Slot& s = it->second;
+        s.loaded = s.missing = false;
+        needs_.push_back(Need{s.kind, s.subKind, s.ref, s.acquireTier, s.acquireScope});
+        ++n;
+    }
+    return n;
+}
+
 void AssetManager::MarkMissing(AssetKind kind, AssetSubKind subKind, const ContentRef& ref,
-                               Wc3ArtTier tier) {
+                               std::optional<Wc3ArtTier> tier) {
     const ContentRef norm = NormalizeRef(ref);
     std::lock_guard<std::mutex> lk(mu_);
     const auto it = refToSlot_.find(norm);
@@ -448,7 +481,7 @@ void AssetManager::MarkMissing(AssetKind kind, AssetSubKind subKind, const Conte
         const auto slotIt = slots_.find(id);
         if (slotIt == slots_.end()) continue;
         Slot& s = slotIt->second;
-        if (s.kind == kind && s.subKind == subKind && s.acquireTier == tier && !s.loaded)
+        if (s.kind == kind && s.subKind == subKind && (!tier || s.acquireTier == *tier) && !s.loaded)
             s.missing = true;
     }
 }
@@ -911,7 +944,7 @@ void AssetManager::CommitPrepared() {
                     // unloaded slot still holds it.
                     if (!s.videoFrames.empty()) {
                         toDestroy = std::move(s.videoFrames);
-                    } else if (s.loaded && s.texHandle != gfx::TextureHandle::Invalid &&
+                    } else if (s.texHandle != gfx::TextureHandle::Invalid &&
                                s.texHandle != placeholder) {
                         toDestroy.push_back(s.texHandle);
                     }
@@ -931,6 +964,7 @@ void AssetManager::CommitPrepared() {
                                           videoSlots_.end());
                     }
                     s.loaded    = true;
+                    s.missing   = false;
                     s.generation++;
                     slotApplied = true;
                 }

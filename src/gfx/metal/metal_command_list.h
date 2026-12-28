@@ -41,6 +41,7 @@ public:
                              u8 clearStencil) override;
     bool BeginColorSubresourcePass(const TextureHandle* colors, u32 colorCount, u32 mip,
                                    u32 slice, const f32 (*clearColors)[4]) override;
+    void SetPassStorage(std::span<const TextureHandle> textures) override;
     void EndRenderPass() override;
 
     // Tracy has a Metal backend but wiring it up is a polish task.
@@ -143,6 +144,7 @@ private:
     PendingUav pendingComputeUav_{};
 
     PipelineHandle lastBoundPipeline_ = PipelineHandle::Invalid;
+    std::array<TextureHandle, kMaxPixelStorage> passStorage_{};
 };
 
 } // namespace whiteout::flakes::gfx::metal

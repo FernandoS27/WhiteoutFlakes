@@ -6,6 +6,7 @@
 #include "camera.h"
 #include "frame_capture.h"
 #include "render_pipeline.h"
+#include "renderer/assao/assao_service.h"
 #include "renderer/corn_effects/corn_effects_gfx_backend.h"
 #include "renderer/depth_copy/depth_copy_service.h"
 #include "renderer/particle/output/multitex_particle_service.h"
@@ -16,6 +17,8 @@
 #include "profiles/wc3/wc3_debug_programs.h"
 #include "renderer/mesh_overlay/mesh_overlay_renderer.h"
 #if WDX_ENABLE_M2
+#include "renderer/post_process/cmaa_service.h"
+#include "renderer/profiles/wc3/wc3_fog_service.h"
 #include "renderer/profiles/wow/m2_shading.h"
 #include "renderer/profiles/wow/wmo_shading.h"
 #include "renderer/profiles/wow/wow_light_buffer.h"
@@ -130,6 +133,8 @@ struct RenderPipeline::Impl {
     /// Viewport::edgedFaces and vertexDots of the viewport being rendered.
     bool frameEdgedFaces_ = false;
     bool frameVertexDots_ = false;
+    bool frameAntialias_ = false; ///< Viewport::antialias
+    std::vector<gfx::Viewport> lineRepeats_;
 
     RenderMode frameRenderMode_ = RenderMode::SD;
     // The profile the in-flight frame is running, latched beside the mode and
@@ -324,11 +329,20 @@ struct RenderPipeline::Impl {
     // none, which is what makes everything that reads it hard-edged.
     std::unique_ptr<DepthCopyService> depthCopy_;
     gfx::TextureHandle frameDepthCopy_ = gfx::TextureHandle::Invalid;
+    // WoW's and Warcraft III's ambient occlusion.
+    std::unique_ptr<assao::AssaoService> assao_;
     // The same copy without the grid's ground, which the soft fades read.
     gfx::TextureHandle frameSoftDepth_ = gfx::TextureHandle::Invalid;
     // The `.m3` local lights ran inside the scene pass's break this frame, so
     // the DeferredLights slot has nothing left to add.
     bool frameM3LightsInScene_ = false;
+    // And a frame's AO that landed there, before its transparents.
+    bool frameAoInScene_ = false;
+    // Warcraft III HD's fog comes in that break: the opaques draw without it.
+    std::unique_ptr<profiles::wc3::Wc3FogService> wc3Fog_;
+    // The frame's Antialias pass, made when it is first asked for.
+    std::unique_ptr<post_process::CmaaService> cmaa_;
+    bool frameFogLater_ = false;
     // A frame without that copy makes one for the corn soft fade, mid-scene.
     gfx::TextureHandle frameCornDepth_ = gfx::TextureHandle::Invalid;
     // Warcraft III's lighting as this frame's HD pass bound it, for corn's
@@ -344,7 +358,6 @@ struct RenderPipeline::Impl {
     // WoW's shadow map: the frame's cascades and their depth array.
     std::unique_ptr<profiles::wow::WowShadowService> wowShadow_;
     std::unique_ptr<profiles::wow::WowShadowMaskService> wowShadowMask_;
-    std::unique_ptr<profiles::wow::WowAssaoService> wowAssao_;
     std::unique_ptr<profiles::wow::WowSunQueryService> wowSunQuery_;
 #endif
     gfx::TextureHandle frameLightBuffer_ = gfx::TextureHandle::Invalid;
@@ -494,6 +507,8 @@ struct RenderPipeline::Impl {
     bool iblProbesPending_ = false;
     // ApplyIblMode has run: this session wants the probes.
     bool iblApplied_ = false;
+    // And with the dungeon's tileset shown, whose day and night probe is its own.
+    bool iblOfDungeon_ = false;
 
     // ---- Tonemap GPU resources (exposure lives in settings_) ----
     bls::BlsShader* blsSpriteVs_ = nullptr;
@@ -502,12 +517,16 @@ struct RenderPipeline::Impl {
     gfx::BufferHandle tonemapVB_ = gfx::BufferHandle::Invalid;
     gfx::BufferHandle tonemapPsCb_ = gfx::BufferHandle::Invalid;
     // A profile's own tonemap program (sc2_tonemap.slang, d2r_tonemap.slang,
-    // d4_tonemap.slang), built on first use for the rule it was built for.
-    core::TonemapRule profileTonemapRule_ = core::TonemapRule::Bls;
-    gfx::ShaderHandle profileTonemapVs_ = gfx::ShaderHandle::Invalid;
-    gfx::ShaderHandle profileTonemapPs_ = gfx::ShaderHandle::Invalid;
+    // d4_tonemap.slang, ow_tonemap.slang, wc3_present.slang), by its rule and
+    // built on first use. Each stays: tabs and thumbnails of two games can
+    // take turns within one frame.
+    struct ProfileTonemap {
+        gfx::ShaderHandle vs = gfx::ShaderHandle::Invalid;
+        gfx::ShaderHandle ps = gfx::ShaderHandle::Invalid;
+        std::vector<std::pair<gfx::Format, gfx::PipelineHandle>> psos;
+    };
+    std::array<ProfileTonemap, static_cast<usize>(core::TonemapRule::Linear) + 1> profileTonemaps_;
     gfx::BufferHandle profileTonemapCb_ = gfx::BufferHandle::Invalid;
-    std::vector<std::pair<gfx::Format, gfx::PipelineHandle>> profileTonemapPSOs_;
     // Diablo IV's display table (core/d4_display.h), one layer per blue step.
     gfx::TextureHandle d4Clut_ = gfx::TextureHandle::Invalid;
     /// The weather's grading it was made for; null for the identity.

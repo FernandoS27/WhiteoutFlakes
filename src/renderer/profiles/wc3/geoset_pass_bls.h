@@ -201,7 +201,7 @@ public:
                                                   layer.textureAnimationId);
 
         const auto rsLocal = bls::MakeSdMeshRenderState(matParams, activeN, unlit, hasBones,
-                                                        bls::DrawFogMode(frame.fog, matParams));
+                                                        bls::DrawSdFogMode(frame.fog, matParams));
         const auto permLocal = bls::SelectPermutes(rsLocal);
         auto reqLocal = bls::MakePsoRequest(impl->blsSdProgram_, layout, matParams, permLocal);
 

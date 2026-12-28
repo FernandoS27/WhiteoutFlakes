@@ -138,6 +138,29 @@ TEST_CASE("The ACES curve keeps its own clear", "[sc2-tonemap]") {
 // table the game builds in cs_generate_sdr_lut_c: a grey under the knee (0.42)
 // comes out as itself, the shoulder reaches white near 1.17, and the clear
 // behind a background colour resolves back to that colour.
+// wc3_present.slang: exposure, a cut at 1, the sRGB encode.
+TEST_CASE("Warcraft III's scene leaves without a curve, and its clear comes back", "[wc3-tonemap]") {
+    core::DisplayCurve c;
+    c.kind = core::DisplayCurve::Kind::Linear;
+    for (const f32 exposure : {1.0f, 0.5f, 2.0f}) {
+        c.exposure = exposure;
+        for (int step = 0; step <= 255; step += 5) {
+            const f32 d = static_cast<f32>(step) / 255.0f;
+            f32 rgb[3] = {d, d * 0.5f, 0.0f};
+            core::HdrClearColorFor(c, rgb);
+            CHECK_THAT(core::detail::SrgbEncode(rgb[0] * exposure), WithinAbs(d, 1e-4));
+            CHECK_THAT(core::detail::SrgbEncode(rgb[1] * exposure), WithinAbs(d * 0.5f, 1e-4));
+            CHECK(rgb[2] == 0.0f);
+        }
+    }
+    // A mark never needs a scene value past 1, where bloom would take it.
+    c.exposure = 0.25f;
+    f32 mark[3] = {1.0f, 0.5f, 0.0f};
+    core::HdrMarkColorFor(c, mark);
+    CHECK_THAT(mark[0], WithinAbs(1.0, 1e-5));
+    CHECK_THAT(mark[1], WithinAbs(core::SrgbToLinear(0.5f), 1e-5));
+}
+
 TEST_CASE("D2R's display transform passes a mid grey and rolls off at white", "[d2r-tonemap]") {
     for (const f32 g : {0.02f, 0.18f, 0.4f}) {
         const f32 in[3] = {g, g, g};

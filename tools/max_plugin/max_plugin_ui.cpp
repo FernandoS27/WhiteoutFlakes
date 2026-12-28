@@ -168,7 +168,7 @@ void MaxPluginUI::BuildMenuBar() {
                     const bool sel = (i == cur);
                     if (ImGui::MenuItem(io::TilesetName(static_cast<io::Tileset>(i)), nullptr,
                                         sel)) {
-                        svc.Replaceables().SetTileset(static_cast<io::Tileset>(i));
+                        svc.SetTileset(static_cast<io::Tileset>(i));
                         SaveIni(win_);
                     }
                 }
@@ -376,6 +376,21 @@ void MaxPluginUI::BuildSettingsWindow() {
                 svc.Settings().SetTonemapExposure(exposure);
                 SaveIni(win_);
             }
+            bool tone = svc.Settings().Wc3ToneCurve();
+            if (ImGui::Checkbox("Tone mapping (HD)", &tone)) {
+                svc.Settings().SetWc3ToneCurve(tone);
+                SaveIni(win_);
+            }
+            bool smooth = svc.Settings().Wc3Antialiasing();
+            if (ImGui::Checkbox("Anti-aliasing (HD)", &smooth)) {
+                svc.Settings().SetWc3Antialiasing(smooth);
+                SaveIni(win_);
+            }
+            i32 larger = (svc.Settings().Wc3Supersampling() - 100) / 25;
+            if (ImGui::Combo("Supersampling (HD)", &larger, "100 %\0" "125 %\0" "150 %\0" "175 %\0" "200 %\0")) {
+                svc.Settings().SetWc3Supersampling(100 + 25 * larger);
+                SaveIni(win_);
+            }
         }
 
         // ---- Sound volume ----
@@ -440,7 +455,7 @@ void MaxPluginUI::BuildSettingsWindow() {
             char buf[512];
             std::snprintf(buf, sizeof(buf), "%s",
                           dncPathBuf_.empty() ? dnc->UnitMdlPath().c_str() : dncPathBuf_.c_str());
-            if (ImGui::InputText("DNC Model", buf, sizeof(buf)))
+            if (ImGui::InputTextWithHint("DNC Model", "the tileset's", buf, sizeof(buf)))
                 dncPathBuf_ = buf;
             if (ImGui::IsItemDeactivatedAfterEdit()) {
                 dnc->SetUnitMdl(dncPathBuf_);
@@ -448,7 +463,7 @@ void MaxPluginUI::BuildSettingsWindow() {
             }
             ImGui::SameLine();
             if (ImGui::Button("Reset##dnc")) {
-                dncPathBuf_ = dnc::DncService::kDefaultUnitMdl;
+                dncPathBuf_.clear();
                 dnc->SetUnitMdl(dncPathBuf_);
                 SaveIni(win_);
             }

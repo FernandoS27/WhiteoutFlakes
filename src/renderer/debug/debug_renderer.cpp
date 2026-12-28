@@ -108,12 +108,19 @@ void DebugRenderer::RenderGrid() {
             }
             v.color = to;
         }
-        DrawWireLines(rs_.Pipeline().Gfx(), cmd, rs_.Pipeline().CbPerFrame(), lines);
+        DrawWireLines(rs_.Pipeline().Gfx(), cmd, rs_.Pipeline().CbPerFrame(), lines,
+                  rs_.Pipeline().LineRepeats());
         return;
     }
     cmd->BindVertexBuffer(0, gridVB_, sizeof(LineVertex));
     cmd->BindConstantBuffer(gfx::ShaderStage::Vertex, 0, rs_.Pipeline().CbPerFrame());
-    cmd->Draw(gridVertCount_, 0);
+    const std::span<const gfx::Viewport> repeats = rs_.Pipeline().LineRepeats();
+    if (repeats.empty())
+        cmd->Draw(gridVertCount_, 0);
+    for (const gfx::Viewport& at : repeats) {
+        cmd->SetViewport(at);
+        cmd->Draw(gridVertCount_, 0);
+    }
 }
 
 void DebugRenderer::RenderCollisions() {
@@ -380,7 +387,8 @@ void DebugRenderer::DrawCollisionShapes(bool physicsBodies) {
         d.ambientColor = kCollisionAmbientColor;
         render_detail::WriteCbPerFrame(rs_.Pipeline().Gfx(), rs_.Pipeline().CbPerFrame(), d);
     }
-    DrawWireLines(rs_.Pipeline().Gfx(), cmd, rs_.Pipeline().CbPerFrame(), lines);
+    DrawWireLines(rs_.Pipeline().Gfx(), cmd, rs_.Pipeline().CbPerFrame(), lines,
+                  rs_.Pipeline().LineRepeats());
 }
 
 void DebugRenderer::RenderClothOverlay() {
@@ -514,7 +522,8 @@ void DebugRenderer::RenderClothOverlay() {
         d.ambientColor = kCollisionAmbientColor;
         render_detail::WriteCbPerFrame(rs_.Pipeline().Gfx(), rs_.Pipeline().CbPerFrame(), d);
     }
-    DrawWireLines(rs_.Pipeline().Gfx(), cmd, rs_.Pipeline().CbPerFrame(), lines);
+    DrawWireLines(rs_.Pipeline().Gfx(), cmd, rs_.Pipeline().CbPerFrame(), lines,
+                  rs_.Pipeline().LineRepeats());
 }
 
 void DebugRenderer::RenderLightMarkers() {
@@ -617,7 +626,8 @@ void DebugRenderer::RenderLightMarkers() {
         d.projection = rs_.Pipeline().FrameCamera().ProjectionRH(aspect);
         render_detail::WriteCbPerFrame(rs_.Pipeline().Gfx(), rs_.Pipeline().CbPerFrame(), d);
     }
-    DrawWireLines(rs_.Pipeline().Gfx(), cmd, rs_.Pipeline().CbPerFrame(), verts);
+    DrawWireLines(rs_.Pipeline().Gfx(), cmd, rs_.Pipeline().CbPerFrame(), verts,
+                  rs_.Pipeline().LineRepeats());
 }
 
 void DebugRenderer::RenderSceneOverlay() {
@@ -652,12 +662,15 @@ void DebugRenderer::RenderSceneOverlay() {
     const bool tonemapped = rs_.Pipeline().SceneIsTonemapped();
     const core::DisplayCurve curve = rs_.Pipeline().FrameDisplayCurve();
     std::vector<OverlayVertex> mapped;
-    const auto draw = [&](gfx::PipelineHandle pso, const std::vector<OverlayVertex>& list) {
+    const std::span<const gfx::Viewport> once;
+    const std::span<const gfx::Viewport> repeats = rs_.Pipeline().LineRepeats();
+    const auto draw = [&](gfx::PipelineHandle pso, const std::vector<OverlayVertex>& list,
+                          std::span<const gfx::Viewport> widen) {
         if (list.empty())
             return;
         cmd->BindPipeline(pso);
         if (!tonemapped || curve.exposure <= 0.0f) {
-            DrawWireLines(rs_.Pipeline().Gfx(), cmd, rs_.Pipeline().CbPerFrame(), list);
+            DrawWireLines(rs_.Pipeline().Gfx(), cmd, rs_.Pipeline().CbPerFrame(), list, widen);
             return;
         }
         mapped = list;
@@ -674,14 +687,14 @@ void DebugRenderer::RenderSceneOverlay() {
             }
             v.color = {to.x, to.y, to.z, v.color.w};
         }
-        DrawWireLines(rs_.Pipeline().Gfx(), cmd, rs_.Pipeline().CbPerFrame(), mapped);
+        DrawWireLines(rs_.Pipeline().Gfx(), cmd, rs_.Pipeline().CbPerFrame(), mapped, widen);
     };
-    draw(rs_.Pipeline().CurrentLinePSO(), overlay.Occluded());
-    draw(rs_.Pipeline().CurrentStrokePSO(), overlay.Strokes(OverlayDepth::Front));
-    draw(rs_.Pipeline().CurrentBehindLinePSO(), overlay.Behind());
-    draw(rs_.Pipeline().CurrentBehindStrokePSO(), overlay.Strokes(OverlayDepth::Behind));
-    draw(rs_.Pipeline().CurrentOverlayLinePSO(), overlay.Always());
-    draw(rs_.Pipeline().CurrentOverlayStrokePSO(), overlay.Strokes(OverlayDepth::Always));
+    draw(rs_.Pipeline().CurrentLinePSO(), overlay.Occluded(), repeats);
+    draw(rs_.Pipeline().CurrentStrokePSO(), overlay.Strokes(OverlayDepth::Front), once);
+    draw(rs_.Pipeline().CurrentBehindLinePSO(), overlay.Behind(), repeats);
+    draw(rs_.Pipeline().CurrentBehindStrokePSO(), overlay.Strokes(OverlayDepth::Behind), once);
+    draw(rs_.Pipeline().CurrentOverlayLinePSO(), overlay.Always(), repeats);
+    draw(rs_.Pipeline().CurrentOverlayStrokePSO(), overlay.Strokes(OverlayDepth::Always), once);
 }
 
 } // namespace whiteout::flakes::renderer::debug

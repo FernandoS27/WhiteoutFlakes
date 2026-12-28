@@ -87,6 +87,16 @@ void MetalDevice::WaitIdle() {
     }
 }
 
+bool MetalDevice::SupportsPixelStorage(Format format) const {
+    // slangc declares every written texture read_write, which Metal gives to
+    // few formats, and the pipeline finds their indices by reflection
+    // (metal_pipeline.mm).
+    if (@available(macOS 13.0, iOS 16.0, *))
+        return (format == Format::R8G8B8A8_UNORM || format == Format::R16G16B16A16_FLOAT) &&
+               state_->device.readWriteTextureSupport == MTLReadWriteTextureTier2;
+    return false;
+}
+
 Format MetalDevice::PreferredDepthStencilFormat() const {
     // D24S8 is not natively supported on Apple Silicon ([device
     // depth24Stencil8PixelFormatSupported] returns NO). D32-Float + S8

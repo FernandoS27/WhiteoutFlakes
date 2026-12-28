@@ -83,6 +83,14 @@ inline constexpr FloatSetting kExposure = {
 inline constexpr BoolSetting kGraphicsDebug = {"GraphicsDebug", "settings.general.graphics_debug", nullptr,
                                                &RenderSettings::GraphicsDebug, &RenderSettings::SetGraphicsDebug};
 
+// ---- Warcraft III page ----
+inline constexpr BoolSetting kWc3ToneMapping = {"Wc3ToneMapping", "settings.general.wc3_tone",
+                                                "settings.general.wc3_tone.tip", &RenderSettings::Wc3ToneCurve,
+                                                &RenderSettings::SetWc3ToneCurve};
+inline constexpr BoolSetting kWc3Antialiasing = {"Wc3Antialiasing", "settings.general.wc3_aa",
+                                                 "settings.general.wc3_aa.tip", &RenderSettings::Wc3Antialiasing,
+                                                 &RenderSettings::SetWc3Antialiasing};
+
 // ---- World of Warcraft page ----
 inline constexpr BoolSetting kM2LazyAnimations = {"M2LazyAnimations", "settings.general.m2_lazy_anim",
                                                   "settings.general.m2_lazy_anim.tip",
@@ -119,6 +127,9 @@ inline constexpr BoolSetting kD4RouteB = {"D4RouteB", "settings.general.d4_shadi
 // ---- Ambient occlusion ----
 inline constexpr BoolSetting kAoEnabled = {"AoEnabled", "settings.general.ao", nullptr, &RenderSettings::AoEnabled,
                                            &RenderSettings::SetAoEnabled};
+/// Warcraft III's ASSAO alone.
+inline constexpr BoolSetting kAoFullUpClose = {"AoFullUpClose", "settings.general.ao_full", "settings.general.ao_full.tip",
+                                               &RenderSettings::AoFullUpClose, &RenderSettings::SetAoFullUpClose};
 inline constexpr FloatSetting kAoBentBoost = {
     "AoBentBoost", "settings.general.ao_bent_boost", 0.0f, 0.5f, 0.0f, "%.3f", true, false,
     &RenderSettings::AoBentBoost, &RenderSettings::SetAoBentBoost};
@@ -139,6 +150,19 @@ inline constexpr FloatSetting kBloomSaturation = {"BloomSaturation", "settings.b
 /// The three sliders, in page order.
 inline constexpr std::array<const FloatSetting*, 3> kBloomLevels = {&kBloomThreshold, &kBloomIntensity,
                                                                    &kBloomSaturation};
+
+/// Warcraft III's three, under the same names. Reset, each is the game's value.
+inline constexpr FloatSetting kWc3BloomThreshold = {
+    "Wc3BloomThreshold", "settings.bloom.threshold", 0.0f, 4.0f, RenderSettings::kWc3BloomFromGame, "%.2f", true, false,
+    &RenderSettings::Wc3BloomThreshold, &RenderSettings::SetWc3BloomThreshold};
+inline constexpr FloatSetting kWc3BloomIntensity = {
+    "Wc3BloomIntensity", "settings.bloom.intensity", 0.0f, 4.0f, RenderSettings::kWc3BloomFromGame, "%.2f", true, false,
+    &RenderSettings::Wc3BloomIntensity, &RenderSettings::SetWc3BloomIntensity};
+inline constexpr FloatSetting kWc3BloomSaturation = {
+    "Wc3BloomSaturation", "settings.bloom.saturation", 0.0f, 4.0f, RenderSettings::kWc3BloomFromGame, "%.2f", true,
+    false, &RenderSettings::Wc3BloomSaturation, &RenderSettings::SetWc3BloomSaturation};
+inline constexpr std::array<const FloatSetting*, 3> kWc3BloomLevels = {&kWc3BloomThreshold, &kWc3BloomIntensity,
+                                                                      &kWc3BloomSaturation};
 
 // ---- Depth of field (HD only) ----
 inline constexpr BoolSetting kDofEnabled = {"DofEnabled", "settings.dof.enabled", nullptr,
@@ -187,6 +211,10 @@ void Load(RenderSettings& settings, const ini::IniMap& ini, std::span<const Bool
 void Load(RenderSettings& settings, const ini::IniMap& ini, std::span<const FloatSetting* const> group);
 void Save(const RenderSettings& settings, ini::IniMap& ini, std::span<const BoolSetting* const> group);
 void Save(const RenderSettings& settings, ini::IniMap& ini, std::span<const FloatSetting* const> group);
+
+/// Warcraft III's bloom. An ini from before it had its own keys gives it what
+/// the shared ones were moved to.
+void LoadWc3Bloom(RenderSettings& settings, const ini::IniMap& ini);
 
 /// Put @p setting back to its reset value.
 void Reset(RenderSettings& settings, const FloatSetting& setting);

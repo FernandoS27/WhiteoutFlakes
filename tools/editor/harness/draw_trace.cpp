@@ -14,6 +14,7 @@
 #include "harness/harness.h"
 #include "harness/harness_common.h"
 
+#include "io/wc3/replaceable_resolver.h"
 #include "io/wem/wem_profiles.h"
 #include "renderer/animation/clip_playlist.h"
 #include "renderer/debug/draw_trace.h"
@@ -97,6 +98,13 @@ void ApplyRenderArms(renderer::RenderService& renderer, const cli::DrawTraceOpti
     // means something checked against the file the eager run recorded.
     settings.SetM2LazyAnimations(o.lazyAnim);
     settings.SetD3RetailProgramsEnabled(o.d3Retail);
+    settings.SetWc3Antialiasing(o.wc3Aa);
+    settings.SetWc3Supersampling(o.wc3Ss);
+    if (o.wc3Ao >= 0) {
+        settings.SetAoEnabled(o.wc3Ao != 3);
+        settings.SetAoMethod(o.wc3Ao == 0 ? AoMethod::Gtao : AoMethod::Assao);
+        settings.SetAoFullUpClose(o.wc3Ao == 2);
+    }
     // The zone wind a bone-wind model sways to (RenderSettings::WowWindSettingsId).
     if (o.wowWindRow >= 0)
         settings.SetWowWindSettingsId(static_cast<u32>(o.wowWindRow));
@@ -181,6 +189,9 @@ void ApplyRenderArms(renderer::RenderService& renderer, const cli::DrawTraceOpti
             svc->SetEnabled(true);
     }
 
+    if (const auto tileset = o.tileset.empty() ? std::nullopt : io::TilesetOfLetter(o.tileset[0]))
+        renderer.SetTileset(*tileset);
+
     // One fixed fog per shader mode, sized to the gate's 350-unit camera so every
     // mode visibly moves the frame.
     if (o.fogMode > 0) {
@@ -191,7 +202,8 @@ void ApplyRenderArms(renderer::RenderService& renderer, const cli::DrawTraceOpti
         fog.color[2] = 160;
         fog.start = 200.0f;
         fog.end = 700.0f;
-        fog.density = 0.002f;
+        // Modes 5 and 6 measure it over the whole start-to-end band, not a unit.
+        fog.density = o.fogMode >= 5 ? 2.0f : 0.002f;
         fog.heightTop = 150.0f;
         fog.heightBottom = 0.0f;
         fog.radialInner = 50.0f;
@@ -537,6 +549,7 @@ i32 RunDrawTrace(const GateContext& ctx, const cli::DrawTraceOptions& o,
     vp.target = tid;
     vp.camera = &cam;
     vp.edgedFaces = o.edges;
+    vp.antialias = true;
 
     auto& rec = dbg::DrawTraceRecorder::Instance();
     rec.Clear();
