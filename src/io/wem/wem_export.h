@@ -100,6 +100,9 @@ struct WemExportOptions {
     /// shader graph either — so `ExportModelAsMdx` asks for it and the plain
     /// `.wem` save does not.
     ///
+    /// It also hands over the materials as StarCraft II's loader leaves them
+    /// (`io::M3ApplyLoaderFixups`), which is what the third format has to match.
+    ///
     /// The document still declares the profile the *source* was: a Heroes model
     /// retargeted for the crossing is still Heroes content, and its textures
     /// belong under `Heroes\` rather than in StarCraft II's folder.

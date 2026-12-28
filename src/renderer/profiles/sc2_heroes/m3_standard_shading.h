@@ -103,10 +103,14 @@ public:
     /// `screenList` 14 or 15 draws a screen-space emitter into its off-screen
     /// target (sc2/sc2_screen_particles.h): that target alone, the game's blend
     /// factors for alpha too, no depth written, and list 15 writes alpha only.
+    ///
+    /// `localLights` false keeps the scene's `.m3` lights off a surface that
+    /// asks for them (`RotationBit::NoLocalLights`).
     void DrawWorldVertices(model::Actor& actor, i32 surfaceIndex, gfx::BufferHandle vb,
                            i32 vertexOffset, i32 vertexCount, const bls::FrameInputs& frame,
                            M3WorldVertexKind kind, i32 emitterId = -1,
-                           bool forceUnshaded = false, bool distortion = false, u8 screenList = 0);
+                           bool forceUnshaded = false, bool distortion = false, u8 screenList = 0,
+                           bool localLights = true);
 
     /// @brief The off-screen target a screen-space run draws into, @p width by
     ///        @p height in the scene's format; kept across frames.
@@ -338,6 +342,10 @@ private:
         Vector4f volumeParams;
         Vector4f volumeScroll;
         u32 volumeNoise[2][4];
+        // The environment layer's: the third row of its cube's transform (its
+        // first two are layerUvRow0 and 1), and M3Surface::envMultipliers.
+        Vector4f envUvRow2;
+        Vector4f envMultipliers;
     };
 
     struct PsoKey {

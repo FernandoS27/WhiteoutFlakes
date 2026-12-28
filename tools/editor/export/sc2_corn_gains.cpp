@@ -392,7 +392,8 @@ private:
         const f32 rgb = std::max({v[0], v[1], v[2], 0.0f});
         if (k >= 4)
             return std::max(v[3], 0.0f);
-        switch (k < 2 ? 0u : EmissiveOp(m_, static_cast<Sc2SheetLayer>(k))) {
+        // The diffuse adds by its alpha; the decal is Lerp, whose colour it is.
+        switch (k == 0 ? 2u : k == 1 ? 0u : EmissiveOp(m_, static_cast<Sc2SheetLayer>(k))) {
         case 2:
             return rgb * std::max(v[3], 0.0f);
         case 4:
@@ -479,7 +480,7 @@ private:
         texel_[k] = scales || L.image == nullptr ? Rgba{1, 1, 1, 1} : L.flat ? L.mean : MeanTexel(*L.image);
         if (!scales && !L.solid)
             Note("a layer of its material brightens by an offset; it follows its mean texel");
-        const u32 op = k == 2 || k == 3 ? EmissiveOp(m_, static_cast<Sc2SheetLayer>(k)) : 0u;
+        const u32 op = k == 2 || k == 3 ? EmissiveOp(m_, static_cast<Sc2SheetLayer>(k)) : k == 0 ? 2u : 0u;
         const bool straight = scales && moving_[k].size() == 1 && op != 2;
         Peak peak;
         const CurvePtr curve = Sample(timeline, Channels({k}), straight, peak, [&](u32 clip, f32 t) {

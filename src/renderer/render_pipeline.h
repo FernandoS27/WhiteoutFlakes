@@ -417,10 +417,10 @@ public:
     static constexpr gfx::Format kLightBufferFormat = gfx::Format::R16G16B16A16_FLOAT;
     static constexpr gfx::Format kShadowMaskFormat = gfx::Format::R8G8B8A8_UNORM;
     static constexpr gfx::Format kWowAoFormat = gfx::Format::R16_UNORM;
-    // The M3 G-buffer sidecar's fourth attachment (.rgb linear albedo,
-    // .a mono specular intensity). Bound only when the frame profile
-    // declares TargetSlot::GBufferDiffuse.
-    static constexpr gfx::Format kGBufferDiffuseFormat = gfx::Format::R8G8B8A8_UNORM;
+    // The M3 G-buffer sidecar's fourth attachment: the albedo and the coloured
+    // specular map, packed 24 bits to a float (m3_sidecar.slang). Bound only
+    // when the frame profile declares TargetSlot::GBufferDiffuse.
+    static constexpr gfx::Format kGBufferDiffuseFormat = gfx::Format::R32G32_FLOAT;
     // GTAO output buffer: scalar visibility in [0, 1]. R8_UNORM is plenty
     // for the post-tonemap modulation budget — the noise floor of GTAO at
     // 4×4 sampling is already several LSBs above 8-bit precision.

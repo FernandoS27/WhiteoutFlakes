@@ -55,7 +55,7 @@ public:
             // The M3 sidecar's fourth attachment. Declaring this slot is what
             // makes SceneExtraRtvFormats answer 3 for this profile — the WC3
             // frames never declare it and keep their attachment count.
-            TargetDesc{TargetSlot::GBufferDiffuse, gfx::Format::R8G8B8A8_UNORM, 1.0f},
+            TargetDesc{TargetSlot::GBufferDiffuse, gfx::Format::R32G32_FLOAT, 1.0f},
             TargetDesc{TargetSlot::AmbientOcclusion, gfx::Format::R8G8B8A8_UNORM, 1.0f},
             TargetDesc{TargetSlot::Bloom, gfx::Format::R16G16B16A16_FLOAT, 0.25f},
             TargetDesc{TargetSlot::ShadowMap, gfx::Format::D32_FLOAT, 1.0f},
@@ -129,9 +129,7 @@ public:
                            TargetBits({TargetSlot::SceneColor, TargetSlot::Depth}),
                            0,
                            TargetBit(TargetSlot::SceneColor)});
-        // DoF stays gated off: it would run on real depth now, but nothing
-        // supplies a focal distance and it is out of the simple system's
-        // scope.
+        // A model camera's lens (psdof.fx). The predicate is the pipeline's.
         passes_.push_back({PassSlot::Dof,
                            [] { return false; },
                            TargetBits({TargetSlot::SceneColor, TargetSlot::LinearDepth}),

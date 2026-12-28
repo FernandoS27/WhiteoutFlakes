@@ -96,7 +96,7 @@ M3UvSource M3UvSourceFor(::whiteout::m3::UVMappingMode mapping, bool randomOffse
 
 struct M3Layer {
     i32 textureId = -1; ///< Index into the adapter's CollectM3Textures order.
-    /// The layer's place in kM3RegisterPool, for a textured 2D layer; the
+    /// The layer's place in kM3RegisterPool, for a textured 2D layer; an
     /// environment cube has its own register.
     u8 reg = kM3NoRegister;
     /// The raw `UVMappingMode`, 0-18.
@@ -114,6 +114,10 @@ struct M3Layer {
     u8 channels = 0;    ///< Raw ColorChannelSelect, or @ref kM3ChannelsLuminance.
     u8 mode = 0;        ///< 0 off, 1 texture, 2 solid colour.
     u8 blendOp = 0;     ///< Raw LayerBlendOp; decal, emissive and env slots only.
+    /// The environment slot under an Envio mapping: a cube on t13, looked up by
+    /// the normal or the reflection. On any other mapping the slot is a flat
+    /// picture read through its own UV, like every other layer.
+    bool cube = false;
     /// TEAMCOLOR_DIFFUSE (psmateriallayer.fx): 1 on the diffuse layer when its
     /// channel select is not RGB — the diffuse alpha is the team mask. The
     /// engine keys this on "the instance has a team colour", which the viewer
@@ -132,8 +136,8 @@ struct M3Layer {
     f32 add = 0.0f;
     /// What the material multiplies the finished layer's rgb by, after
     /// ColorClamp and the fresnel term: hdrSpecularMultiplier x the
-    /// energy-conserving dim on the specular slot, hdrEnvironmentConstant on
-    /// the environment one, 1 elsewhere. The emissive multiplier is not here
+    /// energy-conserving dim on the specular slot, 1 elsewhere. The emissive
+    /// multiplier is not here
     /// (see M3Surface::emissiveMultiplier — retail scales the additive
     /// emissive sum, team-colour adds included).
     f32 postScale = 1.0f;
@@ -176,9 +180,7 @@ struct M3Layer {
     f32 uvScale = 1.0f;
     /// The `mapAlpha` a frame with no sample for this layer draws with —
     /// retail's `cResult.a *= p_vMultiplyAddAlphaTrans.z` right after the
-    /// channel select. The rest is read on a solid-colour alpha mask only (a
-    /// textured layer's ships unauthored more often than not) and is one
-    /// everywhere else; a driven track overrides it through
+    /// channel select. A driven track overrides it through
     /// `layerMapAlphaPalette`, keyed by @ref uvTransformId.
     f32 mapAlpha = 1.0f;
 };
@@ -190,6 +192,9 @@ enum class M3SurfaceKind : u8 { Standard = 0, Displacement = 1, Volume = 2, Refl
 
 struct M3Surface {
     bool valid = false; ///< Resolved to a standard material.
+    /// GeometryVisible clear on a geoset's MAT_ (0x1028B91C0): the game draws it
+    /// into shadow views alone. Fake shadows and invisible walkable ground.
+    bool hidden = false;
     /// The raw MAT_ value, 0-7: WhiteoutLib's enum stops at Mod2x, and 6 (a
     /// Mod that fades) and 7 (premultiplied alpha) ship on 245 materials.
     ::whiteout::m3::BlendMode blendMode = ::whiteout::m3::BlendMode::Opaque;
@@ -275,6 +280,12 @@ struct M3Surface {
     /// vector rather than along the normal — UVMappingMode Reflect*Envio
     /// against plain *Envio. 710 of the 744 shipped env layers reflect.
     bool envReflect = true;
+    /// `b_iEnvioMultipliers` (0x102B36F9C): .x hdrEnvironmentConstant, .y
+    /// hdrEnvironmentDiffuse (times the diffuse light), .z
+    /// hdrEnvironmentSpecular (times the specular light), .w 1 when either of
+    /// the last two is above zero. Otherwise the reflection is added as it is
+    /// and the constant is not read at all.
+    Vector4f envMultipliers = {1.0f, 0.0f, 0.0f, 0.0f};
     /// SimulateRoughness beside a gloss layer: the cube is read at a mip
     /// biased by `1 - gloss` (psmainshading.fx b_iBlurEnvironmentMap), so a
     /// rough texel reflects a blur and a glossy one a mirror. The range is the

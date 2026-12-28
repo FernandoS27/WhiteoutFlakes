@@ -383,6 +383,14 @@ public:
     const profiles::sc2_heroes::Sc2LightRig* Sc2EventLight() const {
         return sc2EventLight_.get();
     }
+    /// The `CLight` id the scene's portrait asks for (Actor::sc2PortraitLight),
+    /// which lights it while the host picks none; empty without one.
+    const std::string& Sc2PortraitLight() const {
+        return sc2PortraitLight_;
+    }
+    void SetSc2PortraitLight(std::string id) {
+        sc2PortraitLight_ = std::move(id);
+    }
     void SetSc2EventLight(std::shared_ptr<const profiles::sc2_heroes::Sc2LightRig> rig) {
         sc2EventLight_ = std::move(rig);
     }
@@ -466,6 +474,7 @@ private:
 
     i32 pe1InstanceCount_ = 0;
     std::shared_ptr<const profiles::sc2_heroes::Sc2LightRig> sc2EventLight_;
+    std::string sc2PortraitLight_;
     Vector4f screenFade_ = {0.0f, 0.0f, 0.0f, 0.0f};
 };
 

@@ -335,9 +335,24 @@ CameraPresetClock PresetClockOf(const model::Actor* focus, const std::vector<Seq
     return clock;
 }
 
+// Preset @p index as the frame drawn last posed it, for a model whose cameras
+// ride its bones; null for one whose cameras are keyed on their own.
+const FrameState::CameraPose* PosedCamera(const model::Actor* focus, const std::vector<CameraPreset>& presets,
+                                          usize index) {
+    if (!focus || focus->render.cameraPoses.size() != presets.size())
+        return nullptr;
+    return &focus->render.cameraPoses[index];
+}
+
 // Where an animated preset puts the camera at @p clock.
-void SamplePresetPose(const CameraPreset& preset, const CameraPresetClock& clock, Vector3f& pos,
-                      Vector3f& target, f32& roll) {
+void SamplePresetPose(const CameraPreset& preset, const FrameState::CameraPose* posed,
+                      const CameraPresetClock& clock, Vector3f& pos, Vector3f& target, f32& roll) {
+    if (posed) {
+        pos = posed->eye;
+        target = posed->eye + posed->forward * preset.distance;
+        roll = posed->roll;
+        return;
+    }
     pos = preset.position;
     target = preset.target;
     roll = preset.staticRoll;
@@ -354,7 +369,13 @@ CameraPresetLens SamplePresetLens(const CameraPreset& preset, const CameraPreset
     return lens;
 }
 
-void ApplyPresetLens(Camera& cam, const CameraPreset& preset, const CameraPresetLens& lens) {
+void ApplyPresetLens(Camera& cam, const CameraPreset& preset, const FrameState::CameraPose* posed,
+                     const CameraPresetLens& lens) {
+    if (posed) {
+        cam.ClearDepthOfField();
+        tools::ApplyPosedLens(cam, *posed);
+        return;
+    }
     if (preset.lensAnimator)
         cam.SetDepthOfField(lens.focusDistance, lens.focusScale);
     else
@@ -396,14 +417,16 @@ void PlaybackController::ActivateCameraPreset(std::optional<i32> index) {
     f32 roll = 0.0f;
     const CameraPresetClock clock =
         PresetClockOf(FocusActor(), State().sequences, service_.Scene().GetAnimationTime());
-    SamplePresetPose(preset, clock, pos, tgt, roll);
+    const FrameState::CameraPose* posed =
+        PosedCamera(FocusActor(), camera.presets, static_cast<usize>(*index));
+    SamplePresetPose(preset, posed, clock, pos, tgt, roll);
     cam.SetDirectPose(pos, tgt, roll);
     cam.SetFovDiagonal(preset.fovDiagonal > tuning::kPresetFovUnset ? preset.fovDiagonal
                                                                    : Camera::kDefaultFovDiagonal);
     if (preset.fovVertical > 0.0f)
         cam.SetFovVertical(preset.fovVertical);
     cam.SetClip(preset.zNear, preset.zFar);
-    ApplyPresetLens(cam, preset, SamplePresetLens(preset, clock));
+    ApplyPresetLens(cam, preset, posed, SamplePresetLens(preset, clock));
 }
 
 namespace {
@@ -483,7 +506,8 @@ std::optional<PlaybackController::CameraSample> PlaybackController::SampleCamera
     CameraSample sample;
     sample.restEye = preset.position;
     sample.restTarget = preset.target;
-    SamplePresetPose(preset, PresetClockOf(FocusActor(), state.sequences, service_.Scene().GetAnimationTime()),
+    SamplePresetPose(preset, PosedCamera(FocusActor(), state.camera.presets, static_cast<usize>(*found)),
+                     PresetClockOf(FocusActor(), state.sequences, service_.Scene().GetAnimationTime()),
                      sample.eye, sample.target, sample.roll);
     return sample;
 }
@@ -496,7 +520,9 @@ void PlaybackController::UpdateCameraPresetAnimator() {
     if (!active || *active < 0 || *active >= static_cast<i32>(state.camera.presets.size()))
         return;
     const CameraPreset& preset = state.camera.presets[static_cast<usize>(*active)];
-    if (!preset.animator && !preset.lensAnimator)
+    const FrameState::CameraPose* posed =
+        PosedCamera(FocusActor(), state.camera.presets, static_cast<usize>(*active));
+    if (!posed && !preset.animator && !preset.lensAnimator)
         return;
     const CameraPresetClock clock =
         PresetClockOf(FocusActor(), state.sequences, service_.Scene().GetAnimationTime());
@@ -506,14 +532,14 @@ void PlaybackController::UpdateCameraPresetAnimator() {
     if (!lens.visible)
         return;
     Camera& cam = service_.Scene().Camera();
-    if (preset.animator && !held) {
+    if ((posed || preset.animator) && !held) {
         Vector3f pos;
         Vector3f tgt;
         f32 roll = 0.0f;
-        SamplePresetPose(preset, clock, pos, tgt, roll);
+        SamplePresetPose(preset, posed, clock, pos, tgt, roll);
         cam.SetDirectPose(pos, tgt, roll);
     }
-    ApplyPresetLens(cam, preset, lens);
+    ApplyPresetLens(cam, preset, posed, lens);
 }
 
 // ---- Host policy ----------------------------------------------------------------

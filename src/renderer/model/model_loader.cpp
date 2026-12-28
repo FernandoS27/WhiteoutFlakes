@@ -2794,6 +2794,10 @@ Actor* ModelLoader::TrySpawnForeign(const ContentRef& ref, const Matrix44f& init
         return nullptr;
 
     FinishNativeActor(*actor, source);
+#if WDX_ENABLE_M3
+    if (m3)
+        actor->sc2PortraitLight = Sc2Catalog().PortraitLightFor(ref);
+#endif
 
 #if WDX_ENABLE_M2
     // Not in FinishNativeActor: these models are what the character *pass*
@@ -3356,6 +3360,13 @@ Actor* ModelLoader::SpawnWemSource(const io::WemDocument& document, const io::We
     // Diablo III `.wem` opened as Warcraft III is still authored at 17.
     actor->worldScale = built.worldScale;
     FinishNativeActor(*actor, built.source);
+#if WDX_ENABLE_M3
+    // Lit as the file it is edited from is.
+    if (!document.path.empty() && dynamic_cast<io::M3ModelAdapter*>(built.source.get())) {
+        Sc2Catalog().SetContentProvider(provider);
+        actor->sc2PortraitLight = Sc2Catalog().PortraitLightFor(ContentRef::FromPath(document.path));
+    }
+#endif
     return actor;
 }
 

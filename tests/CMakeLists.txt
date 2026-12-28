@@ -1183,7 +1183,7 @@ set(WDX_CONVERT_HEADERS
     m2_corn_lanes.h m2_corn_writer.h m3_export.h mdx_export.h multitex_layers.h refraction_particle_bake.h restated_particle_bake.h sc2_corn_build.h sc2_corn_lanes.h
     sc2_corn_gains.h sc2_corn_reads.h sc2_corn_sheet.h sc2_corn_writer.h sc2_loops.h sc2_passes.h
     sc2_pbr_export.h
-    sc2_corn_surface.h sc2_ribbon_writer.h sc2_sheet_layer.h
+    sc2_corn_surface.h sc2_layer_rest.h sc2_ribbon_writer.h sc2_sheet_layer.h
     texture_codec.h texture_io.h wc3_attachment_names.h wc3_to_sc2_export.h)
 if(WDX_ENABLE_M3)
     list(APPEND WDX_CONVERT_HEADERS m3_save.h)
@@ -1388,6 +1388,8 @@ if(WDX_ENABLE_M3)
     wdx_add_test(sc2_tonemap_test sc2_tonemap_test.cpp)
     # Its Extreme preset's ambient occlusion, drawn on every backend.
     wdx_add_test(sc2_ssao_test    sc2_ssao_test.cpp)
+    # The depth of field of its model cameras, drawn on every backend.
+    wdx_add_test(sc2_dof_test     sc2_dof_test.cpp)
     # The SC2 ribbon module measured against the ORIGINAL: replays the goldens
     # `tools/sc2_ribbon_oracle/` recorded from the real 4.8 client under
     # Unicorn. No emulator or binary needed at test time — that is the point.

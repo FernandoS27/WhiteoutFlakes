@@ -139,7 +139,7 @@ void RenderModel::ApplyLayerStates(const FrameState& state) {
     i32 maxMapAlphaId = -1;
     for (const auto& ma : state.layerMapAlphas)
         maxMapAlphaId = std::max(maxMapAlphaId, ma.layerId);
-    layerMapAlphaPalette.assign(static_cast<usize>(maxMapAlphaId + 1), -1.0f);
+    layerMapAlphaPalette.assign(static_cast<usize>(maxMapAlphaId + 1), kNoLayerMapAlpha);
     for (const auto& ma : state.layerMapAlphas) {
         if (ma.layerId >= 0)
             layerMapAlphaPalette[static_cast<usize>(ma.layerId)] = ma.alpha;
@@ -230,6 +230,7 @@ void RenderModel::ApplyLayerStates(const FrameState& state) {
     }
 
     activeLights = state.lights;
+    cameraPoses = state.cameras;
     compositeWeights = state.compositeWeights;
     volumeDensities = state.volumeDensities;
     displaceStrengths = state.displaceStrengths;

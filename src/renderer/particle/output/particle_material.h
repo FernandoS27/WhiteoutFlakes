@@ -129,6 +129,8 @@ struct ParticleMaterialDesc {
     ///        composite material is `m3SurfaceCount` rows, one pass each.
     i32 m3Surface = -1;
     i32 m3SurfaceCount = 1;
+    /// @brief The surface may take the `.m3` lights near it, if it asks for them.
+    bool sc2LocalLights = true;
     /// @brief An SC2 emitter whose material has no standard form (a DIS_, VOL_
     ///        or TER_): it simulates and draws nothing, rather than falling to
     ///        the BLS approximation.

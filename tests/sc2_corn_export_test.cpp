@@ -2527,6 +2527,7 @@ TEST_CASE("SC2 ribbon: a see-through tube bakes its far wall", "[corn][sc2corn][
         }
     const Sc2CornTextureFetch fetch = [&](const std::string&) { return &image; };
     nat::M3Standard m;
+    m.hdrEmissiveMultiplier = 1.0f;
     nat::M3TextureLayer glow;
     glow.texturePath = "ring.dds";
     m.emissiveLayer1 = glow;

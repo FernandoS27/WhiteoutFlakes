@@ -490,6 +490,8 @@ struct Actor {
     std::string sc2LightTo;
     f32 sc2LightBlend = 1.0f;
     Vector4f screenFade = {0.0f, 0.0f, 0.0f, 0.0f};
+    /// The `CLight` a StarCraft II portrait's catalog entry lights it with.
+    std::string sc2PortraitLight;
 #if WDX_ENABLE_D3
     // Keyframed attachments — the TriggerEvents an `.ani` fires at a frame.
     // Empty until ModelLoader::SetupD3Actor binds it, which is every non-D3

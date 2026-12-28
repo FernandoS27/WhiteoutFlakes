@@ -494,6 +494,12 @@ M3ModelAdapter::M3ModelAdapter(::whiteout::m3::Model model) : model_(std::move(m
         restoredMaterials_ = true;
     }
 
+    if (ReadMaterials read{model_.standardMaterials, model_.displacementMaterials}; M3ApplyLoaderFixups(model_)) {
+        read.standards.resize(standards);
+        read.displacements.resize(displacements);
+        authoredMaterials_ = std::move(read);
+    }
+
     // Division 0 is the highest detail level. LOD selection is a later phase;
     // taking one and saying so beats taking whichever happens to be first
     // without noticing there were others.
@@ -802,27 +808,78 @@ bool M3LayerActive(const ::whiteout::m3::TextureLayer& layer) {
     return M3LayerHasTexture(layer);
 }
 
+f32 M3LayerMultiply(const ::whiteout::m3::TextureLayer& layer, f32 value) {
+    return (static_cast<u32>(layer.flags) & 0x40u) != 0 ? value : 1.0f;
+}
+
+f32 M3LayerAdd(const ::whiteout::m3::TextureLayer& layer, f32 value) {
+    return (static_cast<u32>(layer.flags) & 0x80u) != 0 ? value : 0.0f;
+}
+
+f32 M3LayerMapAlphaRest(const ::whiteout::m3::TextureLayer& layer) {
+    return layer.mapAlpha.initValue != layer.mapAlpha.nullValue ? layer.mapAlpha.initValue : 1.0f;
+}
+
+Vector4f M3LayerColorRest(const ::whiteout::m3::TextureLayer& layer) {
+    const auto& c = layer.color.initValue;
+    const auto& none = layer.color.nullValue;
+    if (c.r == none.r && c.g == none.g && c.b == none.b && c.a == none.a)
+        return {0.0f, 0.0f, 0.0f, 0.0f};
+    return {c.r / 255.0f, c.g / 255.0f, c.b / 255.0f, c.a / 255.0f};
+}
+
+bool M3IsEnvMapping(::whiteout::m3::UVMappingMode mapping) {
+    using U = ::whiteout::m3::UVMappingMode;
+    return mapping == U::ReflectCubicEnvio || mapping == U::ReflectSphericalEnvio || mapping == U::CubicEnvio ||
+           mapping == U::SphericalEnvio;
+}
+
+namespace {
+// Rx · Ry · Rz of a LAYR's angles, for row vectors.
+std::array<std::array<f32, 3>, 3> LayerTurn(const Vector3f& angle) {
+    using M3x3 = std::array<std::array<f32, 3>, 3>;
+    const auto mul = [](const M3x3& a, const M3x3& b) {
+        M3x3 o{};
+        for (int r = 0; r < 3; ++r)
+            for (int k = 0; k < 3; ++k)
+                o[r][k] = a[r][0] * b[0][k] + a[r][1] * b[1][k] + a[r][2] * b[2][k];
+        return o;
+    };
+    const f32 cx = std::cos(angle.x), sx = std::sin(angle.x);
+    const f32 cy = std::cos(angle.y), sy = std::sin(angle.y);
+    const f32 cz = std::cos(angle.z), sz = std::sin(angle.z);
+    const M3x3 x = {{{1.0f, 0.0f, 0.0f}, {0.0f, cx, sx}, {0.0f, -sx, cx}}};
+    const M3x3 y = {{{cy, 0.0f, -sy}, {0.0f, 1.0f, 0.0f}, {sy, 0.0f, cy}}};
+    const M3x3 z = {{{cz, sz, 0.0f}, {-sz, cz, 0.0f}, {0.0f, 0.0f, 1.0f}}};
+    return mul(mul(x, y), z);
+}
+} // namespace
+
 void M3ComposeUvTransform(const Vector2f& offset, const Vector3f& angle, const Vector2f& tiling,
                           f32 row0[4], f32 row1[4]) {
-    // SC2 (sub_102ABBDE0) rotates and scales about the texture centre (0.5,0.5)
-    // and applies the offset in source space, ahead of the rotation:
-    //   M = T(+0.5) · S · R(angle.z) · T(-(0.5 + offset)).
-    // Rotating about the origin or adding the offset after the rotation (as this
-    // once did) sends a rotated layer's scroll onto the wrong axis and mismaps
-    // the image — which is what tore the Tyrael wing ribbons. Only angle.z reaches
-    // the 2D result, matching every shipped layer.
-    const f32 c = std::cos(angle.z);
-    const f32 s = std::sin(angle.z);
+    // 0x1028ABF50: the UV goes to (u, v, 0) less (0.5 + offset, 0.5), is turned,
+    // tiled, and brought back by 0.5. The offset comes ahead of the turn, so a
+    // turned layer scrolls along the picture's own axes (Tyrael's wing ribbons).
+    const auto r = LayerTurn(angle);
     const f32 cx = 0.5f + offset.x;
     const f32 cy = 0.5f + offset.y;
-    row0[0] = tiling.x * c;
-    row0[1] = -tiling.x * s;
-    row0[2] = 0.0f;
-    row0[3] = tiling.x * (s * cy - c * cx) + 0.5f;
-    row1[0] = tiling.y * s;
-    row1[1] = tiling.y * c;
-    row1[2] = 0.0f;
-    row1[3] = tiling.y * (-s * cx - c * cy) + 0.5f;
+    const auto row = [&](int k, f32 tile, f32 out[4]) {
+        out[0] = tile * r[0][k];
+        out[1] = tile * r[1][k];
+        out[2] = 0.0f;
+        out[3] = 0.5f - tile * (cx * r[0][k] + cy * r[1][k] + 0.5f * r[2][k]);
+    };
+    row(0, tiling.x, row0);
+    row(1, tiling.y, row1);
+}
+
+void M3ComposeEnvTransform(const Vector2f& offset, const Vector3f& angle, const Vector2f& tiling,
+                           Vector4f rows[3]) {
+    const auto r = LayerTurn(angle);
+    const f32 tile[3] = {tiling.x, tiling.y, 1.0f};
+    for (int k = 0; k < 3; ++k)
+        rows[k] = {tile[k] * r[0][k], tile[k] * r[1][k], tile[k] * r[2][k],
+                   -tile[k] * (offset.x * r[0][k] + offset.y * r[1][k])};
 }
 
 const ::whiteout::m3::TextureLayer* M3LayerForSlot(const ::whiteout::m3::StandardMaterial& mat,
@@ -958,7 +1015,8 @@ std::vector<M3TextureRef> CollectM3Textures(const ::whiteout::m3::Model& model) 
             if (!layer || !M3LayerHasTexture(*layer))
                 continue;
             const std::string path = M3CleanPath(layer->texturePath);
-            const bool cube = static_cast<M3LayerSlot>(s) == M3LayerSlot::Environment;
+            const bool cube = static_cast<M3LayerSlot>(s) == M3LayerSlot::Environment &&
+                              M3IsEnvMapping(layer->uvMapping);
             const bool linear = M3SlotIsLinear(static_cast<M3LayerSlot>(s));
             // Cube-ness and linearity join the key: the same file wanted two
             // ways is two GPU textures, and one view cannot answer both
@@ -1139,7 +1197,108 @@ std::vector<M3TextureRef> CollectM3RenderTextures(const ::whiteout::m3::Model& m
             out.displacementMaterials.begin() + static_cast<std::ptrdiff_t>(authoredDisplacements_),
             out.displacementMaterials.end());
     }
+    if (authoredMaterials_) {
+        out.standardMaterials = authoredMaterials_->standards;
+        out.displacementMaterials = authoredMaterials_->displacements;
+    }
     return out;
+}
+
+bool M3ApplyLoaderFixups(::whiteout::m3::Model& model) {
+    using ::whiteout::m3::StandardMaterial;
+    using ::whiteout::m3::TextureLayer;
+    using Mapping = ::whiteout::m3::UVMappingMode;
+    using Extra = ::whiteout::m3::MaterialAdditionalFlag;
+    bool changed = false;
+    const auto raise = [&](StandardMaterial& mat, u32 bits) {
+        const u32 was = static_cast<u32>(mat.additionalFlags);
+        mat.additionalFlags = static_cast<Extra>(was | bits);
+        changed = changed || (was | bits) != was;
+    };
+    // The record's own layer order, which `uvSourceRelated` counts in.
+    const auto layersOf = [](StandardMaterial& m) {
+        const auto at = [](std::optional<TextureLayer>& l) { return l ? &*l : nullptr; };
+        return std::array<TextureLayer*, 18>{
+            at(m.diffuseLayer),          at(m.decalLayer),            at(m.specularLayer),
+            at(m.glossLayer),            at(m.emissiveLayer1),        at(m.emissiveLayer2),
+            at(m.environmentLayer),      at(m.environmentMaskLayer),  at(m.alphaLayer1),
+            at(m.alphaLayer2),           at(m.normalLayer),           at(m.heightLayer),
+            at(m.lightMapLayer),         at(m.ambientOcclusionLayer), at(m.normalBlend1MaskLayer),
+            at(m.normalBlend2MaskLayer), at(m.normalBlend1Layer),     at(m.normalBlend2Layer)};
+    };
+    const auto remap = [&](TextureLayer& layer, Mapping mapping) {
+        changed = changed || layer.uvMapping != mapping;
+        layer.uvMapping = mapping;
+    };
+    // Every standard material behind a MATM index, a composite's sections
+    // included. A heat haze takes only the vertex alpha bit.
+    const auto each = [&](const auto& self, u32 matm, int depth, bool vertexAlpha, const auto& visit) -> void {
+        if (const auto* mat = M3StandardForMaterial(model, matm))
+            return visit(model.standardMaterials[static_cast<usize>(mat - model.standardMaterials.data())]);
+        if (const auto* composite = depth < 4 ? M3CompositeForMaterial(model, matm) : nullptr) {
+            for (const auto& section : composite->sections)
+                self(self, section.materialIndex, depth + 1, vertexAlpha, visit);
+            return;
+        }
+        if (!vertexAlpha || matm >= model.materialMaps.size() ||
+            model.materialMaps[matm].materialType != ::whiteout::m3::MaterialType::Displacement ||
+            model.materialMaps[matm].materialIndex >= model.displacementMaterials.size())
+            return;
+        auto& dis = model.displacementMaterials[model.materialMaps[matm].materialIndex];
+        changed = changed || (dis.unknown & kM3DisplacementVertexAlpha) == 0;
+        dis.unknown |= kM3DisplacementVertexAlpha;
+    };
+
+    constexpr u32 kFlipbookLayer = 0x100u;
+    for (const auto& par : model.particleEmitters) {
+        const bool cells = par.flipbookColumns != 0 && par.flipbookRows != 0;
+        const bool vertexAlpha = (static_cast<u32>(par.flags) & 0x200000u) != 0;
+        const u32 type = static_cast<u32>(par.instanceType);
+        each(each, par.materialIndex, 0, vertexAlpha, [&](StandardMaterial& mat) {
+            raise(mat, 0x4u | (vertexAlpha ? 0x8u : 0u) | (type == 5 || type == 6 ? 0x2u : 0x1u));
+            if (mat.depthBlendFalloff == 0.0f) {
+                mat.depthBlendFalloff = 0.2f;
+                changed = true;
+            }
+            if (!cells)
+                return;
+            // A layer takes the cell walk by its own flag or by its related
+            // layer's, and the whole picture otherwise.
+            const auto layers = layersOf(mat);
+            const auto walks = [&](const TextureLayer* l) {
+                return l && (static_cast<u32>(l->flags) & kFlipbookLayer) != 0;
+            };
+            for (TextureLayer* layer : layers) {
+                if (!layer || static_cast<u32>(layer->uvMapping) > 1u)
+                    continue;
+                const i32 related = static_cast<i32>(layer->uvSourceRelated);
+                const bool byRelated = related >= 0 && static_cast<usize>(related) < layers.size() &&
+                                       walks(layers[static_cast<usize>(related)]);
+                remap(*layer, walks(layer) || byRelated ? Mapping::ParticleFlipbook : Mapping::ExplicitUV0);
+            }
+        });
+    }
+    for (const auto& rib : model.ribbonEmitters) {
+        const bool vertexAlpha = (static_cast<u32>(rib.flags) & 0x80u) != 0;
+        each(each, rib.materialIndex, 0, vertexAlpha,
+             [&](StandardMaterial& mat) { raise(mat, 0x4u | (vertexAlpha ? 0x8u : 0u)); });
+    }
+    for (const auto& proj : model.projections)
+        each(each, proj.materialReferenceIndex, 0, true, [&](StandardMaterial& mat) { raise(mat, 0xCu); });
+
+    for (StandardMaterial& mat : model.standardMaterials) {
+        if (mat.depthBlendFalloff >= 0.1f)
+            raise(mat, 0x1u);
+        const u32 extra = static_cast<u32>(mat.additionalFlags);
+        raise(mat, ((extra & 0x1u) != 0 ? 0x4u : 0u) | ((extra & 0x2u) != 0 ? 0x8u : 0u));
+        // Only a reflection and its mask can surround the model.
+        for (TextureLayer* layer : layersOf(mat))
+            if (layer && M3IsEnvMapping(layer->uvMapping) &&
+                (!mat.environmentLayer || layer != &*mat.environmentLayer) &&
+                (!mat.environmentMaskLayer || layer != &*mat.environmentMaskLayer))
+                remap(*layer, Mapping::ExplicitUV0);
+    }
+    return changed;
 }
 
 M3DataDrivenResult M3RestoreDataDrivenMaterials(::whiteout::m3::Model& model) {
@@ -1341,6 +1500,34 @@ void M3ModelAdapter::RewriteClothSkin([[maybe_unused]] std::size_t geoset,
     return b.valid ? b : GetBounds();
 }
 
+namespace {
+
+/// Where the camera of a node standing at @p m looks from and to: down the
+/// node's -Z, its +Y up.
+struct CameraStand {
+    Vector3f eye;
+    Vector3f forward;
+    f32 roll = 0.0f;
+};
+
+CameraStand CameraStandOf(const Matrix44f& m) {
+    CameraStand s;
+    s.eye = {m.data[3][0], m.data[3][1], m.data[3][2]};
+    s.forward = Vector3f{-m.data[2][0], -m.data[2][1], -m.data[2][2]}.normalized();
+    const Vector3f up = Vector3f{m.data[1][0], m.data[1][1], m.data[1][2]}.normalized();
+    // The roll Camera::ComputeUpFromLookDirection turns its up by, away from
+    // the up held level with +Z: zero on a camera built level.
+    Vector3f right = cross(s.forward, Vector3f{0.0f, 0.0f, 1.0f});
+    if (right.length_squared() < 1e-6f)
+        right = cross(s.forward, Vector3f{1.0f, 0.0f, 0.0f});
+    right = right.normalized();
+    const Vector3f level = cross(right, s.forward).normalized();
+    s.roll = std::atan2(-up.dot(right), up.dot(level));
+    return s;
+}
+
+} // namespace
+
 std::vector<renderer::model::CameraPreset> M3ModelAdapter::GetCameraPresets() {
     std::vector<renderer::model::CameraPreset> out;
     // Build() asks on every spawn, and the framed box decodes every vertex.
@@ -1354,24 +1541,16 @@ std::vector<renderer::model::CameraPreset> M3ModelAdapter::GetCameraPresets() {
         // IREF is the inverse bind, row-vector: its inverse's rows are the
         // bone's axes and its position.
         const Matrix44f bind = Matrix44f::inverse(model_.initialReference[cam.boneIndex].matrix);
-        const Vector3f position{bind.data[3][0], bind.data[3][1], bind.data[3][2]};
-        const Vector3f forward = Vector3f{-bind.data[2][0], -bind.data[2][1], -bind.data[2][2]}.normalized();
-        const Vector3f up = Vector3f{bind.data[1][0], bind.data[1][1], bind.data[1][2]}.normalized();
-        const f32 along = (centre - position).dot(forward);
+        const CameraStand stand = CameraStandOf(bind);
+        const f32 along = (centre - stand.eye).dot(stand.forward);
         renderer::model::CameraPreset cp;
         cp.name = cam.name;
-        cp.position = position;
-        cp.target = position + forward * (along > 1e-3f ? along : 1.0f);
-        // The roll Camera::ComputeUpFromLookDirection turns its up by, away
-        // from the up held level with +Z: zero on a camera built level.
-        Vector3f right = cross(forward, Vector3f{0.0f, 0.0f, 1.0f});
-        if (right.length_squared() < 1e-6f)
-            right = cross(forward, Vector3f{1.0f, 0.0f, 0.0f});
-        right = right.normalized();
-        const Vector3f level = cross(right, forward).normalized();
-        cp.staticRoll = std::atan2(-up.dot(right), up.dot(level));
-        // A field of view not marked vertical is a horizontal one over 4:3, the
-        // reading Blizzard's conversions of Warcraft III cameras undo.
+        cp.position = stand.eye;
+        cp.target = stand.eye + stand.forward * (along > 1e-3f ? along : 1.0f);
+        cp.staticRoll = stand.roll;
+        // At rest, a horizontal field of view over 4:3, the reading Blizzard's
+        // conversions of Warcraft III cameras undo. A posed frame's camera
+        // (EvaluateCameras) follows the view's own aspect.
         const f32 fov = cam.fieldOfView.initValue;
         if (fov > 0.0f)
             cp.fovVertical = cam.useVerticalFOV ? fov : 2.0f * std::atan(0.75f * std::tan(0.5f * fov));
@@ -2079,6 +2258,7 @@ renderer::model::FrameState M3ModelAdapter::Evaluate(const PoseRequest& req) con
     EvaluateMaterialMapAlphas(layers, fs);
     EvaluateMaterialLayerColors(layers, fs);
     EvaluateLights(layers, visible, req.world, fs);
+    EvaluateCameras(layers, req.world, fs);
     EvaluateRibbons(layers, visible, req.world, fs);
     EvaluateProjectors(layers, visible, req.world, fs);
     EvaluateLensFlares(layers, req.world, fs);
@@ -2099,9 +2279,10 @@ renderer::model::FrameState M3ModelAdapter::Evaluate(const PoseRequest& req) con
 /// the surface onto a point: 48032 of the 1039144 shipped `MAT_` layers in the
 /// Heroes corpus read (0,0), and every layer a shader-graph MADD restores does.
 ///
-/// A DRIVEN track is taken at face value; only the silence is filled in.
-Vector2f M3NeutralTiling(Vector2f tiling, bool driven) {
-    if (driven)
+/// A driven track, or a rest that differs from its null, is taken at face
+/// value; only the silence is filled in.
+Vector2f M3NeutralTiling(Vector2f tiling, bool stated) {
+    if (stated)
         return tiling;
     return {tiling.x != 0.0f ? tiling.x : 1.0f, tiling.y != 0.0f ? tiling.y : 1.0f};
 }
@@ -2179,27 +2360,41 @@ void M3ModelAdapter::EvaluateMaterialUvTransforms(std::span<const M3Layer> layer
             fs.texAnimMatrices.push_back(out);
             return;
         }
-        // A driven track, or a bind pose that is not the identity. Every
-        // shipped AnimRef carries a non-zero animId whether or not anything
-        // drives it, so "is it animated" has to ask the tables — reading
-        // the id alone answers yes for all 2862196 layers in the corpus.
+        // The game makes the transform when any of its three is driven or
+        // rests off its own null, and then takes all three as they are
+        // (0x1028ABC80). Every shipped AnimRef carries a non-zero animId
+        // whether or not anything drives it, so "is it animated" has to ask
+        // the tables.
+        constexpr f32 kEps = 2.38e-7f;
+        const auto off = [](f32 a, f32 b) { return std::abs(a - b) >= kEps; };
+        const Vector2f &o = layer.uvOffset.initValue, &o0 = layer.uvOffset.nullValue;
+        const Vector3f &a = layer.uvAngle.initValue, &a0 = layer.uvAngle.nullValue;
+        const Vector2f &t = layer.uvTiling.initValue, &t0 = layer.uvTiling.nullValue;
         const bool tilingDriven = tables_.RowOf(layer.uvTiling.animId) >= 0;
+        const bool tilingStated = tilingDriven || off(t.x, t0.x) || off(t.y, t0.y);
         const bool driven = tables_.RowOf(layer.uvOffset.animId) >= 0 ||
                             tables_.RowOf(layer.uvAngle.animId) >= 0 || tilingDriven;
-        const Vector2f& o = layer.uvOffset.initValue;
-        const Vector3f& a = layer.uvAngle.initValue;
-        const Vector2f t = M3NeutralTiling(layer.uvTiling.initValue, tilingDriven);
-        const bool moved = o.x != 0.0f || o.y != 0.0f || a.x != 0.0f || a.y != 0.0f ||
-                           a.z != 0.0f || t.x != 1.0f || t.y != 1.0f;
+        const bool moved = off(o.x, o0.x) || off(o.y, o0.y) || off(a.x, a0.x) || off(a.y, a0.y) ||
+                           off(a.z, a0.z) || tilingStated;
         if (!driven && !moved)
             return;
 
+        const Vector2f offset = SampleRef(layer.uvOffset, layers);
+        const Vector3f angle = SampleRef(layer.uvAngle, layers);
+        const Vector2f tiling = M3NeutralTiling(SampleRef(layer.uvTiling, layers), tilingStated);
         renderer::model::FrameState::TexAnimMatrix out{};
         out.textureAnimId = id;
-        M3ComposeUvTransform(SampleRef(layer.uvOffset, layers),
-                             SampleRef(layer.uvAngle, layers),
-                             M3NeutralTiling(SampleRef(layer.uvTiling, layers), tilingDriven),
-                             out.row0, out.row1);
+        if (M3IsEnvMapping(layer.uvMapping)) {
+            // A reflection's turns the vectors it is looked up by, in three
+            // rows; the entry holds two, so it carries the parts.
+            if (id % static_cast<i32>(M3LayerSlot::Count) != static_cast<i32>(M3LayerSlot::Environment))
+                return;
+            const f32 parts[2][4] = {{offset.x, offset.y, tiling.x, tiling.y}, {angle.x, angle.y, angle.z, 1.0f}};
+            std::copy(std::begin(parts[0]), std::end(parts[0]), out.row0);
+            std::copy(std::begin(parts[1]), std::end(parts[1]), out.row1);
+        } else {
+            M3ComposeUvTransform(offset, angle, tiling, out.row0, out.row1);
+        }
         fs.texAnimMatrices.push_back(out);
     });
 }
@@ -2213,7 +2408,7 @@ void M3ModelAdapter::EvaluateMaterialMapAlphas(std::span<const M3Layer> layers,
         // Stand on a carrier whose rest is 1.
         if (tables_.RowOf(layer.mapAlpha.animId) < 0)
             return;
-        fs.layerMapAlphas.push_back({id, std::clamp(SampleRef(layer.mapAlpha, layers), 0.0f, 1.0f)});
+        fs.layerMapAlphas.push_back({id, SampleRef(layer.mapAlpha, layers)});
     });
 }
 
@@ -2227,18 +2422,16 @@ void M3ModelAdapter::EvaluateMaterialLayerColors(std::span<const M3Layer> layers
             return;
         renderer::model::FrameState::LayerColor out{};
         out.layerId = id;
-        // A driven track at face value; a still one at its rest, with the
-        // surface table's two unauthored-sentinel guards (LayerTint).
+        // A still colour rests as the surface table has it.
         const auto c = SampleRef(layer.color, layers);
-        const bool unauthored = !colorDriven && c.r == 0 && c.g == 0 && c.b == 0 && c.a == 0;
-        out.color[0] = unauthored ? 1.0f : c.r / 255.0f;
-        out.color[1] = unauthored ? 1.0f : c.g / 255.0f;
-        out.color[2] = unauthored ? 1.0f : c.b / 255.0f;
-        out.color[3] = unauthored ? 1.0f : c.a / 255.0f;
-        out.multiply = SampleRef(layer.rgbMultiply, layers);
-        if (!mulDriven && out.multiply <= 0.0f)
-            out.multiply = 1.0f;
-        out.add = SampleRef(layer.rgbAdd, layers);
+        const Vector4f color = colorDriven ? Vector4f{c.r / 255.0f, c.g / 255.0f, c.b / 255.0f, c.a / 255.0f}
+                                           : M3LayerColorRest(layer);
+        out.color[0] = color.x;
+        out.color[1] = color.y;
+        out.color[2] = color.z;
+        out.color[3] = color.w;
+        out.multiply = M3LayerMultiply(layer, SampleRef(layer.rgbMultiply, layers));
+        out.add = M3LayerAdd(layer, SampleRef(layer.rgbAdd, layers));
         fs.layerColors.push_back(out);
     });
 }
@@ -2535,7 +2728,17 @@ void M3ModelAdapter::EvaluateLights(std::span<const M3Layer> layers,
         // Row 2 is the bone's forward axis in this row-vector convention.
         st.worldDir = {m.data[2][0], m.data[2][1], m.data[2][2]};
 
-        const Vector3f colour = SampleRef(l.diffuseColor, layers);
+        const auto states = [&](::whiteout::m3::LightFlag flag) {
+            return (static_cast<u32>(l.flags) & static_cast<u32>(flag)) != 0;
+        };
+        st.lightsOpaque = states(::whiteout::m3::LightFlag::LightOpaque);
+        st.lightsTransparent = states(::whiteout::m3::LightFlag::LightTransparent);
+        st.takesAo = states(::whiteout::m3::LightFlag::AmbientOcclusion);
+        // 0x10289F470: the team's diffuse colour in the file's one's place.
+        st.teamColored = states(::whiteout::m3::LightFlag::TeamColor);
+
+        const Vector3f colour =
+            st.teamColored ? Vector3f{1.0f, 1.0f, 1.0f} : SampleRef(l.diffuseColor, layers);
         const f32 intensity = SampleRef(l.intensityMultiplier, layers);
         // Premultiplied, matching what LightState documents as shader-ready.
         st.diffuse = {colour.x * intensity, colour.y * intensity, colour.z * intensity};
@@ -2546,10 +2749,15 @@ void M3ModelAdapter::EvaluateLights(std::span<const M3Layer> layers,
         const Vector3f spec = SampleRef(l.specularColor, layers);
         const f32 specMul = SampleRef(l.specularMultiplier, layers);
         st.specular = {spec.x * specMul, spec.y * specMul, spec.z * specMul};
-        st.useSpecular = (static_cast<u32>(l.flags) &
-                          static_cast<u32>(::whiteout::m3::LightFlag::Specular)) != 0;
-        st.attenStart = SampleRef(l.attenuationStart, layers);
-        st.attenEnd = l.attenuationEnd;
+        st.useSpecular = states(::whiteout::m3::LightFlag::Specular);
+        // 0x10289E000, 0x10289D9A0: the range is `decay`, sampled, times the
+        // longest axis of the light's matrix, and the start scales with it.
+        // Nothing reads the plain `attenuationEnd`.
+        f32 axis = 0.0f;
+        for (i32 r = 0; r < 3; ++r)
+            axis = (std::max)(axis, Vector3f{m.data[r][0], m.data[r][1], m.data[r][2]}.length());
+        st.attenStart = SampleRef(l.attenuationStart, layers) * axis;
+        st.attenEnd = SampleRef(l.decay, layers) * axis;
         st.enabled = bone >= visible.size() || visible[bone] != 0;
         if (l.lightType == ::whiteout::m3::LightType::Spot) {
             // 0x10289EF20: full cone angles; the hotspot at most 0.95 of the
@@ -2562,6 +2770,38 @@ void M3ModelAdapter::EvaluateLights(std::span<const M3Layer> layers,
             st.worldDir = {-st.worldDir.x, -st.worldDir.y, -st.worldDir.z};
         }
         fs.lights.push_back(st);
+    }
+}
+
+void M3ModelAdapter::EvaluateCameras(std::span<const M3Layer> layers, const Matrix44f& world,
+                                     renderer::model::FrameState& fs) const {
+    const f32 scale = Vector3f{world.data[0][0], world.data[0][1], world.data[0][2]}.length();
+    for (const auto& cam : model_.cameras) {
+        // As GetCameraPresets skips them, so the two stay in step.
+        if (cam.boneIndex >= model_.initialReference.size())
+            continue;
+        renderer::model::FrameState::CameraPose& pose = fs.cameras.emplace_back();
+        const CameraStand stand = CameraStandOf(
+            cam.boneIndex < fs.boneWorldMatrices.size() ? fs.boneWorldMatrices[cam.boneIndex] * world : world);
+        pose.eye = stand.eye;
+        pose.forward = stand.forward;
+        pose.roll = stand.roll;
+        pose.fov = SampleRef(cam.fieldOfView, layers);
+        pose.fovIsVertical = cam.useVerticalFOV != 0;
+        const f32 nearZ = SampleRef(cam.nearClip, layers), farZ = SampleRef(cam.farClip, layers);
+        const bool planes = farZ > nearZ && nearZ > 0.0f;
+        pose.zNear = (planes ? nearZ : 0.01f) * scale;
+        pose.zFar = (planes ? farZ : 1000.0f) * scale;
+        // 0x1028E04A0, 0x1028315F0. WhiteoutLib's "far focus range" is where
+        // the far blur sets in, and its "near focus range" where it is full.
+        CameraFocus& focus = pose.focus;
+        focus.kind = static_cast<CameraFocus::Kind>((std::min)(cam.dofType, 3u));
+        focus.distance = SampleRef(cam.focusDistance, layers) * scale;
+        focus.farStart = SampleRef(cam.farFocusRange, layers) * scale;
+        focus.farEnd = SampleRef(cam.nearFocusRange, layers) * scale;
+        focus.nearStart = SampleRef(cam.nearFalloffStart, layers) * scale;
+        focus.nearEnd = SampleRef(cam.nearFalloffEnd, layers) * scale;
+        focus.amount = SampleRef(cam.dofAmount, layers);
     }
 }
 
@@ -3147,7 +3387,7 @@ void ApplyClientParUpgrade(i32 version, i32 oldType,
     using ::whiteout::m3::ParticleFlag;
     using ::whiteout::m3::ParticleRotationFlag;
     constexpr u32 kRelative = static_cast<u32>(ParticleRotationFlag::Relative);
-    // Retail: no lighting gather for the emitter; nothing here reads it.
+    // `RotationBit::NoLocalLights`.
     constexpr u32 kNoGather = static_cast<u32>(ParticleRotationFlag::Unknown6);
     // The pending spawn's random spin axis (`RotationBit::RandomDirection`).
     constexpr u32 kRandomAxis = static_cast<u32>(ParticleRotationFlag::Unknown7);

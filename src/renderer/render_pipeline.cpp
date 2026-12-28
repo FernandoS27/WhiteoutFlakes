@@ -38,6 +38,7 @@
 #include "renderer/profiles/sc2_heroes/sc2_heroes_profile.h"
 #include "renderer/profiles/sc2_heroes/m3_surface_table.h"
 #include "renderer/profiles/sc2_heroes/sc2_light_rig.h"
+#include "renderer/profiles/sc2_heroes/sc2_local_lights.h"
 #include "renderer/sc2/sc2_splat.h"
 #endif
 #if WDX_ENABLE_D3
@@ -688,7 +689,7 @@ void RenderPipeline::DrawParticleEmitter(const particle::EmitterDrawList& dl,
                 impl_->m3Shading_->DrawWorldVertices(
                     *owner, dl.material.m3Surface + k, impl_->particleSc2VB_, dl.vertexOffset,
                     dl.vertexCount, frame, profiles::sc2_heroes::M3WorldVertexKind::Particle,
-                    dl.emitterId, dl.material.unshaded, distortionTarget);
+                    dl.emitterId, dl.material.unshaded, distortionTarget, 0, dl.material.sc2LocalLights);
         }
         return;
     }
@@ -965,7 +966,8 @@ void RenderPipeline::RenderSc2ScreenParticles(const std::vector<particle::Emitte
                     m3->DrawWorldVertices(*owners[i], dl.material.m3Surface + k, impl_->particleSc2VB_,
                                           dl.vertexOffset, dl.vertexCount, frame,
                                           profiles::sc2_heroes::M3WorldVertexKind::Particle, dl.emitterId,
-                                          dl.material.unshaded, false, static_cast<u8>(layer));
+                                          dl.material.unshaded, false, static_cast<u8>(layer),
+                                          dl.material.sc2LocalLights);
             }
             cmd->EndRenderPass();
             cmd->BeginRenderPassLoad(scene.colors[0], gfx::TextureHandle::Invalid, 1.0f, 0);
@@ -1805,6 +1807,10 @@ bool RenderPipeline::InitBlsShaders(gfx::GfxApi api) {
         impl_->sc2Ssao_ = std::make_unique<renderer::sc2::Sc2SsaoService>();
         impl_->sc2Ssao_->Init(*impl_->gfx_, impl_->gfx_->GetApi());
     }
+    if (!impl_->sc2Dof_) {
+        impl_->sc2Dof_ = std::make_unique<renderer::sc2::Sc2DofService>();
+        impl_->sc2Dof_->Init(*impl_->gfx_, impl_->gfx_->GetApi());
+    }
 #endif
     if (!impl_->assao_) {
         impl_->assao_ = std::make_unique<assao::AssaoService>();
@@ -2598,6 +2604,10 @@ void RenderPipeline::CleanupGFX() {
         if (impl_->sc2Ssao_) {
             impl_->sc2Ssao_->Shutdown();
             impl_->sc2Ssao_.reset();
+        }
+        if (impl_->sc2Dof_) {
+            impl_->sc2Dof_->Shutdown();
+            impl_->sc2Dof_.reset();
         }
 #endif
 #if WDX_ENABLE_M2
@@ -3840,74 +3850,37 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
 #endif
     };
 
-    // The `.m3` local lights, view space, sorted by actor handle: BuildDrawLists'
-    // discipline, CB order must be stable across STL implementations or the
-    // golden isn't.
+    // The `.m3` local lights the opaques take, in view space.
 #if WDX_ENABLE_M3
     auto collectM3Lights = [&] {
         std::vector<renderer::sc2::M3DeferredLightService::Light> lights;
-        auto* svc = rs_.GetM3DeferredLightService();
-        if (!svc || !rs_.Settings().DeferredLightsEnabled())
+        if (!rs_.GetM3DeferredLightService())
             return lights;
-        auto toView = [&](const Vector3f& p) {
-            return Vector3f{
-                p.x * view.data[0][0] + p.y * view.data[1][0] + p.z * view.data[2][0] +
-                    view.data[3][0],
-                p.x * view.data[0][1] + p.y * view.data[1][1] + p.z * view.data[2][1] +
-                    view.data[3][1],
-                p.x * view.data[0][2] + p.y * view.data[1][2] + p.z * view.data[2][2] +
-                    view.data[3][2]};
+        const auto toView = [&](const Vector3f& p, f32 w) {
+            return Vector3f{p.x * view.data[0][0] + p.y * view.data[1][0] + p.z * view.data[2][0] +
+                                w * view.data[3][0],
+                            p.x * view.data[0][1] + p.y * view.data[1][1] + p.z * view.data[2][1] +
+                                w * view.data[3][1],
+                            p.x * view.data[0][2] + p.y * view.data[1][2] + p.z * view.data[2][2] +
+                                w * view.data[3][2]};
         };
-        auto dirToView = [&](const Vector3f& d) {
-            Vector3f v{d.x * view.data[0][0] + d.y * view.data[1][0] + d.z * view.data[2][0],
-                       d.x * view.data[0][1] + d.y * view.data[1][1] + d.z * view.data[2][1],
-                       d.x * view.data[0][2] + d.y * view.data[1][2] + d.z * view.data[2][2]};
-            const f32 len = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
-            return len > 0.0f ? Vector3f{v.x / len, v.y / len, v.z / len} : Vector3f{0.0f, 0.0f, -1.0f};
-        };
-        const f32 worldScale = profile.WorldScale();
         // The scene light's HDR multipliers scale a model's own lights too
         // (0x1028A7D80), a scripted one's as well.
         const auto& rig = rs_.Loader().Sc2LightRigs().Rig(rs_.Settings(), rs_.Scene().Sc2EventLight());
-        const auto scaled = [](const Vector3f& c, f32 m) { return Vector3f{c.x * m, c.y * m, c.z * m}; };
-        const auto& actors = rs_.Scene().Actors().All();
-        std::vector<u32> handles;
-        handles.reserve(actors.size());
-        for (const auto& [h, miPtr] : actors)
-            handles.push_back(h);
-        std::sort(handles.begin(), handles.end());
-        for (u32 h : handles) {
-            auto it = actors.find(h);
-            if (it == actors.end() || !it->second)
+        for (const auto& from : profiles::sc2_heroes::CollectSc2LocalLights(rs_)) {
+            if (!from.opaque)
                 continue;
-            for (const auto& ls : it->second->render.activeLights) {
-                if (!ls.enabled || ls.kind != model::FrameState::LightKind::Omni)
-                    continue;
-                if (ls.attenEnd <= 0.0f)
-                    continue;
-                renderer::sc2::M3DeferredLightService::Light l;
-                l.posVS = toView(ls.worldPos);
-                l.color = scaled(ls.diffuse, rig.hdrDiffuseMul);
-                if (ls.useSpecular)
-                    l.specular = scaled(ls.specular, rig.hdrSpecMul);
-                l.attenStart = ls.attenStart * worldScale;
-                l.attenEnd = ls.attenEnd * worldScale;
-                l.dirVS = dirToView(ls.worldDir);
-                l.coneCosHot = ls.coneCosHot;
-                l.coneCosFall = ls.coneCosFall;
-                lights.push_back(l);
-            }
-        }
-        if (rs_.Settings().DebugPointLightEnabled()) {
             renderer::sc2::M3DeferredLightService::Light l;
-            l.posVS = toView(rs_.Settings().DebugPointLightPos());
-            // A scripted viewer light, so it carries no LITE record to read a
-            // specular colour off — its own colour is the sensible stand-in,
-            // and it keeps the gate's DebugLight arm exercising the highlight.
-            l.color = scaled(rs_.Settings().DebugPointLightColor(), rig.hdrDiffuseMul);
-            l.specular = scaled(rs_.Settings().DebugPointLightColor(), rig.hdrSpecMul);
-            l.attenStart = 0.0f;
-            l.attenEnd = rs_.Settings().DebugPointLightRange();
+            l.posVS = toView(from.position, 1.0f);
+            l.color = from.diffuse * rig.hdrDiffuseMul;
+            if (from.highlight)
+                l.specular = from.specular * rig.hdrSpecMul;
+            l.attenStart = from.start;
+            l.attenEnd = from.end;
+            l.dirVS = toView(from.direction, 0.0f);
+            l.coneCosHot = from.coneCosHot;
+            l.coneCosFall = from.coneCosFall;
+            l.occluded = from.occluded;
             lights.push_back(l);
         }
         return lights;
@@ -3925,7 +3898,8 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
         WDX_GPU_ZONE(cmd, "M3DeferredLights");
         RenderTarget lit = target;
         lit.hdrColor = sceneColor;
-        svc->Run(cmd, lit, proj, lights, kHdrSceneFormat);
+        svc->Run(cmd, lit, proj, lights, kHdrSceneFormat,
+                 impl_->frameSc2Ao_ ? target.aoBuffer : rs_.Textures().GetDefaults().White);
 #else
         (void)sceneColor;
 #endif
@@ -4200,10 +4174,19 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
     }
 #endif
 
-    if (rs_.Settings().ShowGrid() && !mirror) {
+    const auto drawGrid = [&] {
+        if (!rs_.Settings().ShowGrid() || mirror)
+            return;
         WDX_GPU_ZONE(cmd, "Grid");
         rs_.Debug().RenderGrid();
-    }
+    };
+    // Its lines keep what is behind them out of linearDepth, holes that
+    // StarCraft II's lens would spread as blocks: under one, it comes after the
+    // opaques.
+    const bool gridLater = useHdr && profile.Shadows() == core::ShadowRule::Sc2 &&
+                           FrameCamera().Focus().kind != CameraFocus::Kind::None;
+    if (!gridLater)
+        drawGrid();
     // The host's pictures behind the model: before it, so it and its
     // see-through faces lie over them.
     if (!mirror) {
@@ -4247,6 +4230,8 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
         WDX_GPU_ZONE(cmd, "GeosetsOpaque");
         RenderGeosets(GeosetBucket::Opaque);
     }
+    if (gridLater)
+        drawGrid();
     if (rs_.Settings().ShowEvents() && dbg.effects) {
         WDX_CPU_ZONE("Splats");
         WDX_GPU_ZONE(cmd, "Splats");
@@ -4450,6 +4435,23 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
     // with its own depth of field (a model camera's IDUF/ELAF/PTSF) focuses
     // it instead, and the game runs that one wherever both values are set.
     auto runDofPass = [&] {
+#if WDX_ENABLE_M3
+        if (profile.Shadows() == core::ShadowRule::Sc2) {
+            // The game's own, by the lens of the model's camera alone.
+            WDX_CPU_ZONE("DepthOfField");
+            WDX_GPU_ZONE(cmd, "DepthOfField");
+            renderer::sc2::Sc2DofView v;
+            v.focus = FrameCamera().Focus();
+            v.worldScale = profile.WorldScale();
+            v.width = target.width;
+            v.height = target.height;
+            v.linearDepth = target.linearDepth;
+            v.scratch = target.bloomScratchA;
+            v.format = kHdrSceneFormat;
+            impl_->sc2Dof_->Run(cmd, v, target.hdrColor);
+            return;
+        }
+#endif
         if (auto* d = rs_.GetDofService()) {
             dof::DofParams dp = d->Params();
             const Camera& camera = FrameCamera();
@@ -5602,7 +5604,7 @@ core::IRenderProfile& RenderPipeline::ProfileForMode(RenderMode mode) {
         auto sc2 = std::make_unique<profiles::sc2_heroes::Sc2HeroesProfile>(rs_.Settings());
         sc2->SetShadingModels({impl_->m3Shading_.get(), impl_->unlitShading_.get()});
         // The bloom and the shadows are the games' own, so their settings are
-        // too. DoF stays declared off in the profile itself.
+        // too.
         sc2->SetPassPredicate(core::PassSlot::Bloom, [this] {
             return rs_.GetPostProcessService() != nullptr && rs_.Settings().Sc2BloomEnabled();
         });
@@ -5614,6 +5616,9 @@ core::IRenderProfile& RenderPipeline::ProfileForMode(RenderMode mode) {
         sc2->SetPassPredicate(core::PassSlot::Normals, sc2Mask);
         sc2->SetPassPredicate(core::PassSlot::ShadowMask, sc2Mask);
         sc2->SetPassPredicate(core::PassSlot::Gtao, [this] { return impl_->sc2Ssao_ != nullptr; });
+        sc2->SetPassPredicate(core::PassSlot::Dof, [this] {
+            return impl_->sc2Dof_ != nullptr && FrameCamera().Focus().kind != CameraFocus::Kind::None;
+        });
         sc2->SetPassPredicate(core::PassSlot::Distortion, [this] {
             return rs_.GetDistortionService() != nullptr && rs_.Settings().D3DistortionEnabled();
         });

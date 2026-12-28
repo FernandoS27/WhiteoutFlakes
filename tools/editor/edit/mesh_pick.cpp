@@ -378,6 +378,14 @@ bool MeshDrawnAtRest(const wem::Model& model, u32 mesh, wem::ProfileId profile) 
         const u32 material = set.slotBindings[slot].byLook[0];
         if (material >= set.materials.size())
             return true;
+        if (const auto* m3 = std::get_if<wem::native::M3Material>(&set.materials[material].Native())) {
+            // GeometryVisible clear, a bit MAT_ has from v17: the game draws the
+            // mesh into its shadow alone, and the view shows it while selected.
+            const auto* standard = std::get_if<wem::native::M3Standard>(&m3->body);
+            return standard == nullptr || m3->recordVersions.empty() || m3->recordVersions[0] < 17 ||
+                   (static_cast<u32>(standard->flags) &
+                    static_cast<u32>(wem::native::M3MaterialFlag::GeometryVisible)) != 0;
+        }
         const auto* block = std::get_if<wem::native::MdxMaterial>(&set.materials[material].Native());
         if (block == nullptr || block->layers.empty())
             return true;

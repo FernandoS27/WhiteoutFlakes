@@ -350,7 +350,7 @@ WemExportResult ExportModelToWem(renderer::model::IModelSource& source, IContent
         // textures belong under `Heroes\`.
         // As the file holds it: the adapter draws a Heroes MADD through a
         // restored standard, which is not the material the file has.
-        const whiteout::m3::Model authored = m3->AuthoredModel();
+        whiteout::m3::Model authored = m3->AuthoredModel();
         const wem::ProfileId profile =
             options.m3Profile ? *options.m3Profile
                               : wem::M3Converter::ProfileForVersion(
@@ -363,7 +363,7 @@ WemExportResult ExportModelToWem(renderer::model::IModelSource& source, IContent
         // it at the model level does the job once, in the one place that knows
         // how, and reports per material what the reversal could not carry.
         whiteout::m3::EngineConversion retargeted;
-        const whiteout::m3::Model* model = &authored;
+        whiteout::m3::Model* model = &authored;
         if (options.retargetHeroesToStarCraft2 && whiteout::m3::isHeroesOnly(authored)) {
             retargeted = whiteout::m3::toStarCraft2(authored);
             if (retargeted.converted) {
@@ -383,6 +383,9 @@ WemExportResult ExportModelToWem(renderer::model::IModelSource& source, IContent
                                             "); converting it as authored instead");
             }
         }
+
+        if (options.retargetHeroesToStarCraft2)
+            M3ApplyLoaderFixups(*model);
 
         wem::M3ImportOptions layout;
         layout.foldRecordBones = layout.splitByMaterial = options.m3ForEditing;

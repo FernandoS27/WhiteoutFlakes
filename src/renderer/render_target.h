@@ -60,7 +60,7 @@ struct RenderTarget {
     // never references them.
     gfx::TextureHandle linearDepth = gfx::TextureHandle::Invalid;
     gfx::TextureHandle normalBuffer = gfx::TextureHandle::Invalid;
-    // Slot 3 of the M3 sidecar (.rgb linear albedo, .a mono spec intensity),
+    // Slot 3 of the M3 sidecar (albedo and specular map, m3_sidecar.slang),
     // bound only when the frame profile declares TargetSlot::GBufferDiffuse.
     // Read by the DeferredLights pass. Created for every target like the two
     // above — the WC3 frames simply never bind it.

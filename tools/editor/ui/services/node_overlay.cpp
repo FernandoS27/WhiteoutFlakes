@@ -177,7 +177,10 @@ void StrokeCircle(ImDrawList* dl, const tools::CameraProjection& cam, const Vect
 void DrawLightReach(ImDrawList* dl, const tools::CameraProjection& cam, const Matrix44f& frame, f32 unit,
                     const wem::LightPayload& light, f32 docScale, ImU32 col) {
     const Vector3f centre = RowOf(frame, 3);
-    const f32 reach = light.attenuationEnd * docScale;
+    // A game light's range is its record's, sized by the node it rides on
+    // (`M3ModelAdapter::EvaluateLights`).
+    const f32 axis = std::max({RowOf(frame, 0).length(), RowOf(frame, 1).length(), RowOf(frame, 2).length()});
+    const f32 reach = light.sc2 ? light.sc2->decay.initValue * axis : light.attenuationEnd * docScale;
     if (light.kind != wem::LightKind::Spot && light.kind != wem::LightKind::Directional) {
         if (reach > 0.0f)
             StrokeCircle(dl, cam, centre, cam.right, cam.up, reach, col, 1.1f);

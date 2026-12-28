@@ -9,10 +9,12 @@
 #include "whiteout/flakes/content_provider.h"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <charconv>
 #include <chrono>
 #include <cstdio>
+#include <iterator>
 #include <map>
 #include <memory>
 #include <optional>
@@ -155,6 +157,7 @@ struct RawEntry {
     std::string parent;
     std::string model;
     std::string facial;
+    std::string lighting;
     /// `default="1"`: a template its children instance, never a model itself.
     bool isDefault = false;
     /// The `##name##` values it sets, by lowercase name: a `<?token?>`'s
@@ -294,6 +297,14 @@ void ParseCatalog(std::string_view xml, std::unordered_map<std::string, RawEntry
             }
         }
 
+        if (const usize l = FindElement(body, "Lighting", 0); l != std::string_view::npos) {
+            const usize e = FindTagEnd(body, l);
+            if (e != std::string_view::npos) {
+                if (const auto v = Attr(body.substr(l, e - l + 1), "value"); v && !v->empty())
+                    rec.lighting.assign(*v);
+            }
+        }
+
         // `RequiredAnims` and `RequiredAnimsEx` are the same field in two
         // spellings; FindElement's delimiter rule would reject the second under
         // the first's name, so both are walked.
@@ -333,25 +344,38 @@ void ParseCatalog(std::string_view xml, std::unordered_map<std::string, RawEntry
     }
 }
 
-/// The effective (model, animations) of @p id with `parent=` resolved.
+/// An entry with `parent=` resolved.
+struct ResolvedEntry {
+    std::string model;
+    std::vector<std::string> anims;
+    std::string facial;
+    /// The nameless default `CModel` of the core catalog, which every entry
+    /// inherits, lights a model with the `CLight` of its own id.
+    std::string lighting = "##id##";
+    std::map<std::string, std::string> tokens;
+};
+
+/// The effective values of @p id.
 ///
 /// @p depth guards a catalog that names itself, directly or in a ring — which
 /// no shipped one does, but a mod is user content.
-void Resolve(const std::unordered_map<std::string, RawEntry>& raw, const std::string& id,
-             std::string& model, std::vector<std::string>& anims, std::string& facial,
-             std::map<std::string, std::string>& tokens, int depth = 0) {
+void Resolve(const std::unordered_map<std::string, RawEntry>& raw, const std::string& id, ResolvedEntry& out,
+             int depth = 0) {
     const auto it = raw.find(id);
     if (it == raw.end() || depth > 32)
         return;
     const RawEntry& rec = it->second;
     if (!rec.parent.empty())
-        Resolve(raw, rec.parent, model, anims, facial, tokens, depth + 1);
+        Resolve(raw, rec.parent, out, depth + 1);
     if (!rec.model.empty())
-        model = rec.model;
+        out.model = rec.model;
     if (!rec.facial.empty())
-        facial = rec.facial;
+        out.facial = rec.facial;
+    if (!rec.lighting.empty())
+        out.lighting = rec.lighting;
     for (const auto& [name, value] : rec.tokens)
-        tokens[name] = value;
+        out.tokens[name] = value;
+    auto& anims = out.anims;
     for (const auto& op : rec.ops) {
         if (op.index >= 0) {
             const auto slot = static_cast<usize>(op.index);
@@ -362,6 +386,35 @@ void Resolve(const std::unordered_map<std::string, RawEntry>& raw, const std::st
             anims.push_back(op.value);
         }
     }
+}
+
+/// @p id folded as a file name compares with it: lower case, no underscores.
+std::string FoldName(std::string_view id) {
+    std::string out = Lower(id);
+    std::erase(out, '_');
+    return out;
+}
+
+/// What the lookups try for a path, in turn: its `assets/` tail, the path as
+/// it stands, and its file name, for a model out of a flat extraction.
+std::array<std::string, 3> KeysOf(const ContentRef& modelRef) {
+    const std::string norm = Normalize(modelRef.path);
+    return {std::string(AssetTail(norm)), norm, std::string(BaseName(norm))};
+}
+
+/// Adds each file name one value of @p byModel alone goes by as a key of its own.
+void AddFileNames(std::unordered_map<std::string, std::string>& byModel) {
+    std::unordered_map<std::string, std::string> byName;
+    std::unordered_set<std::string> ambiguous;
+    for (const auto& [key, value] : byModel) {
+        const std::string name(BaseName(key));
+        const auto [it, added] = byName.emplace(name, value);
+        if (!added && it->second != value)
+            ambiguous.insert(name);
+    }
+    for (const auto& [name, value] : byName)
+        if (ambiguous.count(name) == 0)
+            byModel.emplace(name, value);
 }
 
 } // namespace
@@ -537,17 +590,21 @@ Sc2ModelCatalog::Index Sc2ModelCatalog::ReadIndex(io::IContentProvider& provider
     // catalog cannot make it quietly wrong.
     std::unordered_map<std::string, const std::vector<std::string>*> byName;
     std::unordered_set<std::string> ambiguous;
+    // The lights each portrait's entries name: several may share the model.
+    struct NamedLights {
+        usize game = 0;
+        std::vector<std::string> ids;
+    };
+    std::unordered_map<std::string, NamedLights> lights;
 
-    for (const auto& game : raw) {
+    for (usize g = 0; g < std::size(raw); ++g) {
+        const auto& game = raw[g];
         for (const auto& [id, rec] : game) {
-            if (rec.ops.empty() && rec.parent.empty() && rec.facial.empty())
-                continue; // nothing of its own and nothing to inherit
-            std::string model;
-            std::vector<std::string> anims;
-            std::string facial;
-            std::map<std::string, std::string> tokens;
-            Resolve(game, id, model, anims, facial, tokens);
-            if (model.empty() || (anims.empty() && facial.empty()))
+            ResolvedEntry entry;
+            Resolve(game, id, entry);
+            auto& [model, anims, facial, lighting, tokens] = entry;
+            const bool lit = !rec.isDefault && !model.empty() && Lower(model).find("portrait") != std::string::npos;
+            if (model.empty() || (anims.empty() && facial.empty() && !lit))
                 continue;
             // An instance reads its template's `##id##` / `##race##` paths with its
             // own id and tokens: most portraits take their model and face from
@@ -567,6 +624,11 @@ Sc2ModelCatalog::Index Sc2ModelCatalog::ReadIndex(io::IContentProvider& provider
             const std::string modelNorm = Normalize(model);
             const std::string_view modelTail = AssetTail(modelNorm);
             const std::string modelKey(modelTail.empty() ? std::string_view(modelNorm) : modelTail);
+            if (lit) {
+                NamedLights& named = lights[modelKey];
+                named.game = g;
+                named.ids.push_back(Expand(lighting, id, tokens));
+            }
             if (!facial.empty() && facial.find("##") == std::string::npos) {
                 const std::string fn = Normalize(facial);
                 const std::string_view ftail = AssetTail(fn);
@@ -613,19 +675,7 @@ Sc2ModelCatalog::Index Sc2ModelCatalog::ReadIndex(io::IContentProvider& provider
             continue;
         index.anims.emplace(name, *anims);
     }
-    {
-        std::unordered_map<std::string, std::string> facialByName;
-        std::unordered_set<std::string> facialAmbiguous;
-        for (const auto& [key, fxa] : index.facial) {
-            const std::string name(BaseName(key));
-            const auto [it, added] = facialByName.emplace(name, fxa);
-            if (!added && it->second != fxa)
-                facialAmbiguous.insert(name);
-        }
-        for (const auto& [name, fxa] : facialByName)
-            if (facialAmbiguous.count(name) == 0 && index.facial.count(name) == 0)
-                index.facial.emplace(name, fxa);
-    }
+    AddFileNames(index.facial);
 
     if (events) {
         auto data = std::make_shared<Sc2EventData>();
@@ -640,7 +690,23 @@ Sc2ModelCatalog::Index Sc2ModelCatalog::ReadIndex(io::IContentProvider& provider
             };
             add("sounddata.xml", data->sounds[heroes ? 1 : 0]);
             add("lightdata.xml", data->lights[heroes ? 1 : 0]);
+            data->portraitLights[heroes ? 1 : 0] = data->lights[heroes ? 1 : 0].Portraits();
         }
+        for (auto& [key, named] : lights) {
+            // An id no light has falls to DefaultLight in the game, which is what
+            // no light of its own is lit by here. Of several, the entry named as
+            // the file is, else the first by name.
+            std::erase_if(named.ids, [&](const std::string& id) { return !data->lights[named.game].Has(id); });
+            if (named.ids.empty())
+                continue;
+            const std::string_view file = BaseName(key);
+            const std::string own = FoldName(file.substr(0, file.rfind('.')));
+            const auto rank = [&](const std::string& id) { return std::pair(FoldName(id) != own, std::string_view(id)); };
+            index.light.emplace(key, *std::min_element(named.ids.begin(), named.ids.end(), [&](const auto& a, const auto& b) {
+                                    return rank(a) < rank(b);
+                                }));
+        }
+        AddFileNames(index.light);
         *events = std::move(data);
     }
 
@@ -677,14 +743,20 @@ std::string Sc2ModelCatalog::FacialControllerFor(const ContentRef& modelRef) {
     if (!modelRef.IsPath() || modelRef.path.empty())
         return {};
     Build(nullptr);
-    const std::string norm = Normalize(modelRef.path);
-    const std::string_view tail = AssetTail(norm);
-    for (const std::string& key : {std::string(tail), norm, std::string(BaseName(norm))}) {
-        if (key.empty())
-            continue;
-        if (const auto it = byModel_.facial.find(key); it != byModel_.facial.end())
+    for (const std::string& key : KeysOf(modelRef))
+        if (const auto it = byModel_.facial.find(key); !key.empty() && it != byModel_.facial.end())
             return it->second;
-    }
+    return {};
+}
+
+std::string Sc2ModelCatalog::PortraitLightFor(const ContentRef& modelRef) {
+    // Before the build, which only a portrait is worth.
+    if (!modelRef.IsPath() || Lower(modelRef.path).find("portrait") == std::string::npos)
+        return {};
+    Build(nullptr);
+    for (const std::string& key : KeysOf(modelRef))
+        if (const auto it = byModel_.light.find(key); !key.empty() && it != byModel_.light.end())
+            return it->second;
     return {};
 }
 

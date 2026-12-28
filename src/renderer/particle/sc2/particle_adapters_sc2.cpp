@@ -101,6 +101,8 @@ DescFromSc2ParticleConfig(const effects::Sc2ParticleEmitterConfig& cfg,
     // `b_useLighting` is cleared unless LitParts (RE §8.3), whatever the
     // material says; the M3 draw ORs this into the surface's own Unshaded.
     d->material.unshaded = !s.look.lit;
+    d->material.sc2LocalLights = (static_cast<u32>(s.rotationFlags) &
+                                  static_cast<u32>(sc2::RotationBit::NoLocalLights)) == 0;
 
     // ---- OUTPUT ----
     s.children.collisionSpawnIndex = cfg.collisionSpawnIndex;

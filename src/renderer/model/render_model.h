@@ -659,8 +659,10 @@ struct RenderModel {
     ///        every pass draws the layer with it and not with the palette.
     std::vector<LayerUvOverride> layerUvOverrides;
 
-    /// @brief Per-frame `FrameState::layerMapAlphas`, dense by layer id. A
-    ///        negative entry is a layer no track drove this frame.
+    /// @brief Per-frame `FrameState::layerMapAlphas`, dense by layer id;
+    ///        @ref kNoLayerMapAlpha where no track drove the layer this frame.
+    ///        A sample may be any number, negative too: nothing clamps it.
+    static constexpr f32 kNoLayerMapAlpha = -3.0e38f;
     std::vector<f32> layerMapAlphaPalette;
 
     /// @brief Per-frame `FrameState::layerColors`, dense by layer id. An entry
@@ -693,6 +695,7 @@ struct RenderModel {
     std::vector<std::array<Vector4f, 2>> decalPlanes;
 
     std::vector<FrameState::LightState> activeLights;
+    std::vector<FrameState::CameraPose> cameraPoses;
     std::vector<FrameState::ProjectorState> activeProjectors;
     std::vector<f32> compositeWeights;
     std::vector<f32> volumeDensities;

@@ -110,6 +110,8 @@ gfx::PipelineHandle Sc2SsaoService::MakePipeline(gfx::ShaderHandle ps, gfx::Form
     d.rasterizer.cull = gfx::CullMode::None;
     d.rasterizer.frontCCW = true;
     d.rtvFormat = format;
+    // The depth buffer WebGPU gives a clearing pass (PostProcessService).
+    d.dsvFormat = gfx::Format::D24_UNORM_S8_UINT;
     return gfx_->CreateGraphicsPipeline(d);
 }
 

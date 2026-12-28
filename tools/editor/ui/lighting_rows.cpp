@@ -17,6 +17,8 @@
 #endif
 #if WDX_ENABLE_M3
 #include "renderer/profiles/sc2_heroes/sc2_light_rig.h"
+#include "renderer/profiles/sc2_heroes/sc2_event_data.h"
+#include "renderer/profiles/sc2_heroes/sc2_model_catalog.h"
 #endif
 #include "settings/setting_descriptors.h"
 #include "ui/pick_lists.h"
@@ -234,9 +236,9 @@ bool Wc3LightRigRows(renderer::RenderService& service) {
     return changed;
 }
 
-// The tileset light InGame shades with, each game's from the lights its
-// editor files under LightGroup:Tilesets, as the install the last model came
-// from has them.
+// The light InGame shades with, each game's from the lights its editor files
+// under LightGroup:Tilesets, as the install the last model came from has them,
+// and under them its portraits' once the model catalog has been read.
 bool Sc2TilesetRows([[maybe_unused]] renderer::RenderService& service, [[maybe_unused]] std::optional<bool> only) {
     bool changed = false;
 #if WDX_ENABLE_M3
@@ -246,12 +248,18 @@ bool Sc2TilesetRows([[maybe_unused]] renderer::RenderService& service, [[maybe_u
         ImGui::TextDisabled("%s", i18n::tr("settings.general.sc2_light.unloaded"));
         return false;
     }
+    auto& catalog = service.Loader().Sc2Catalog();
+    const renderer::profiles::sc2_heroes::Sc2EventData* data = catalog.Loaded() ? catalog.Events() : nullptr;
     for (const bool heroes : {false, true}) {
         const auto& ids = rigs.Tilesets(heroes);
         if (ids.empty() || (only && *only != heroes))
             continue;
         const std::string& current = render.Sc2TilesetLight(heroes);
-        const std::string_view fallback = renderer::profiles::sc2_heroes::DefaultTileset(heroes);
+        // A portrait's own light, while the scene has one.
+        const std::string& portrait = service.Scene().Sc2PortraitLight();
+        const std::string_view fallback = heroes == rigs.Heroes() && !portrait.empty()
+                                              ? std::string_view(portrait)
+                                              : renderer::profiles::sc2_heroes::DefaultTileset(heroes);
         char byDefault[160];
         std::snprintf(byDefault, sizeof(byDefault), "%s (%.*s)", i18n::tr("settings.general.sc2_light_default"),
                       static_cast<i32>(fallback.size()), fallback.data());
@@ -262,11 +270,18 @@ bool Sc2TilesetRows([[maybe_unused]] renderer::RenderService& service, [[maybe_u
                 render.SetSc2TilesetLight(heroes, {});
                 changed = true;
             }
-            for (const std::string& id : ids) {
-                if (ImGui::Selectable(id.c_str(), id == current)) {
-                    render.SetSc2TilesetLight(heroes, id);
-                    changed = true;
+            const auto list = [&](const std::vector<std::string>& lights) {
+                for (const std::string& id : lights) {
+                    if (ImGui::Selectable(id.c_str(), id == current)) {
+                        render.SetSc2TilesetLight(heroes, id);
+                        changed = true;
+                    }
                 }
+            };
+            list(ids);
+            if (data && !data->portraitLights[heroes ? 1 : 0].empty()) {
+                ImGui::SeparatorText(i18n::tr("settings.general.sc2_light.portraits"));
+                list(data->portraitLights[heroes ? 1 : 0]);
             }
             ImGui::EndCombo();
         }

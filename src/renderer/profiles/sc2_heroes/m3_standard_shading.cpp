@@ -1,10 +1,12 @@
 #include "m3_standard_shading.h"
 
+#include "core/mesh_overlay.h"
 #include "core/render_detail.h"
 #include "core/render_profile.h"
 #include "core/surface_table.h"
 #include "m3_noise_volume.h"
 #include "m3_surface_table.h"
+#include "io/m3/m3_model_adapter.h"
 #include "renderer/assets/sampler_asset_manager.h"
 #include "renderer/assets/texture_asset_manager.h"
 #include "renderer/bls/bls_frame.h"
@@ -23,6 +25,7 @@
 #include "renderer/sc2/sc2_world_vertex.h"
 #include "renderer/types.h"
 #include "sc2_light_rig.h"
+#include "sc2_local_lights.h"
 #include "sc2_shadow.h"
 #include "sc2_team_colors.h"
 
@@ -158,7 +161,7 @@ f32 LayerMapAlpha(const M3Layer& l, const std::vector<f32>* palette) {
     if (l.uvTransformId >= 0 && palette &&
         static_cast<usize>(l.uvTransformId) < palette->size()) {
         const f32 sampled = (*palette)[static_cast<usize>(l.uvTransformId)];
-        if (sampled >= 0.0f)
+        if (sampled != model::RenderModel::kNoLayerMapAlpha)
             return sampled;
     }
     return l.mapAlpha;
@@ -308,7 +311,7 @@ void WriteLayerConstants(DrawCb& c, const M3Surface& surf,
         // (CMaterial_BindStandardLayers, 0x1028ba180): the bound cube's last
         // level when its chain is whole, which is what this takes.
         f32 addY = 0.0f;
-        if (i == kM3LayerEnvironment && surf.envBlur && l.textureId >= 0 && textures)
+        if (l.cube && surf.envBlur && l.textureId >= 0 && textures)
             addY = static_cast<f32>(std::max(0, textures->MipLevels(l.textureId) - 1));
         c.layerAdd[i] = {add, addY, LayerMapAlpha(l, mapAlphas), l.postScale};
         // Low nibble = UV set; bits 4-5 = which of the four wrap-variant
@@ -318,7 +321,8 @@ void WriteLayerConstants(DrawCb& c, const M3Surface& surf,
                            ((l.reg != kM3NoRegister ? (l.reg & 0xFu) : 0u) << 8) |
                            (l.invert ? 0x40u : 0u) | (l.clampColor ? 0x80u : 0u);
         c.layerCtl[i][1] = l.channels;
-        c.layerCtl[i][2] = mode;
+        // 3 a cube, which the sampling loop leaves to the reflection.
+        c.layerCtl[i][2] = mode == 1 && l.cube ? 3u : mode;
         // The diffuse slot's .w is its team mode; the decal and emissive slots
         // carry their LayerBlendOp.
         c.layerCtl[i][3] = (i == 0) ? l.teamColorMode : l.blendOp;
@@ -332,15 +336,27 @@ void WriteLayerConstants(DrawCb& c, const M3Surface& surf,
         const bool triplanar = l.uvSource >= static_cast<u8>(M3UvSource::TriPlanarLocal);
         c.layerUvRow0[i] = triplanar ? Vector4f{0.0f, 0.0f, 0.0f, 0.0f} : Vector4f{l.uvScale, 0.0f, 0.0f, 0.0f};
         c.layerUvRow1[i] = triplanar ? Vector4f{1.0f, 1.0f, 1.0f, 0.0f} : Vector4f{0.0f, l.uvScale, 0.0f, 0.0f};
+        // A cube's is p_mEnvironmentMapTransform, in three rows.
+        Vector4f env[3] = {{1.0f, 0.0f, 0.0f, 0.0f}, {0.0f, 1.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 1.0f, 0.0f}};
         if (l.uvTransformId >= 0 && texAnim && static_cast<usize>(l.uvTransformId) < texAnim->size()) {
             const auto& e = (*texAnim)[static_cast<usize>(l.uvTransformId)];
-            if (triplanar) {
+            if (l.cube) {
+                if (e.row1[3] != 0.0f)
+                    io::M3ComposeEnvTransform({e.row0[0], e.row0[1]}, {e.row1[0], e.row1[1], e.row1[2]},
+                                              {e.row0[2], e.row0[3]}, env);
+            } else if (triplanar) {
                 c.layerUvRow0[i] = {e.row0[0], e.row0[1], e.row0[2], 0.0f};
                 c.layerUvRow1[i] = {e.row1[0], e.row1[1], e.row1[2], 0.0f};
             } else {
                 c.layerUvRow0[i] = {e.row0[0], e.row0[1], e.row0[3], 0.0f};
                 c.layerUvRow1[i] = {e.row1[0], e.row1[1], e.row1[3], 0.0f};
             }
+        }
+
+        if (l.cube) {
+            c.layerUvRow0[i] = env[0];
+            c.layerUvRow1[i] = env[1];
+            c.envUvRow2 = env[2];
         }
 
         // Fresnel. `.w` carries the mode, the saturate arm and the transform's
@@ -354,6 +370,7 @@ void WriteLayerConstants(DrawCb& c, const M3Surface& surf,
         if (l.fresnelMode != 0 && (l.fresnelFlags & 0x1u) != 0)
             FresnelRows(l, frame, c.layerFresnelRow0[i], c.layerFresnelRow1[i], c.layerFresnelRow2[i]);
     }
+    c.envMultipliers = surf.envMultipliers;
     c.normalBlend[0] = surf.normalBlendFactors[0];
     c.normalBlend[1] = surf.normalBlendFactors[1];
 }
@@ -419,7 +436,7 @@ void BindLayerTextures(gfx::IGFXCommandList* cmd, const M3Surface& surf,
             tex = textures->Get(l.textureId);
         if (tex == gfx::TextureHandle::Invalid)
             continue;
-        if (u == kM3LayerEnvironment)
+        if (l.cube)
             env = tex;
         else if (l.reg < kM3RegisterPoolSize)
             pool[l.reg] = tex;
@@ -1528,47 +1545,19 @@ void M3StandardShading::WritePassCb(M3PassCb& c, const Matrix44f& view, const Ma
 }
 
 void M3StandardShading::WriteLocalLights(M3PassCb& c) {
-    if (!rs_.Settings().DeferredLightsEnabled())
-        return;
-    // The deferred pass's lights (render_pipeline.cpp collectM3Lights), in
-    // world space and in the same order: by actor handle. A transparent takes
-    // the scene light's specular multiplier alone (0x1028A4E90).
-    const f32 worldScale = rs_.Pipeline().ActiveProfile().WorldScale();
+    // A transparent takes the scene light's specular multiplier alone, and the
+    // highlight whether or not the light asks for one (0x1028A6350, 0x1028A6710).
     const f32 specMul =
         rs_.Loader().Sc2LightRigs().Rig(rs_.Settings(), rs_.Scene().Sc2EventLight()).hdrSpecMul;
+    static_assert(kForwardLights == kSc2ForwardOmnis + kSc2ForwardSpots);
     u32 n = 0;
-    const auto push = [&](const Vector3f& pos, const Vector3f& color, const Vector3f& specular, f32 start,
-                          f32 end, const Vector3f& dir, f32 cosHot, f32 cosFall) {
-        if (n >= kForwardLights)
-            return;
-        c.localPos[n] = {pos.x, pos.y, pos.z, end};
-        c.localColor[n] = {color.x, color.y, color.z, start};
-        c.localSpecular[n] = {specular.x * specMul, specular.y * specMul, specular.z * specMul, cosHot};
-        c.localSpot[n] = {dir.x, dir.y, dir.z, cosFall};
+    for (const Sc2LocalLight& l : Sc2ForwardLights(CollectSc2LocalLights(rs_))) {
+        c.localPos[n] = {l.position.x, l.position.y, l.position.z, l.end};
+        c.localColor[n] = {l.diffuse.x, l.diffuse.y, l.diffuse.z, l.start};
+        c.localSpecular[n] = {l.specular.x * specMul, l.specular.y * specMul, l.specular.z * specMul,
+                              l.coneCosHot};
+        c.localSpot[n] = {l.direction.x, l.direction.y, l.direction.z, l.coneCosFall};
         ++n;
-    };
-    const auto& actors = rs_.Scene().Actors().All();
-    std::vector<u32> handles;
-    handles.reserve(actors.size());
-    for (const auto& [h, actor] : actors)
-        handles.push_back(h);
-    std::sort(handles.begin(), handles.end());
-    for (u32 h : handles) {
-        const auto it = actors.find(h);
-        if (it == actors.end() || !it->second)
-            continue;
-        for (const auto& ls : it->second->render.activeLights) {
-            if (!ls.enabled || ls.kind != model::FrameState::LightKind::Omni || ls.attenEnd <= 0.0f)
-                continue;
-            push(ls.worldPos, ls.diffuse, ls.useSpecular ? ls.specular : Vector3f{0.0f, 0.0f, 0.0f},
-                 ls.attenStart * worldScale, ls.attenEnd * worldScale,
-                 Normalized(ls.worldDir, {0.0f, 0.0f, -1.0f}), ls.coneCosHot, ls.coneCosFall);
-        }
-    }
-    if (rs_.Settings().DebugPointLightEnabled()) {
-        const Vector3f color = rs_.Settings().DebugPointLightColor();
-        push(rs_.Settings().DebugPointLightPos(), color, color, 0.0f, rs_.Settings().DebugPointLightRange(),
-             {0.0f, 0.0f, -1.0f}, 1.0f, -2.0f);
     }
     c.localCount = {static_cast<f32>(n), 0.0f, 0.0f, 0.0f};
 }
@@ -1602,6 +1591,12 @@ void M3StandardShading::Draw(const render_detail::DrawItem& item, const core::Pa
     // own casters.
     const bool prepass = ctx.pass == core::PassSlot::Normals;
     const bool caster = ctx.pass == core::PassSlot::ShadowMap;
+    // Geometry the game shows nobody still casts. Selected in the editor it is
+    // drawn, or there would be nothing to see of what is being edited.
+    if (surf->hidden && !caster &&
+        !(item.view->model &&
+          (core::GeosetMarkOf(item.view->model->geosetMarks, geo.geosetId) & core::kMeshElementSelected) != 0))
+        return;
     if (prepass && !M3BlendWritesDepth(M3EffectiveBlend(*surf, modelAlpha)))
         return;
     // A DepthPrepass twin is the scene's; its surface casts through the item
@@ -2009,7 +2004,7 @@ void M3StandardShading::DrawWorldVertices(model::Actor& actor, i32 surfaceIndex,
                                           gfx::BufferHandle vb, i32 vertexOffset, i32 vertexCount,
                                           const bls::FrameInputs& frame, M3WorldVertexKind kind,
                                           i32 emitterId, bool forceUnshaded, bool distortion,
-                                          u8 screenList) {
+                                          u8 screenList, bool localLights) {
     Init();
     if (vsWorld_ == gfx::ShaderHandle::Invalid || ps_ == gfx::ShaderHandle::Invalid ||
         vertexCount <= 0 || vb == gfx::BufferHandle::Invalid)
@@ -2094,7 +2089,7 @@ void M3StandardShading::DrawWorldVertices(model::Actor& actor, i32 surfaceIndex,
         // Never in the G-buffer, so never under the deferred lights either.
         c->params0 = {M3AlphaRef(*surf, modelAlpha), unshaded ? 1.0f : 0.0f, surf->specularExponent,
                       static_cast<f32>(SurfaceFlagBits(*surf, surf->twoSided, true) | kExplicitFrame |
-                                       ForwardLightBits(*surf) |
+                                       (localLights ? ForwardLightBits(*surf) : 0u) |
                                        (kind == M3WorldVertexKind::Splat ? kSplatOnGround : 0u))};
         // No SNORM fold for the uv (.x/.y unused by this VS); .z the
         // emissive multiplier, .w the AlphaFactor coverage (parent visibility).

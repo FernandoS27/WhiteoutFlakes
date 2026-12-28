@@ -71,6 +71,9 @@ inline constexpr ParticleRotationFlag FlattenVelocityXY = ParticleRotationFlag::
 /// `Update` pushes the emitter's row lengths onto child 0 / child 1.
 inline constexpr ParticleRotationFlag ScaleCollisionChild = ParticleRotationFlag::ScaleCollisionChild;
 inline constexpr ParticleRotationFlag ScaleTrailChild = ParticleRotationFlag::ScaleTrailChild;
+/// Its draws gather no local lights (`0x102933C70`).
+/// TODO(WhiteoutLib): rename `Unknown6`.
+inline constexpr ParticleRotationFlag NoLocalLights = ParticleRotationFlag::Unknown6;
 /// A model particle draws a random direction at its pending spawn. The low
 /// byte is tested signed, so this is bit 0x80 and not bit 31.
 inline constexpr ParticleRotationFlag RandomDirection = ParticleRotationFlag::Unknown7;

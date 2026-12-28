@@ -180,6 +180,17 @@ std::vector<CameraPreset> ModelCameraPresets(const renderer::model::Actor* hero)
     return presets;
 }
 
+void ApplyPosedLens(Camera& cam, const FrameState::CameraPose& pose) {
+    if (pose.fov > 0.0f) {
+        if (pose.fovIsVertical)
+            cam.SetFovVertical(pose.fov);
+        else
+            cam.SetFovHorizontal(pose.fov);
+    }
+    cam.SetClip(pose.zNear, pose.zFar);
+    cam.SetFocus(pose.focus);
+}
+
 bool ApplyModelCamera(Camera& cam, renderer::model::Actor* hero) {
     const std::vector<CameraPreset> presets = ModelCameraPresets(hero);
     if (presets.empty())
@@ -191,6 +202,12 @@ bool ApplyModelCamera(Camera& cam, renderer::model::Actor* hero) {
     if (preset.fovVertical > 0.0f)
         cam.SetFovVertical(preset.fovVertical);
     cam.SetClip(preset.zNear, preset.zFar);
+    // Posed already, the frame's own.
+    if (const auto& posed = hero->render.cameraPoses; posed.size() == presets.size()) {
+        const FrameState::CameraPose& pose = posed.front();
+        cam.SetDirectPose(pose.eye, pose.eye + pose.forward * preset.distance, pose.roll);
+        ApplyPosedLens(cam, pose);
+    }
     return true;
 }
 

@@ -105,8 +105,10 @@ public:
     struct Index {
         std::unordered_map<std::string, std::vector<std::string>> anims;
         std::unordered_map<std::string, std::string> facial;
+        /// And, of a portrait, the `CLight` its `Lighting` lights it with.
+        std::unordered_map<std::string, std::string> light;
         bool empty() const noexcept {
-            return anims.empty() && facial.empty();
+            return anims.empty() && facial.empty() && light.empty();
         }
     };
 
@@ -154,6 +156,11 @@ public:
     ///        storage-relative as @ref AnimationsFor's; empty for none. Builds
     ///        the index if it has not been, like Apply.
     std::string FacialControllerFor(const ContentRef& modelRef);
+
+    /// @brief The `CLight` id the game lights @p modelRef's portrait with; empty
+    ///        for a model that is no portrait, or whose entry names a light the
+    ///        game lacks. Builds the index if it has not been, for a portrait.
+    std::string PortraitLightFor(const ContentRef& modelRef);
 
     /// @brief The sounds and lights a model's events name (sc2_event_data.h),
     ///        read with the index: built here if it has not been, like Apply.

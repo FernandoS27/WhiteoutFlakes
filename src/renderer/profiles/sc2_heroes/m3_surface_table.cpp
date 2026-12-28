@@ -38,28 +38,21 @@ static_assert(kM3LayerSpecular == static_cast<u32>(M3LayerSlot::Specular));
 static_assert(kM3LayerHeight == static_cast<u32>(M3LayerSlot::Height));
 static_assert(kM3RegisterPoolSize == sizeof(kM3RegisterPool));
 
-/// Bind-pose multiply and colour (M3Layer::tint, M3Layer::color). Retail
-/// multiplies all four channels, so a mask layer's multiply IS its weight
-/// (Blizzard's own Warcraft III conversions fade a ghost with
-/// `alphaLayer1.rgbMultiply = 0.66`); the colour reaches only a solid layer's
-/// ConstantColor (0x1028AD120). Two unauthored-sentinel guards, both of which
-/// otherwise paint models black: an all-zero ColorBGRA and a zero rgbMultiply
-/// are what an exporter writes for a field nobody touched, not "multiply by
-/// nothing".
+/// Bind-pose colour, multiply, add and map alpha. Retail multiplies all four
+/// channels, so a mask layer's multiply IS its weight (Blizzard's own Warcraft
+/// III conversions fade a ghost with `alphaLayer1.rgbMultiply = 0.66`); the
+/// colour reaches only a solid layer's ConstantColor (0x1028AD120). A zero is
+/// a zero: 3% of the shipped models switch a layer off with one.
 void LayerTint(const TextureLayer& layer, M3Layer& out) {
-    const auto c = layer.color.initValue;
-    out.color = {c.r / 255.0f, c.g / 255.0f, c.b / 255.0f, c.a / 255.0f};
-    if (c.r == 0 && c.g == 0 && c.b == 0 && c.a == 0)
-        out.color = {1.0f, 1.0f, 1.0f, 1.0f};
-    f32 mul = layer.rgbMultiply.initValue;
-    if (mul <= 0.0f)
-        mul = 1.0f;
+    out.color = io::M3LayerColorRest(layer);
+    const f32 mul = io::M3LayerMultiply(layer, layer.rgbMultiply.initValue);
     out.tint = {mul, mul, mul, mul};
+    out.add = io::M3LayerAdd(layer, layer.rgbAdd.initValue);
+    out.mapAlpha = io::M3LayerMapAlphaRest(layer);
 }
 
-/// Bind-pose add, invert and clamp (M3Layer::add, ::invert, ::clampColor).
+/// The invert and the clamp (M3Layer::invert, ::clampColor).
 void LayerOps(const TextureLayer& layer, M3Layer& out) {
-    out.add = layer.rgbAdd.initValue;
     const u32 f = static_cast<u32>(layer.flags);
     out.invert = (f & static_cast<u32>(TextureLayerFlag::ColorInvert)) ? u8{1} : u8{0};
     out.clampColor = (f & static_cast<u32>(TextureLayerFlag::ColorClamp)) != 0 &&
@@ -121,7 +114,7 @@ void AssignRegisters(M3Surface& s) {
         s.layers[kM3LayerHeight].reg = static_cast<u8>(next++);
     for (u32 slot = 0; slot < kM3LayerCount; ++slot) {
         M3Layer& l = s.layers[slot];
-        if (slot == kM3LayerEnvironment || slot == kM3LayerHeight || l.mode != 1)
+        if (l.cube || slot == kM3LayerHeight || l.mode != 1)
             continue;
         if (next < kM3RegisterPoolSize)
             l.reg = static_cast<u8>(next++);
@@ -151,6 +144,7 @@ void ResolveDisplacementMaterial(const Model& model, u32 matmIndex,
     s.priority = static_cast<i32>(dis.priority);
     s.displaceIndex = static_cast<i32>(map.materialIndex);
     s.displaceStrength = dis.strength.initValue;
+    s.vertexAlpha = (dis.unknown & io::kM3DisplacementVertexAlpha) != 0;
     const auto take = [&](const std::optional<TextureLayer>& src, u32 slot) {
         if (!src || !io::M3LayerActive(*src))
             return;
@@ -253,7 +247,6 @@ void ResolveVolumeMaterial(const Model& model, u32 matmIndex, M3Surface& s) {
         out.mode = 2;
         out.channels = static_cast<u8>(ColorChannelSelect::RGBA);
         LayerTint(*vol.colorMap, out);
-        out.add = vol.colorMap->rgbAdd.initValue;
     }
 }
 
@@ -306,7 +299,6 @@ void ResolveVolumeNoiseMaterial(const Model& model, u32 matmIndex,
         out.channels = static_cast<u8>(src.colorType);
         out.wrapFlags = LayerWrapFlags(src);
         LayerTint(src, out);
-        out.add = src.rgbAdd.initValue;
         ResolveFresnel(src, out);
     }
     const std::optional<TextureLayer>* noise[2] = {&von.noiseMap1, &von.noiseMap2};
@@ -497,6 +489,10 @@ void ResolveSurfaceMaterial(const Model& model, u32 matmIndex,
     s.valid = true;
     s.blendMode = mat->blendMode;
     s.materialFlags = static_cast<u32>(mat->flags);
+    // The loader sets the bit on every record from before it existed
+    // (0x102A4A6F0).
+    s.hidden = producer == M3Producer::Geoset && mat->getVersion() >= 17 &&
+               (s.materialFlags & static_cast<u32>(::whiteout::m3::MaterialFlag::GeometryVisible)) == 0;
     const u32 extra = static_cast<u32>(mat->additionalFlags);
     s.vertexColor = (extra & 0x4u) != 0;
     s.vertexAlpha = (extra & 0x8u) != 0;
@@ -506,19 +502,14 @@ void ResolveSurfaceMaterial(const Model& model, u32 matmIndex,
                    mat->blendMode != ::whiteout::m3::BlendMode::Opaque && mat->depthBlendFalloff > 0.0f;
     s.depthBlendFalloff = s.depthBlend ? mat->depthBlendFalloff : 0.0f;
     s.priority = mat->priority;
-    s.specularExponent = mat->specularExponent > 0.0f ? mat->specularExponent : 20.0f;
+    s.specularExponent = mat->specularExponent;
     if (mat->alphaTestThreshold > 0) {
         s.alphaTestThreshold =
             std::min(static_cast<f32>(mat->alphaTestThreshold) / 255.0f, 1.0f);
     }
 
     f32 hdrSpec = mat->hdrSpecularMultiplier;
-    if (hdrSpec <= 0.0f)
-        hdrSpec = 1.0f;
-    f32 hdrEmis = mat->hdrEmissiveMultiplier;
-    if (hdrEmis <= 0.0f)
-        hdrEmis = 1.0f;
-    s.emissiveMultiplier = hdrEmis;
+    s.emissiveMultiplier = mat->hdrEmissiveMultiplier;
 
     // FakeEnergyConservingSpec (psmaterial.fx:203): dim the material
     // specular by a polynomial fit of the relative highlight area, so high
@@ -547,18 +538,11 @@ void ResolveSurfaceMaterial(const Model& model, u32 matmIndex,
         hdrSpec *= dim;
     }
 
-    // p_vEnvioConstantDiffSpec.x. Only MAT_ v20 carries the three
-    // hdrEnvironment* fields, and the parser leaves them zero below that —
-    // measured, 717 of 744 shipped env materials read 0 there and the 27
-    // v20 ones read exactly 1. Taking the field at face value would
-    // multiply almost every reflection to black, so pre-v20 means "no
-    // constant", not "constant zero". The diffuse and specular
-    // multipliers are zero on all 228 v20 materials measured, so
-    // b_iEnvioMultipliers' lighting-modulated branches are dead in
-    // shipped content and this flat term is the whole of it.
-    f32 envConstant = 1.0f;
-    if (mat->getVersion() >= 20 && mat->hdrEnvironmentConstant > 0.0f)
-        envConstant = mat->hdrEnvironmentConstant;
+    // p_vEnvioConstantDiffSpec, which only MAT_ v20 carries (the parser leaves
+    // the three at zero below that).
+    if (mat->hdrEnvironmentDiffuse > 0.0f || mat->hdrEnvironmentSpecular > 0.0f)
+        s.envMultipliers = {mat->hdrEnvironmentConstant, mat->hdrEnvironmentDiffuse, mat->hdrEnvironmentSpecular,
+                            1.0f};
 
     for (u32 slot = 0; slot < kM3LayerCount; ++slot) {
         M3Layer& out = s.layers[slot];
@@ -569,9 +553,9 @@ void ResolveSurfaceMaterial(const Model& model, u32 matmIndex,
         out.mode = io::M3LayerHasTexture(*layer) ? u8{1} : u8{2};
         if (out.mode == 1) {
             const auto s = static_cast<M3LayerSlot>(slot);
-            const std::string key = io::M3TextureKey(io::M3CleanPath(layer->texturePath),
-                                                     s == M3LayerSlot::Environment,
-                                                     io::M3SlotIsLinear(s));
+            out.cube = s == M3LayerSlot::Environment && io::M3IsEnvMapping(layer->uvMapping);
+            const std::string key =
+                io::M3TextureKey(io::M3CleanPath(layer->texturePath), out.cube, io::M3SlotIsLinear(s));
             if (auto it = textureIndex.find(key); it != textureIndex.end())
                 out.textureId = it->second;
         }
@@ -585,8 +569,8 @@ void ResolveSurfaceMaterial(const Model& model, u32 matmIndex,
         ResolveFresnel(*layer, out);
 
         // The slot's multiplier beyond the layer's own (hdrSpecular x the
-        // energy dim, the env constant). Retail applies it to the layer's
-        // finished value, after ColorClamp and the fresnel term.
+        // energy dim). Retail applies it to the layer's finished value, after
+        // ColorClamp and the fresnel term.
         f32 extraMul = 1.0f;
         switch (static_cast<M3LayerSlot>(slot)) {
         case M3LayerSlot::Diffuse:
@@ -616,8 +600,9 @@ void ResolveSurfaceMaterial(const Model& model, u32 matmIndex,
             break;
         case M3LayerSlot::AlphaMask:
         case M3LayerSlot::AlphaMask2:
-        case M3LayerSlot::AmbientOcclusion:
-            // A mask samples its alpha unless the author picked a channel.
+            // A mask samples its alpha unless the author picked a channel. The
+            // game reads 1 from an RGB one, and no shipped mask selects RGB. An
+            // AO layer on RGB does ship, and darkens nothing.
             if (layer->colorType == ColorChannelSelect::RGB)
                 out.channels = static_cast<u8>(ColorChannelSelect::Alpha);
             break;
@@ -625,7 +610,6 @@ void ResolveSurfaceMaterial(const Model& model, u32 matmIndex,
             // ApplyEnv's op is the material's layer blend (psmaterial.fx:332,
             // b_iEnvioOp = MAT_+284 in 0x102B362F0).
             out.blendOp = static_cast<u8>(mat->layerBlendMode);
-            extraMul = envConstant;
             s.envReflect = layer->uvMapping == UVMappingMode::ReflectCubicEnvio ||
                            layer->uvMapping == UVMappingMode::ReflectSphericalEnvio;
             break;
@@ -634,17 +618,6 @@ void ResolveSurfaceMaterial(const Model& model, u32 matmIndex,
         }
         LayerTint(*layer, out);
         out.postScale = extraMul;
-        // A Color-flag alpha mask is a fade carrier — the layer the WC3
-        // and WoW conversions (and Blizzard's own) animate. Its REST is the
-        // map alpha a frame without a sample draws with; the evaluator's
-        // `layerMapAlphas` replace it while a track drives it. Scoped to
-        // Color-flag masks: a textured mask's mapAlpha ships unauthored more
-        // often than not.
-        if (out.mode == 2 &&
-            (static_cast<M3LayerSlot>(slot) == M3LayerSlot::AlphaMask ||
-             static_cast<M3LayerSlot>(slot) == M3LayerSlot::AlphaMask2)) {
-            out.mapAlpha = std::clamp(layer->mapAlpha.initValue, 0.0f, 1.0f);
-        }
         LayerOps(*layer, out);
     }
 

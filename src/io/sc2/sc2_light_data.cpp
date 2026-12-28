@@ -190,6 +190,8 @@ void Sc2LightCatalog::Add(std::string_view xml) {
                 const auto value = Attr(child->attrs, "value");
                 if (value && value->find("LightGroup:Tilesets") != kNpos)
                     rec.tileset = true;
+                if (value && value->find("LightGroup:Portraits") != kNpos)
+                    rec.portrait = true;
             } else {
                 // A CLight-level field (AmbientEnvironmentMap): the element
                 // itself, as a one-child body.
@@ -225,10 +227,22 @@ std::optional<Sc2LightInfo> Sc2LightCatalog::Resolve(std::string_view id) const 
     return info;
 }
 
+bool Sc2LightCatalog::Has(std::string_view id) const {
+    return records_.contains(std::string(id));
+}
+
 std::vector<std::string> Sc2LightCatalog::Tilesets() const {
+    return Filed(&Record::tileset);
+}
+
+std::vector<std::string> Sc2LightCatalog::Portraits() const {
+    return Filed(&Record::portrait);
+}
+
+std::vector<std::string> Sc2LightCatalog::Filed(bool Record::*group) const {
     std::vector<std::string> ids;
     for (const auto& [id, rec] : records_)
-        if (rec.tileset)
+        if (rec.*group)
             ids.push_back(id);
     const auto lower = [](char c) { return std::tolower(static_cast<unsigned char>(c)); };
     std::sort(ids.begin(), ids.end(), [&](const std::string& a, const std::string& b) {

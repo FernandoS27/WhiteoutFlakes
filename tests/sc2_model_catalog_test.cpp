@@ -15,6 +15,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "io/file_content_provider.h"
+#include "renderer/profiles/sc2_heroes/sc2_event_data.h"
 #include "renderer/profiles/sc2_heroes/sc2_model_catalog.h"
 #include "whiteout/flakes/content_provider.h"
 #include "whiteout/flakes/content_ref.h"
@@ -428,4 +429,57 @@ TEST_CASE("An instance reads its template's ##id## and token paths as its own", 
               .empty());
     // A template is no model.
     CHECK(catalog.FacialControllerFor(ContentRef::FromPath("assets/portraits/terran/##id##/##id##.m3")).empty());
+}
+
+// ----------------------------------------------------------------------------
+// The light a portrait's entry names
+// ----------------------------------------------------------------------------
+
+TEST_CASE("A portrait is lit by the light its entry names", "[sc2catalog][light]") {
+    MapProvider provider;
+    provider.files["mods/core.sc2mod/base.sc2data/gamedata/lightdata.xml"] = R"(<Catalog>
+  <CLight id="Adept"><EditorCategories value="LightGroup:PortraitsUnitsProtoss"/></CLight>
+  <CLight id="PortraitTerran"><EditorCategories value="LightGroup:PortraitsUnitsTerran"/></CLight>
+  <CLight id="Char"><EditorCategories value="LightGroup:Tilesets"/></CLight>
+</Catalog>)";
+    provider.files["mods/core.sc2mod/base.sc2data/gamedata/modeldata.xml"] = R"(<Catalog>
+  <CModel default="1" id="Portrait"><Model value="Assets\Portraits\##id##\##id##.m3"/></CModel>
+  <CModel id="Adept"><Model value="Assets\Portraits\Protoss\AdeptPortrait\AdeptPortrait.m3"/></CModel>
+  <CModel id="Marine">
+    <Model value="Assets\Portraits\Terran\MarinePortrait\MarinePortrait.m3"/>
+    <Lighting value="PortraitTerran"/>
+  </CModel>
+  <CModel id="Lost">
+    <Model value="Assets\Portraits\Terran\LostPortrait\LostPortrait.m3"/>
+    <Lighting value="NoSuchLight"/>
+  </CModel>
+  <CModel id="AMarineCopy">
+    <Model value="Assets\Portraits\Protoss\AdeptPortrait\AdeptPortrait.m3"/>
+    <Lighting value="NoSuchLight"/>
+  </CModel>
+  <CModel id="Unit">
+    <Model value="Assets\Units\Terran\Marine\Marine.m3"/>
+    <Lighting value="PortraitTerran"/>
+  </CModel>
+</Catalog>)";
+    Sc2ModelCatalog catalog;
+    catalog.SetContentProvider(&provider);
+    REQUIRE(catalog.Prewarm());
+    const auto light = [&](const char* path) { return catalog.PortraitLightFor(ContentRef::FromPath(path)); };
+
+    // An entry that names none takes the light of its own id, beside another
+    // entry of the model whose light the game does not have.
+    CHECK(light("Assets\\Portraits\\Protoss\\AdeptPortrait\\AdeptPortrait.m3") == "Adept");
+    CHECK(light("mods/core.sc2mod/base.sc2assets/assets/portraits/terran/marineportrait/marineportrait.m3") ==
+          "PortraitTerran");
+    CHECK(light("MarinePortrait.m3") == "PortraitTerran");
+    // DefaultLight in the game, so none of its own here.
+    CHECK(light("LostPortrait.m3").empty());
+    // Only a portrait stands alone in its light.
+    CHECK(light("Assets\\Units\\Terran\\Marine\\Marine.m3").empty());
+
+    const auto* data = catalog.Events();
+    REQUIRE(data);
+    CHECK(data->portraitLights[0] == std::vector<std::string>{"Adept", "PortraitTerran"});
+    CHECK(data->portraitLights[1].empty());
 }

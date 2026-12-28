@@ -41,6 +41,7 @@ m3::TextureLayer TexLayer(std::string path, m3::UVMappingMode uv = m3::UVMapping
     l.colorType = ch;
     l.color.initValue = {255, 255, 255, 255}; // BGRA white
     l.rgbMultiply.initValue = 1.0f;
+    l.mapAlpha.initValue = 1.0f;
     return l;
 }
 
@@ -351,7 +352,7 @@ TEST_CASE("m3_surface_table: the decal op and the team colour follow the permuta
     CHECK(alpha->Surface(0)->layers[0].teamColorMode == 0);
 }
 
-TEST_CASE("m3_surface_table: solid-colour layers and the unauthored sentinels") {
+TEST_CASE("m3_surface_table: a layer's zeros are zeros, under the flags that read them") {
     m3::Model model;
     m3::StandardMaterial mat;
     // The parser always fills these from the file; a synthetic material has
@@ -364,11 +365,21 @@ TEST_CASE("m3_surface_table: solid-colour layers and the unauthored sentinels") 
     solid.color.initValue = {0, 128, 255, 255}; // BGRA: red 255, green 128, blue 0
     solid.rgbMultiply.initValue = 1.0f;
     mat.emissiveLayer1 = solid;
-    // A diffuse whose colour was never authored (all-zero BGRA + zero
-    // multiplier) — both sentinels must read as white, not black.
-    m3::TextureLayer unauthored;
-    unauthored.texturePath = "d.dds";
-    mat.diffuseLayer = unauthored;
+    // Neither flag 0x40 nor 0x80: the multiply and the add are not read.
+    m3::TextureLayer unread;
+    unread.texturePath = "d.dds";
+    unread.rgbAdd.initValue = 0.5f;
+    unread.mapAlpha.initValue = 1.0f;
+    mat.diffuseLayer = unread;
+    // Both flags, and a multiply of zero: the layer is off.
+    m3::TextureLayer off = unread;
+    off.flags = static_cast<m3::TextureLayerFlag>(0xC0u);
+    mat.specularLayer = off;
+    mat.specularExponent = 0.0f;
+    // A solid colour at its null is never uploaded, and the parameter is black.
+    m3::TextureLayer none;
+    none.flags = m3::TextureLayerFlag::Color;
+    mat.emissiveLayer2 = none;
 
     model.standardMaterials = {mat};
     model.materialMaps = {Matm(m3::MaterialType::Standard, 0)};
@@ -390,9 +401,19 @@ TEST_CASE("m3_surface_table: solid-colour layers and the unauthored sentinels") 
     CHECK(diffuse.mode == 1);
     CHECK_THAT(diffuse.tint.x, Catch::Matchers::WithinAbs(1.0f, 1e-5f));
     CHECK_THAT(diffuse.tint.w, Catch::Matchers::WithinAbs(1.0f, 1e-5f));
+    CHECK(diffuse.add == 0.0f);
+
+    const auto& zero = s->layers[static_cast<u32>(wio::M3LayerSlot::Specular)];
+    CHECK(zero.tint.x == 0.0f);
+    CHECK(zero.add == 0.5f);
+    CHECK(s->specularExponent == 0.0f);
+    const auto& black = s->layers[static_cast<u32>(wio::M3LayerSlot::Emissive2)];
+    CHECK(black.mode == 2);
+    CHECK(black.color.x == 0.0f);
+    CHECK(black.color.w == 0.0f);
 }
 
-TEST_CASE("m3_surface_table: a solid-colour mask keeps its map alpha rest out of the tint") {
+TEST_CASE("m3_surface_table: a layer keeps its map alpha rest out of the tint") {
     m3::Model model;
     m3::StandardMaterial mat;
     mat.hdrEmissiveMultiplier = 1.0f;
@@ -406,9 +427,11 @@ TEST_CASE("m3_surface_table: a solid-colour mask keeps its map alpha rest out of
     carrier.rgbMultiply.initValue = 1.0f;
     carrier.mapAlpha.initValue = 0.25f;
     mat.alphaLayer1 = carrier;
-    // A textured mask's rest is not read.
+    // A textured layer's is read as well, and no clamp holds it to one.
     mat.alphaLayer2 = TexLayer("mask.dds");
-    mat.alphaLayer2->mapAlpha.initValue = 0.5f;
+    mat.alphaLayer2->mapAlpha.initValue = 1.5f;
+    // At its null it is not: the parameter's own one stands.
+    mat.diffuseLayer->mapAlpha.initValue = mat.diffuseLayer->mapAlpha.nullValue = 0.0f;
     model.standardMaterials = {mat};
     model.materialMaps = {Matm(m3::MaterialType::Standard, 0)};
     model.divisions = {Division(0)};
@@ -422,7 +445,8 @@ TEST_CASE("m3_surface_table: a solid-colour mask keeps its map alpha rest out of
     CHECK_THAT(mask.mapAlpha, Catch::Matchers::WithinAbs(0.25f, 1e-6f));
     const auto& textured = s->layers[static_cast<u32>(wio::M3LayerSlot::AlphaMask2)];
     CHECK(textured.mode == 1);
-    CHECK(textured.mapAlpha == 1.0f);
+    CHECK(textured.mapAlpha == 1.5f);
+    CHECK(s->layers[0].mapAlpha == 1.0f);
 }
 
 TEST_CASE("m3_surface_table: every composite section gets its own surface") {
@@ -556,7 +580,7 @@ TEST_CASE("m3_surface_table: a VOL_ resolves as fog with its colour layer") {
         vol.falloffType = m3::VolumeFalloffType::Exponential;
         vol.density.initValue = 0.5f;
         m3::TextureLayer color;
-        color.flags = m3::TextureLayerFlag::Color;
+        color.flags = static_cast<m3::TextureLayerFlag>(0x440u);
         color.color.initValue = {0, 0, 255, 255}; // BGRA red
         color.rgbMultiply.initValue = 2.0f;
         vol.colorMap = color;
@@ -1062,9 +1086,10 @@ TEST_CASE("m3_surface_table: each textured 2D layer takes a pool register, in sl
     CHECK(s->layers[slot(io::M3LayerSlot::EnvironmentMask)].reg == 2);
     CHECK(s->layers[slot(io::M3LayerSlot::AmbientOcclusion)].reg == 3);
     CHECK(s->layers[slot(io::M3LayerSlot::Lightmap)].reg == 4);
-    // The AO is an alpha read on a linear view; the lightmap is a colour.
+    // An AO layer on RGB darkens nothing in the game: the select makes its
+    // alpha 1. It reads a linear view; the lightmap is a colour.
     CHECK(s->layers[slot(io::M3LayerSlot::AmbientOcclusion)].channels ==
-          static_cast<u8>(m3::ColorChannelSelect::Alpha));
+          static_cast<u8>(m3::ColorChannelSelect::RGB));
     CHECK(io::M3SlotIsLinear(io::M3LayerSlot::AmbientOcclusion));
     CHECK_FALSE(io::M3SlotIsLinear(io::M3LayerSlot::Lightmap));
     CHECK(io::M3SlotIsLinear(io::M3LayerSlot::NormalBlendNormal2));
@@ -1200,8 +1225,9 @@ TEST_CASE("m3_surface_table: the LAYR colour reaches only a solid layer, as its 
     mat.diffuseLayer = TexLayer("d.dds");
     mat.diffuseLayer->color.initValue = {0, 0, 255, 255}; // BGRA red
     mat.diffuseLayer->rgbMultiply.initValue = 0.75f;
+    mat.diffuseLayer->flags = static_cast<m3::TextureLayerFlag>(0x40u);
     m3::TextureLayer solid;
-    solid.flags = m3::TextureLayerFlag::Color;
+    solid.flags = static_cast<m3::TextureLayerFlag>(0x440u);
     solid.color.initValue = {0, 128, 255, 204}; // BGRA: r 1, g 0.5, b 0, a 0.8
     solid.rgbMultiply.initValue = 2.0f;
     mat.emissiveLayer1 = solid;
@@ -1434,11 +1460,10 @@ TEST_CASE("m3_surface_table: only the Reflect envio mappings reflect") {
     CHECK(BuildM3SurfaceTable(model, kOneRegion, kMatm0)->Surface(0)->envReflect);
 }
 
-TEST_CASE("m3_surface_table: hdrEnvironmentConstant is only read at MAT_ v20") {
-    // The three hdrEnvironment* fields exist from v20; below that the parser
-    // leaves them zero. Measured: 717 of 744 shipped env materials read 0
-    // there, so taking the field at face value would multiply almost every
-    // reflection in the corpus to black.
+TEST_CASE("m3_surface_table: the environment multipliers count only beside a lit part") {
+    // b_iEnvioMultipliers (0x102B36F9C): without a diffuse or specular
+    // multiplier above zero the reflection is added as it is, and the constant,
+    // whatever it says, is not read. With one, all three count, a zero too.
     m3::Model model;
     m3::StandardMaterial mat;
     mat.environmentLayer = TexLayer("reflect.dds", m3::UVMappingMode::ReflectCubicEnvio);
@@ -1447,26 +1472,130 @@ TEST_CASE("m3_surface_table: hdrEnvironmentConstant is only read at MAT_ v20") {
     model.materialMaps = {Matm(m3::MaterialType::Standard, 0)};
     model.divisions = {Division(0)};
 
-    const auto envSlot = static_cast<u32>(wio::M3LayerSlot::Environment);
-    {
-        // Version unset: no constant, so the layer keeps its own value.
+    const auto multipliers = [&] {
         const auto table = BuildM3SurfaceTable(model, kOneRegion, kMatm0);
-        CHECK_THAT(table->Surface(0)->layers[envSlot].postScale,
-                   Catch::Matchers::WithinAbs(1.0f, 1e-6f));
-    }
+        CHECK(table->Surface(0)->layers[static_cast<u32>(wio::M3LayerSlot::Environment)].postScale == 1.0f);
+        return table->Surface(0)->envMultipliers;
+    };
+    CHECK(multipliers().w == 0.0f);
     model.standardMaterials[0].setVersion(20);
     model.standardMaterials[0].hdrEnvironmentConstant = 2.0f;
-    {
-        const auto table = BuildM3SurfaceTable(model, kOneRegion, kMatm0);
-        CHECK_THAT(table->Surface(0)->layers[envSlot].postScale,
-                   Catch::Matchers::WithinAbs(2.0f, 1e-6f));
-    }
+    CHECK(multipliers().w == 0.0f);
+    model.standardMaterials[0].hdrEnvironmentConstant = 0.0f;
+    model.standardMaterials[0].hdrEnvironmentDiffuse = 3.0f;
+    const Vector4f lit = multipliers();
+    CHECK(lit.x == 0.0f);
+    CHECK(lit.y == 3.0f);
+    CHECK(lit.z == 0.0f);
+    CHECK(lit.w == 1.0f);
+}
+
+TEST_CASE("m3_surface_table: a reflection layer on plain UVs is a flat picture") {
+    // Only an Envio mapping surrounds the model. Any other reads the picture
+    // through the layer's own UV, so it takes a 2D view and a pool register.
+    m3::Model model;
+    m3::StandardMaterial mat;
+    mat.diffuseLayer = TexLayer("diff.dds");
+    mat.environmentLayer = TexLayer("sheen.dds", m3::UVMappingMode::ExplicitUV1);
+    model.standardMaterials = {mat};
+    model.materialMaps = {Matm(m3::MaterialType::Standard, 0)};
+    model.divisions = {Division(0)};
+    for (const wio::M3TextureRef& t : wio::CollectM3Textures(model))
+        CHECK_FALSE(t.cube);
+    const auto table = BuildM3SurfaceTable(model, kOneRegion, kMatm0);
+    const M3Layer& env = table->Surface(0)->layers[static_cast<u32>(wio::M3LayerSlot::Environment)];
+    CHECK_FALSE(env.cube);
+    CHECK(env.mode == 1);
+    CHECK(env.textureId >= 0);
+    CHECK(env.reg == 1);
+}
+
+TEST_CASE("m3_surface_table: a mesh the game shows nobody is marked, from v17 on") {
+    // 0x1028B91C0 and 0x102A4A6F0.
+    m3::Model model;
+    model.materialMaps = {Matm(m3::MaterialType::Standard, 0)};
+    model.divisions = {Division(0)};
+    const auto hidden = [&](i32 version, m3::MaterialFlag flags) {
+        // A record's version is set once.
+        m3::StandardMaterial mat;
+        REQUIRE(mat.setVersion(version));
+        mat.diffuseLayer = TexLayer("diff.dds");
+        mat.flags = flags;
+        model.standardMaterials = {mat};
+        const M3Surface& s = *BuildM3SurfaceTable(model, kOneRegion, kMatm0)->Surface(0);
+        CHECK(s.valid);
+        return s.hidden;
+    };
+    CHECK(hidden(20, m3::MaterialFlag::TwoSided));
+    CHECK_FALSE(hidden(16, m3::MaterialFlag::TwoSided));
+    CHECK_FALSE(hidden(20, m3::MaterialFlag::GeometryVisible));
+}
+
+TEST_CASE("m3_surface_table: the loader's fix-ups") {
+    // 0x102A6C1C0: what the game rewrites in every model it reads.
+    m3::Model model;
+    m3::StandardMaterial mat;
+    mat.diffuseLayer = TexLayer("sheet.dds");
+    mat.diffuseLayer->flags = static_cast<m3::TextureLayerFlag>(0x100u);
+    mat.emissiveLayer1 = TexLayer("glow.dds", m3::UVMappingMode::ExplicitUV1);
+    mat.emissiveLayer1->uvSourceRelated = 0; // the diffuse
+    mat.alphaLayer1 = TexLayer("mask.dds", m3::UVMappingMode::ExplicitUV1);
+    mat.specularLayer = TexLayer("spec.dds", m3::UVMappingMode::PlanarWorldZ);
+    mat.depthBlendFalloff = 0.0f;
+    m3::StandardMaterial still;
+    still.diffuseLayer = TexLayer("chrome.dds", m3::UVMappingMode::ReflectSphericalEnvio);
+    still.environmentLayer = TexLayer("sky.dds", m3::UVMappingMode::ReflectCubicEnvio);
+    model.standardMaterials = {mat, still};
+    model.materialMaps = {Matm(m3::MaterialType::Standard, 0), Matm(m3::MaterialType::Standard, 1)};
+    m3::ParticleEmitter par;
+    par.materialIndex = 0;
+    par.flipbookColumns = 4;
+    par.flipbookRows = 4;
+    par.flags = static_cast<m3::ParticleFlag>(0x200000u);
+    model.particleEmitters = {par};
+
+    CHECK(wio::M3ApplyLoaderFixups(model));
+    const m3::StandardMaterial& lit = model.standardMaterials[0];
+    // Colour, alpha, and softness over 0.2.
+    CHECK((static_cast<u32>(lit.additionalFlags) & 0xFu) == 0xDu);
+    CHECK(lit.depthBlendFalloff == 0.2f);
+    using U = m3::UVMappingMode;
+    CHECK(lit.diffuseLayer->uvMapping == U::ParticleFlipbook);
+    CHECK(lit.emissiveLayer1->uvMapping == U::ParticleFlipbook); // by its related layer
+    CHECK(lit.alphaLayer1->uvMapping == U::ExplicitUV0);         // the whole picture
+    CHECK(lit.specularLayer->uvMapping == U::PlanarWorldZ);      // past the plain UVs, left alone
+    // Only a reflection surrounds the model.
+    CHECK(model.standardMaterials[1].diffuseLayer->uvMapping == U::ExplicitUV0);
+    CHECK(model.standardMaterials[1].environmentLayer->uvMapping == U::ReflectCubicEnvio);
+    CHECK((static_cast<u32>(model.standardMaterials[1].additionalFlags) & 0xFu) == 0u);
+    CHECK_FALSE(wio::M3ApplyLoaderFixups(model));
+}
+
+TEST_CASE("m3_surface_table: a reflection's transform turns the vectors about the origin") {
+    Vector4f rows[3];
+    const auto apply = [&](const Vector3f& v) {
+        const auto dot = [&](const Vector4f& r) { return r.x * v.x + r.y * v.y + r.z * v.z + r.w; };
+        return Vector3f{dot(rows[0]), dot(rows[1]), dot(rows[2])};
+    };
+    wio::M3ComposeEnvTransform({0.0f, 0.0f}, {0.0f, 0.0f, 0.0f}, {1.0f, 1.0f}, rows);
+    CHECK(apply({0.25f, 0.5f, -0.75f}).z == -0.75f);
+    // The offset is taken off ahead of the tiling, on X and Y alone.
+    wio::M3ComposeEnvTransform({0.25f, 0.5f}, {0.0f, 0.0f, 0.0f}, {2.0f, 1.0f}, rows);
+    const Vector3f moved = apply({1.0f, 1.0f, 1.0f});
+    CHECK(moved.x == 1.5f);
+    CHECK(moved.y == 0.5f);
+    CHECK(moved.z == 1.0f);
+    // A quarter turn about Z takes X to Y.
+    wio::M3ComposeEnvTransform({0.0f, 0.0f}, {0.0f, 0.0f, 1.57079633f}, {1.0f, 1.0f}, rows);
+    const Vector3f turned = apply({1.0f, 0.0f, 0.0f});
+    CHECK_THAT(turned.x, Catch::Matchers::WithinAbs(0.0, 1e-6));
+    CHECK_THAT(turned.y, Catch::Matchers::WithinAbs(1.0, 1e-6));
 }
 
 TEST_CASE("m3_surface_table: the material's multiplier waits for the layer's clamp") {
     // psmateriallayer.fx: `cResult.rgba = cResult.rgba * multiply + add`, then
     // ColorClamp, then the fresnel term; the material multiplies the FINISHED
-    // layer (the env constant, hdrSpecular x the dim). The add half is not
+    // layer (hdrSpecular x the dim). The add half is not
     // cosmetic — the golden Adept's environment layer is authored (x1.5, +0.4)
     // under a Mod op, so dropping the +0.4 multiplied the whole model down to
     // bronze. So the tint and the add stay the layer's own, and the material's
@@ -1479,12 +1608,13 @@ TEST_CASE("m3_surface_table: the material's multiplier waits for the layer's cla
     // b_iClamp is ColorClamp beside ColorAdd or ColorMultiply (0x102B5B8E0).
     mat.environmentLayer->flags = static_cast<m3::TextureLayerFlag>(
         static_cast<u32>(m3::TextureLayerFlag::ColorClamp) |
+        static_cast<u32>(m3::TextureLayerFlag::ColorAdd) |
         static_cast<u32>(m3::TextureLayerFlag::ColorMultiply) |
         static_cast<u32>(m3::TextureLayerFlag::ColorInvert));
     mat.specularLayer = TexLayer("spec.dds");
     mat.specularLayer->flags = m3::TextureLayerFlag::ColorClamp;
     mat.setVersion(20);
-    mat.hdrEnvironmentConstant = 2.0f;
+    mat.hdrSpecularMultiplier = 2.0f;
     model.standardMaterials = {mat};
     model.materialMaps = {Matm(m3::MaterialType::Standard, 0)};
     model.divisions = {Division(0)};
@@ -1494,7 +1624,8 @@ TEST_CASE("m3_surface_table: the material's multiplier waits for the layer's cla
         table->Surface(0)->layers[static_cast<u32>(wio::M3LayerSlot::Environment)];
     CHECK_THAT(env.tint.x, Catch::Matchers::WithinAbs(1.5f, 1e-6f));
     CHECK_THAT(env.add, Catch::Matchers::WithinAbs(0.4f, 1e-6f));
-    CHECK_THAT(env.postScale, Catch::Matchers::WithinAbs(2.0f, 1e-6f));
+    CHECK_THAT(table->Surface(0)->layers[static_cast<u32>(wio::M3LayerSlot::Specular)].postScale,
+               Catch::Matchers::WithinAbs(2.0f, 1e-6f));
     CHECK(env.invert == 1);
     CHECK(env.clampColor == 1);
     CHECK(table->Surface(0)->layers[static_cast<u32>(wio::M3LayerSlot::Specular)].clampColor == 0);
@@ -1587,7 +1718,7 @@ TEST_CASE("m3_surface_table: the layer UV transform is a TRS about the UV centre
     // SC2 (sub_102ABBDE0) rotates and scales about the texture centre (0.5,0.5)
     // with the offset applied in source space: M = T(+0.5)·S·R·T(-(0.5+offset)).
     // psmateriallayer.fx feeds the 2x4 (u, v, 0, 1) and keeps .xy, so only these
-    // two rows exist and only uvAngle.z can reach the output.
+    // two rows exist.
     f32 r0[4], r1[4];
 
     wio::M3ComposeUvTransform({0.0f, 0.0f}, {0.0f, 0.0f, 0.0f}, {1.0f, 1.0f}, r0, r1);
@@ -1625,11 +1756,14 @@ TEST_CASE("m3_surface_table: the layer UV transform is a TRS about the UV centre
     CHECK_THAT(cu, Catch::Matchers::WithinAbs(0.5, 1e-6));
     CHECK_THAT(cv, Catch::Matchers::WithinAbs(0.5, 1e-6));
 
-    // The two rotations that are NOT in the plane cannot reach the result.
+    // A turn about X or Y foreshortens the picture and slides it: the plane it
+    // lies in is half a unit from the centre it turns about (0x1028ABF50).
     f32 x0[4], x1[4];
-    wio::M3ComposeUvTransform({0.0f, 0.0f}, {kHalfPi, kHalfPi, 0.0f}, {1.0f, 1.0f}, x0, x1);
-    CHECK(x0[0] == 1.0f);
-    CHECK(x1[1] == 1.0f);
+    wio::M3ComposeUvTransform({0.0f, 0.0f}, {kHalfPi * 2.0f / 3.0f, 0.0f, 0.0f}, {1.0f, 1.0f}, x0, x1);
+    CHECK_THAT(x0[0], Catch::Matchers::WithinAbs(1.0, 1e-6));
+    CHECK_THAT(x0[3], Catch::Matchers::WithinAbs(0.0, 1e-6));
+    CHECK_THAT(x1[1], Catch::Matchers::WithinAbs(0.5, 1e-6)); // cos 60
+    CHECK_THAT(x1[3], Catch::Matchers::WithinAbs(0.25 + 0.4330127, 1e-6));
 }
 
 TEST_CASE("m3_surface_table: every resolved layer names its UV-transform slot") {
@@ -1772,10 +1906,11 @@ TEST_CASE("m3_surface_table: the evaluator emits a palette entry only for a laye
     mat.diffuseLayer = TexLayer("diff.dds");
     mat.diffuseLayer->uvTiling.initValue = {3.0f, 1.0f};
     mat.diffuseLayer->uvOffset.initValue = {0.25f, 0.0f};
-    // Left at the identity: no track drives it and its bind pose is neutral,
-    // so it must NOT reach the palette.
+    // Left at its null: no track drives it and it states nothing, so it must
+    // NOT reach the palette.
     mat.specularLayer = TexLayer("spec.dds");
     mat.specularLayer->uvTiling.initValue = {1.0f, 1.0f};
+    mat.specularLayer->uvTiling.nullValue = {1.0f, 1.0f};
     model.standardMaterials = {mat};
     model.materialMaps = {Matm(m3::MaterialType::Standard, 0)};
     model.divisions = {Division(0)};

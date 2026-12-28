@@ -14,6 +14,7 @@
 #include "edit/edit_session.h"
 #include "edit/material_edits.h"
 #include "edit/material_preview.h"
+#include "export/sc2_layer_rest.h"
 #include "localization.h"
 #include "ui/form_kit.h"
 #include "ui/texture_view.h"
@@ -352,6 +353,8 @@ void MaterialPanel::BuildM3LayerForm(edit::EditSession& session, u32 material, c
     reset();
     {
         const bool changed = ui::MixedDrag(T("mat.m3.layer.rgb_multiply"), &layerOf().rgbMultiply.initValue, 1, 0.01f, 0.0f, 16.0f, "%.3f", 0, spread_.Ask(edited, layerOf().rgbMultiply.initValue));
+        if (changed)
+            sc2layer::MakeRead(layerOf(), sc2layer::kReadsMultiply);
         ContinuousWrite(session, material, changed, edited);
         ImGui::SetItemTooltip("%s", T("mat.m3.layer.rgb_multiply.tip"));
         curves(wem::Channel::Weight, Keyed(layer.rgbMultiply));
@@ -359,6 +362,8 @@ void MaterialPanel::BuildM3LayerForm(edit::EditSession& session, u32 material, c
     reset();
     {
         const bool changed = ui::MixedDrag(T("mat.m3.layer.rgb_add"), &layerOf().rgbAdd.initValue, 1, 0.01f, -16.0f, 16.0f, "%.3f", 0, spread_.Ask(edited, layerOf().rgbAdd.initValue));
+        if (changed)
+            sc2layer::MakeRead(layerOf(), sc2layer::kReadsAdd);
         ContinuousWrite(session, material, changed, edited);
         ImGui::SetItemTooltip("%s", T("mat.m3.layer.rgb_add.tip"));
         curves(wem::Channel::ColorAdd, Keyed(layer.rgbAdd));

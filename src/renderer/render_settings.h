@@ -909,7 +909,8 @@ public:
         lightingMode_.store(static_cast<u8>(m));
     }
     // The tileset light StarCraft II / Heroes shades with under InGame, per
-    // game: a CLight id of Sc2LightRigs::Tilesets. Empty is the game's default.
+    // game: a CLight id, of Sc2LightRigs::Tilesets or a portrait's. Empty is the
+    // game's default: the light a portrait names, else DefaultTileset.
     const std::string& Sc2TilesetLight(bool heroes) const {
         return sc2TilesetLight_[heroes ? 1 : 0];
     }

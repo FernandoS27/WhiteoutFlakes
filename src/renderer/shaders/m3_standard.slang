@@ -33,10 +33,8 @@
 // MRT is VIEW-space packed *0.5+0.5 and faces the camera (z <= 0), LinearDepth
 // is real view-space Z in scene units. The sidecar packs into the 4-attachment
 // ceiling (gfx::kMaxColorAttachments, the WebGPU guaranteed minimum) the way
-// the real engine does: Normal.w carries the Blinn exponent as sqrt(p/512) —
-// our own encoding with our own decoder, so 8 bits suffice — and the diffuse
-// target's alpha carries a mono specular intensity for the local-light pass;
-// only the forward key light sees the full RGB specular colour.
+// the real engine does (m3_sidecar.slang): Normal.w carries the Blinn exponent
+// and the fourth target the albedo and the coloured specular map.
 // ============================================================================
 
 // ---- Constant buffers ------------------------------------------------------
@@ -50,6 +48,7 @@
 // specular ONLY — fill SpecularColor exists in the data and the shader never
 // reads it.
 import debug_view;
+import m3_sidecar;
 
 // lighting.fx's single pass: 3 points and 7 spots, here one list.
 static const int kM3ForwardLights = 10;
@@ -121,7 +120,7 @@ static const int kM3LayerHeight = 17;
 static const int kM3LayerCount = 18;
 
 // The layers an entry samples (M3SampleLayers): every 2D one but the height map
-// for a colour, the ones the alpha test reads for a caster, and those and the
+// for a colour (the environment's when it is a flat picture), the ones the alpha test reads for a caster, and those and the
 // gloss for the prepass.
 static const uint kM3CasterLayers =
     (1u << kM3LayerNormal) | (1u << kM3LayerAlphaMask) | (1u << kM3LayerAlphaMask2) |
@@ -129,7 +128,7 @@ static const uint kM3CasterLayers =
     (1u << kM3LayerNormalBlendNormal) | (1u << kM3LayerNormalBlendNormal2);
 static const uint kM3PrepassLayers = kM3CasterLayers | (1u << kM3LayerGloss);
 static const uint kM3ColorLayers =
-    ((1u << kM3LayerCount) - 1u) & ~((1u << kM3LayerEnvironment) | (1u << kM3LayerHeight));
+    ((1u << kM3LayerCount) - 1u) & ~(1u << kM3LayerHeight);
 
 struct M3DrawData
 {
@@ -182,19 +181,21 @@ struct M3DrawData
     // level), read when params0.w bit 16 is set.
     // .z = mapAlpha, the frame's sample or the layer's rest (one when neither).
     // .w = the material's multiplier on the finished layer rgb: hdrSpecular x
-    // the energy dim on the specular slot, the env constant on the env one.
+    // the energy dim on the specular slot.
     float4 layerAdd[kM3LayerCount];
     // .x = the UV source (M3UvSource: 0..15, see M3LayerSourceUV) in the low
     //      nibble, sampler wrap variant (0..3, the layer's UVWrapX/Y bits) in
     //      bits 4-5, ColorInvert in bit 6 and b_iClamp in bit 7;
     // .y ColorChannelSelect; .z mode (0 off, 1 texture, 2 solid colour —
-    // TextureLayerFlag 0x400); .w = LayerBlendOp for the decal and emissive
+    // TextureLayerFlag 0x400 —, 3 the environment's cube); .w = LayerBlendOp for the decal and emissive
     // slots, TEAMCOLOR_DIFFUSE mode (1) for the diffuse slot.
     uint4 layerCtl[kM3LayerCount];
     // p_m<L>UVTransform, the layer's animated 2x4 — psmateriallayer.fx feeds
     // it (u, v, 0, 1) and keeps .xy, so the third column and row can never
     // reach the output and only these two rows exist. .xy is the linear pair,
-    // .z the translation, .w unused. Identity on 95% of shipped layers.
+    // .z the translation, .w unused. Identity on 95% of shipped layers. An
+    // environment cube's are the first two rows of p_mEnvironmentMapTransform
+    // instead, envUvRow2 the third: .xyz linear, .w the translation.
     float4 layerUvRow0[kM3LayerCount];
     float4 layerUvRow1[kM3LayerCount];
     // CalcFresnelTerm's constants (psmateriallayer.fx).
@@ -243,6 +244,9 @@ struct M3DrawData
     float4 volumeParams;
     float4 volumeScroll;
     uint4 volumeNoise[2];
+    float4 envUvRow2;
+    // p_vEnvioConstantDiffSpec, .w b_iEnvioMultipliers.
+    float4 envMultipliers;
 }
 
 struct M3BoneData
@@ -949,7 +953,7 @@ float M3KeyShadow(float3 worldPos, float2 pixel)
 // transparent surface with TransparentLocalLights takes: the deferred pass's
 // curve (m3_deferred_light.slang), its diffuse and the light's own specular
 // colour added to the totals the material multiplies.
-void M3AddLocalLights(float3 worldPos, float3 n, float3 toEye, float specPower,
+void M3AddLocalLights(float3 worldPos, float3 n, float3 toEye, float specPower, bool dblLambert,
                       inout float3 lightDiffuse, inout float3 lightSpecular)
 {
     let count = int(pass.localCount.x);
@@ -972,7 +976,10 @@ void M3AddLocalLights(float3 worldPos, float3 n, float3 toEye, float specPower,
             atten *= cone * cone;
         }
         let l = toLight / max(d, 1e-4);
-        let ndl = saturate(dot(n, l));
+        float ndl = dot(n, l);
+        if (dblLambert)
+            ndl = 2.0 * ndl - 1.0;
+        ndl = saturate(ndl);
         if (atten <= 0.0 || ndl <= 0.0)
             continue;
         lightDiffuse += pass.localColor[i].rgb * ndl * atten;
@@ -1052,6 +1059,18 @@ struct M3Shaded
     bool emissiveMultiplies; // an emissive layer folded into the lit colour
 };
 
+// psmaterial.fx ApplyEnv: only these three ops do anything.
+float3 M3ApplyEnv(float3 color, float3 env, float4 mask, uint op)
+{
+    switch (op)
+    {
+    case 0u: return color * env * mask.rgb;   // Mod
+    case 2u: return color + env * mask.rgb;   // Add
+    case 3u: return lerp(color, env, mask.a); // Lerp
+    default: return color;
+    }
+}
+
 M3Shaded ShadeM3(PSInput input, bool isFront, uint wanted)
 {
     M3Shaded o;
@@ -1129,8 +1148,13 @@ M3Shaded ShadeM3(PSInput input, bool isFront, uint wanted)
     float4 albedo = float4(0.0, 0.0, 0.0, 1.0);
     let ctlDiffuse = draw.layerCtl[kM3LayerDiffuse];
     if (ctlDiffuse.z != 0u)
-        albedo = M3LayerValue(kM3LayerDiffuse,
-                              gTexel[kM3LayerDiffuse], n, toEye);
+    {
+        // b_iDiffuseOp is Add (0x102B362F0): the colour by the layer's alpha,
+        // so its multiply, add, map alpha and fresnel count twice.
+        let diffuse = M3LayerValue(kM3LayerDiffuse,
+                                   gTexel[kM3LayerDiffuse], n, toEye);
+        albedo = float4(diffuse.rgb * diffuse.a, diffuse.a);
+    }
     let ctlDecal = draw.layerCtl[kM3LayerDecal];
     if (ctlDecal.z != 0u)
     {
@@ -1218,7 +1242,9 @@ M3Shaded ShadeM3(PSInput input, bool isFront, uint wanted)
             specColor *= saturate(-0.000004444 * pc * pc + 0.004333 * pc + 0.0020834);
         }
     }
-    specPower = max(specPower, 1.0);
+    // No floor in the game: a zero exponent is a flat highlight. This one only
+    // keeps pow(0, 0) out.
+    specPower = max(specPower, 1.0e-4);
 
     // The lighting accumulation (lighting.fx : Lighting, per-pixel arm, no
     // regions): shadowed Blinn key light, flat ambient, then the diffuse-only
@@ -1226,9 +1252,19 @@ M3Shaded ShadeM3(PSInput input, bool isFront, uint wanted)
     // AO layer in the simple system. Unshaded (b_useLighting == 0) is a
     // light colour of exactly 1 with no specular.
     float3 color;
-    if (draw.params0.y > 0.5)
+    // cLightDiffuse and cLightSpecular as a lit reflection reads them.
+    float3 envDiffuse = float3(1.0, 1.0, 1.0);
+    float3 envSpecular = float3(0.0, 0.0, 0.0);
+    let unshaded = draw.params0.y > 0.5;
+    if (unshaded)
     {
         color = albedo.rgb;
+        // A lightmap colours it all the same (psmaterial.fx:220).
+        if (draw.layerCtl[kM3LayerLightmap].z != 0u)
+        {
+            envDiffuse = M3LayerValue(kM3LayerLightmap, gTexel[kM3LayerLightmap], n, toEye).rgb * 2.0;
+            color *= envDiffuse;
+        }
         o.lightDiffuse = float3(0.0, 0.0, 0.0);
         o.lightSpecular = float3(0.0, 0.0, 0.0);
         // The sidecar collapse: unshaded pixels survive the deferred pass
@@ -1305,21 +1341,27 @@ M3Shaded ShadeM3(PSInput input, bool isFront, uint wanted)
         if ((flags & 8192u) != 0u)
         {
             float3 localSpecular = float3(0.0, 0.0, 0.0);
-            M3AddLocalLights(input.worldPos.xyz, n, toEye, specPower, lightDiffuse, localSpecular);
+            M3AddLocalLights(input.worldPos.xyz, n, toEye, specPower, dblLambert, lightDiffuse, localSpecular);
             if ((flags & 32768u) != 0u)
                 lightSpecular += localSpecular;
         }
 
         // Colour by lightmap (psmaterial.fx:220): twice its colour is the
-        // diffuse light, and nothing is specular.
+        // diffuse light, and nothing is specular. The key's shadow takes it
+        // halfway down (b_iLightmapShadow, a textured lightmap's): 0.5 is what
+        // the game puts in with no map's light loaded (0x1028BA180).
         if (draw.layerCtl[kM3LayerLightmap].z != 0u)
         {
             lightDiffuse = M3LayerValue(kM3LayerLightmap, gTexel[kM3LayerLightmap], n,
                                         toEye)
                                .rgb *
                            2.0;
+            if (draw.layerCtl[kM3LayerLightmap].z == 1u)
+                lightDiffuse *= lerp(0.5, 1.0, dot(shadow, float3(1.0, 1.0, 1.0) / 3.0));
             lightSpecular = float3(0.0, 0.0, 0.0);
         }
+        envDiffuse = lightDiffuse;
+        envSpecular = lightSpecular;
 
         color = albedo.rgb * lightDiffuse + specColor * lightSpecular;
         o.lightDiffuse = lightDiffuse;
@@ -1383,17 +1425,25 @@ M3Shaded ShadeM3(PSInput input, bool isFront, uint wanted)
         // decoded with the normal map before lighting (psmainshading.fx:139,
         // psmaterial.fx:155). The non-Reflect mappings use the normal directly.
         //
-        // p_mEnvironmentMapTransform stays identity: it is engine-set with no
-        // source in the `.m3`, and our world space already IS the z-up space
-        // both these cubemaps and the light rig are authored in (the rig
-        // directions reach this shader unrotated for the same reason).
+        // Both vectors go through p_mEnvironmentMapTransform first, the
+        // layer's own offset, turn and tiling. Our world space already IS the
+        // z-up space both these cubemaps and the light rig are authored in.
         //
         // The flat maps behind the Spherical mappings were projected into
         // cubes at decode time (BuildCubeFromSphereMap), so there is one
         // lookup here rather than two texture slots — which is what makes this
-        // fit the shared binding layout at all.
+        // fit the shared binding layout at all. On a mapping that does not
+        // surround the model (ctl.z 1) the layer is a flat picture, already
+        // sampled with the others.
         let envReflect = (uint(draw.params0.w) & 8u) != 0u;
-        let dir = envReflect ? reflect(-toEye, n) : n;
+        let row0 = draw.layerUvRow0[kM3LayerEnvironment];
+        let row1 = draw.layerUvRow1[kM3LayerEnvironment];
+        let n1 = float4(n, 1.0);
+        let e1 = float4(-toEye, 1.0);
+        let envN = float3(dot(row0, n1), dot(row1, n1), dot(draw.envUvRow2, n1));
+        let envE = float3(dot(row0, e1), dot(row1, e1), dot(draw.envUvRow2, e1));
+        let bounced = envE - 2.0 * dot(envE, envN) * envN;
+        let dir = envReflect ? bounced / max(length(bounced), 1e-6) : envN;
         // b_iBlurEnvironmentMap (psmaterial.fx:290-313): under SimulateRoughness
         // the cube is read `(1 - glossiness) * range` levels below a base mip
         // of the game's own, the gloss layer's alpha being the glossiness -- a
@@ -1404,10 +1454,14 @@ M3Shaded ShadeM3(PSInput input, bool isFront, uint wanted)
         let envBlur = (uint(draw.params0.w) & 16u) != 0u;
         let envCoord = float4(dir, 0.0);
         float4 envTexel;
-        if (envBlur)
+        if (ctlEnv.z != 3u)
         {
-            uint envW, envH, envN;
-            texEnv.GetDimensions(envW, envH, envN);
+            envTexel = gTexel[kM3LayerEnvironment];
+        }
+        else if (envBlur)
+        {
+            uint envW, envH, envCount;
+            texEnv.GetDimensions(envW, envH, envCount);
             let size = float2(envW, envH);
             float3 dX, dY;
             if (ctlNormal.z == 1u)
@@ -1447,18 +1501,22 @@ M3Shaded ShadeM3(PSInput input, bool isFront, uint wanted)
             mask = m * env.a;
         }
 
-        // ApplyEnv (psmaterial.fx:79-88) — only these three ops do anything.
-        // This is the `b_iEnvioMultipliers == false` arm: measured over 228
-        // v20 materials, hdrEnvironmentDiffuse and hdrEnvironmentSpecular are
-        // zero on every one, so the lighting-modulated arm is dead in shipped
-        // content and its lone live term (hdrEnvironmentConstant) is folded
-        // into the layer tint host-side.
-        switch (ctlEnv.w)
+        // b_iEnvioMultipliers (psmaterial.fx:328): the reflection is lit, and
+        // it goes into the surface's own colours too, which the local lights
+        // read after this pass.
+        let mul = draw.envMultipliers;
+        if (mul.w > 0.5)
         {
-        case 0u: color = color * env.rgb * mask.rgb; break;   // Mod
-        case 2u: color = color + env.rgb * mask.rgb; break;   // Add
-        case 3u: color = lerp(color, env.rgb, mask.a); break; // Lerp
-        default: break;
+            color = M3ApplyEnv(color, env.rgb * (mul.x + envDiffuse * mul.y + envSpecular * mul.z), mask, ctlEnv.w);
+            if (!unshaded)
+            {
+                o.albedo = M3ApplyEnv(o.albedo, env.rgb * mul.y, mask, ctlEnv.w);
+                o.specColor = M3ApplyEnv(o.specColor, env.rgb * mul.z, mask, ctlEnv.w);
+            }
+        }
+        else
+        {
+            color = M3ApplyEnv(color, env.rgb, mask, ctlEnv.w);
         }
     }
 
@@ -1504,8 +1562,8 @@ struct MrtOut
 {
     float4 color       : SV_Target0;
     float  linearDepth : SV_Target1; // view-space Z, scene units
-    float4 normalSpec  : SV_Target2; // .xyz view normal *0.5+0.5, .w sqrt(p/512)
-    float4 diffuseSpec : SV_Target3; // .rgb albedo, .a mono spec intensity
+    float4 normalSpec  : SV_Target2; // .xyz view normal *0.5+0.5, .w the exponent, packed
+    float2 diffuseSpec : SV_Target3; // the albedo and the specular map, packed
 }
 
 // The sidecar is the left-handed view's, which GTAO, the shadow mask and the
@@ -1538,9 +1596,8 @@ MrtOut psM3StandardMrt(PSInput input, bool isFront : SV_IsFrontFace)
     MrtOut o;
     o.color = float4(s.color, s.alpha);
     o.linearDepth = M3SidecarDepth(input);
-    o.normalSpec = float4(M3SidecarNormal(s.normalWS) * 0.5 + 0.5, sqrt(saturate(s.specPower / 512.0)));
-    o.diffuseSpec =
-        float4(s.albedo, dot(s.specColor, float3(0.299, 0.587, 0.114)));
+    o.normalSpec = float4(M3SidecarNormal(s.normalWS) * 0.5 + 0.5, M3PackExponent(s.specPower));
+    o.diffuseSpec = float2(M3PackColor(s.albedo), M3PackColor(s.specColor));
     return o;
 }
 
@@ -1559,7 +1616,7 @@ PrepassOut psM3Prepass(PSInput input, bool isFront : SV_IsFrontFace)
     let s = ShadeM3(input, isFront, kM3PrepassLayers);
     PrepassOut o;
     o.linearDepth = M3SidecarDepth(input);
-    o.normalSpec = float4(M3SidecarNormal(s.normalWS) * 0.5 + 0.5, sqrt(saturate(s.specPower / 512.0)));
+    o.normalSpec = float4(M3SidecarNormal(s.normalWS) * 0.5 + 0.5, M3PackExponent(s.specPower));
     return o;
 }
 
@@ -1860,10 +1917,10 @@ MrtOut psM3StandardDebugMrt(PSInput input, bool isFront : SV_IsFrontFace)
     MrtOut o;
     o.color = DebugLegacy(surface, debugView, input.position.xy);
     o.linearDepth = M3SidecarDepth(input);
-    o.normalSpec = float4(M3SidecarNormal(sh.normalWS) * 0.5 + 0.5, sqrt(saturate(sh.specPower / 512.0)));
+    o.normalSpec = float4(M3SidecarNormal(sh.normalWS) * 0.5 + 0.5, M3PackExponent(sh.specPower));
     let unshaded = draw.params0.y > 0.5;
     let base = unshaded ? float3(0.0, 0.0, 0.0) : DebugOverrideAlbedo(debugView, sh.albedo);
-    o.diffuseSpec = float4(base, dot(sh.specColor, float3(0.299, 0.587, 0.114)));
+    o.diffuseSpec = float2(M3PackColor(base), M3PackColor(sh.specColor));
     return o;
 }
 

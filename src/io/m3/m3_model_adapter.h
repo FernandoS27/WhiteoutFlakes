@@ -73,6 +73,7 @@
 
 #include <cstddef>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -178,6 +179,17 @@ std::string M3CleanPath(const std::string& raw);
 bool M3LayerHasTexture(const ::whiteout::m3::TextureLayer& layer);
 bool M3LayerActive(const ::whiteout::m3::TextureLayer& layer);
 
+/// @brief What the game takes of a layer's fields, a zero at its word
+///        (0x1028ABC80). The multiply counts under flag 0x40 alone and the add
+///        under 0x80 (WhiteoutLib's enum has the two names swapped); @p value
+///        is the field's rest or a sample. The map alpha and a solid layer's
+///        colour count where they differ from their null, and are else the
+///        shader parameter's own one and black (0x102B5BF00).
+f32 M3LayerMultiply(const ::whiteout::m3::TextureLayer& layer, f32 value);
+f32 M3LayerAdd(const ::whiteout::m3::TextureLayer& layer, f32 value);
+f32 M3LayerMapAlphaRest(const ::whiteout::m3::TextureLayer& layer);
+Vector4f M3LayerColorRest(const ::whiteout::m3::TextureLayer& layer);
+
 /// @brief The layer serving @p slot, or null. One layer per slot — the
 ///        emissive and alpha-mask pairs each get their own, because their
 ///        blend ops differ and retail multiplies both alpha masks.
@@ -246,19 +258,38 @@ inline ::whiteout::u32 M3DisplacementLayerIndex(const ::whiteout::m3::Model& mod
 /// @brief Compose `p_m<L>UVTransform` — psmateriallayer.fx's 2x4, applied as
 ///        `mul(m, float4(u, v, 0, 1)).xy`.
 ///
-/// TRS about the UV origin: tile, then spin in the UV plane, then offset.
-/// `angle` is the LAYR's three-axis rotation and only `.z` (about W, i.e. in
-/// the plane) can survive a 2x4 fed `(u, v, 0, 1)`; it is in radians —
-/// measured, its shipped values cluster on ±pi/2 and ±pi. The rotation is
-/// about the origin rather than about (0.5, 0.5) the way `.mdx`/`.m2` do
-/// theirs: with wrap addressing the two agree for every quarter turn, which is
-/// what shipped content authors, and origin-relative is what makes `uvTiling`
-/// mean plain repeat count.
+/// About the picture's centre: less the offset, turned about X, Y, then Z
+/// (radians), tiled. The picture's plane is z = 0 and the centre z = 0.5, so a
+/// turn about X or Y foreshortens the picture and slides it.
 ///
 /// Only rows 0 and 1 exist because the third column and row can never reach
 /// the output — the same reason `FrameState::TexAnimMatrix` stores two.
 void M3ComposeUvTransform(const Vector2f& offset, const Vector3f& angle, const Vector2f& tiling,
                           ::whiteout::f32 row0[4], ::whiteout::f32 row1[4]);
+
+/// @brief A mapping that surrounds the model: the picture is looked up by the
+///        normal or the reflection, not by a UV.
+bool M3IsEnvMapping(::whiteout::m3::UVMappingMode mapping);
+
+/// @brief Compose `p_mEnvironmentMapTransform`, a reflection layer's: the same
+///        parts about the origin, in rows for `dot(row, float4(v, 1))`. The
+///        game puts both the normal and the eye vector through it.
+///
+/// `FrameState::texAnimMatrices` carries such a layer's parts instead of a
+/// matrix: row 0 the offset and the tiling, row 1 the angles and a 1.
+void M3ComposeEnvTransform(const Vector2f& offset, const Vector3f& angle, const Vector2f& tiling,
+                           Vector4f rows[3]);
+
+/// @brief What the game's loader rewrites in every model it reads
+///        (0x102A6C1C0): the vertex colour, vertex alpha and softness bits of
+///        the materials that effects draw with, which layers walk a particle's
+///        flipbook, and a surrounding mapping on a layer that cannot have one.
+/// @return Whether anything changed.
+bool M3ApplyLoaderFixups(::whiteout::m3::Model& model);
+
+/// @brief `DIS_`'s flags after its name, unnamed in the library: the vertex
+///        alpha scales the distortion's strength.
+inline constexpr ::whiteout::u32 kM3DisplacementVertexAlpha = 0x8u;
 
 /// @brief What `M3RestoreDataDrivenMaterials` made of a model's MADD records.
 struct M3DataDrivenResult {
@@ -651,6 +682,10 @@ private:
                             std::span<const ::whiteout::u8> visible, const Matrix44f& world,
                             renderer::model::FrameState& fs) const;
 
+    /// @brief Every camera `GetCameraPresets` lists, on its bone.
+    void EvaluateCameras(std::span<const M3Layer> layers, const Matrix44f& world,
+                         renderer::model::FrameState& fs) const;
+
     /// @brief Every visible lens-flare region's point and animated values
     ///        into `fs.lensFlares` (@ref lensFlareSources_).
     void EvaluateLensFlares(std::span<const M3Layer> layers, const Matrix44f& world,
@@ -728,6 +763,13 @@ private:
     std::size_t authoredStandards_ = 0;
     std::size_t authoredDisplacements_ = 0;
     bool restoredMaterials_ = false;
+    /// @brief The `MAT_` and `DIS_` records as read, kept only when @ref
+    ///        M3ApplyLoaderFixups changed one.
+    struct ReadMaterials {
+        std::vector<::whiteout::m3::StandardMaterial> standards;
+        std::vector<::whiteout::m3::DisplacementMaterial> displacements;
+    };
+    std::optional<ReadMaterials> authoredMaterials_;
     std::shared_ptr<const ::whiteout::models::wem::M3ExportMap> drawnMap_;
     bool liveGeometry_ = false;
     /// @brief Attached `.m3a` models. Held behind `unique_ptr` because

@@ -80,6 +80,11 @@ public:
     /// is lit by, sorted.
     std::vector<std::string> Tilesets() const;
 
+    /// The ids under LightGroup:Portraits…, the lights of the portraits, sorted.
+    std::vector<std::string> Portraits() const;
+
+    bool Has(std::string_view id) const;
+
     bool Empty() const noexcept {
         return records_.empty();
     }
@@ -89,11 +94,13 @@ private:
         std::string parent;
         bool isDefault = false;
         bool tileset = false;
+        bool portrait = false;
         /// Each definition's CLight-level body and its entry-0 elements (head
         /// tag + body), in the order they were read.
         std::vector<std::string> bodies;
         std::vector<std::pair<std::string, std::string>> entries;
     };
+    std::vector<std::string> Filed(bool Record::*group) const;
     void ApplyChain(const std::string& id, Sc2LightInfo& info, int depth) const;
 
     std::vector<std::pair<std::string, std::string>> base_; ///< <SLightInfo> bodies

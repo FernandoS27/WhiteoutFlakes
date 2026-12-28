@@ -24,7 +24,8 @@ namespace whiteout::flakes::renderer::sc2 {
 
 class M3DeferredLightService {
 public:
-    static constexpr u32 kMaxLights = 16;
+    /// Lights a draw takes; more go in further draws.
+    static constexpr u32 kGroup = 16;
 
     /// One light, already in view space, mirroring the shader CB's packing.
     struct Light {
@@ -40,6 +41,8 @@ public:
         Vector3f dirVS = {0.0f, 0.0f, -1.0f};
         f32 coneCosHot = 1.0f;
         f32 coneCosFall = -2.0f;
+        /// The scene's AO darkens it (deferredlight.fx b_iAffectedByAO).
+        bool occluded = false;
     };
 
     M3DeferredLightService() = default;
@@ -58,11 +61,11 @@ public:
 
     /// @brief Add @p lights onto `target.hdrColor` (loadOp=Load, One/One
     ///        blend), reading the linearDepth / normalBuffer / gbufDiffuse
-    ///        sidecar. A no-op when @p lights is empty. At most kMaxLights
-    ///        are consumed; the caller decides which ones matter.
-    ///        @p hdrFmt is hdrColor's format — the PSO is rebuilt if it moves.
+    ///        sidecar and @p ao, the frame's AO or white. A no-op when
+    ///        @p lights is empty. @p hdrFmt is hdrColor's format; the PSO is
+    ///        rebuilt if it moves.
     void Run(gfx::IGFXCommandList* cmd, RenderTarget& target, const Matrix44f& proj,
-             std::span<const Light> lights, gfx::Format hdrFmt);
+             std::span<const Light> lights, gfx::Format hdrFmt, gfx::TextureHandle ao);
 
 private:
     void EnsurePso(gfx::Format hdrFmt);
@@ -70,10 +73,11 @@ private:
     // Mirror of m3_deferred_light.slang's M3DeferredLightData.
     struct alignas(16) Cb {
         Vector4f unproject; // .xy and .w a Sc2Unproject, .z light count
-        Vector4f lightPos[kMaxLights];
-        Vector4f lightColor[kMaxLights];
-        Vector4f lightSpecular[kMaxLights]; // .w the cone's cosHot
-        Vector4f lightSpot[kMaxLights];     // .xyz direction, .w cosFall
+        Vector4f lightPos[kGroup];
+        Vector4f lightColor[kGroup];
+        Vector4f lightSpecular[kGroup]; // .w the cone's cosHot
+        Vector4f lightSpot[kGroup];     // .xyz direction, .w cosFall
+        Vector4f lightMore[kGroup];     // .x how far the AO darkens it
     };
 
     gfx::IGFXDevice* gfx_ = nullptr;

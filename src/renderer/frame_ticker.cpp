@@ -532,7 +532,10 @@ void FrameTicker::GatherSceneEvents(SceneManager& scene) {
     // the actor map's order; the game has one light and one fade, the last set.
     const Actor* lit = nullptr;
     const Actor* faded = nullptr;
+    const Actor* portrait = nullptr;
     for (const auto& [h, a] : scene.Actors().All()) {
+        if (!a->sc2PortraitLight.empty() && !a->IsChild() && (!portrait || h < portrait->handle))
+            portrait = a.get();
         if (!a->sc2LightTo.empty() && (!lit || h < lit->handle))
             lit = a.get();
         if (a->screenFade.w > 0.0f && (!faded || h < faded->handle))
@@ -541,13 +544,28 @@ void FrameTicker::GatherSceneEvents(SceneManager& scene) {
     scene.SetScreenFade(faded ? faded->screenFade : Vector4f{0.0f, 0.0f, 0.0f, 0.0f});
 #if WDX_ENABLE_M3
     std::shared_ptr<const profiles::sc2_heroes::Sc2LightRig> light;
-    if (lit) {
-        auto& rigs = rs_.Loader().Sc2LightRigs();
+    scene.SetSc2PortraitLight(portrait ? portrait->sc2PortraitLight : std::string{});
+    // A light by id under the events' own: the host's pick of a portrait light,
+    // or with none picked the portrait's.
+    auto& rigs = rs_.Loader().Sc2LightRigs();
+    std::string named;
+    if (rs_.Settings().GetLightingMode() != LightingMode::Glue) {
+        const std::string& pick = rs_.Settings().Sc2TilesetLight(rigs.Heroes());
+        const auto& tilesets = rigs.Tilesets(rigs.Heroes());
+        if (pick.empty())
+            named = scene.Sc2PortraitLight();
+        else if (std::find(tilesets.begin(), tilesets.end(), pick) == tilesets.end() && !tilesets.empty())
+            named = pick;
+    }
+    if (lit || !named.empty()) {
         const profiles::sc2_heroes::Sc2EventData* data = rs_.Loader().Sc2Catalog().Events();
-        if (const auto* to = rigs.EventRig(lit->sc2LightTo, data)) {
+        const auto* own = rigs.EventRig(named, data);
+        if (const auto* to = lit ? rigs.EventRig(lit->sc2LightTo, data) : nullptr) {
             const auto* from = rigs.EventRig(lit->sc2LightFrom, data);
             light = std::make_shared<const profiles::sc2_heroes::Sc2LightRig>(profiles::sc2_heroes::BlendSc2LightRigs(
-                from ? *from : rigs.Rig(rs_.Settings()), *to, lit->sc2LightBlend));
+                from ? *from : own ? *own : rigs.Rig(rs_.Settings()), *to, lit->sc2LightBlend));
+        } else if (own) {
+            light = std::make_shared<const profiles::sc2_heroes::Sc2LightRig>(*own);
         }
     }
     scene.SetSc2EventLight(std::move(light));

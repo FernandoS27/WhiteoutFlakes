@@ -627,6 +627,17 @@ set(SHADER_ENTRIES
     "sc2_ssao.slang|vsSc2Ssao|vertex|kSc2SsaoVS"
     "sc2_ssao.slang|psSc2Ssao|fragment|kSc2SsaoPS"
     "sc2_ssao.slang|psSc2SsaoBlur|fragment|kSc2SsaoBlurPS"
+    # Its depth of field (psdof.fx), a model camera's.
+    "sc2_dof.slang|vsSc2Dof|vertex|kSc2DofVS"
+    "sc2_dof.slang|psSc2DofScene|fragment|kSc2DofScenePS"
+    "sc2_dof.slang|psSc2DofCoc|fragment|kSc2DofCocPS"
+    "sc2_dof.slang|psSc2DofDepth|fragment|kSc2DofDepthPS"
+    "sc2_dof.slang|psSc2DofCocBlur|fragment|kSc2DofCocBlurPS"
+    "sc2_dof.slang|psSc2DofDepthBlur|fragment|kSc2DofDepthBlurPS"
+    "sc2_dof.slang|psSc2DofMedium|fragment|kSc2DofMediumPS"
+    "sc2_dof.slang|psSc2DofLarge|fragment|kSc2DofLargePS"
+    "sc2_dof.slang|psSc2Dof|fragment|kSc2DofPS"
+    "sc2_dof.slang|psSc2DofCopy|fragment|kSc2DofCopyPS"
     # Diablo II Resurrected's display transform (its SDR table), the Diablo2r frame's.
     "d2r_tonemap.slang|vsD2rTonemap|vertex|kD2rTonemapVS"
     "d2r_tonemap.slang|psD2rTonemap|fragment|kD2rTonemapPS"
@@ -736,6 +747,9 @@ foreach(entry IN LISTS SHADER_ENTRIES)
     set(entry_spv_flags "")
     set(entry_deps "${SHADER_SRC_DIR}/common.slang" "${SHADER_SRC_DIR}/debug_view.slang"
         "${SHADER_SRC_DIR}/wow_light.slang")
+    if(src_file MATCHES "^m3_")
+        list(APPEND entry_deps "${SHADER_SRC_DIR}/m3_sidecar.slang")
+    endif()
     list(LENGTH parts part_count)
     if(part_count GREATER 4)
         list(GET parts 4 flag_set)
@@ -769,6 +783,7 @@ foreach(entry IN LISTS SHADER_ENTRIES)
             set(entry_flags -warnings-disable 39001)
             list(APPEND entry_deps "${SHADER_SRC_DIR}/mesh_overlay.slang"
                 "${SHADER_SRC_DIR}/m2_combiners.slang" "${SHADER_SRC_DIR}/m3_standard.slang"
+                "${SHADER_SRC_DIR}/m3_sidecar.slang"
                 "${SHADER_SRC_DIR}/d3_standard.slang" "${SHADER_SRC_DIR}/unlit.slang"
                 "${SHADER_SRC_DIR}/wmo_uber.slang" "${SHADER_SRC_DIR}/ow_nodes.slang"
                 "${SHADER_SRC_DIR}/ow_light.slang" "${SHADER_SRC_DIR}/ow_sky.slang"
@@ -2040,9 +2055,11 @@ if(WDX_ENABLE_M3)
         src/renderer/profiles/sc2_heroes/m3_standard_shading.cpp
         src/renderer/profiles/sc2_heroes/m3_surface_table.cpp
         src/renderer/profiles/sc2_heroes/sc2_light_rig.cpp
+        src/renderer/profiles/sc2_heroes/sc2_local_lights.cpp
         src/renderer/profiles/sc2_heroes/sc2_model_catalog.cpp
         src/renderer/profiles/sc2_heroes/sc2_shadow.cpp
         src/renderer/sc2/m3_deferred_light_service.cpp
+        src/renderer/sc2/sc2_dof_service.cpp
         src/renderer/sc2/sc2_ssao_service.cpp
     )
     target_compile_definitions(WhiteoutFlakesLib PUBLIC WDX_ENABLE_M3=1)

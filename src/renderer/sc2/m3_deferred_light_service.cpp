@@ -35,10 +35,11 @@ void M3DeferredLightService::Init(gfx::IGFXDevice& gfx, gfx::GfxApi api) {
     ps_ = mk(gfx::ShaderStage::Pixel, WDX_M3DL_BLOB(M3DeferredLightPS));
 #undef WDX_M3DL_BLOB
 
-    // Written once per frame at most; no ring needed.
+    // One write per group of lights.
     cb_ = gfx_->CreateBuffer({
         .size = sizeof(Cb),
         .usage = gfx::BufferUsage::Constant | gfx::BufferUsage::CpuWritable,
+        .ringSlotsHint = 16,
     });
 
     gfx::SamplerDesc sd;
@@ -105,36 +106,41 @@ void M3DeferredLightService::EnsurePso(gfx::Format hdrFmt) {
 
 void M3DeferredLightService::Run(gfx::IGFXCommandList* cmd, RenderTarget& target,
                                  const Matrix44f& proj, std::span<const Light> lights,
-                                 gfx::Format hdrFmt) {
+                                 gfx::Format hdrFmt, gfx::TextureHandle ao) {
     if (!IsReady() || !cmd || lights.empty())
         return;
     EnsurePso(hdrFmt);
     if (pso_ == gfx::PipelineHandle::Invalid)
         return;
 
-    const u32 count = static_cast<u32>(std::min<usize>(lights.size(), kMaxLights));
-    if (auto* c = static_cast<Cb*>(gfx_->MapBuffer(cb_))) {
-        const Sc2Unproject lens = Sc2UnprojectOf(proj);
-        c->unproject = {lens.x, lens.y, static_cast<f32>(count), lens.reach};
-        for (u32 i = 0; i < count; ++i) {
-            const Light& l = lights[i];
+    const Sc2Unproject lens = Sc2UnprojectOf(proj);
+    cmd->BeginRenderPassLoad(target.hdrColor, gfx::TextureHandle::Invalid, 1.0f, 0);
+    cmd->SetViewport({0, 0, (f32)target.width, (f32)target.height, 0, 1});
+    cmd->BindPipeline(pso_);
+    cmd->BindShaderResource(gfx::ShaderStage::Pixel, 0, target.linearDepth);
+    cmd->BindShaderResource(gfx::ShaderStage::Pixel, 1, target.normalBuffer);
+    cmd->BindShaderResource(gfx::ShaderStage::Pixel, 2, target.gbufDiffuse);
+    cmd->BindShaderResource(gfx::ShaderStage::Pixel, 3, ao);
+    cmd->BindSampler(gfx::ShaderStage::Pixel, 0, pointSampler_);
+    for (usize first = 0; first < lights.size(); first += kGroup) {
+        const auto group = lights.subspan(first, std::min<usize>(lights.size() - first, kGroup));
+        auto* c = static_cast<Cb*>(gfx_->MapBuffer(cb_));
+        if (!c)
+            break;
+        *c = Cb{};
+        c->unproject = {lens.x, lens.y, static_cast<f32>(group.size()), lens.reach};
+        for (usize i = 0; i < group.size(); ++i) {
+            const Light& l = group[i];
             c->lightPos[i] = {l.posVS.x, l.posVS.y, l.posVS.z, l.attenEnd};
             c->lightColor[i] = {l.color.x, l.color.y, l.color.z, l.attenStart};
             c->lightSpecular[i] = {l.specular.x, l.specular.y, l.specular.z, l.coneCosHot};
             c->lightSpot[i] = {l.dirVS.x, l.dirVS.y, l.dirVS.z, l.coneCosFall};
+            c->lightMore[i] = {l.occluded ? 1.0f : 0.0f, 0.0f, 0.0f, 0.0f};
         }
         gfx_->UnmapBuffer(cb_);
+        cmd->BindConstantBuffer(gfx::ShaderStage::Pixel, 0, cb_);
+        cmd->Draw(3, 0);
     }
-
-    cmd->BeginRenderPassLoad(target.hdrColor, gfx::TextureHandle::Invalid, 1.0f, 0);
-    cmd->SetViewport({0, 0, (f32)target.width, (f32)target.height, 0, 1});
-    cmd->BindPipeline(pso_);
-    cmd->BindConstantBuffer(gfx::ShaderStage::Pixel, 0, cb_);
-    cmd->BindShaderResource(gfx::ShaderStage::Pixel, 0, target.linearDepth);
-    cmd->BindShaderResource(gfx::ShaderStage::Pixel, 1, target.normalBuffer);
-    cmd->BindShaderResource(gfx::ShaderStage::Pixel, 2, target.gbufDiffuse);
-    cmd->BindSampler(gfx::ShaderStage::Pixel, 0, pointSampler_);
-    cmd->Draw(3, 0);
     cmd->EndRenderPass();
 }
 

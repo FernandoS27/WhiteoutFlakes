@@ -96,6 +96,8 @@ constexpr f32 kZero[4] = {0.0f, 0.0f, 0.0f, 0.0f};
 /// factor -- the StarTools guide's "~2", none of 637 shipped above 10. The
 /// exponent-normalised `(n + 2) / 8` this was put the footman's pauldrons at
 /// 11.9 and its shield at 20.3, and the editor blew both out to flat yellow.
+/// The game dims it by the exponent besides, so a highlight stays under
+/// Reforged's peak.
 constexpr f32 kSimulatedRoughnessSpecularFactor = 2.0f;
 
 /// The panorama a Reforged environment slot names is projected at this face size.
@@ -839,8 +841,8 @@ std::vector<u32> ReforgedRestatement::Restate(const wem::Material& sourceMateria
     wem::CompositeBody body;
     body.specularExponent = tx::pbr::GlossCeilingExponent(split.medianRoughness);
     body.specularFactor = Vector4f{kSimulatedRoughnessSpecularFactor, 0, 0, 1};
-    // The gloss is a roughness: no fake energy dim, and the reflection
-    // blurs by it (the StarTools "Simulate Roughness" guide).
+    // The gloss is a roughness: the reflection blurs by it (the StarTools
+    // "Simulate Roughness" guide), and the specular dims by its exponent.
     body.simulateRoughness = true;
 
     const std::string stem = MapStem(cache, basePath);

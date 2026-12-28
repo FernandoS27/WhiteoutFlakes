@@ -5,6 +5,7 @@
 
 #include "color_math.h"
 #include "export_text.h"
+#include "sc2_layer_rest.h"
 #include "sc2_passes.h"
 #include "texture_io.h"
 
@@ -42,14 +43,11 @@ namespace wem = ::whiteout::models::wem;
 /// so that is the number a reflectance has to be derived from.
 constexpr bool kSpecularIsDisplayReferred = true;
 
-/// The exponent the engine substitutes for an unauthored zero
-/// (`m3_surface_table.cpp`, and 35.2% of measured materials need it).
-constexpr f32 kDefaultSpecularExponent = 20.0f;
-
 /// `MaterialFlag::SimulateRoughness` — StarCraft II's own PBR styling (the
 /// StarTools guide: the spec map doubles as the envio mask, the gloss rides
 /// its alpha as a perceptual roughness), on 1,801 StarCraft II and 4,972
-/// Heroes materials. Its absence is what turns `FakeEnergyConservingSpec` on.
+/// Heroes materials. It is what turns `FakeEnergyConservingSpec` on
+/// (4.8 0x102B36ED7).
 constexpr u32 kSimulateRoughness = 0x800u;
 
 /// The mean linear luminance over the sphere of the probe Reforged reflects:
@@ -76,12 +74,6 @@ constexpr std::string_view kDdsExtension = ".dds";
 using nat::M3LayerBlendOp;
 using nat::M3TextureLayer;
 using nat::M3TextureLayerFlag;
-
-/// A colour field nobody touched: an exporter writes all zeros, which is not
-/// "multiply by black".
-bool IsUnauthored(const auto& c) {
-    return c.r == 0 && c.g == 0 && c.b == 0 && c.a == 0;
-}
 
 const M3TextureLayer* LayerOf(const std::optional<M3TextureLayer>& layer) {
     if (!layer.has_value() || export_text::TrimFixedWidth(layer->texturePath).empty()) {
@@ -271,22 +263,15 @@ std::string ComposedNameFor(const std::string& sourcePath, u32 materialIndex,
 }
 
 /// The bind-pose tint of a layer, which is what the source's shader multiplies
-/// its sample by. `LayerTint` in `m3_surface_table.cpp` says the same thing from
-/// the renderer's side, including both unauthored-sentinel guards: an all-zero
-/// `ColorBGRA` and a zero `rgbMultiply` are what an exporter writes for a field
-/// nobody touched, not "multiply by nothing".
+/// its sample by, and of a solid layer the sample as well: the game reads the
+/// colour of no other.
 void LayerTintInto(const M3TextureLayer& layer, f32 extraMul, f32 out[3]) {
-    const auto c = layer.color.initValue;
-    f32 rgb[3] = {c.r / 255.0f, c.g / 255.0f, c.b / 255.0f};
-    if (IsUnauthored(c)) {
-        rgb[0] = rgb[1] = rgb[2] = 1.0f;
+    std::array<f32, 4> rgb{1.0f, 1.0f, 1.0f, 1.0f};
+    if (hasFlag(layer.flags, M3TextureLayerFlag::Color)) {
+        rgb = sc2layer::Colour(layer);
     }
-    f32 mul = layer.rgbMultiply.initValue;
-    if (mul <= 0.0f) {
-        mul = 1.0f;
-    }
-    mul *= extraMul;
-    for (int i = 0; i < 3; ++i) {
+    const f32 mul = sc2layer::Multiply(layer) * extraMul;
+    for (std::size_t i = 0; i < 3; ++i) {
         out[i] = rgb[i] * mul;
     }
 }
@@ -298,9 +283,14 @@ bool IsClamped(const M3TextureLayer& layer) {
 /// What a layer's alpha is scaled by before an op reads it: the alpha factor,
 /// and the multiply, which StarCraft II applies to all four channels.
 f32 AlphaScaleOf(const M3TextureLayer& layer) {
-    const f32 factor = layer.mapAlpha.initValue > 0.0f ? layer.mapAlpha.initValue : 1.0f;
-    const f32 multiply = layer.rgbMultiply.initValue > 0.0f ? layer.rgbMultiply.initValue : 1.0f;
-    return factor * multiply;
+    return sc2layer::MapAlpha(layer) * sc2layer::Multiply(layer);
+}
+
+/// The alpha a diffuse layer's colour is added by (`b_iDiffuseOp`, 0x102B362F0):
+/// a team mask leaves it 1 (`psmateriallayer.fx:215`), past the alpha factor.
+tx::pbr::ColorInput::LayerAlpha DiffuseAlphaOf(const M3TextureLayer& layer, bool teamMasked) {
+    const bool whole = teamMasked || layer.colorType == nat::M3ColorChannelSelect::RGB;
+    return {.whole = whole, .scale = teamMasked ? sc2layer::Multiply(layer) : AlphaScaleOf(layer)};
 }
 
 /// The same as a weight, of a layer whose alpha is 1 to begin with.
@@ -323,7 +313,7 @@ tx::pbr::ColorInput ColorInputOf(const M3TextureLayer& layer, const tx::Texture*
     input.srgb = true;
     input.splat = SplatOf(layer);
     LayerTintInto(layer, 1.0f, input.scale);
-    input.bias = layer.rgbAdd.initValue;
+    input.bias = sc2layer::Add(layer);
     input.clamped = IsClamped(layer);
     return input;
 }
@@ -365,14 +355,12 @@ bool IsBlack(const M3TextureLayer* layer) {
 }
 
 /// The `* alphaFactor`, invert, `* rgbMultiply + rgbAdd` tail every scalar
-/// mask shares, with the unauthored-zero guards.
+/// mask shares.
 void ApplyMaskTail(const M3TextureLayer& layer, tx::pbr::ScalarInput& mask) {
-    const f32 alphaFactor = layer.mapAlpha.initValue;
-    mask.scale = alphaFactor > 0.0f ? alphaFactor : 1.0f;
+    mask.scale = sc2layer::MapAlpha(layer);
     mask.invert = hasFlag(layer.flags, M3TextureLayerFlag::ColorInvert);
-    const f32 multiply = layer.rgbMultiply.initValue;
-    mask.postScale = multiply > 0.0f ? multiply : 1.0f;
-    mask.bias = layer.rgbAdd.initValue;
+    mask.postScale = sc2layer::Multiply(layer);
+    mask.bias = sc2layer::Add(layer);
 }
 
 /// Whether @p layer's colour is anything but its texels as they are.
@@ -607,10 +595,8 @@ tx::pbr::ScalarInput CoverageOf(const M3TextureLayer& layer, ExportTextureCache&
     tx::pbr::ScalarInput mask;
     mask.constant = 1.0f;
     if (hasFlag(layer.flags, M3TextureLayerFlag::Color)) {
-        // A solid-colour layer's alpha is its constant colour's, with the
-        // all-zero unauthored guard.
-        const auto c = layer.color.initValue;
-        mask.constant = !IsUnauthored(c) ? static_cast<f32>(c.a) / 255.0f : 1.0f;
+        // A solid-colour layer's alpha is its constant colour's.
+        mask.constant = sc2layer::Colour(layer)[3];
     } else if (const std::optional<tx::Channel> channel = AlphaChannelFor(layer.colorType)) {
         mask.texture = cache.Decode(layer.texturePath);
         mask.channel = *channel;
@@ -640,11 +626,8 @@ tx::pbr::ScalarInput EnvMaskOf(const M3TextureLayer& layer, M3LayerBlendOp op,
     mask.constant = 1.0f;
     const bool byAlpha = op == M3LayerBlendOp::Lerp;
     if (hasFlag(layer.flags, M3TextureLayerFlag::Color)) {
-        const auto c = layer.color.initValue;
-        if (!IsUnauthored(c)) {
-            mask.constant = byAlpha ? static_cast<f32>(c.a) / 255.0f
-                                    : (0.2126f * c.r + 0.7152f * c.g + 0.0722f * c.b) / 255.0f;
-        }
+        const std::array<f32, 4> c = sc2layer::Colour(layer);
+        mask.constant = byAlpha ? c[3] : color::Rec709Luminance(c[0], c[1], c[2]);
     } else {
         const std::string path = export_text::TrimFixedWidth(layer.texturePath);
         mask.texture = cache.Decode(layer.texturePath);
@@ -895,9 +878,10 @@ void MaterialBake::ResolveOrmSources() {
                       "the ambient occlusion samples a different UV set than the diffuse; "
                       "it is not baked into the occlusion map",
                       where_, wem::ProfileId::Wc3Reforged);
-        } else {
+        } else if (const std::optional<tx::Channel> channel = AlphaChannelFor(layer->colorType)) {
+            // On RGB it is 1 everywhere, as for the gloss above.
             sources_.occlusion = cache_.Decode(layer->texturePath);
-            sources_.occlusionChannel = ScalarChannelFor(layer->colorType);
+            sources_.occlusionChannel = *channel;
         }
     }
 }
@@ -1271,9 +1255,8 @@ f32 MaterialBake::GlowShare(std::size_t slot) const {
     f32 share = 1.0f;
     if (weighed && hasFlag(layer->flags, M3TextureLayerFlag::Color)) {
         share = AlphaScaleOf(*layer);
-        if (layer->colorType != nat::M3ColorChannelSelect::RGB &&
-            !IsUnauthored(layer->color.initValue)) {
-            share *= static_cast<f32>(layer->color.initValue.a) / 255.0f;
+        if (layer->colorType != nat::M3ColorChannelSelect::RGB) {
+            share *= sc2layer::Colour(*layer)[3];
         }
         if (IsClamped(*layer)) {
             share = std::min(share, 1.0f);
@@ -1295,7 +1278,7 @@ f32 MaterialBake::GlowShare(std::size_t slot) const {
 
 /// `hdrEmissiveMultiplier`, which scales what the Add family of ops gathers.
 f32 MaterialBake::HdrEmissive() const {
-    return standard_.hdrEmissiveMultiplier > 0.0f ? standard_.hdrEmissiveMultiplier : 1.0f;
+    return standard_.hdrEmissiveMultiplier;
 }
 
 /// Emissive @p slot's map as the light it is, in units of the emissive gain:
@@ -1306,7 +1289,7 @@ tx::pbr::ColorInput MaterialBake::GlowInput(std::size_t slot) {
     input.alpha = tx::pbr::ColorInput::LayerAlpha{
         .whole = layer.colorType == nat::M3ColorChannelSelect::RGB, .scale = AlphaScaleOf(layer)};
     input.gain = GlowShare(slot);
-    if (emissiveOps_[slot] == M3LayerBlendOp::Lerp) {
+    if (emissiveOps_[slot] == M3LayerBlendOp::Lerp && HdrEmissive() > 0.0f) {
         input.gain /= HdrEmissive();
     }
     return input;
@@ -1342,9 +1325,15 @@ bool MaterialBake::HasAnythingToBake() const {
     // plain one does not.
     const bool strayAlpha =
         standard_.blendMode == nat::M3BlendMode::Add && diffuse_ != nullptr && HasAlpha(*diffuse_);
+    // The diffuse by its own alpha (@ref DiffuseAlphaOf).
+    const auto weighedDiffuse = [&] {
+        const tx::pbr::ColorInput::LayerAlpha alpha = DiffuseAlphaOf(*diffuseLayer_, diffuseIsTeamMasked_);
+        return alpha.scale != 1.0f || (!alpha.whole && diffuse_ != nullptr && HasAlpha(*diffuse_));
+    };
     // No diffuse map: the base colour has to be made, or it is Reforged's white.
     return HasOrmSource() || hasCoverage_ || emissivePair || strayAlpha || viewFade_.has_value() ||
-           recoloured(0) || recoloured(1) || diffuseLayer_ == nullptr || Recolours(*diffuseLayer_);
+           recoloured(0) || recoloured(1) || diffuseLayer_ == nullptr || Recolours(*diffuseLayer_) ||
+           weighedDiffuse();
 }
 
 // --- what the surface reflects, as StarCraft II states it ----------------
@@ -1356,12 +1345,10 @@ bool MaterialBake::HasAnythingToBake() const {
 // convert. `pbr_bake.h` carries the algebra.
 tx::pbr::SpecularReflectance MaterialBake::Reflectance() {
     tx::pbr::SpecularReflectance reflectance;
-    reflectance.exponent = standard_.specularExponent > 0.0f ? standard_.specularExponent
-                                                             : kDefaultSpecularExponent;
-    reflectance.factor =
-        standard_.hdrSpecularMultiplier > 0.0f ? standard_.hdrSpecularMultiplier : 1.0f;
+    reflectance.exponent = standard_.specularExponent;
+    reflectance.factor = standard_.hdrSpecularMultiplier;
     const bool simulateRoughness = (static_cast<u32>(standard_.flags) & kSimulateRoughness) != 0;
-    reflectance.energyConserving = !simulateRoughness;
+    reflectance.energyConserving = simulateRoughness;
     // Under the flag the gloss layer below is `1 - roughness` — the engine
     // blurs the reflection by it — not an exponent scale.
     reflectance.simulateRoughness = simulateRoughness;
@@ -1370,13 +1357,11 @@ tx::pbr::SpecularReflectance MaterialBake::Reflectance() {
     reflectance.exponentScale.constant = 1.0f;
     // The engine squares the LAYER COLOUR's alpha — after the channel select,
     // the invert flag and the multiply-add — not the raw texel
-    // (`MaterialSpecularity`, and `M3LayerValue` in our own renderer). The
-    // unauthored-zero guard is `LayerTintInto`'s.
+    // (`MaterialSpecularity`, and `M3LayerValue` in our own renderer).
     if (const M3TextureLayer* layer = LayerOf(standard_.glossLayer)) {
         reflectance.exponentScale.invert = hasFlag(layer->flags, M3TextureLayerFlag::ColorInvert);
-        const f32 multiply = layer->rgbMultiply.initValue;
-        reflectance.exponentScale.postScale = multiply > 0.0f ? multiply : 1.0f;
-        reflectance.exponentScale.bias = layer->rgbAdd.initValue;
+        reflectance.exponentScale.postScale = sc2layer::Multiply(*layer);
+        reflectance.exponentScale.bias = sc2layer::Add(*layer);
     }
     if (const M3TextureLayer* layer = LayerOf(standard_.specularLayer)) {
         reflectance.specular.texture = sources_.specular;
@@ -1391,7 +1376,7 @@ tx::pbr::SpecularReflectance MaterialBake::Reflectance() {
             reflectance.specular.splat = AlphaChannelFor(layer->colorType);
         }
         LayerTintInto(*layer, 1.0f, reflectance.specular.scale);
-        reflectance.specular.bias = layer->rgbAdd.initValue;
+        reflectance.specular.bias = sc2layer::Add(*layer);
     }
     AddEnvioReflectance(reflectance);
     return reflectance;
@@ -1419,10 +1404,8 @@ void MaterialBake::AddEnvioReflectance(tx::pbr::SpecularReflectance& reflectance
     if (envTexture == nullptr) {
         return;
     }
-    const f32 envConstant =
-        standard_.hdrEnvironmentConstant > 0.0f ? standard_.hdrEnvironmentConstant : 1.0f;
     f32 tint[3];
-    LayerTintInto(*envLayer, envConstant, tint);
+    LayerTintInto(*envLayer, sc2layer::EnvironmentScale(standard_), tint);
     const f32 tintLum = color::Rec709Luminance(tint[0], tint[1], tint[2]);
     reflectance.envReflectance = MeanLinearLuminance(*envTexture) * tintLum /
                                  (modulated ? kModulatedProbeLuminance : kReforgedProbeLuminance);
@@ -1535,7 +1518,7 @@ void MaterialBake::FoldEmissiveOp() {
         f32 tint[3];
         LayerTintInto(*layer, 1.0f, tint);
         for (int c = 0; c < 3; ++c) {
-            mean[c] = std::max(mean[c] * tint[c] + layer->rgbAdd.initValue, 0.0f);
+            mean[c] = std::max(mean[c] * tint[c] + sc2layer::Add(*layer), 0.0f);
         }
         litShare_ *= color::Rec709Luminance(mean[0], mean[1], mean[2]) *
                      (op == M3LayerBlendOp::Mod2x ? 2.0f : 1.0f);
@@ -1574,6 +1557,7 @@ tx::pbr::OrmRecipe MaterialBake::OrmRecipeFrom(const tx::pbr::SpecularReflectanc
     // *modulation*. `pbr_bake.h` carries both derivations.
     if (diffuseLayer_ != nullptr) {
         recipe.baseColor = ColorInputOf(*diffuseLayer_, diffuse_);
+        recipe.baseColor.alpha = DiffuseAlphaOf(*diffuseLayer_, diffuseIsTeamMasked_);
         recipe.baseColor.gain = litShare_;
     }
     return recipe;
@@ -1733,7 +1717,15 @@ void MaterialBake::BakeConstantBase(tx::pbr::BaseColorRecipe base) {
         base.baseColor.constant[2] = plainBase_->z;
     } else if (standard_.diffuseLayer.has_value() &&
                hasFlag(standard_.diffuseLayer->flags, M3TextureLayerFlag::Color)) {
-        LayerTintInto(*standard_.diffuseLayer, 1.0f, base.baseColor.constant);
+        const M3TextureLayer& solid = *standard_.diffuseLayer;
+        const bool teamMasked = solid.colorType == nat::M3ColorChannelSelect::RGBA &&
+                                standard_.materialClass != nat::M3MaterialClass::Doodad;
+        const tx::pbr::ColorInput::LayerAlpha alpha = DiffuseAlphaOf(solid, teamMasked);
+        f32 weight = (alpha.whole ? 1.0f : sc2layer::Colour(solid)[3]) * alpha.scale + sc2layer::Add(solid);
+        if (IsClamped(solid)) {
+            weight = std::clamp(weight, 0.0f, 1.0f);
+        }
+        LayerTintInto(solid, std::max(weight, 0.0f), base.baseColor.constant);
     }
     for (f32& channel : base.baseColor.constant) {
         channel *= litShare_;
@@ -1857,10 +1849,8 @@ void MaterialBake::BakeLoneEmissive() {
     if (hasFlag(lone->flags, M3TextureLayerFlag::Color)) {
         // A rim's own colour is the fresnel's to cross.
         if (lone != rim_) {
-            const f32 multiply =
-                lone->rgbMultiply.initValue > 0.0f ? lone->rgbMultiply.initValue : 1.0f;
             BakeFlatEmissive(*lone,
-                             multiply * (covers ? 1.0f : HdrEmissive()) * GlowShare(loneSlot));
+                             sc2layer::Multiply(*lone) * (covers ? 1.0f : HdrEmissive()) * GlowShare(loneSlot));
         }
         return;
     }
@@ -1912,8 +1902,7 @@ void MaterialBake::CrossRimFresnel() {
     if (rim == nullptr) {
         return;
     }
-    const f32 rimGain =
-        standard_.hdrEmissiveMultiplier > 0.0f ? standard_.hdrEmissiveMultiplier : 1.0f;
+    const f32 rimGain = standard_.hdrEmissiveMultiplier;
     const bool solid = hasFlag(rim->flags, M3TextureLayerFlag::Color);
     f32 tint[3];
     f32 mean[3] = {1.0f, 1.0f, 1.0f};
@@ -1921,7 +1910,7 @@ void MaterialBake::CrossRimFresnel() {
         // The colour is the layer's value, as a texel would be; the multiply
         // and the gain scale it.
         const auto c = rim->color.initValue;
-        const f32 multiply = rim->rgbMultiply.initValue > 0.0f ? rim->rgbMultiply.initValue : 1.0f;
+        const f32 multiply = sc2layer::Multiply(*rim);
         const u8 rgb[3] = {c.r, c.g, c.b};
         for (int i = 0; i < 3; ++i) {
             mean[i] = color::SrgbToLinear(rgb[i] / 255.0f);

@@ -158,8 +158,9 @@ std::optional<Recording> RecordSc2(std::span<const u8> m3, const Sc2RecordOption
     const auto table = renderer::profiles::sc2_heroes::BuildM3SurfaceTable(
         adapter->SourceModel(), adapter->EmittedRegions(), adapter->EmittedMaterials());
     std::vector<std::unique_ptr<rp::Emitter2>> emitters;
-    // Each emitter's diffuse multiply: the colour as it shows is the vertex
-    // colour times it (an HDR gain). A team glow with no diffuse shows the
+    // Each emitter's diffuse gain: the colour as it shows is the vertex colour
+    // times it. The game adds the diffuse as rgb * alpha and its multiply scales
+    // both, so the gain is the multiply's square. A team glow with no diffuse shows the
     // team's colour times the emissive multiplier and the core lighting's
     // HDREmisMultiplier (0.56, `sc2_light_rig.cpp`) instead, which the vertex
     // colour tints after (psmaterial.fx).
@@ -168,6 +169,7 @@ std::optional<Recording> RecordSc2(std::span<const u8> m3, const Sc2RecordOption
     // rests: a track that drives one (a fade on stop, D§14.4) scales them.
     std::vector<std::array<i32, 2>> multiplies(configs.size(), {-1, -1});
     std::vector<std::array<f32, 2>> rests(configs.size(), {1.0f, 1.0f});
+    std::vector<bool> squared(configs.size(), false);
     for (std::size_t i = 0; i < configs.size(); ++i) {
         auto em = std::make_unique<rp::Emitter2>();
         auto desc = rp::DescFromSc2ParticleConfig(configs[i], configs);
@@ -182,7 +184,8 @@ std::optional<Recording> RecordSc2(std::span<const u8> m3, const Sc2RecordOption
                 const auto& mask = surf->layers[static_cast<u32>(io::M3LayerSlot::AlphaMask)];
                 constexpr u8 kTeamEmissiveAdd = 4;
                 if (diffuse.mode != 0) {
-                    gains[i] = {diffuse.tint.x, diffuse.tint.x, diffuse.tint.x};
+                    gains[i].fill(diffuse.tint.x * diffuse.tint.x);
+                    squared[i] = true;
                     multiplies[i][0] = diffuse.uvTransformId;
                     rests[i][0] = diffuse.tint.x;
                 } else if (emissive.mode != 0 && emissive.blendOp == kTeamEmissiveAdd) {
@@ -237,7 +240,7 @@ std::optional<Recording> RecordSc2(std::span<const u8> m3, const Sc2RecordOption
                 const auto& diffuse = surf->layers[static_cast<u32>(io::M3LayerSlot::Diffuse)];
                 const auto& mask = surf->layers[static_cast<u32>(io::M3LayerSlot::AlphaMask)];
                 if (diffuse.mode != 0) {
-                    gain = diffuse.tint.x;
+                    gain = diffuse.tint.x * diffuse.tint.x;
                     multiply[0] = diffuse.uvTransformId;
                     rest[0] = diffuse.tint.x;
                 }
@@ -345,7 +348,8 @@ std::optional<Recording> RecordSc2(std::span<const u8> m3, const Sc2RecordOption
                 if (r.targetEmitterId >= 0 && to < emitters.size())
                     emitters[to]->QueueSpawnRequest(r.req);
             }
-            const f32 colourScale = drivenScale(multiplies[k][0], rests[k][0]);
+            const f32 colourShare = drivenScale(multiplies[k][0], rests[k][0]);
+            const f32 colourScale = squared[k] ? colourShare * colourShare : colourShare;
             const f32 coverageScale = drivenScale(multiplies[k][1], rests[k][1]);
             // A tail's quad as drawn (six corners each, `BuildQuads`): its
             // centre, which a Trail draws behind the particle, and its length
@@ -427,7 +431,7 @@ std::optional<Recording> RecordSc2(std::span<const u8> m3, const Sc2RecordOption
             for (const auto& lc : state.layerColors)
                 if (lc.layerId == id)
                     return lc.multiply;
-            return layer->rgbMultiply.initValue > 0.0f ? layer->rgbMultiply.initValue : 1.0f;
+            return io::M3LayerMultiply(*layer, layer->rgbMultiply.initValue);
         };
         const ::whiteout::m3::Model& source = adapter->SourceModel();
         for (std::size_t b = 0; b < baked.size(); ++b) {
@@ -466,7 +470,7 @@ std::optional<Recording> RecordSc2(std::span<const u8> m3, const Sc2RecordOption
             std::array<f32, 3> gain{1.0f, 1.0f, 1.0f};
             const f32 m = multiplyOf(q.colour, q.colourId);
             for (std::size_t l = 0; l < 3; ++l)
-                gain[l] = q.team ? options.team[l] * q.emissive * 0.56f * m : m;
+                gain[l] = q.team ? options.team[l] * q.emissive * 0.56f * m : m * m;
             set(Stream::Color, {q.tint[0] * gain[0], q.tint[1] * gain[1], q.tint[2] * gain[2],
                                 q.tint[3] * multiplyOf(q.coverage, q.coverageId)});
             if (previous.size() <= emitters.size() + b)
@@ -487,7 +491,8 @@ std::optional<Recording> RecordSc2(std::span<const u8> m3, const Sc2RecordOption
             ribbons[k].Update(options.dt);
             std::vector<rb::Sc2Node> nodes;
             ribbons[k].Sc2Nodes(nodes);
-            const f32 colourScale = drivenScale(ribbonMultiplies[k][0], ribbonRests[k][0]);
+            const f32 colourShare = drivenScale(ribbonMultiplies[k][0], ribbonRests[k][0]);
+            const f32 colourScale = colourShare * colourShare;
             const f32 coverageScale = drivenScale(ribbonMultiplies[k][1], ribbonRests[k][1]);
             LayerFrame& lf = frame.layers.emplace_back();
             std::unordered_set<u64> ids;

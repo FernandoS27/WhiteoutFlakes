@@ -11,6 +11,7 @@
 
 #include "io/m3/m3_model_adapter.h"
 #include "m3_anim_builders.h"
+#include "renderer/profiles/sc2_heroes/sc2_local_lights.h"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -244,7 +245,8 @@ TEST_CASE("Lights sample their colour and intensity", "[m3chan]") {
     light.diffuseColor = m3fix::Ref<Vector3f>(400, {1, 1, 1});
     light.intensityMultiplier = m3fix::Ref<f32>(401, 1.0f);
     light.attenuationStart = m3fix::ConstRef<f32>(2.0f);
-    light.attenuationEnd = 9.0f;
+    light.decay = m3fix::ConstRef<f32>(9.0f);
+    light.attenuationEnd = 4.0f; // nothing in the game reads it
     model.lights.push_back(std::move(light));
 
     M3ModelAdapter a(std::move(model));
@@ -284,6 +286,82 @@ TEST_CASE("A light rides its bone's world transform", "[m3chan]") {
     REQUIRE(fs.lights[0].worldPos.x == Approx(3.0f));
     REQUIRE(fs.lights[0].worldPos.y == Approx(4.0f));
     REQUIRE(fs.lights[0].worldPos.z == Approx(5.0f));
+}
+
+// 0x10289E000 and 0x10289D9A0: `decay` and the start, times the longest axis.
+TEST_CASE("A light's reach is its animated range on its bone's scale", "[m3chan]") {
+    constexpr u32 kRange = 11;
+    m3fix::ModelBuilder mb;
+    mb.StaticBone("root", -1);
+    m3fix::StcBuilder s("Stand_full");
+    s.Float(kRange, m3fix::Block<f32>({0, 1000}, {2.0f, 4.0f}));
+    mb.Sequence("Stand", 0, 1000, {mb.AddStc(s.Build())});
+    m3::Model model = mb.Build();
+    model.bones[0].scale = m3fix::ConstRef(Vector3f{1.0f, 3.0f, 2.0f});
+    m3::Light light;
+    light.lightType = m3::LightType::Omni;
+    light.boneIndex = 0;
+    light.diffuseColor = m3fix::ConstRef(Vector3f{1, 1, 1});
+    light.intensityMultiplier = m3fix::ConstRef<f32>(1.0f);
+    light.attenuationStart = m3fix::ConstRef<f32>(0.5f);
+    light.decay = m3fix::Ref<f32>(kRange, 1.0f);
+    model.lights.push_back(std::move(light));
+    M3ModelAdapter a(std::move(model));
+
+    const auto fs = EvalAt(a, {Clip(0, 500)});
+    REQUIRE(fs.lights.size() == 1);
+    CHECK(fs.lights[0].attenEnd == Approx(9.0f));
+    CHECK(fs.lights[0].attenStart == Approx(1.5f));
+}
+
+TEST_CASE("A light's flags say what it reaches", "[m3chan]") {
+    m3fix::ModelBuilder mb;
+    mb.StaticBone("root", -1);
+    m3::Model model = mb.Build();
+    for (const u32 flags : {0x08u, 0x10u | 0x20u | 0x04u}) {
+        m3::Light light;
+        light.lightType = m3::LightType::Omni;
+        light.boneIndex = 0;
+        light.flags = static_cast<m3::LightFlag>(flags);
+        light.diffuseColor = m3fix::ConstRef(Vector3f{0.25f, 0.5f, 0.75f});
+        light.intensityMultiplier = m3fix::ConstRef<f32>(2.0f);
+        light.attenuationStart = m3fix::ConstRef<f32>(0.0f);
+        light.decay = m3fix::ConstRef<f32>(1.0f);
+        model.lights.push_back(std::move(light));
+    }
+    M3ModelAdapter a(std::move(model));
+    const auto fs = EvalAt(a, {});
+    REQUIRE(fs.lights.size() == 2);
+    const auto& plain = fs.lights[0];
+    CHECK(plain.lightsOpaque);
+    CHECK_FALSE(plain.lightsTransparent);
+    CHECK_FALSE(plain.teamColored);
+    CHECK_FALSE(plain.takesAo);
+    CHECK(plain.diffuse.x == Approx(0.5f));
+    const auto& team = fs.lights[1];
+    CHECK_FALSE(team.lightsOpaque);
+    CHECK(team.lightsTransparent);
+    CHECK(team.takesAo);
+    REQUIRE(team.teamColored);
+    // The intensity alone, for the team's colour to multiply.
+    CHECK(team.diffuse.x == Approx(2.0f));
+    CHECK(team.diffuse.z == Approx(2.0f));
+}
+
+TEST_CASE("A transparent takes three omnis and seven spots that light transparents", "[m3chan]") {
+    using namespace renderer::profiles::sc2_heroes;
+    std::vector<Sc2LocalLight> lights;
+    for (i32 i = 0; i < 24; ++i) {
+        Sc2LocalLight l;
+        l.coneCosFall = i % 2 ? 0.5f : -2.0f;
+        l.transparent = i >= 4;
+        l.start = static_cast<f32>(i);
+        lights.push_back(l);
+    }
+    const auto taken = Sc2ForwardLights(lights);
+    CHECK(std::ranges::count_if(taken, &Sc2LocalLight::Spot) == 7);
+    REQUIRE(taken.size() == 10);
+    CHECK(taken.front().start == 4.0f); // in order
 }
 
 TEST_CASE("A light on a hidden bone is disabled, not moved", "[m3chan]") {
@@ -372,6 +450,56 @@ TEST_CASE("The folded spot term is the game's chain", "[m3chan]") {
     }
 }
 
+TEST_CASE("A camera rides its bone and samples its lens", "[m3chan]") {
+    m3::Model model = VisibilityFixture(300, true);
+    model.bones[1].position = m3fix::ConstRef(Vector3f{0, 0, 4});
+    m3::Camera camera;
+    camera.name = "Portrait";
+    camera.boneIndex = 1;
+    camera.fieldOfView = m3fix::Ref<f32>(41, 0.5f, 1);
+    camera.nearClip = m3fix::ConstRef(0.5f);
+    camera.farClip = m3fix::ConstRef(50.0f);
+    camera.dofType = 0;
+    camera.focusDistance = m3fix::ConstRef(3.0f);
+    camera.farFocusRange = m3fix::ConstRef(1.0f);
+    camera.nearFocusRange = m3fix::ConstRef(6.0f);
+    camera.dofAmount = m3fix::ConstRef(1.0f);
+    model.cameras.push_back(camera);
+    // One on no bone is in neither list.
+    camera.boneIndex = 99;
+    model.cameras.push_back(camera);
+    model.subTrackCollections[0] = [] {
+        m3fix::StcBuilder s("s", 1, false);
+        s.Float(41, m3fix::Block<f32>({0, 1000}, {0.5f, 0.9f}));
+        return s.Build();
+    }();
+    AddRegion(model, 0xFFFF);
+    M3ModelAdapter a(std::move(model));
+    REQUIRE(a.GetCameraPresets().size() == 1);
+
+    const std::vector<ClipRef> clips{Clip(0, 500)};
+    PoseRequest req;
+    req.clips = clips;
+    req.world = Matrix44f::scaling(Vector3f{100, 100, 100});
+    const auto fs = a.Evaluate(req);
+    REQUIRE(fs.cameras.size() == 1);
+    const auto& pose = fs.cameras[0];
+    CHECK(pose.eye.z == Approx(400.0f));
+    // Down the bone's -Z.
+    CHECK(pose.forward.z == Approx(-1.0f));
+    CHECK(pose.fov == Approx(0.7f));
+    CHECK_FALSE(pose.fovIsVertical);
+    // The lengths in the world's units.
+    CHECK(pose.zNear == Approx(50.0f));
+    CHECK(pose.zFar == Approx(5000.0f));
+    CHECK(pose.focus.kind == CameraFocus::Kind::Usual);
+    CHECK(pose.focus.distance == Approx(300.0f));
+    CHECK(pose.focus.farStart == Approx(100.0f));
+    CHECK(pose.focus.farEnd == Approx(600.0f));
+    CHECK(pose.focus.nearStart == 0.0f);
+    CHECK(pose.focus.amount == Approx(1.0f));
+}
+
 TEST_CASE("A model with no lights emits none", "[m3chan]") {
     m3fix::ModelBuilder mb;
     mb.StaticBone("root", -1);
@@ -453,6 +581,7 @@ TEST_CASE("A distortion's maps carry their UV transforms", "[m3chan]") {
     haze.normalMap->uvTiling.initValue = {0.5f, 0.5f};
     haze.strengthMap = haze.normalMap;
     haze.strengthMap->uvTiling.initValue = {1.0f, 1.0f};
+    haze.strengthMap->uvTiling.nullValue = {1.0f, 1.0f};
     model.displacementMaterials = {haze};
 
     M3ModelAdapter a(std::move(model));
@@ -505,7 +634,7 @@ TEST_CASE("A driven layer colour is sampled, a still one is not", "[m3chan]") {
     m3::Model model = mb.Build();
 
     m3::TextureLayer pulse;
-    pulse.flags = m3::TextureLayerFlag::Color;
+    pulse.flags = m3::TextureLayerFlag::Color | m3::TextureLayerFlag::ColorAdd | m3::TextureLayerFlag::ColorMultiply;
     pulse.color.initValue = {0, 128, 255, 255}; // BGRA: red 255, green 128
     pulse.rgbMultiply = m3fix::Ref<f32>(kMulId, 1.0f);
     pulse.rgbAdd.initValue = 0.25f;

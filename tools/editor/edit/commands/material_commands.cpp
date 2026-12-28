@@ -7,6 +7,7 @@
 #include "edit/layer_clipboard.h"
 #include "edit/material_edits.h"
 #include "edit/texture_sets.h"
+#include "export/sc2_layer_rest.h"
 
 #include <whiteout/models/wem/native/mdx_native.h>
 
@@ -758,10 +759,14 @@ CommandResult MaterialM3Layer(CommandContext& context, const json::Value& json) 
         }
         if (args.Has("alpha"))
             layer->mapAlpha.initValue = std::clamp(args.Number("alpha", 1.0f), 0.0f, 1.0f);
-        if (args.Has("rgb_multiply"))
+        if (args.Has("rgb_multiply")) {
             layer->rgbMultiply.initValue = args.Number("rgb_multiply", 1.0f);
-        if (args.Has("rgb_add"))
+            sc2layer::MakeRead(*layer, sc2layer::kReadsMultiply);
+        }
+        if (args.Has("rgb_add")) {
             layer->rgbAdd.initValue = args.Number("rgb_add", 0.0f);
+            sc2layer::MakeRead(*layer, sc2layer::kReadsAdd);
+        }
         if (args.Has("offset_u"))
             layer->uvOffset.initValue.x = args.Number("offset_u", 0.0f);
         if (args.Has("offset_v"))

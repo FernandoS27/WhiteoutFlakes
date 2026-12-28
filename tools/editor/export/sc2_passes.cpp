@@ -5,6 +5,7 @@
 
 #include "color_math.h"
 #include "export_text.h"
+#include "sc2_layer_rest.h"
 #include "texture_io.h"
 
 #include <whiteout/models/wem/anim/m3_uv.h>
@@ -1017,8 +1018,8 @@ public:
             IsActive(standard_.emissiveLayer2) ? &*standard_.emissiveLayer2 : nullptr};
         for (std::size_t e = 0; e < layers.size(); ++e)
             if (layers[e] != nullptr) {
-                multiply[e] = Authored(layers[e]->rgbMultiply.initValue);
-                alpha[e] = Authored(layers[e]->mapAlpha.initValue);
+                multiply[e] = sc2layer::Multiply(*layers[e]);
+                alpha[e] = sc2layer::MapAlpha(*layers[e]);
             }
         std::array<f32, 2> multiplyLevel = multiply, alphaLevel = alpha;
         for (std::size_t f = 0; f < fades_.size(); ++f) {
@@ -1030,7 +1031,9 @@ public:
                 (factor ? alpha : multiply)[e] = value;
                 (factor ? alphaLevel : multiplyLevel)[e] = levels_[f];
             } else if (fade.of == LayerFade::Of::Paint) {
-                paint *= value / levels_[f];
+                // The diffuse is added by its alpha, which the multiply scales too.
+                const f32 share = value / levels_[f];
+                paint *= fade.channel->target.channel == wem::Channel::Weight ? share * share : share;
             } else if (fade.of == LayerFade::Of::Pass || ShowsByMasks(standard_)) {
                 cover *= value / levels_[f];
             }
@@ -1121,10 +1124,6 @@ public:
     }
 
 private:
-    static f32 Authored(f32 value) {
-        return value > 0.0f ? value : 1.0f;
-    }
-
     /// The world-clocked loop that alone drives @p channel, if one does.
     const wem::Clip* LoopOf(const wem::AnimChannel& channel) const {
         const wem::Clip* loop = nullptr;
@@ -1241,12 +1240,11 @@ public:
         const u32 y =
             texel(along(1), height_, nat::hasFlag(layer_.flags, nat::M3TextureLayerFlag::UVWrapY));
         const std::size_t texelAt = (static_cast<std::size_t>(y) * width_ + x) * 4 + channel_;
-        const auto authored = [](f32 value) { return value > 0.0f ? value : 1.0f; };
-        const f32 shown = static_cast<f32>(map_.mipData(0)[texelAt]) / 255.0f *
-                          authored(layer_.mapAlpha.initValue);
+        const f32 shown =
+            static_cast<f32>(map_.mipData(0)[texelAt]) / 255.0f * sc2layer::MapAlpha(layer_);
         const bool invert = nat::hasFlag(layer_.flags, nat::M3TextureLayerFlag::ColorInvert);
-        return std::clamp((invert ? 1.0f - shown : shown) * authored(layer_.rgbMultiply.initValue) +
-                              layer_.rgbAdd.initValue,
+        return std::clamp((invert ? 1.0f - shown : shown) * sc2layer::Multiply(layer_) +
+                              sc2layer::Add(layer_),
                           0.0f, 1.0f);
     }
 

@@ -6,8 +6,9 @@
 //
 // Reads the sidecar the M3 MRT pass wrote, packed into the 4-attachment
 // ceiling: LinearDepth (real view-space Z, 1e5 sky sentinel), Normal (.xyz
-// view-space *0.5+0.5, .w = Blinn exponent as sqrt(p/512)) and GBufferDiffuse
-// (.rgb linear albedo, .a = mono specular intensity). Unshaded pixels wrote
+// view-space *0.5+0.5, .w = the Blinn exponent) and GBufferDiffuse (the albedo
+// and the coloured specular map), both packed by m3_sidecar.slang, plus the
+// scene's AO for the lights that ask for it. Unshaded pixels wrote
 // zeroed albedo/specular, so they survive this pass untouched — the engine's
 // own collapse, not a stencil.
 //
@@ -17,10 +18,11 @@
 // squared attenuation, and a highlight tinted by the light's OWN specular
 // colour rather than by its diffuse (deferredlight.fx:218-220).
 //
-// The `.m3` decay exponent is deliberately unused: retail's point light has no
-// exponent term (ComputeLightAttenuation is the whole curve), so applying one
-// would be an invention rather than a missing feature.
+// `LITE.decay` is the range, not an exponent (0x10289E000); the host sends it
+// as the attenuation end.
 // ============================================================================
+
+import m3_sidecar;
 
 static const int kM3MaxDeferredLights = 16;
 
@@ -34,6 +36,7 @@ struct M3DeferredLightData
     float4 lightColor[kM3MaxDeferredLights];    // .rgb diffuse; .w = attenuationStart
     float4 lightSpecular[kM3MaxDeferredLights]; // .rgb specular colour x multiplier; .w cos hot
     float4 lightSpot[kM3MaxDeferredLights];     // .xyz spot direction (view); .w cos fall, < -1 omni
+    float4 lightMore[kM3MaxDeferredLights];     // .x 1 where the AO darkens it (b_iAffectedByAO)
 }
 
 #if defined(WGSL_TARGET) || defined(METAL_TARGET)
@@ -53,7 +56,8 @@ static const int WF_PS_BIND_OFFSET = 16;
 
 [[vk::binding(WF_PS_BIND_OFFSET + 0, 1)]] Texture2D<float>  g_linearDepth : register(t0);
 [[vk::binding(WF_PS_BIND_OFFSET + 1, 1)]] Texture2D<float4> g_normalSpec  : register(t1);
-[[vk::binding(WF_PS_BIND_OFFSET + 2, 1)]] Texture2D<float4> g_diffuseSpec : register(t2);
+[[vk::binding(WF_PS_BIND_OFFSET + 2, 1)]] Texture2D<float2> g_diffuseSpec : register(t2);
+[[vk::binding(WF_PS_BIND_OFFSET + 3, 1)]] Texture2D<float>  g_ao          : register(t3);
 [[vk::binding(WF_PS_BIND_OFFSET + 0, 2)]] SamplerState g_sampler : register(s0);
 
 // Past this, LinearDepth still holds its 1e5 clear — no opaque draw landed.
@@ -91,8 +95,11 @@ float4 psM3DeferredLight(VsOut input) : SV_Target0
 
     let normalSpec = g_normalSpec.SampleLevel(g_sampler, input.uv, 0);
     float3 n = normalize(normalSpec.xyz * 2.0 - 1.0);
-    let specPower = max(normalSpec.w * normalSpec.w * 512.0, 1.0);
-    let diffuseSpec = g_diffuseSpec.SampleLevel(g_sampler, input.uv, 0);
+    let specPower = max(M3UnpackExponent(normalSpec.w), 1.0e-4);
+    let colors = g_diffuseSpec.SampleLevel(g_sampler, input.uv, 0);
+    let albedo = M3UnpackColor(colors.x);
+    let specular = M3UnpackColor(colors.y);
+    let ao = g_ao.SampleLevel(g_sampler, input.uv, 0);
     let toEye = parallel ? float3(0.0, 0.0, -1.0) : -normalize(viewPos);
 
     float3 c = float3(0.0, 0.0, 0.0);
@@ -115,7 +122,7 @@ float4 psM3DeferredLight(VsOut input) : SV_Target0
         // the square is the part that was missing. It is what keeps a local
         // light from ending in a visible ring at its radius.
         let window = saturate((attenEnd - d) / max(attenEnd - attenStart, 1e-4));
-        float atten = window * window;
+        float atten = window * window * lerp(1.0, ao, cb.lightMore[i].x);
         // lighttypes.fx ComputeSpotLight, with the bias, scale and hotspot
         // multiplier the engine derives (0x10289EF20) folded together.
         let cosFall = cb.lightSpot[i].w;
@@ -132,9 +139,9 @@ float4 psM3DeferredLight(VsOut input) : SV_Target0
         let ndl = saturate(dot(n, l));
         if (ndl <= 0.0)
             continue;
-        c += diffuseSpec.rgb * ndl * cb.lightColor[i].rgb * atten;
+        c += albedo * ndl * cb.lightColor[i].rgb * atten;
         let h = normalize(l + toEye);
-        c += diffuseSpec.a * pow(saturate(dot(n, h)), specPower) *
+        c += specular * pow(saturate(dot(n, h)), specPower) *
              cb.lightSpecular[i].rgb * atten;
     }
     return float4(c, 0.0);

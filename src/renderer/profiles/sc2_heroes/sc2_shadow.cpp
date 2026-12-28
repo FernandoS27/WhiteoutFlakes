@@ -141,6 +141,8 @@ bool Sc2ScreenMaskService::Run(gfx::IGFXCommandList* cmd, const Sc2ScreenMaskVie
         d.rasterizer.cull = gfx::CullMode::None;
         d.rasterizer.frontCCW = true;
         d.rtvFormat = kFormat;
+        // The depth buffer WebGPU gives a clearing pass (PostProcessService).
+        d.dsvFormat = gfx::Format::D24_UNORM_S8_UINT;
         return gfx_->CreateGraphicsPipeline(d);
     };
     if (pso_ == gfx::PipelineHandle::Invalid) {

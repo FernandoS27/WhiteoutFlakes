@@ -84,7 +84,8 @@ wem::Extent MeshRestBox(const wem::Model& model, u32 mesh);
 /// Whether the model draws @p mesh at rest (§3.4): not Hidden, a static alpha
 /// above the draw threshold, and some layer of its material in @p profile
 /// with a static alpha above it — Warcraft III's classifier (wc3_classify.cpp)
-/// on static values, which is what the rest pose now shows.
+/// on static values, which is what the rest pose now shows. A StarCraft II
+/// material hides its mesh with GeometryVisible clear.
 bool MeshDrawnAtRest(const wem::Model& model, u32 mesh, wem::ProfileId profile);
 
 /// The classifier's threshold: an alpha at or under ~1/255 is not drawn.

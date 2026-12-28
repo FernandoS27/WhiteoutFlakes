@@ -45,7 +45,8 @@ using Rgba = std::array<f32, 4>;
 
 constexpr u32 kWrap = 0x4 | 0x8;
 constexpr u32 kClamp = 0x20;
-constexpr u32 kMultiplyFlag = 0x80;
+constexpr u32 kMultiplyFlag = 0x40;
+constexpr u32 kAddFlag = 0x80;
 constexpr u32 kSolid = 0x400;
 constexpr u32 kVertexColour = 0x4;
 constexpr u32 kVertexAlpha = 0x8;
@@ -77,16 +78,19 @@ struct Images {
     }
 };
 
+/// With the flags its multiply and add are read under.
 nat::M3TextureLayer LayerOf(const std::string& path, u32 channels = 0, u32 flags = kWrap) {
     nat::M3TextureLayer L;
     L.texturePath = path;
     L.colorType = static_cast<nat::M3ColorChannelSelect>(channels);
-    L.flags = static_cast<nat::M3TextureLayerFlag>(flags);
+    L.flags = static_cast<nat::M3TextureLayerFlag>(flags | kMultiplyFlag | kAddFlag);
+    L.rgbMultiply.initValue = 1.0f;
     return L;
 }
 
 nat::M3Standard Material(u32 blend) {
     nat::M3Standard m;
+    m.hdrEmissiveMultiplier = 1.0f; // zero draws no emissive, as in the game
     m.blendMode = static_cast<nat::M3BlendMode>(blend);
     return m;
 }
@@ -216,35 +220,41 @@ TEST_CASE("SC2 sheet: a layer is StarCraft II's, rule by rule", "[corn][sc2corn]
 
     SECTION("one channel goes to all") {
         m.diffuseLayer = LayerOf("paint", 4);
-        Is(Baked(m, images), g, g, g);
+        // The diffuse adds by its alpha, which is that channel too.
+        Is(Baked(m, images), g * g, g * g, g * g);
         m.diffuseLayer = LayerOf("paint", 2);
-        Is(Baked(m, images), a, a, a);
+        Is(Baked(m, images), a * a, a * a, a * a);
         // Luminance is not red.
         m.diffuseLayer = LayerOf("paint", 6);
         const f32 y = 0.3f * r + 0.59f * g + 0.11f * b;
-        Is(Baked(m, images), y, y, y);
+        Is(Baked(m, images), y * y, y * y, y * y);
     }
     SECTION("multiply, add, invert") {
         m.diffuseLayer = LayerOf("paint");
         m.diffuseLayer->rgbMultiply.initValue = 2.0f;
         m.diffuseLayer->rgbAdd.initValue = 0.1f;
-        Is(Baked(m, images), 2.0f * r + 0.1f, 2.0f * g + 0.1f, 2.0f * b + 0.1f);
-        // Inverted ahead of the multiply.
-        m.diffuseLayer->flags = static_cast<nat::M3TextureLayerFlag>(kWrap | 0x10);
-        Is(Baked(m, images), 2.0f * (1.0f - r) + 0.1f, 2.0f * (1.0f - g) + 0.1f, 2.0f * (1.0f - b) + 0.1f);
+        // On the alpha as on the colour, which it weighs.
+        const auto through = [](f32 v, f32 alpha) { return (2.0f * v + 0.1f) * (2.0f * alpha + 0.1f); };
+        Is(Baked(m, images), through(r, 1.0f), through(g, 1.0f), through(b, 1.0f));
+        // Inverted ahead of the multiply, the alpha with it.
+        m.diffuseLayer->flags |= static_cast<nat::M3TextureLayerFlag>(0x10);
+        Is(Baked(m, images), through(1.0f - r, 0.0f), through(1.0f - g, 0.0f), through(1.0f - b, 0.0f));
+        // Neither is read without its flag.
+        m.diffuseLayer->flags = static_cast<nat::M3TextureLayerFlag>(kWrap);
+        Is(Baked(m, images), r, g, b);
     }
     SECTION("the clamp takes both flags") {
-        m.diffuseLayer = LayerOf("paint", 0, kWrap | kClamp);
+        m.diffuseLayer = LayerOf("paint");
         m.diffuseLayer->rgbMultiply.initValue = 2.0f;
-        Is(Baked(m, images), 2.0f * r, 2.0f * g, 2.0f * b);
-        m.diffuseLayer->flags = static_cast<nat::M3TextureLayerFlag>(kWrap | kClamp | kMultiplyFlag);
+        Is(Baked(m, images), 4.0f * r, 4.0f * g, 4.0f * b);
+        m.diffuseLayer->flags |= static_cast<nat::M3TextureLayerFlag>(kClamp);
         Is(Baked(m, images), 1.0f, 2.0f * g, 2.0f * b);
     }
     SECTION("a solid layer is its colour, multiplied like a texel") {
         m.diffuseLayer = LayerOf("", 0, kSolid);
         m.diffuseLayer->color.initValue = nat::M3ColorBGRA{51, 102, 204, 255};
         m.diffuseLayer->rgbMultiply.initValue = 0.5f;
-        Is(Baked(m, images), 0.4f, 0.2f, 0.1f);
+        Is(Baked(m, images), 0.2f, 0.1f, 0.05f); // halved in its alpha too
         // As a mask, its alpha times the map's.
         m.alphaLayer1 = LayerOf("", 0, kSolid);
         m.alphaLayer1->color.initValue = nat::M3ColorBGRA{0, 0, 0, 204};
@@ -291,7 +301,7 @@ TEST_CASE("SC2 sheet: a layer is StarCraft II's, rule by rule", "[corn][sc2corn]
         m.materialClass = static_cast<nat::M3MaterialClass>(2);
         const Sc2CornSheetBake doodad = BakeSc2CornSheet(m, {}, {}, images.Fetch());
         CHECK(doodad.sheet.team == Sc2CornTeam::None);
-        Is(Middle(doodad.pixels, doodad.sheet.gain), r, g, b);
+        Is(Middle(doodad.pixels, doodad.sheet.gain), r * a, g * a, b * a);
     }
     SECTION("a world-mapped layer is its texture's mean") {
         images.Paint("stripes", 16, 16, [](u32 x, u32) {
@@ -325,7 +335,10 @@ TEST_CASE("SC2 sheet: the environment shades it through its mask", "[corn][sc2co
     SECTION("added, and no emissive of it") {
         m.hdrEmissiveMultiplier = 2.0f;
         Is(Baked(m, images), 0.4f + 0.4f, 0.6f + 0.2f, 0.4f + 0.1f);
-        m.hdrEnvironmentConstant = 0.5f;
+        // The constant alone is not read; beside a lit part it is.
+        m.hdrEnvironmentConstant = 0.25f;
+        Is(Baked(m, images), 0.4f + 0.4f, 0.6f + 0.2f, 0.4f + 0.1f);
+        m.hdrEnvironmentDiffuse = 0.25f;
         Is(Baked(m, images), 0.4f + 0.2f, 0.6f + 0.1f, 0.4f + 0.05f);
     }
     SECTION("a mask of all four channels weighs its colour by its alpha") {
@@ -449,10 +462,10 @@ TEST_CASE("SC2 sheet: a normal map tilts a quad's fresnel", "[corn][sc2corn][she
         CHECK_THAT(shades({}).second, WithinAbs(0.0, 0.01));
         m.normalLayer = LayerOf("bumps");
         CHECK_THAT(shades({}).first, WithinAbs(0.0, 0.02));
-        CHECK_THAT(shades({}).second, WithinAbs(0.4, 0.02));
+        CHECK_THAT(shades({}).second, WithinAbs(0.4 * 0.4, 0.02)); // on the colour and on its alpha
         glow.fresnelMode = static_cast<nat::M3FresnelMode>(2);
         CHECK_THAT(shades({}).first, WithinAbs(1.0, 0.02));
-        CHECK_THAT(shades({}).second, WithinAbs(0.6, 0.02));
+        CHECK_THAT(shades({}).second, WithinAbs(0.6 * 0.6, 0.02));
     }
     SECTION("what shows at its rim alone is not dark") {
         CHECK(PlanSc2Material(m, false, images.Fetch()).dark);
@@ -471,12 +484,12 @@ TEST_CASE("SC2 sheet: a normal map tilts a quad's fresnel", "[corn][sc2corn][she
         // what is tilted 0.8.
         glow.fresnelRotation = {0.5f * std::numbers::pi_v<f32>, 0.0f};
         CHECK_THAT(shades({}).first, WithinAbs(0.0, 0.02));
-        CHECK_THAT(shades({}).second, WithinAbs(0.8 / std::numbers::pi, 0.02));
+        CHECK_THAT(shades({}).second, WithinAbs(std::pow(0.8 / std::numbers::pi, 2.0), 0.02));
         // Moved south and up, as a light from there: past 1 on the flat.
         glow.fresnelRotation = {0.0f, 0.0f};
         glow.fresnelTranslation = {0.0f, -0.707f, -0.707f};
         CHECK_THAT(shades({}).first, WithinAbs(1.0, 0.02));
-        CHECK_THAT(shades({}).second, WithinAbs(0.596, 0.02));
+        CHECK_THAT(shades({}).second, WithinAbs(0.596 * 0.596, 0.02));
     }
 }
 
@@ -1067,19 +1080,21 @@ TEST_CASE("SC2 gains: layers that brighten apart take a second sheet", "[corn][s
         return out;
     };
 
-    // Together: one sheet.
+    // Together, each weighed by its own alpha: one sheet.
     m.emissiveLayer1->rgbMultiply.animId = rise;
+    m.emissiveBlendMode1 = nat::M3LayerBlendOp::Add;
     const Sc2MaterialPlan same = keyed.Plan(m, images);
     CHECK(same.made.size() == 1);
     CHECK_FALSE(same.sheets.split());
 
+    m.emissiveBlendMode1 = nat::M3LayerBlendOp::AddNoAlpha;
     m.emissiveLayer1->rgbMultiply.animId = fall;
     const Sc2MaterialPlan two = keyed.Plan(m, images);
     CHECK(two.made.size() == 2);
     REQUIRE(two.sheets.split());
     for (const f32 t : {0.0f, 0.5f, 1.5f}) {
         const std::array<f32, 3> c = drawn(two, t);
-        CHECK_THAT(c[0], WithinAbs(0.8 * t / 2.0, 0.02));
+        CHECK_THAT(c[0], WithinAbs(0.8 * t * t / 4.0, 0.02)); // the diffuse's counts twice
         CHECK_THAT(c[1], WithinAbs(0.8 * (1.0 - t / 2.0), 0.02));
     }
 
@@ -1091,7 +1106,7 @@ TEST_CASE("SC2 gains: layers that brighten apart take a second sheet", "[corn][s
     const Sc2MaterialPlan three = keyed.Plan(m, images);
     CHECK(three.made.size() == 2);
     REQUIRE(three.sheets.split());
-    CHECK_THAT(drawn(three, 0.5f)[0], WithinAbs(0.2, 0.02));
+    CHECK_THAT(drawn(three, 0.5f)[0], WithinAbs(0.05, 0.02));
     CHECK_THAT(drawn(three, 0.0f)[1], WithinAbs(0.8, 0.02));
     CHECK(std::any_of(three.notes.begin(), three.notes.end(),
                       [](const std::string& n) { return n.find("curve of their sum") != std::string::npos; }));
@@ -1108,7 +1123,7 @@ TEST_CASE("SC2 gains: a short track laps", "[corn][sc2corn][sheet]") {
     const Sc2MaterialPlan plan = keyed.Plan(m, images);
     REQUIRE(plan.gains.colour.size() == 1);
     for (const f32 t : {0.1f, 0.5f, 0.79f, 0.82f, 1.2f, 1.59f, 1.65f, 1.9f})
-        CHECK_THAT(GainAt(plan, plan.gains.colour, t), WithinAbs(std::fmod(t, 0.8f) / 0.8f, 0.01));
+        CHECK_THAT(GainAt(plan, plan.gains.colour, t), WithinAbs(std::pow(std::fmod(t, 0.8f) / 0.8f, 2.0f), 0.02));
 }
 
 // The file's rest may be what no clip shows.
@@ -1388,7 +1403,7 @@ TEST_CASE("SC2 gains: what multiplies the scene is one sheet", "[corn][sc2corn][
         const Sc2CornSheetBake bake = BakeSc2CornSheet(m, {}, plan.sheets, images.Fetch());
         for (const f32 t : {0.0f, 1.0f, 2.0f})
             CHECK_THAT(bake.sheet.gain * Texel(bake.pixels)[3] * GainAt(plan, plan.gains.colour, t),
-                       WithinAbs(0.2 + 0.1 * t, 0.01));
+                       WithinAbs(0.1 * t * t + 0.2 - 0.1 * t, 0.01));
     }
 }
 

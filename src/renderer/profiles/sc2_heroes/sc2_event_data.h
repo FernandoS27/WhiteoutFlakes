@@ -7,12 +7,17 @@
 #include "io/sc2/sc2_light_data.h"
 #include "io/sc2/sc2_sound_data.h"
 
+#include <string>
+#include <vector>
+
 namespace whiteout::flakes::renderer::profiles::sc2_heroes {
 
 struct Sc2EventData {
     /// By game: [0] StarCraft II's, [1] Heroes'.
     io::Sc2SoundCatalog sounds[2];
     io::Sc2LightCatalog lights[2];
+    /// Sc2LightCatalog::Portraits of each, for a host to list.
+    std::vector<std::string> portraitLights[2];
 };
 
 } // namespace whiteout::flakes::renderer::profiles::sc2_heroes

@@ -4,6 +4,7 @@
 #include <cmath>
 #include <optional>
 #include "types.h"
+#include "whiteout/flakes/display.h"
 #include "whiteout/flakes/types.h"
 #include "whiteout/flakes/util/coordinate_system.h"
 
@@ -62,11 +63,12 @@ public:
         localYaw_ = localPitch_ = localRoll_ = 0.0f;
         fovDiagonal_ = kDefaultFovDiagonal;
         fovVertical_ = 0.0f;
+        fovHorizontal_ = 0.0f;
         zNear_ = kDefaultNearZ;
         zFar_ = kDefaultFarZ;
         directPosition_ = {0.f, 0.f, 0.f};
         directTarget_ = {0.f, 0.f, 0.f};
-        hasDepthOfField_ = false;
+        ClearDepthOfField();
     }
 
     void SetFromModel(f32 boundsRadius) {
@@ -285,9 +287,10 @@ public:
         return fovDiagonal_;
     }
     /// The diagonal field of view the projection has at @p aspect, which is
-    /// the fixed vertical one's when that is set.
+    /// the fixed vertical or horizontal one's when either is set.
     f32 DiagonalFovAt(f32 aspect) const {
-        return fovVertical_ > 0.0f ? fovVertical_ * std::sqrt(aspect * aspect + 1.0f) : fovDiagonal_;
+        return fovVertical_ > 0.0f || fovHorizontal_ > 0.0f ? VerticalFovAt(aspect) * std::sqrt(aspect * aspect + 1.0f)
+                                                            : fovDiagonal_;
     }
     f32 GetNearZ() const {
         return zNear_;
@@ -297,12 +300,19 @@ public:
     }
     void SetFovDiagonal(f32 rad) {
         fovDiagonal_ = rad;
-        fovVertical_ = 0.0f;
+        fovVertical_ = fovHorizontal_ = 0.0f;
     }
     /// A vertical field of view that holds at every aspect, where a diagonal
     /// one narrows as the view widens: a Warcraft III 3.0 `CAM_` camera's.
     void SetFovVertical(f32 rad) {
         fovVertical_ = rad;
+        fovHorizontal_ = 0.0f;
+    }
+    /// One across the view's width, whose height follows the aspect: a
+    /// StarCraft II `CAM_` camera's that is not marked vertical.
+    void SetFovHorizontal(f32 rad) {
+        fovHorizontal_ = rad;
+        fovVertical_ = 0.0f;
     }
     void SetClip(f32 nearZ, f32 farZ) {
         zNear_ = nearZ;
@@ -334,6 +344,14 @@ public:
     }
     void ClearDepthOfField() {
         hasDepthOfField_ = false;
+        focus_ = {};
+    }
+    /// A StarCraft II model camera's own, which its frame alone draws.
+    void SetFocus(const CameraFocus& focus) {
+        focus_ = focus;
+    }
+    const CameraFocus& Focus() const {
+        return focus_;
     }
     bool HasDepthOfField() const {
         return hasDepthOfField_;
@@ -389,7 +407,7 @@ public:
         mode_ = Mode::Orbital;
         // A model camera's roll and lens leave with its pose.
         roll_ = 0.0f;
-        hasDepthOfField_ = false;
+        ClearDepthOfField();
     }
     void SetDirectPose(const Vector3f& pos, const Vector3f& target, f32 rollRad = 0.0f) {
         mode_ = Mode::Direct;
@@ -420,13 +438,15 @@ public:
             return mirror_->views.projLH;
         if (IsOrthographic())
             return Jittered(Orthographic(aspect, 1.0f));
-        if (fovVertical_ > 0.0f)
-            return Jittered(Matrix44f::perspective_fov_lh(fovVertical_, aspect, zNear_, zFar_));
+        if (fovVertical_ > 0.0f || fovHorizontal_ > 0.0f)
+            return Jittered(Matrix44f::perspective_fov_lh(VerticalFovAt(aspect), aspect, zNear_, zFar_));
         return Jittered(Matrix44f::perspective_diag_sgcompat(fovDiagonal_, aspect, zNear_, zFar_));
     }
 
     /// The vertical field of view the projection has at @p aspect.
     f32 VerticalFovAt(f32 aspect) const {
+        if (fovHorizontal_ > 0.0f)
+            return 2.0f * std::atan(std::tan(0.5f * fovHorizontal_) / aspect);
         const f32 invDiag = 1.0f / std::sqrt(aspect * aspect + 1.0f);
         return fovVertical_ > 0.0f ? fovVertical_ : 2.0f * std::atan(std::tan(0.5f * fovDiagonal_ * invDiag));
     }
@@ -601,7 +621,8 @@ private:
     f32 roll_ = 0.0f;
     f32 localYaw_ = 0.0f, localPitch_ = 0.0f, localRoll_ = 0.0f;
     f32 fovDiagonal_ = kDefaultFovDiagonal;
-    f32 fovVertical_ = 0.0f; // above 0 it replaces fovDiagonal_ (SetFovVertical)
+    f32 fovVertical_ = 0.0f;   // above 0 it replaces fovDiagonal_ (SetFovVertical)
+    f32 fovHorizontal_ = 0.0f; // so does this one (SetFovHorizontal)
     // How the host draws the orbit, not part of a pose: Reset leaves it.
     bool orthographic_ = false;
     f32 zNear_ = kDefaultNearZ;
@@ -612,6 +633,7 @@ private:
     Vector2f jitter_{0.0f, 0.0f};
     f32 dofFocusDistance_ = 0.0f;
     f32 dofFocusScale_ = 0.0f;
+    CameraFocus focus_;
 };
 
 } // namespace whiteout::flakes::renderer

@@ -322,7 +322,9 @@ void LightForm(Fields& f, wem::LightPayload& light, bool warcraft, bool starcraf
     // A StarCraft II light reaches a fraction of a unit (the marine's 0.57).
     const f32 reach = starcraft ? 0.01f : 0.5f;
     f.Positive("edit.panel.atten_start", light.attenuationStart, reach);
-    f.Positive("edit.panel.atten_end", light.attenuationEnd, reach);
+    // With a game record the range is the record's, below: nothing draws this one.
+    if (!(starcraft && light.sc2))
+        f.Positive("edit.panel.atten_end", light.attenuationEnd, reach);
     if (light.kind == wem::LightKind::Spot) {
         f.Angle("edit.panel.hotspot", light.hotSpot);
         f.Angle("edit.panel.falloff", light.falloff);
@@ -554,6 +556,7 @@ void Sc2LightFields(Fields& f, wem::LightPayload& light) {
     if (!light.sc2) {
         if (ImGui::Button(T("edit.panel.game_fields_add")))
             f.Commit("add", [](wem::Node& n) {
+                auto& payload = std::get<wem::LightPayload>(n.payload);
                 // `LITE` v7 with every AnimRef's last word -1, as all shipped:
                 // the writer states the chunk's version from its first record.
                 wem::native::M3Light record;
@@ -565,7 +568,9 @@ void Sc2LightFields(Fields& f, wem::LightPayload& light) {
                 record.diffuseColor.unused = -1;
                 record.specularColor.unused = -1;
                 record.flags = wem::native::M3LightFlag::LightOpaque;
-                std::get<wem::LightPayload>(n.payload).sc2 = record;
+                // The range, which the record takes over from the shared row.
+                record.decay.initValue = record.decay.nullValue = payload.attenuationEnd;
+                payload.sc2 = record;
             });
         f.End();
         return;
@@ -576,8 +581,7 @@ void Sc2LightFields(Fields& f, wem::LightPayload& light) {
     f.UInt("edit.panel.shadow_lod_cut", record.shadowLodCut);
     f.RestColor("edit.panel.specular_color", record.specularColor);
     f.Rest("edit.panel.specular_multiplier", record.specularMultiplier);
-    // The far attenuation again, as an AnimRef the record keeps beside the
-    // plain number the shared row edits (the lib's `decay` is misnamed).
+    // The range the game lights to (the lib's `decay` is misnamed).
     f.Rest("edit.panel.atten_end_animated", record.decay, 0.05f);
     static constexpr BitName kLightBits[] = {{0x1, "edit.panel.shadow_casting"},
                                             {0x2, "edit.panel.light.specular"},

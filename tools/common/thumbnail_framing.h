@@ -6,7 +6,7 @@
 
 #include "renderer/types.h" // u32
 #include "whiteout/flakes/display.h" // CameraPreset
-#include "whiteout/flakes/model_source.h" // ModelBounds
+#include "whiteout/flakes/model_source.h" // ModelBounds, FrameState
 
 #include <optional>
 #include <vector>
@@ -44,6 +44,10 @@ bool IsHdModel(const whiteout::mdx::Model& model);
 // actor is drawn: through its world scale and basis, which leaves a Warcraft
 // III camera exactly as authored.
 std::vector<CameraPreset> ModelCameraPresets(const renderer::model::Actor* hero);
+
+// The lens of a camera the drawn frame poses (FrameState::cameras) onto `cam`:
+// its field of view, clip planes and depth of field.
+void ApplyPosedLens(renderer::Camera& cam, const FrameState::CameraPose& pose);
 
 // Applies the model's first camera (its portrait / cinematic camera) to `cam`
 // as a fixed pose. Returns false when the model has none, so the caller can

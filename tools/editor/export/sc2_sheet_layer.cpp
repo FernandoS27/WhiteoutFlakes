@@ -1,5 +1,6 @@
 #include "sc2_sheet_layer.h"
 
+#include "sc2_layer_rest.h"
 #include "texture_bakes.h"
 
 #include <algorithm>
@@ -182,10 +183,11 @@ bool EnvironmentShades(const nat::M3Standard& m) {
 }
 
 const std::optional<nat::M3TextureLayer>& LayerIn(const nat::M3Standard& m, Sc2SheetLayer which) {
-    // A solid colour none authored: white.
+    // Solid white: it lets everything through.
     static const std::optional<nat::M3TextureLayer> kUnmasked = [] {
         nat::M3TextureLayer whole;
         whole.flags = static_cast<decltype(whole.flags)>(kLayerSolid);
+        whole.color.initValue = {255, 255, 255, 255};
         return whole;
     }();
     switch (which) {
@@ -262,7 +264,7 @@ Layer Resolve(const nat::M3Standard& m, Sc2SheetLayer which, const Sc2LayerPose&
         const Rgba texel = env.solid ? Rgba{1, 1, 1, 1} : EnvironmentTexel(*env.image);
         if (!env.solid)
             notes.push_back("its environment is one colour: what it reflects to Warcraft III's default camera");
-        const f32 constant = m.hdrEnvironmentConstant > 0.0f ? m.hdrEnvironmentConstant : 1.0f;
+        const f32 constant = sc2layer::EnvironmentScale(m);
         L.environment = Value(env, texel, {0.0f, 0.0f, 0.0f});
         for (int k = 0; k < 3; ++k)
             (*L.environment)[k] *= constant;
@@ -331,23 +333,12 @@ Layer ResolveNormal(const nat::M3Standard& m, const Sc2CornTextureFetch& fetch) 
 void Pose(Layer& L, const Sc2LayerPose& pose) {
     if (L.src == nullptr)
         return;
-    // A value a clip keys is taken as it is. One nothing keys rests as
-    // authored, both unauthored sentinels read as white (`LayerTint`).
-    if (pose.colour) {
-        L.colour = *pose.colour;
-    } else {
-        const nat::M3ColorBGRA c = L.src->color.initValue;
-        L.colour = {c.r / 255.0f, c.g / 255.0f, c.b / 255.0f, c.a / 255.0f};
-        if (c.r == 0 && c.g == 0 && c.b == 0 && c.a == 0)
-            L.colour = {1, 1, 1, 1};
-    }
-    L.multiply = pose.multiply ? *pose.multiply
-                               : L.src->rgbMultiply.initValue > 0.0f ? L.src->rgbMultiply.initValue : 1.0f;
-    L.add = pose.add ? *pose.add : L.src->rgbAdd.initValue;
-    if (pose.mapAlpha)
-        L.mapAlpha = std::clamp(*pose.mapAlpha, 0.0f, 1.0f);
-    else
-        L.mapAlpha = L.solid && L.mask ? std::clamp(L.src->mapAlpha.initValue, 0.0f, 1.0f) : 1.0f;
+    // A value a clip keys replaces the rest, under the same flags.
+    L.colour = pose.colour ? *pose.colour : sc2layer::Colour(*L.src);
+    L.multiply = pose.multiply && sc2layer::Reads(*L.src, sc2layer::kReadsMultiply) ? *pose.multiply
+                                                                                 : sc2layer::Multiply(*L.src);
+    L.add = pose.add && sc2layer::Reads(*L.src, sc2layer::kReadsAdd) ? *pose.add : sc2layer::Add(*L.src);
+    L.mapAlpha = pose.mapAlpha ? *pose.mapAlpha : sc2layer::MapAlpha(*L.src);
 }
 
 Rgba Value(const Layer& L, const Rgba& texel, const Vector3f& team) {
@@ -456,14 +447,13 @@ TeamSplit Compose(const nat::M3Standard& m, const Layer* const (&layers)[4], con
     const u32 op1 = Bits(m.emissiveBlendMode1);
     const u32 op2 = EmissiveOp(m, Sc2SheetLayer::Emissive2);
     const bool environment = EnvironmentShades(m);
-    const f32 multiplier = m.hdrEmissiveMultiplier > 0.0f ? m.hdrEmissiveMultiplier : 1.0f;
+    const f32 multiplier = m.hdrEmissiveMultiplier;
     const auto has = [&](int k) { return on[k] && layers[k]->active; };
     const auto shade = [&](const Vector3f& team) {
         const auto value = [&](int k) { return Value(*layers[k], texels[k], team); };
         std::array<f32, 3> c{0.0f, 0.0f, 0.0f};
         if (has(0)) {
-            const Rgba d = value(0);
-            c = {d[0], d[1], d[2]};
+            ApplyOp(c, value(0), 2, team); // b_iDiffuseOp is Add (0x102B362F0)
         }
         if (has(1))
             ApplyOp(c, value(1), 3, team);

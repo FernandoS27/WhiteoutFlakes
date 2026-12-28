@@ -296,7 +296,7 @@ wem::Material BackdropMaterial(const wem::Document& document, wem::ProfileId pro
         standard.name = "backdrop";
         // The grey the geoset colour gives a Warcraft III backdrop: an `.m3`
         // writes no static geoset colour, so its layer multiplies it in.
-        standard.diffuseLayer->rgbMultiply.initValue = grey;
+        standard.diffuseLayer->rgbMultiply.initValue = std::sqrt(grey); // it counts twice
         standard.flags = static_cast<wem::native::M3MaterialFlag>(
             static_cast<u32>(standard.flags) | static_cast<u32>(::whiteout::m3::MaterialFlag::Unshaded) |
             static_cast<u32>(::whiteout::m3::MaterialFlag::Unfogged));
