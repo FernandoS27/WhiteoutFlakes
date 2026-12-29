@@ -56,7 +56,7 @@
     is Tune, Test or Tools, or none.
 
 .PARAMETER Interface
-    `light` takes every shot under the light interface.
+    `carbon` or `light` takes every shot under that interface.
 
 .PARAMETER Scale
     Takes every shot at this display scale (`--ui-shot-scale`); 0 keeps 1.
@@ -363,7 +363,7 @@ if ($Digest -ne "") {
     $rows.Add("# viewer`t" + $Exe + "`t" + (Get-FileHash $Exe -Algorithm SHA256).Hash)
     $rows.Add("# settings`t" + $Settings + "`t" + $iniHash)
     $rows.Add(("# taken`t{0:yyyy-MM-dd HH:mm}`t{1} s`tjobs {2}`twidth {3}`tinterface {4}`tscale {5}`tlang {6}" -f
-               $started, $seconds, $Jobs, $Width, $(if ($Interface) { $Interface } else { "dark" }),
+               $started, $seconds, $Jobs, $Width, $(if ($Interface) { $Interface } else { "midnight" }),
                $(if ($Scale -gt 0) { $Scale } else { 1 }), $(if ($Lang) { $Lang } else { "-" })))
     foreach ($res in ($results | Sort-Object { $_.shot.id })) {
         $hash = { param($f) if ($f -and (Test-Path $f)) { (Get-FileHash $f -Algorithm SHA256).Hash } else { "-" } }

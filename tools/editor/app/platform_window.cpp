@@ -119,7 +119,7 @@ void ApplyWindowIcon(GLFWwindow* window) {
 // which of the two grounds it stands on.
 void TintWindowChrome(GLFWwindow* window) {
     const std::array<unsigned char, 3> bar = MenuBarBgRgb();
-    const bool dark = ActiveInterfaceTheme() == InterfaceTheme::Dark;
+    const bool dark = ActiveInterfaceTheme() != InterfaceTheme::Light;
 #if defined(_WIN32)
     HWND hwnd = glfwGetWin32Window(window);
     // Silently ignored on older Windows.

@@ -59,8 +59,8 @@ OFF = {
     "Input.ViewDrag": "look",
     "StorageExplorer.View": "tree",
     "StorageExplorer.Game": "sc2",
-    "Viewer.InterfaceTheme": "light",
-    "Viewer.ColorTheme": "ember",
+    "Viewer.InterfaceTheme": "carbon",
+    "Viewer.ColorTheme": "canyon",
     # Clamped to a range, or bounded (edit_defaults.cpp's Visit).
     "Edit.BrushTarget": "0.500000",
     "Edit.EffectsQuality": "3",

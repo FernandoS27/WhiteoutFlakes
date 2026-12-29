@@ -32,6 +32,7 @@
 
 - **A fresh start.** The first time you open this version, the graphics and export settings go back to their defaults. Your language, sound volume, looping, graphics device, folders, keys and window layout stay.
 - **What's new.** This window opens after an update and lists the changes in every version. *Help* ▸ *What's New* opens it again.
+- **More themes.** *Preferences* ▸ *Themes* has four new colour themes: *Columbine*, *Blossom*, *Lotus* and *Ember*, which has the colours of fire. The interface can also be black, with *Carbon*. The dark one is now called *Midnight*, and the theme for deuteranopia, once *Ember*, is now *Canyon*. What you had picked stays picked.
 - **Smaller downloads.** Each version now brings only the shaders its own system can use.
 
 # 4.0.0

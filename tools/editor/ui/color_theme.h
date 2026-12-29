@@ -9,8 +9,8 @@
 // lights. The chrome's own colours are no theme's to change.
 //
 // Aurora is the default and the others are measured against it: Traditional is
-// the red, green and blue the viewer had, and three are for the three kinds of
-// colour blindness, each picked so that its colours stay apart as that eye
+// the red, green and blue the viewer had, four are there for their look, and
+// three are for the three kinds of colour blindness, each picked so that its colours stay apart as that eye
 // sees them (tests/color_theme_test.cpp holds them to it).
 //
 // Device-free: a theme is colours as numbers, and its user converts.
@@ -26,12 +26,17 @@ namespace whiteout::flakes::ui {
 enum class ColorTheme : u8 {
     Aurora,      ///< Ice blue, teal and violet. The default.
     Traditional, ///< Max's red, green and blue, and an orange selection.
+    Columbine,   ///< The flower's purple and gold on a blue sky.
+    Blossom,     ///< Quince in spring: coral, leaf green, pale yellow.
+    Lotus,       ///< Pink, yellow and violet.
+    Ember,       ///< Fire: red, orange, yellow, and the blue at its root for the handle in hand.
     Daybreak,    ///< For protanopia: sky blue, orange, pale yellow. No colour is a red, which that eye sees dark.
-    Ember,       ///< For deuteranopia: sky blue, brick red, yellow. Nothing rests on telling red from green.
+    Canyon,      ///< For deuteranopia: sky blue, brick red, yellow. Nothing rests on telling red from green.
     Coral,       ///< For tritanopia: crimson, teal, shell pink. Nothing rests on telling blue from green.
 };
-inline constexpr ColorTheme kColorThemes[] = {ColorTheme::Aurora, ColorTheme::Traditional, ColorTheme::Daybreak,
-                                              ColorTheme::Ember, ColorTheme::Coral};
+inline constexpr ColorTheme kColorThemes[] = {ColorTheme::Aurora,  ColorTheme::Traditional, ColorTheme::Columbine,
+                                              ColorTheme::Blossom, ColorTheme::Lotus,       ColorTheme::Ember,
+                                              ColorTheme::Daybreak, ColorTheme::Canyon,     ColorTheme::Coral};
 
 /// What a node is drawn in (edit/node_shapes.h): its kind's ink, or its state's
 /// where it is in one. Shape says which kind a node is before colour does, so
@@ -103,7 +108,9 @@ void SetColorTheme(ColorTheme theme);
 const ThemeColors& Colors();
 
 /// A theme as the settings file names it, and back. A name no theme has is
-/// none, so a file from a later build falls back to the default.
+/// none, so a file from a later build falls back to the default. `ember` is
+/// Canyon, which had that name up to 4.0.0: who picked it did so for their
+/// eyes, and must not be given a red beside an orange. Ember's own is `fire`.
 const char* ColorThemeKey(ColorTheme theme);
 std::optional<ColorTheme> ColorThemeFromKey(std::string_view key);
 

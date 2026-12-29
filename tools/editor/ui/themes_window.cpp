@@ -97,7 +97,7 @@ void ThemesWindow::Wear(ui::ColorTheme theme) {
 void ThemesWindow::Build() {
     if (wantInterface_) {
         ctx_.app.Window().SetInterfaceTheme(*wantInterface_);
-        SaveLightInterface(*wantInterface_ == InterfaceTheme::Light);
+        SaveInterfaceThemeKey(InterfaceThemeKey(*wantInterface_));
         wantInterface_.reset();
     }
     const ui::ColorTheme active = ui::ActiveColorTheme();
@@ -129,23 +129,29 @@ void ThemesWindow::Build() {
 
 void ThemesWindow::BuildCards(f32 width) {
     ImGui::SeparatorText(T("themes.interface"));
-    const f32 half = std::floor((width - ImGui::GetStyle().ItemSpacing.x) * 0.5f);
-    if (ui::InterfaceThemeCard(InterfaceTheme::Dark, half))
-        Pick(InterfaceTheme::Dark);
-    ImGui::SameLine();
-    if (ui::InterfaceThemeCard(InterfaceTheme::Light, half))
-        Pick(InterfaceTheme::Light);
-    const auto card = [this, width](ui::ColorTheme theme) {
+    const f32 gap = ImGui::GetStyle().ItemSpacing.x;
+    const f32 third = std::floor((width - gap * 2.0f) / 3.0f);
+    for (const InterfaceTheme theme : kInterfaceThemes) {
+        if (theme != kInterfaceThemes[0])
+            ImGui::SameLine();
+        if (ui::InterfaceThemeCard(theme, third))
+            Pick(theme);
+    }
+    ImGui::SeparatorText(T("themes.colours"));
+    const f32 half = std::floor((width - gap) * 0.5f);
+    i32 n = 0;
+    for (const ui::ColorTheme theme : {ui::ColorTheme::Aurora, ui::ColorTheme::Traditional, ui::ColorTheme::Columbine,
+                                       ui::ColorTheme::Blossom, ui::ColorTheme::Lotus, ui::ColorTheme::Ember}) {
+        if (n++ % 2 != 0)
+            ImGui::SameLine();
+        if (ui::ColorThemeTile(theme, half))
+            Pick(theme);
+    }
+    // These say which eye each is for, so their words are not left to a tip.
+    ImGui::SeparatorText(T("themes.vision"));
+    for (const ui::ColorTheme theme : {ui::ColorTheme::Daybreak, ui::ColorTheme::Canyon, ui::ColorTheme::Coral})
         if (ui::ColorThemeCard(theme, width))
             Pick(theme);
-    };
-    ImGui::SeparatorText(T("themes.colours"));
-    card(ui::ColorTheme::Aurora);
-    card(ui::ColorTheme::Traditional);
-    ImGui::SeparatorText(T("themes.vision"));
-    card(ui::ColorTheme::Daybreak);
-    card(ui::ColorTheme::Ember);
-    card(ui::ColorTheme::Coral);
 }
 
 void ThemesWindow::Pick(ui::ColorTheme theme) {

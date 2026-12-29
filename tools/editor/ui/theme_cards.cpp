@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 
 namespace whiteout::flakes::ui {
 
@@ -25,10 +26,20 @@ struct Words {
 };
 /// In `ColorTheme`'s order.
 constexpr Words kWords[] = {
-    {"themes.aurora", "themes.aurora.tip"},     {"themes.traditional", "themes.traditional.tip"},
-    {"themes.daybreak", "themes.daybreak.tip"}, {"themes.ember", "themes.ember.tip"},
+    {"themes.aurora", "themes.aurora.tip"},       {"themes.traditional", "themes.traditional.tip"},
+    {"themes.columbine", "themes.columbine.tip"}, {"themes.blossom", "themes.blossom.tip"},
+    {"themes.lotus", "themes.lotus.tip"},         {"themes.fire", "themes.fire.tip"},
+    {"themes.daybreak", "themes.daybreak.tip"},   {"themes.canyon", "themes.canyon.tip"},
     {"themes.coral", "themes.coral.tip"},
 };
+static_assert(std::size(kWords) == std::size(kColorThemes));
+/// In `InterfaceTheme`'s order.
+constexpr Words kInterfaceWords[] = {
+    {"themes.interface.midnight", "themes.interface.midnight.tip"},
+    {"themes.interface.carbon", "themes.interface.carbon.tip"},
+    {"themes.interface.light", "themes.interface.light.tip"},
+};
+static_assert(std::size(kInterfaceWords) == std::size(kInterfaceThemes));
 
 ImU32 Colour(const Rgba& c, f32 alpha = 1.0f) {
     return ImGui::ColorConvertFloat4ToU32(ImVec4(c.r, c.g, c.b, c.a * alpha));
@@ -135,6 +146,36 @@ void DrawRig(ImDrawList* dl, ImVec2 lo, ImVec2 hi, const ThemeColors& colors, Im
                     ImVec2(tip.x - box * 1.4f, tip.y + box), Ink(colors.nodes.attachment));
 }
 
+/// The four pictures' widths, in lines of text, and the gap between two.
+constexpr f32 kLanesW = 6.0f;
+constexpr f32 kPatchW = 4.0f;
+constexpr f32 kTripodW = 3.6f;
+constexpr f32 kRigW = 4.4f;
+
+f32 CardPad() {
+    return ImGui::GetStyle().FramePadding.x * 2.0f;
+}
+
+f32 PicturesWidth() {
+    return ImGui::GetTextLineHeight() * (kLanesW + kPatchW + kTripodW + kRigW) + CardPad() * 3.0f;
+}
+
+/// What @p colors paint, in a row from @p lo down to @p bottom: the lanes, the
+/// patch, the gizmo and the rig, at @p scale of their widths.
+void DrawPictures(ImDrawList* dl, ImVec2 lo, f32 bottom, const ThemeColors& colors, f32 scale) {
+    const ImU32 well = WellColor();
+    const f32 line = ImGui::GetTextLineHeight() * scale;
+    f32 x = lo.x;
+    const auto next = [&](auto draw, f32 lines) {
+        draw(dl, ImVec2(x, lo.y), ImVec2(x + line * lines, bottom), colors, well);
+        x += line * lines + CardPad() * scale;
+    };
+    next(DrawLanes, kLanesW);
+    next(DrawPatch, kPatchW);
+    next(DrawTripod, kTripodW);
+    next(DrawRig, kRigW);
+}
+
 /// An interface in small: a window in its colours, with its menu strip, two
 /// lines of text, a field and a button lit.
 void DrawInterface(ImDrawList* dl, ImVec2 lo, ImVec2 hi, InterfaceTheme theme) {
@@ -179,6 +220,35 @@ void DrawCardPlate(ImDrawList* dl, ImVec2 lo, ImVec2 hi, bool active, bool hover
         dl->AddCircleFilled(centre, mark * 0.22f, accent, 16);
 }
 
+namespace {
+
+/// A card with its name over its picture: where the picture goes, and whether
+/// the card was clicked while it was not the one in use.
+struct Tile {
+    ImVec2 lo, hi;
+    bool clicked;
+};
+
+Tile BeginTile(const char* id, const Words& words, bool active, f32 width) {
+    const f32 line = ImGui::GetTextLineHeight();
+    const f32 pad = CardPad();
+    const f32 gap = ImGui::GetStyle().ItemInnerSpacing.y;
+    const f32 height = line * 3.6f + gap + pad * 2.0f;
+    const bool clicked = ImGui::InvisibleButton(id, ImVec2(width, height)) && !active;
+    const ImVec2 lo = ImGui::GetItemRectMin();
+    const ImVec2 hi = ImGui::GetItemRectMax();
+    if (ImGui::BeginItemTooltip()) {
+        ui::WrappedTooltipText(T(words.tip), ImGui::GetFontSize() * 24.0f);
+        ImGui::EndTooltip();
+    }
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    DrawCardPlate(dl, lo, hi, active, ImGui::IsItemHovered(), pad, line);
+    dl->AddText(ImVec2(lo.x + pad * 2.0f + line, lo.y + pad), ImGui::GetColorU32(ImGuiCol_Text), T(words.name));
+    return {ImVec2(lo.x + pad, lo.y + pad + line + gap), ImVec2(hi.x - pad, hi.y - pad), clicked};
+}
+
+} // namespace
+
 bool ColorThemeCard(ColorTheme theme, f32 width) {
     const Words& words = kWords[static_cast<usize>(theme)];
     const ThemeColors& colors = ColorsOf(theme);
@@ -188,11 +258,8 @@ bool ColorThemeCard(ColorTheme theme, f32 width) {
     const f32 pad = style.FramePadding.x * 2.0f;
     // The mark, the words, and the four pictures at the right.
     const f32 mark = line;
-    const f32 lanesW = line * 6.0f;
-    const f32 patchW = line * 4.0f;
-    const f32 tripodW = line * 3.6f;
-    const f32 rigW = line * 4.4f;
-    const f32 textW = width - mark - lanesW - patchW - tripodW - rigW - pad * 7.0f;
+    const f32 picturesW = PicturesWidth();
+    const f32 textW = width - mark - picturesW - pad * 4.0f;
     const ImVec2 tipSize = ui::MeasureWrapped(T(words.tip), textW);
     const f32 height = std::max(line + tipSize.y + style.ItemInnerSpacing.y, line * 2.6f) + pad * 2.0f;
 
@@ -207,55 +274,23 @@ bool ColorThemeCard(ColorTheme theme, f32 width) {
     ui::AddWrappedText(dl, ImVec2(textX, lo.y + pad + line + style.ItemInnerSpacing.y),
                        ImGui::GetColorU32(ImGuiCol_TextDisabled), T(words.tip), textW);
 
-    const ImU32 well = WellColor();
-    const f32 top = lo.y + pad;
-    const f32 bottom = hi.y - pad;
-    f32 right = hi.x - pad;
-    const auto slot = [&](f32 wide) {
-        const ImVec2 at(right - wide, top);
-        right -= wide + pad;
-        return at;
-    };
-    const ImVec2 rig = slot(rigW);
-    DrawRig(dl, rig, ImVec2(rig.x + rigW, bottom), colors, well);
-    const ImVec2 tripod = slot(tripodW);
-    DrawTripod(dl, tripod, ImVec2(tripod.x + tripodW, bottom), colors, well);
-    const ImVec2 patch = slot(patchW);
-    DrawPatch(dl, patch, ImVec2(patch.x + patchW, bottom), colors, well);
-    const ImVec2 lanes = slot(lanesW);
-    DrawLanes(dl, lanes, ImVec2(lanes.x + lanesW, bottom), colors, well);
+    DrawPictures(dl, ImVec2(hi.x - pad - picturesW, lo.y + pad), hi.y - pad, colors, 1.0f);
     return clicked;
 }
 
+bool ColorThemeTile(ColorTheme theme, f32 width) {
+    const Words& words = kWords[static_cast<usize>(theme)];
+    const Tile tile = BeginTile(ColorThemeKey(theme), words, theme == ActiveColorTheme(), width);
+    DrawPictures(ImGui::GetWindowDrawList(), tile.lo, tile.hi.y, ColorsOf(theme),
+                 std::min(1.0f, (tile.hi.x - tile.lo.x) / PicturesWidth()));
+    return tile.clicked;
+}
+
 bool InterfaceThemeCard(InterfaceTheme theme, f32 width) {
-    const bool light = theme == InterfaceTheme::Light;
-    const char* name = T(light ? "themes.interface.light" : "themes.interface.dark");
-    const char* tip = T(light ? "themes.interface.light.tip" : "themes.interface.dark.tip");
-    const bool active = theme == ActiveInterfaceTheme();
-    const ImGuiStyle& style = ImGui::GetStyle();
-    const f32 line = ImGui::GetTextLineHeight();
-    const f32 pad = style.FramePadding.x * 2.0f;
-    const f32 mark = line;
-    const f32 pictureW = line * 5.2f;
-    const f32 textW = width - mark - pictureW - pad * 4.0f;
-    // As tall as the longer of the two tips, so the pair stands level.
-    const f32 tipH = std::max(ui::MeasureWrapped(T("themes.interface.dark.tip"), textW).y,
-                              ui::MeasureWrapped(T("themes.interface.light.tip"), textW).y);
-    const f32 height = std::max(line + tipH + style.ItemInnerSpacing.y, line * 3.2f) + pad * 2.0f;
-
-    const bool clicked =
-        ImGui::InvisibleButton(light ? "interface.light" : "interface.dark", ImVec2(width, height)) && !active;
-    const ImVec2 lo = ImGui::GetItemRectMin();
-    const ImVec2 hi = ImGui::GetItemRectMax();
-    ImDrawList* dl = ImGui::GetWindowDrawList();
-    DrawCardPlate(dl, lo, hi, active, ImGui::IsItemHovered(), pad, mark);
-
-    const f32 textX = lo.x + pad * 2.0f + mark;
-    dl->AddText(ImVec2(textX, lo.y + pad), ImGui::GetColorU32(ImGuiCol_Text), name);
-    ui::AddWrappedText(dl, ImVec2(textX, lo.y + pad + line + style.ItemInnerSpacing.y),
-                       ImGui::GetColorU32(ImGuiCol_TextDisabled), tip, textW);
-    DrawInterface(dl, ImVec2(hi.x - pad - pictureW, lo.y + pad), ImVec2(hi.x - pad, hi.y - pad), theme);
-    return clicked;
+    const Words& words = kInterfaceWords[static_cast<usize>(theme)];
+    const Tile tile = BeginTile(InterfaceThemeKey(theme), words, theme == ActiveInterfaceTheme(), width);
+    DrawInterface(ImGui::GetWindowDrawList(), tile.lo, tile.hi, theme);
+    return tile.clicked;
 }
 
 } // namespace whiteout::flakes::ui

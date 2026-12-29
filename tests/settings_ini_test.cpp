@@ -580,16 +580,16 @@ TEST_CASE("The camera's sensitivity persists, starts at 1 and stays in its range
     CHECK(read.fly == 1.0f);
 }
 
-TEST_CASE("The interface's theme persists and starts dark", "[settings]") {
+TEST_CASE("The interface's theme persists and starts unset", "[settings]") {
     ScopedIni ini("test_interface_theme.ini");
-    CHECK_FALSE(whiteout::flakes::LoadLightInterface());
-    whiteout::flakes::SaveLightInterface(true);
-    CHECK(whiteout::flakes::LoadLightInterface());
+    CHECK(whiteout::flakes::LoadInterfaceThemeKey().empty());
+    whiteout::flakes::SaveInterfaceThemeKey("light");
+    CHECK(whiteout::flakes::LoadInterfaceThemeKey() == "light");
     // And the colour theme's key beside it is not its to touch.
-    whiteout::flakes::SaveColorThemeKey("ember");
-    whiteout::flakes::SaveLightInterface(false);
-    CHECK_FALSE(whiteout::flakes::LoadLightInterface());
-    CHECK(whiteout::flakes::LoadColorThemeKey() == "ember");
+    whiteout::flakes::SaveColorThemeKey("canyon");
+    whiteout::flakes::SaveInterfaceThemeKey("carbon");
+    CHECK(whiteout::flakes::LoadInterfaceThemeKey() == "carbon");
+    CHECK(whiteout::flakes::LoadColorThemeKey() == "canyon");
 }
 
 TEST_CASE("The editor's layout comes back as it was arranged", "[settings]") {

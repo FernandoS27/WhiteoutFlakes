@@ -390,9 +390,9 @@
 // `--ui-shot-scale <f>` takes it at that display scale; without it every shot
 // is at 1, whatever the monitor.
 // `--ui-shot-theme <key>` takes it in that colour theme (ui/color_theme.h), and
-// without it every shot wears the default one. `--ui-shot-interface light`
-// takes it under the light interface (imgui_theme.h), and without it every
-// shot is of the dark one.
+// without it every shot wears the default one. `--ui-shot-interface <key>`
+// takes it under that interface (`carbon`, `light`: imgui_theme.h), and without
+// it every shot is under Midnight.
 //
 // `--key-map <out.txt>` and `--workspace-tour <out.txt>` take the shot's state
 // and, in place of the capture, write what every hotkey does from it
@@ -537,10 +537,10 @@ struct UiShotOptions {
     /// A catalog code (`de`, `ja`) the shot is taken in, so a layout can be
     /// judged in its longest words; empty keeps the settings' language.
     std::string language;
-    /// A colour theme's key (`traditional`, `ember`) the shot wears; empty is
+    /// A colour theme's key (`traditional`, `coral`) the shot wears; empty is
     /// the default theme, whatever the settings say.
     std::string theme;
-    /// `light` for the light interface; anything else is the dark one,
+    /// An interface's key (`carbon`, `light`); anything else is Midnight,
     /// whatever the settings say.
     std::string interfaceTheme;
     /// `left` for a mouse held in the left hand; anything else is the right.

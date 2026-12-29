@@ -4,8 +4,9 @@
 // where the style has no slot for it: the well a view's marks lie in, a groove,
 // and an ink picked for the dark interface as the light one needs it.
 //
-// All of it is read off the live style, so a host that never leaves the dark
-// interface draws what it always drew, and none of it needs a source file.
+// All of it is read off the live style, so a host that never leaves Midnight
+// draws what it always drew, and none of it needs a source file. "The dark
+// interface" below is either of the two, Midnight or Carbon.
 
 #include <imgui.h>
 
@@ -95,8 +96,8 @@ inline ImVec4 RowQuietInk(bool picked) {
 // Where a view draws in a colour theme's colours (the timeline's keys, a curve,
 // a strip of bars), its ground is dark under either interface: those colours
 // are picked to be read on dark, as they are over a model. Under the light
-// interface each ground below is the dark interface's own, to the byte, so a
-// theme reads the same under both (tests/interface_theme_test.cpp).
+// interface each ground below is Midnight's own, to the byte, so a theme reads
+// the same under both (tests/interface_theme_test.cpp).
 
 /// A well: the ground a view's marks lie in.
 inline ImU32 WellColor() {

@@ -1,11 +1,12 @@
 // ============================================================================
-// The interface's two themes (tools/common/imgui_theme.h) and what a widget
-// that draws itself takes from the one in use (imgui_palette.h).
+// The interface's themes (tools/common/imgui_theme.h) and what a widget that
+// draws itself takes from the one in use (imgui_palette.h).
 //
-// Dark is the viewer as it was, held to its numbers. Light is held to what
-// makes it usable: its text reads on every ground a widget fills, and its
-// accent both carries that text and stands off the window. And a colour theme
-// goes with either, because a view's grounds are the same under both.
+// Midnight is the viewer as it was, held to its numbers, and Carbon is black
+// with no hue to it. Light is held to what makes it usable: its text reads on
+// every ground a widget fills, and its accent both carries that text and stands
+// off the window. And a colour theme goes with any, because a view's grounds
+// are dark under all three.
 //
 // A context with no window, no backend and no GPU: the palette reads the
 // style, which only a context has.
@@ -20,6 +21,7 @@
 
 #include <imgui.h>
 
+#include <algorithm>
 #include <cmath>
 #include <initializer_list>
 
@@ -47,7 +49,7 @@ float ContrastOf(InterfaceTheme theme, ImGuiCol ink, ImGuiCol ground) {
     return ui::Contrast(ui::Luminance(Laid(theme, ink)), ui::Luminance(Laid(theme, ground)));
 }
 
-/// One ImGui context, wearing the dark interface as a host starts in.
+/// One ImGui context, wearing Midnight as a host starts in.
 struct Context {
     Context() {
         ImGui::CreateContext();
@@ -71,9 +73,9 @@ ViewGrounds Grounds() {
 
 } // namespace
 
-TEST_CASE("the dark interface is the colours the viewer had", "[interface]") {
+TEST_CASE("Midnight is the colours the viewer had", "[interface]") {
     const auto bytes = [](ImGuiCol slot) {
-        return ImGui::ColorConvertFloat4ToU32(InterfaceColor(InterfaceTheme::Dark, slot));
+        return ImGui::ColorConvertFloat4ToU32(InterfaceColor(InterfaceTheme::Midnight, slot));
     };
     CHECK(bytes(ImGuiCol_Text) == IM_COL32(242, 244, 249, 255));
     CHECK(bytes(ImGuiCol_TextDisabled) == IM_COL32(148, 166, 179, 255));
@@ -102,17 +104,47 @@ TEST_CASE("the light interface's text reads on every ground a widget fills", "[i
     CHECK(ContrastOf(light, ImGuiCol_ButtonActive, ImGuiCol_WindowBg) >= 3.0f);
 }
 
-TEST_CASE("the dark interface's text reads on its grounds as well", "[interface]") {
-    constexpr InterfaceTheme dark = InterfaceTheme::Dark;
-    for (const ImGuiCol ground : {ImGuiCol_WindowBg, ImGuiCol_ChildBg, ImGuiCol_PopupBg, ImGuiCol_MenuBarBg,
-                                  ImGuiCol_FrameBg, ImGuiCol_Button, ImGuiCol_TitleBgActive}) {
+TEST_CASE("an interface is named by its key and an unknown key is none", "[interface]") {
+    for (const InterfaceTheme theme : kInterfaceThemes)
+        CHECK(InterfaceThemeFromKey(InterfaceThemeKey(theme)) == theme);
+    // What a settings file up to 4.0.0 says for Midnight.
+    CHECK(InterfaceThemeFromKey("dark") == InterfaceTheme::Midnight);
+    CHECK_FALSE(InterfaceThemeFromKey("").has_value());
+    CHECK_FALSE(InterfaceThemeFromKey("Carbon").has_value());
+}
+
+TEST_CASE("Carbon is black, with no hue in a ground and a line round every window", "[interface]") {
+    constexpr InterfaceTheme carbon = InterfaceTheme::Carbon;
+    for (const ImGuiCol slot : {ImGuiCol_WindowBg, ImGuiCol_ChildBg, ImGuiCol_PopupBg, ImGuiCol_MenuBarBg,
+                                ImGuiCol_FrameBg, ImGuiCol_Button, ImGuiCol_TitleBgActive, ImGuiCol_Tab,
+                                ImGuiCol_TableHeaderBg, ImGuiCol_Border, ImGuiCol_Separator}) {
+        CAPTURE(ImGui::GetStyleColorName(slot));
+        const ImVec4 c = InterfaceColor(carbon, slot);
+        CHECK(std::max({c.x, c.y, c.z}) - std::min({c.x, c.y, c.z}) <= 0.02f);
+    }
+    CHECK(ui::Luminance(InterfaceColor(carbon, ImGuiCol_WindowBg)) < 0.004f);
+    // Black hides a darker line, so the edges are lighter than what they edge.
+    for (const ImGuiCol ground : {ImGuiCol_WindowBg, ImGuiCol_ChildBg, ImGuiCol_PopupBg, ImGuiCol_MenuBarBg}) {
         CAPTURE(ImGui::GetStyleColorName(ground));
-        CHECK(ContrastOf(dark, ImGuiCol_Text, ground) >= 7.0f);
+        CHECK(ContrastOf(carbon, ImGuiCol_Border, ground) >= 1.2f);
+    }
+    // The accents are Midnight's.
+    CHECK(ui::Luminance(InterfaceColor(carbon, ImGuiCol_ButtonActive)) ==
+          ui::Luminance(InterfaceColor(InterfaceTheme::Midnight, ImGuiCol_ButtonActive)));
+}
+
+TEST_CASE("a dark interface's text reads on its grounds as well", "[interface]") {
+    for (const InterfaceTheme dark : {InterfaceTheme::Midnight, InterfaceTheme::Carbon}) {
+        for (const ImGuiCol ground : {ImGuiCol_WindowBg, ImGuiCol_ChildBg, ImGuiCol_PopupBg, ImGuiCol_MenuBarBg,
+                                      ImGuiCol_FrameBg, ImGuiCol_Button, ImGuiCol_TitleBgActive}) {
+            CAPTURE(InterfaceThemeKey(dark), ImGui::GetStyleColorName(ground));
+            CHECK(ContrastOf(dark, ImGuiCol_Text, ground) >= 7.0f);
+        }
     }
 }
 
 TEST_CASE("a dialog dims the window behind it and never lights it up", "[interface]") {
-    for (const InterfaceTheme theme : {InterfaceTheme::Dark, InterfaceTheme::Light}) {
+    for (const InterfaceTheme theme : kInterfaceThemes) {
         for (const ImGuiCol dim : {ImGuiCol_ModalWindowDimBg, ImGuiCol_NavWindowingDimBg}) {
             CAPTURE(ImGui::GetStyleColorName(dim));
             for (const ImGuiCol ground : {ImGuiCol_WindowBg, ImGuiCol_ChildBg, ImGuiCol_MenuBarBg, ImGuiCol_FrameBg}) {
@@ -125,12 +157,12 @@ TEST_CASE("a dialog dims the window behind it and never lights it up", "[interfa
 
 TEST_CASE("quiet text reads on a window, a panel and a striped row, and on a picked row", "[interface]") {
     const Context context;
-    for (const InterfaceTheme theme : {InterfaceTheme::Dark, InterfaceTheme::Light}) {
+    for (const InterfaceTheme theme : kInterfaceThemes) {
         ApplyInterfaceTheme(theme);
         const float quiet = ui::Luminance(InterfaceColor(theme, ImGuiCol_TextDisabled));
         const float text = ui::Luminance(InterfaceColor(theme, ImGuiCol_Text));
         for (const ImGuiCol slot : {ImGuiCol_WindowBg, ImGuiCol_ChildBg}) {
-            CAPTURE(theme == InterfaceTheme::Light, ImGui::GetStyleColorName(slot));
+            CAPTURE(InterfaceThemeKey(theme), ImGui::GetStyleColorName(slot));
             const ImVec4 ground = InterfaceColor(theme, slot);
             const ImVec4 stripe = Over(InterfaceColor(theme, ImGuiCol_TableRowBgAlt), ground);
             CHECK(ui::Contrast(quiet, ui::Luminance(ground)) >= 4.5f);
@@ -147,7 +179,7 @@ TEST_CASE("quiet text reads on a window, a panel and a striped row, and on a pic
 
 TEST_CASE("an icon's mark stands off every button it is on", "[interface]") {
     const Context context;
-    for (const InterfaceTheme theme : {InterfaceTheme::Dark, InterfaceTheme::Light}) {
+    for (const InterfaceTheme theme : kInterfaceThemes) {
         ApplyInterfaceTheme(theme);
         const ImU32 bar = ImGui::GetColorU32(ImGuiCol_MenuBarBg);
         const ImU32 accent = ImGui::GetColorU32(ImGuiCol_ButtonHovered);
@@ -156,7 +188,7 @@ TEST_CASE("an icon's mark stands off every button it is on", "[interface]") {
                                  ui::Toward(bar, ImGui::GetColorU32(ImGuiCol_Text), 0.035f),
                                  ImGui::GetColorU32(ImGuiCol_WindowBg)};
         for (const ui::ColorTheme colours : ui::kColorThemes) {
-            CAPTURE(theme == InterfaceTheme::Light, ui::ColorThemeKey(colours));
+            CAPTURE(InterfaceThemeKey(theme), ui::ColorThemeKey(colours));
             const ui::ThemeColors& c = ui::ColorsOf(colours);
             const ui::MarkColors& marks = theme == InterfaceTheme::Light ? c.marksOnPale : c.marksOnDark;
             for (const ui::Rgba* mark : {&marks.add, &marks.adjust, &marks.remove}) {
@@ -197,9 +229,9 @@ TEST_CASE("an ink picked for the dark interface is darkened for a pale ground an
     CHECK(same.z == deep.z);
 }
 
-TEST_CASE("under the dark interface the palette is what the widgets drew", "[interface]") {
+TEST_CASE("under Midnight the palette is what the widgets drew", "[interface]") {
     const Context context;
-    CHECK(ActiveInterfaceTheme() == InterfaceTheme::Dark);
+    CHECK(ActiveInterfaceTheme() == InterfaceTheme::Midnight);
     CHECK_FALSE(ui::LightInterface());
     CHECK(MenuBarBgRgb() == std::array<unsigned char, 3>{38, 45, 56});
     // The timeline's well, a field's canvas and the window's strip.
@@ -212,9 +244,13 @@ TEST_CASE("under the dark interface the palette is what the widgets drew", "[int
     CHECK(ui::ChromeInk(amber) == amber);
 }
 
-TEST_CASE("a view's grounds and inks are the same under both interfaces", "[interface]") {
+TEST_CASE("a view's grounds and inks are the same under Midnight and Light", "[interface]") {
     const Context context;
     const ViewGrounds dark = Grounds();
+    // Carbon is dark, so a view lies on grounds of its own there.
+    ApplyInterfaceTheme(InterfaceTheme::Carbon);
+    CHECK_FALSE(ui::LightInterface());
+    CHECK(ui::StripColor() == ImGui::GetColorU32(ImGuiCol_WindowBg));
     ApplyInterfaceTheme(InterfaceTheme::Light);
     CHECK(ActiveInterfaceTheme() == InterfaceTheme::Light);
     CHECK(ui::LightInterface());
@@ -226,11 +262,11 @@ TEST_CASE("a view's grounds and inks are the same under both interfaces", "[inte
     CHECK(ui::Contrast(ui::Luminance(ImGui::ColorConvertU32ToFloat4(ui::ChromeInk(amber))), ground) >= 4.3f);
     CHECK(MenuBarBgRgb() == std::array<unsigned char, 3>{222, 225, 231});
     // And back, with nothing of the light one left behind.
-    ApplyInterfaceTheme(InterfaceTheme::Dark);
+    ApplyInterfaceTheme(InterfaceTheme::Midnight);
     CHECK(Grounds() == dark);
     for (int slot = 0; slot < ImGuiCol_COUNT; ++slot) {
         const ImVec4 worn = ImGui::GetStyle().Colors[slot];
-        const ImVec4 meant = InterfaceColor(InterfaceTheme::Dark, slot);
+        const ImVec4 meant = InterfaceColor(InterfaceTheme::Midnight, slot);
         CAPTURE(ImGui::GetStyleColorName(slot));
         CHECK((worn.x == meant.x && worn.y == meant.y && worn.z == meant.z && worn.w == meant.w));
     }

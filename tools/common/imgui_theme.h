@@ -6,6 +6,7 @@
 
 #include <array>
 #include <functional>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -14,19 +15,27 @@ struct ImVec4;
 
 namespace whiteout::flakes {
 
-// The interface's two grounds (Preferences > Themes in the viewer). Dark is the
-// "Dark Ruda" above; Light is the same blues on a pale ground.
-enum class InterfaceTheme : unsigned char { Dark, Light };
+// The interface's grounds (Preferences > Themes in the viewer). Midnight is the
+// "Dark Ruda" above, Carbon the same blues on black, and Light the same blues
+// on a pale ground.
+enum class InterfaceTheme : unsigned char { Midnight, Carbon, Light };
+inline constexpr InterfaceTheme kInterfaceThemes[] = {InterfaceTheme::Midnight, InterfaceTheme::Carbon,
+                                                      InterfaceTheme::Light};
 
-// Applies the theme to the current ImGui context: the sizes, and the dark
-// interface's colours. Call once after ImGui::CreateContext() and before
+// A theme as the settings file names it, and back. Midnight was `dark` while it
+// was the only dark one, and that name still finds it; one no theme has is none.
+const char* InterfaceThemeKey(InterfaceTheme theme);
+std::optional<InterfaceTheme> InterfaceThemeFromKey(std::string_view key);
+
+// Applies the theme to the current ImGui context: the sizes, and Midnight's
+// colours. Call once after ImGui::CreateContext() and before
 // NewFrame.
 void ApplyImGuiTheme();
 
 // The colours alone, so it can be called again at any time: the sizes are
 // scaled once (ApplyImGuiDpiScale) and are not this function's to set.
 void ApplyInterfaceTheme(InterfaceTheme theme);
-// The one last applied: Dark until another is.
+// The one last applied: Midnight until another is.
 InterfaceTheme ActiveInterfaceTheme();
 // A theme's colour for a style slot (an ImGuiCol_), whether or not it is the
 // one in use: what a picture of the theme is drawn with. Needs no context.

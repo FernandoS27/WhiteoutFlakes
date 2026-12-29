@@ -196,7 +196,7 @@ bool ViewerApp::Open(i32 width, i32 height, const tools::BackendChoice& backend,
         return false;
     // What Preferences keeps beside the layout: the interface's colours, and
     // what the mouse's buttons do.
-    impl_->window.SetInterfaceTheme(LoadLightInterface() ? InterfaceTheme::Light : InterfaceTheme::Dark);
+    impl_->window.SetInterfaceTheme(InterfaceThemeFromKey(LoadInterfaceThemeKey()).value_or(InterfaceTheme::Midnight));
     mouse::Load(SettingsIniPath());
     return true;
 }

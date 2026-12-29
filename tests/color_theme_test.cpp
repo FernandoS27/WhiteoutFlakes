@@ -127,11 +127,16 @@ struct For {
     Eye eye;
 };
 /// Each theme and the eye it is for.
-constexpr std::array<For, 5> kFor = {{{ColorTheme::Aurora, Eye::Full},
+constexpr std::array<For, 9> kFor = {{{ColorTheme::Aurora, Eye::Full},
                                       {ColorTheme::Traditional, Eye::Full},
+                                      {ColorTheme::Columbine, Eye::Full},
+                                      {ColorTheme::Blossom, Eye::Full},
+                                      {ColorTheme::Lotus, Eye::Full},
+                                      {ColorTheme::Ember, Eye::Full},
                                       {ColorTheme::Daybreak, Eye::Protan},
-                                      {ColorTheme::Ember, Eye::Deutan},
+                                      {ColorTheme::Canyon, Eye::Deutan},
                                       {ColorTheme::Coral, Eye::Tritan}}};
+static_assert(kFor.size() == std::size(ui::kColorThemes));
 
 } // namespace
 
@@ -185,10 +190,10 @@ TEST_CASE("every key colour reads on the timeline's ground", "[theme]") {
         for (const Rgba* colour : {&c.translation, &c.rotation, &c.scale})
             CHECK(Apart(Seen(*colour, f.eye), ground) >= 40.0);
     }
-    // Daybreak's reason: Ember's vermilion, which a deuteranope sees at full
+    // Daybreak's reason: Canyon's vermilion, which a deuteranope sees at full
     // brightness, goes dark for a protanope.
     const Lab ground = Seen(kGround, Eye::Protan);
-    CHECK(Apart(Seen(ui::ColorsOf(ColorTheme::Ember).rotation, Eye::Protan), ground) <
+    CHECK(Apart(Seen(ui::ColorsOf(ColorTheme::Canyon).rotation, Eye::Protan), ground) <
           Apart(Seen(ui::ColorsOf(ColorTheme::Daybreak).rotation, Eye::Protan), ground) - 5.0);
 }
 
@@ -337,6 +342,9 @@ TEST_CASE("a theme is named by its key and an unknown key is no theme", "[theme]
     CHECK_FALSE(ui::ColorThemeFromKey("").has_value());
     CHECK_FALSE(ui::ColorThemeFromKey("Aurora").has_value());
     CHECK_FALSE(ui::ColorThemeFromKey("sunset").has_value());
+    // A settings file up to 4.0.0 calls the deuteranopia theme `ember`: it
+    // must not find the fire, whose red and orange are what that eye confuses.
+    CHECK(ui::ColorThemeFromKey("ember") == ColorTheme::Canyon);
 
     // Aurora until another is worn.
     CHECK(ui::ActiveColorTheme() == ColorTheme::Aurora);

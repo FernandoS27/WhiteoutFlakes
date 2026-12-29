@@ -38,13 +38,13 @@ holds the rules most tasks need and says when to read this file.
 
 ## Interface colours
 
-- **The interface is dark or light** (Preferences ▸ Themes, with any colour
-  theme). A colour written into UI code is right under one of the two at most.
+- **The interface is dark or light** (Preferences ▸ Themes: Midnight and Carbon
+  are dark, with any colour theme). A colour written into UI code is right under one of the two at most.
   On a panel, take the style's colours, or pass an ink picked for dark through
   `ui::ChromeInk` (`tools/common/imgui_palette.h`). Where a view draws in a
   colour theme's colours (a timeline's keys, a curve, a strip of bars), its
   ground is a well from the same header, which stays dark under both. Shoot a
-  new panel with `--ui-shot-interface light` as well.
+  new panel with `--ui-shot-interface light` and `carbon` as well.
 
 ## Icons
 

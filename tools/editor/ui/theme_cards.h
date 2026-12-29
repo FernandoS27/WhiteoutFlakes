@@ -20,11 +20,14 @@ enum class InterfaceTheme : unsigned char; // imgui_theme.h
 
 namespace ui {
 
-/// @p theme's card, @p width wide: true when it was clicked while another
-/// theme was worn.
+/// @p theme's card, @p width wide, with its words beside its pictures: true
+/// when it was clicked while another theme was worn.
 bool ColorThemeCard(ColorTheme theme, f32 width);
-/// @p theme's card, @p width wide: true when it was clicked while the other
-/// interface was worn.
+/// The same for two to a row: the pictures under the name, and the words in a
+/// tooltip.
+bool ColorThemeTile(ColorTheme theme, f32 width);
+/// @p theme's card, @p width wide, its words in a tooltip: true when it was
+/// clicked while another interface was worn.
 bool InterfaceThemeCard(InterfaceTheme theme, f32 width);
 
 /// A card's plate and the mark that says whether it is the one chosen: a ring,

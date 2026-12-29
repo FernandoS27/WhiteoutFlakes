@@ -652,18 +652,18 @@ void SaveColorThemeKey(const std::string& key) {
     ini.Save(file);
 }
 
-bool LoadLightInterface() {
+std::string LoadInterfaceThemeKey() {
     IniMap ini;
     ini.Load(SettingsIniPath());
     const std::string* s = ini.Get("Viewer.InterfaceTheme");
-    return s != nullptr && *s == "light";
+    return s ? *s : std::string();
 }
 
-void SaveLightInterface(bool light) {
+void SaveInterfaceThemeKey(const std::string& key) {
     const fs::path file = SettingsIniPath();
     IniMap ini;
     ini.Load(file);
-    ini.Set("Viewer.InterfaceTheme", light ? "light" : "dark");
+    ini.Set("Viewer.InterfaceTheme", key);
     ini.Save(file);
 }
 

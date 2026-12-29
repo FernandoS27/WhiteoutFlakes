@@ -1,7 +1,7 @@
 #pragma once
 
 // ============================================================================
-// Preferences ▸ Themes: the interface's two grounds (imgui_theme.h), a card
+// Preferences ▸ Themes: the interface's grounds (imgui_theme.h), a card
 // each with a window in its colours, and the colour themes (ui/color_theme.h),
 // one card each with pictures of what it colours -- the timeline's three
 // lanes, a patch of mesh with a face selected and one under the pointer, the
@@ -38,7 +38,7 @@ public:
     /// Every frame, open or not: what `Wear` hands over comes first.
     void Build();
 
-    /// The interface's two cards and the colour themes', under their
+    /// The interface's cards and the colour themes', under their
     /// headings, @p width wide; a click picks.
     void BuildCards(f32 width);
     /// A card's click: the theme worn and saved.

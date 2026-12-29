@@ -15,6 +15,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iterator>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -60,14 +61,14 @@ void ApplyImGuiTheme() {
     style.ButtonTextAlign = ImVec2(0.5f, 0.5f);
     style.SelectableTextAlign = ImVec2(0.0f, 0.0f);
 
-    ApplyInterfaceTheme(InterfaceTheme::Dark);
+    ApplyInterfaceTheme(InterfaceTheme::Midnight);
 }
 
 namespace {
 
-InterfaceTheme s_interface = InterfaceTheme::Dark;
+InterfaceTheme s_interface = InterfaceTheme::Midnight;
 
-void DarkColors(ImVec4* c) {
+void MidnightColors(ImVec4* c) {
     c[ImGuiCol_Text] = ImVec4(0.9490196f, 0.95686275f, 0.9764706f, 1.0f);
     c[ImGuiCol_TextDisabled] = ImVec4(0.58f, 0.65f, 0.70f, 1.0f);
     c[ImGuiCol_WindowBg] = ImVec4(0.10980392f, 0.14901961f, 0.16862746f, 1.0f);
@@ -127,9 +128,43 @@ void DarkColors(ImVec4* c) {
     c[ImGuiCol_ModalWindowDimBg] = ImVec4(0.0f, 0.0f, 0.0f, 0.45f);
 }
 
+// Midnight's blues on black: only the grounds, the lines and the text are its
+// own, and none of those has a hue. A border is lighter than the window and not
+// darker, as there is nothing under black to draw one in.
+void CarbonColors(ImVec4* c) {
+    MidnightColors(c);
+    c[ImGuiCol_Text] = ImVec4(0.925f, 0.925f, 0.933f, 1.0f);
+    c[ImGuiCol_TextDisabled] = ImVec4(0.61f, 0.61f, 0.63f, 1.0f);
+    c[ImGuiCol_WindowBg] = ImVec4(0.039f, 0.039f, 0.043f, 1.0f);
+    c[ImGuiCol_ChildBg] = ImVec4(0.067f, 0.067f, 0.071f, 1.0f);
+    c[ImGuiCol_PopupBg] = ImVec4(0.055f, 0.055f, 0.059f, 0.97f);
+    c[ImGuiCol_Border] = ImVec4(0.18f, 0.18f, 0.19f, 1.0f);
+    c[ImGuiCol_FrameBg] = ImVec4(0.141f, 0.141f, 0.153f, 1.0f);
+    c[ImGuiCol_FrameBgHovered] = ImVec4(0.11f, 0.17f, 0.26f, 1.0f);
+    c[ImGuiCol_FrameBgActive] = ImVec4(0.07f, 0.10f, 0.15f, 1.0f);
+    c[ImGuiCol_TitleBg] = ImVec4(0.055f, 0.055f, 0.059f, 1.0f);
+    c[ImGuiCol_TitleBgActive] = ImVec4(0.094f, 0.094f, 0.102f, 1.0f);
+    c[ImGuiCol_MenuBarBg] = ImVec4(22.0f / 255.0f, 22.0f / 255.0f, 24.0f / 255.0f, 1.0f);
+    c[ImGuiCol_ScrollbarGrab] = ImVec4(0.21f, 0.21f, 0.225f, 1.0f);
+    c[ImGuiCol_ScrollbarGrabHovered] = ImVec4(0.28f, 0.28f, 0.30f, 1.0f);
+    c[ImGuiCol_Button] = ImVec4(0.149f, 0.149f, 0.161f, 1.0f);
+    c[ImGuiCol_Header] = ImVec4(0.18f, 0.18f, 0.195f, 0.55f);
+    c[ImGuiCol_Separator] = ImVec4(0.18f, 0.18f, 0.19f, 1.0f);
+    c[ImGuiCol_Tab] = c[ImGuiCol_WindowBg];
+    c[ImGuiCol_TabActive] = c[ImGuiCol_Button];
+    c[ImGuiCol_TabUnfocused] = c[ImGuiCol_WindowBg];
+    c[ImGuiCol_TabUnfocusedActive] = c[ImGuiCol_WindowBg];
+    c[ImGuiCol_TableHeaderBg] = ImVec4(0.11f, 0.11f, 0.118f, 1.0f);
+    c[ImGuiCol_TableBorderStrong] = ImVec4(0.25f, 0.25f, 0.265f, 1.0f);
+    c[ImGuiCol_TableBorderLight] = ImVec4(0.17f, 0.17f, 0.18f, 1.0f);
+    // A grey and not Midnight's white, which over black is too much at the
+    // least alpha a byte holds.
+    c[ImGuiCol_TableRowBgAlt] = ImVec4(0.35f, 0.35f, 0.36f, 0.035f);
+}
+
 // The same blues on a pale ground. Text is dark on every ground a widget
 // fills, the accents included, so a hovered or pressed button is a tint and
-// not the saturated blue the dark interface puts white text on.
+// not the saturated blue the dark interfaces put white text on.
 void LightColors(ImVec4* c) {
     c[ImGuiCol_Text] = ImVec4(0.102f, 0.125f, 0.157f, 1.0f);
     c[ImGuiCol_TextDisabled] = ImVec4(0.35f, 0.39f, 0.44f, 1.0f);
@@ -199,7 +234,10 @@ void SetColors(ImGuiStyle& style, InterfaceTheme theme) {
         LightColors(style.Colors);
     } else {
         ImGui::StyleColorsDark(&style);
-        DarkColors(style.Colors);
+        if (theme == InterfaceTheme::Carbon)
+            CarbonColors(style.Colors);
+        else
+            MidnightColors(style.Colors);
     }
 }
 
@@ -211,13 +249,34 @@ void ApplyInterfaceTheme(InterfaceTheme theme) {
 }
 
 ImVec4 InterfaceColor(InterfaceTheme theme, int slot) {
-    static const std::array<ImGuiStyle, 2> styles = [] {
-        std::array<ImGuiStyle, 2> made;
-        SetColors(made[0], InterfaceTheme::Dark);
-        SetColors(made[1], InterfaceTheme::Light);
+    static const auto styles = [] {
+        std::array<ImGuiStyle, std::size(kInterfaceThemes)> made;
+        for (const InterfaceTheme each : kInterfaceThemes)
+            SetColors(made[static_cast<std::size_t>(each)], each);
         return made;
     }();
-    return styles[theme == InterfaceTheme::Light ? 1 : 0].Colors[slot];
+    return styles[static_cast<std::size_t>(theme)].Colors[slot];
+}
+
+const char* InterfaceThemeKey(InterfaceTheme theme) {
+    switch (theme) {
+    case InterfaceTheme::Carbon:
+        return "carbon";
+    case InterfaceTheme::Light:
+        return "light";
+    case InterfaceTheme::Midnight:
+        break;
+    }
+    return "midnight";
+}
+
+std::optional<InterfaceTheme> InterfaceThemeFromKey(std::string_view key) {
+    for (const InterfaceTheme theme : kInterfaceThemes)
+        if (key == InterfaceThemeKey(theme))
+            return theme;
+    if (key == "dark")
+        return InterfaceTheme::Midnight;
+    return std::nullopt;
 }
 
 InterfaceTheme ActiveInterfaceTheme() {

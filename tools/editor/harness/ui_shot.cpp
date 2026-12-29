@@ -270,7 +270,7 @@ i32 RunUiShot(ViewerApp& app, const UiShotOptions& options) {
     // In the default theme, or the one asked for: never the settings'.
     ui::SetColorTheme(ui::ColorThemeFromKey(options.theme).value_or(ui::ColorTheme::Aurora));
     ui::SetColouredIcons(true);
-    app.Window().SetInterfaceTheme(options.interfaceTheme == "light" ? InterfaceTheme::Light : InterfaceTheme::Dark);
+    app.Window().SetInterfaceTheme(InterfaceThemeFromKey(options.interfaceTheme).value_or(InterfaceTheme::Midnight));
     mouse::SetHand(options.hand == "left" ? mouse::Hand::Left : mouse::Hand::Right);
     // What the work took is the machine's, not the picture's.
     edit::PinWorkTimesForShot();

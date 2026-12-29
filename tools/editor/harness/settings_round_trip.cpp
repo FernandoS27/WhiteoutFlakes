@@ -47,7 +47,7 @@ i32 RunSettingsRoundTrip(ViewerApp& app, const std::filesystem::path& out) {
     const bool welcomed = LoadWelcomed();
     const std::string lastVersion = LoadLastVersion();
     const std::string theme = LoadColorThemeKey();
-    const bool light = LoadLightInterface();
+    const std::string interfaceTheme = LoadInterfaceThemeKey();
     const bool colouredIcons = LoadColouredIcons();
     const McpSettings mcp = LoadMcpSettings();
     const UpdateSettings update = LoadUpdateSettings();
@@ -86,7 +86,7 @@ i32 RunSettingsRoundTrip(ViewerApp& app, const std::filesystem::path& out) {
     if (!lastVersion.empty())
         SaveLastVersion(lastVersion);
     SaveColorThemeKey(theme);
-    SaveLightInterface(light);
+    SaveInterfaceThemeKey(interfaceTheme);
     SaveColouredIcons(colouredIcons);
     SaveMcpSettings(mcp);
     SaveUpdateSettings(update);

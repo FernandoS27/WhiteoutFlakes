@@ -278,10 +278,10 @@ void SaveLastVersion(const std::string& version);
 std::string LoadColorThemeKey();
 void SaveColorThemeKey(const std::string& key);
 
-// `[Viewer] InterfaceTheme=`: Preferences ▸ Themes, `light` or `dark`
-// (imgui_theme.h). Dark when unset, and when the name is neither.
-bool LoadLightInterface();
-void SaveLightInterface(bool light);
+// `[Viewer] InterfaceTheme=`: Preferences ▸ Themes, by the interface's key
+// (imgui_theme.h). Empty when unset, which is Midnight.
+std::string LoadInterfaceThemeKey();
+void SaveInterfaceThemeKey(const std::string& key);
 
 // `[Viewer] ColouredIcons=`: Preferences ▸ Themes, whether icons wear the
 // theme's colours (icon_paint.h). They do when unset.

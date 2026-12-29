@@ -807,9 +807,9 @@ target_include_directories(color_theme_test PRIVATE
                            "${WhiteoutFlakes_SOURCE_DIR}/tools/editor"
                            "${WhiteoutFlakes_SOURCE_DIR}/tools/common"
                            "${WhiteoutFlakes_SOURCE_DIR}/src")
-# The interface's two themes, which a colour theme goes with either of: the
-# dark one's numbers, the light one's contrast, and a view's grounds the same
-# under both. imgui_theme.cpp also bakes the fonts, hence the embedded Roboto
+# The interface's themes, which a colour theme goes with any of: Midnight's
+# numbers, Carbon's black, the light one's contrast, and a view's grounds the
+# same under Midnight and Light. imgui_theme.cpp also bakes the fonts, hence the embedded Roboto
 # header WhiteoutFlakesEmbedded generates.
 wdx_add_test(interface_theme_test interface_theme_test.cpp
              "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/ui/color_theme.cpp"
