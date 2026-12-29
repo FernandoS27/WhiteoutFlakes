@@ -2302,9 +2302,11 @@ if(NOT EMSCRIPTEN)
         src/io/smart/smart_ow.cpp
         src/io/smart/smart_rows.cpp
         src/io/smart/smart_sc2.cpp
+        src/io/smart/smart_text.cpp
         src/io/smart/smart_view_builder.cpp
         src/io/smart/smart_words.cpp
         src/io/smart/storm_names.cpp
+        src/io/smart/world_words.cpp
         src/io/storage_browser.cpp
         src/io/storage_keep.cpp
         src/io/storage_list.cpp
@@ -2313,6 +2315,24 @@ if(NOT EMSCRIPTEN)
         src/io/storage_sieve.cpp
         src/public_api/storage_browser_api.cpp
     )
+    # Diablo II's are sorted by the game's own tables.
+    if(WDX_ENABLE_D2R)
+        target_sources(WhiteoutFlakesLib PRIVATE
+            src/io/smart/smart_d2r.cpp
+            src/io/smart/d2r/d2r_name_rows.cpp
+            src/io/smart/d2r/d2r_part.cpp
+            src/io/smart/d2r/d2r_records.cpp
+            src/io/smart/d2r/effects_owners.cpp
+            src/io/smart/d2r/sort_effects.cpp
+            src/io/smart/d2r/sort_items.cpp
+            src/io/smart/d2r/sort_objects.cpp
+            src/io/smart/d2r/sort_textures.cpp
+            src/io/smart/d2r/sort_units.cpp
+            src/io/smart/d2r/sort_world.cpp
+            src/io/smart/d2r/units_names.cpp
+            src/io/smart/d2r/world_names.cpp
+        )
+    endif()
     # Diablo IV's are made out of its definitions, read by the `.app` path.
     if(WDX_ENABLE_D4)
         target_sources(WhiteoutFlakesLib PRIVATE

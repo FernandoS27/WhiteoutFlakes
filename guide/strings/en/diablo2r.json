@@ -9,7 +9,7 @@
   "pic.b.alt": "A Sorceress in violet armour and a horned golden mask, holding an orb.",
 
   "open.p1": "{{UI:menu.tools.storage_explorer}} lists the game's archives, and a double click opens a file out of them. The program finds the game where its launcher installed it; {{UI:menu.settings}} can point it somewhere else. Four kinds of file open:",
-  "open.unit": "A unit: a whole character. The unit files sit in <code>data/hd/character</code>, under <code>enemy</code>, <code>npc</code> and <code>player</code>, and each is named after its unit: Fallen is <code>enemy/fallen1.json</code>, the Barbarian <code>player/barbarian.json</code>.",
+  "open.unit": "A unit: a whole character, object, item or missile, with its effects. The characters sit in <code>data/hd/character</code>, under <code>enemy</code>, <code>npc</code> and <code>player</code>, and each file is named after its unit: Fallen is <code>enemy/fallen1.json</code>, the Barbarian <code>player/barbarian.json</code>. The others are in <code>data/hd/objects</code>, <code>data/hd/items</code> and <code>data/hd/missiles</code>.",
   "open.model": "One model alone: a part, a prop or an item. It has no animations of its own and stands as it was built.",
   "open.effect": "One of the game's effects, playing by itself. One that plays once, such as a skill's burst, starts again when it is over.",
   "open.texture": "One of the game's pictures.",

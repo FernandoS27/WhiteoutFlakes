@@ -35,6 +35,10 @@ struct LevelRules {
     bool deeperHeadings = false;
 };
 
+/// The rules of the games whose view has four levels: Diablo II's and IV's.
+/// @param textures Nearly all rows of a folder may be one part there, one level deeper.
+LevelRules FourLevelRules(bool textures);
+
 /// What a row says of itself, as numbers of names; 0 is none.
 struct LevelsIn {
     static constexpr usize kMost = 6;

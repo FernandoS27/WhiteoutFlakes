@@ -21,7 +21,7 @@ A Sorceress in one of the game's item sets.
 
 | Files | What they are |
 |---|---|
-| `.json` | A unit: a whole character. The unit files sit in `data/hd/character`, under `enemy`, `npc` and `player`, and each is named after its unit: Fallen is `enemy/fallen1.json`, the Barbarian `player/barbarian.json`. |
+| `.json` | A unit: a whole character, object, item or missile, with its effects. The characters sit in `data/hd/character`, under `enemy`, `npc` and `player`, and each file is named after its unit: Fallen is `enemy/fallen1.json`, the Barbarian `player/barbarian.json`. The others are in `data/hd/objects`, `data/hd/items` and `data/hd/missiles`. |
 | `.model` | One model alone: a part, a prop or an item. It has no animations of its own and stands as it was built. |
 | `.particles` | One of the game's effects, playing by itself. One that plays once, such as a skill's burst, starts again when it is over. |
 | `.texture` | One of the game's pictures. |

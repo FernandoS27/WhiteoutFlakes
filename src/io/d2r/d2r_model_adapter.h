@@ -189,7 +189,8 @@ public:
     }
 
     /// @brief The bind-pose box of the geosets not held back: what is shown
-    ///        frames the view and fits the shadow, not the whole wardrobe.
+    ///        frames the view and fits the shadow, not the whole wardrobe. A
+    ///        unit of effects alone has one around where they play.
     ::whiteout::flakes::ModelBounds GetBounds() override;
     /// @brief The shown geosets posed at @p sequence's first frame: a unit's
     ///        bind pose stands with its arms out, which no state plays.

@@ -435,11 +435,11 @@ std::shared_ptr<D2rModelAdapter> AssembleD2rUnit(std::string_view path, std::spa
         if (e.slot.empty())
             assembler.AddEffects(e, -1);
 
-    if (!skeleton || assembler.Empty()) {
-        std::fprintf(stderr, "[d2r] '%s': nothing to draw (%s)\n", layout->name.c_str(),
-                     unit.skeletonPath.empty() ? "it names no skeleton"
-                     : !skeleton               ? "its skeleton is not shipped"
-                                               : "none of its models is shipped");
+    // Most objects, items and missiles have no skeleton to load: their models
+    // stand on their own bones. Most missiles have no model either, only effects.
+    if (assembler.Empty() && assembler.EffectCount() == 0) {
+        std::fprintf(stderr, "[d2r] '%s': nothing to draw (it has no model or effect that is shipped)\n",
+                     layout->name.c_str());
         return nullptr;
     }
 
@@ -463,7 +463,7 @@ std::shared_ptr<D2rModelAdapter> AssembleD2rUnit(std::string_view path, std::spa
     // What it plays: its state machine's states, on its own skeleton, and the
     // effects its clips spawn.
     std::vector<D2rModelAdapter::Effect> effects = assembler.TakeEffects();
-    auto animation = D2rAnimation::Load(unit, *skeleton, cache);
+    auto animation = skeleton ? D2rAnimation::Load(unit, *skeleton, cache) : nullptr;
     if (animation)
         AddTimelineEffects(*animation, cache, effects);
     adapter->SetEffects(std::move(effects));

@@ -38,9 +38,9 @@ enum class BrowseType : u32 {
     // Diablo II Resurrected's `.model` at its most detailed: `<name>_lod0.model`,
     // or one with no `_lodN` at all. The other LODs are the same model again.
     D2rModel = 1u << 8,
-    // Diablo II Resurrected's unit files: a `.json` directly in
-    // `data/hd/character/{enemy,npc,player}/`. The folder is what says so, as
-    // every other `.json` in the install is something else.
+    // Diablo II Resurrected's unit files: a `.json` of a character, an object, an
+    // item or a missile, which opens with all its models and effects. The folder is
+    // what says so, as every other `.json` in the install is something else.
     D2rUnit = 1u << 9,
     // Diablo II Resurrected's `.particles`: PopcornFX bakes, as `.pkb` is.
     D2rEffect = 1u << 10,

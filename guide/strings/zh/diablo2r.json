@@ -9,7 +9,7 @@
   "pic.b.alt": "身穿紫色护甲、戴着带角金面具的法师，手持一颗法球。",
 
   "open.p1": "{{UI:menu.tools.storage_explorer}}列出游戏的归档文件，双击即可从中打开一个文件。程序会在游戏启动器安装游戏的位置找到它；{{UI:menu.settings}}可以把它指向别的位置。可以打开四种文件：",
-  "open.unit": "单位，即一个完整的角色。单位文件位于 <code>data/hd/character</code> 下的 <code>enemy</code>、<code>npc</code> 和 <code>player</code> 中，每个文件都以它的单位命名：沉沦魔是 <code>enemy/fallen1.json</code>，野蛮人是 <code>player/barbarian.json</code>。",
+  "open.unit": "单位，即一个完整的角色、物体、物品或投射物，连同它的特效。角色位于 <code>data/hd/character</code> 下的 <code>enemy</code>、<code>npc</code> 和 <code>player</code> 中，每个文件都以它的单位命名：沉沦魔是 <code>enemy/fallen1.json</code>，野蛮人是 <code>player/barbarian.json</code>。其余的位于 <code>data/hd/objects</code>、<code>data/hd/items</code> 和 <code>data/hd/missiles</code>。",
   "open.model": "单独的一个模型：一个部件、一个道具或一件物品。它没有自己的动画，保持制作时的样子。",
   "open.effect": "游戏中的一个特效，单独播放。只播放一次的特效（例如技能的爆发）播完后会重新开始。",
   "open.texture": "游戏中的一张图片。",

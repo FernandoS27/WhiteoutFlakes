@@ -528,6 +528,16 @@ std::vector<MeshData> D2rModelAdapter::GetMeshes() {
         if (bounds.valid)
             break;
     }
+    // Effects alone cover nothing until they play: about a person's size around
+    // each, where Diablo II Resurrected's units are.
+    if (geosets_.empty()) {
+        constexpr f32 kReach = 5.0f;
+        for (const auto& effect : Evaluate(PoseRequest{}).cornStates) {
+            const auto& at = effect.transform.data[3];
+            Grow(bounds, {at[0] - kReach, at[1] - kReach, at[2] - kReach});
+            Grow(bounds, {at[0] + kReach, at[1] + kReach, at[2] + kReach});
+        }
+    }
     return bounds;
 }
 

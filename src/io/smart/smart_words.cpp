@@ -1,5 +1,6 @@
 #include "io/smart/smart_words.h"
 
+#include "io/smart/d2r/d2r_name_rows.h"
 #include "io/smart/d4/d4_name_rows.h"
 #include "io/smart/ow/ow_name_rows.h"
 #include "io/smart/wow/wow_names.h"
@@ -91,6 +92,9 @@ std::span<const SmartNameRow> SmartNameRows() {
         };
 #if WDX_ENABLE_M2
         add(wow::smart::OwnNameRows());
+#endif
+#if WDX_ENABLE_D2R
+        add(d2r::smart::OwnNameRows());
 #endif
 #if WDX_ENABLE_D4
         add(d4::smart::OwnNameRows());

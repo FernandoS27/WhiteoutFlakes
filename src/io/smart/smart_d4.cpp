@@ -56,20 +56,6 @@ constexpr std::string_view kTops[] = {
     kUnnamed,
 };
 
-LevelRules RulesOf(bool textures) {
-    LevelRules rules;
-    rules.deepest = 4;
-    rules.whole = 100;
-    // Nearly all of a top folder may be one part: `Items` is mostly armor and weapons.
-    rules.mostFrom = textures ? 3 : 2;
-    rules.loose = 0.5;
-    rules.looser = 0.6;
-    rules.alike = 40;
-    rules.longHeading = 40;
-    rules.deeperHeadings = true;
-    return rules;
-}
-
 bool IsRest(std::string_view name) {
     return name.starts_with("Other");
 }
@@ -231,8 +217,8 @@ private:
                 levels.levels[1] = NumberOf(row.heading);
         }
         const u32 other = NumberOf("Other");
-        const std::array<std::vector<LevelsOut>, 2> made = {FoldersOfLevels(in[0], other, RulesOf(false)),
-                                                            FoldersOfLevels(in[1], other, RulesOf(true))};
+        const std::array<std::vector<LevelsOut>, 2> made = {FoldersOfLevels(in[0], other, FourLevelRules(false)),
+                                                            FoldersOfLevels(in[1], other, FourLevelRules(true))};
         lines_.reserve(rows_.size());
         for (usize i = 0; i < rows_.size(); ++i) {
             const auto [texture, place] = at[i];

@@ -10,6 +10,7 @@
 // compared with the ids there are, which finds what it refers to in a hundredth
 // of the time.
 
+#include "io/smart/smart_text.h"
 #include "io/storage_list.h"
 
 #include <whiteout/sno/d4/game.h>
@@ -28,6 +29,8 @@ class ProgressMonitor;
 }
 
 namespace whiteout::flakes::io::d4::smart {
+
+using namespace smart_text;
 
 namespace sno = ::whiteout::sno;
 using sno::SnoGroup;
@@ -122,8 +125,6 @@ struct BodyStyle {
     u32 style = 0; ///< `dwSubObjectStyle`: the number in the names of its models.
 };
 
-/// @brief @p s with its ASCII letters in lower case.
-std::string Lower(std::string_view s);
 /// @brief `JP` of `jajp_base\meta\Actor`; empty for what every region has.
 std::string RegionOf(std::string_view path);
 

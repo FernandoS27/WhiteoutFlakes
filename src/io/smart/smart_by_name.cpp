@@ -222,6 +222,10 @@ bool HasSmartView(const StorageInfo& info) {
 bool SmartReadsGame(const StorageInfo& info) {
     if (info.kind != StorageKind::Casc)
         return false;
+#if WDX_ENABLE_D2R
+    if (info.product == ProductId::D2r)
+        return true;
+#endif
 #if WDX_ENABLE_D3
     if (info.product == ProductId::D3)
         return true;
@@ -260,7 +264,7 @@ StorageViewPtr SmartViewByName(const StorageList& list, const SmartWords& words)
 }
 
 std::string SmartViewStamp(const SmartWords& words) {
-    constexpr u32 kRules = 9; // One up when views are made otherwise.
+    constexpr u32 kRules = 10; // One up when views are made otherwise.
     return std::to_string(kRules) + ' ' + std::to_string(words.Hash());
 }
 

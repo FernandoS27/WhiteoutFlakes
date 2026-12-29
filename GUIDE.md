@@ -184,7 +184,7 @@ The windows a workspace opens have the same title bar: Minimize, Maximize, which
 | `.m2` `.wmo` | World of Warcraft models and world map objects. [Its chapter](guide/markdown/wow.md) says how to dress a character. |
 | `.m3` | StarCraft II and Heroes of the Storm models. The chapters on [StarCraft II](guide/markdown/starcraft2.md) and [Heroes of the Storm](guide/markdown/heroes.md) say where their animation files (`.m3a`) come in. |
 | `.acr` `.app` | Diablo III actors and appearances. [Its chapter](guide/markdown/diablo3.md) says how to dress a character. |
-| `.json` `.model` | Diablo II Resurrected units, which are whole characters, and the single models they are built from. [Its chapter](guide/markdown/diablo2r.md) says how they open. |
+| `.json` `.model` | Diablo II Resurrected units, which are whole characters, objects, items and missiles, and the single models they are built from. [Its chapter](guide/markdown/diablo2r.md) says how they open. |
 | `.pkb` `.pkfx` | PopcornFX effects, as Warcraft III Reforged uses them. One opens by itself, playing. |
 | `.particles` | PopcornFX effects, as Diablo II Resurrected uses them. One opens by itself, playing, and starts again when it is over. |
 | `.wem` | The editor's own document. Opening one asks which of the profiles it carries to show it as. |

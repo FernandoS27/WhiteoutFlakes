@@ -21,6 +21,9 @@
 #include "io/storage_browser.h"
 #include "io/storage_keep.h"
 #include "io/storage_sieve.h"
+#if WDX_ENABLE_D2R
+#include "io/smart/d2r/d2r_part.h"
+#endif
 #if WDX_ENABLE_OVERWATCH
 #include "io/ow/ow_names.h"
 #include "io/smart/ow/ow_kinds.h"
@@ -913,6 +916,24 @@ std::string D3PlaceOf(std::string_view name, std::optional<ActorType> type, i32 
 }
 
 } // namespace
+
+#if WDX_ENABLE_D2R
+TEST_CASE("Diablo II's file names say thing, part and which", "[smart][diablo]") {
+    using namespace whiteout::flakes::io::d2r::smart;
+    const NameParts parts = PartsOfName("chest_large_02_l.json");
+    CHECK(Speak(parts.thing) == "Chest large");
+    CHECK(Label(parts.which) == "2 left");
+    CHECK(PartLabel("larm_lit_lod0.model") == "Left arm, light armor");
+    CHECK(PartLabel("torso_lod0.model") == "Body");
+    CHECK(PartLabel("fx_mesh_ring_lod0.model") == "Ring");
+    CHECK(EffectLabel("vfx_wall_torch_fire.particles") == "Effect: wall torch fire");
+    CHECK(EffectLabel("vfx_overlay.particles") == "Effect");
+    CHECK(PlainName("vfx_overlay.particles") == "Vfx overlay");
+    CHECK(KindOfUnit("fallen1").front() == "Monsters");
+    CHECK(KindOfUnit("diablo").front() == "Bosses");
+    CHECK(KindOfUnit("no_such_unit").empty());
+}
+#endif
 
 TEST_CASE("Diablo III's creatures are sorted by their names", "[smart][diablo]") {
     constexpr i32 kDemon = 1, kHuman = 3, kCorruptAngel = 9;

@@ -128,6 +128,29 @@ std::vector<usize> GeosetsOnLayer(const D2rModelAdapter& adapter, usize part, u3
 
 } // namespace
 
+TEST_CASE("A Diablo II Resurrected unit opens without a skeleton or a model", "[d2r][install]") {
+    auto install = OpenInstall();
+    if (!install)
+        SKIP("no Diablo II Resurrected install found");
+    // The torch names a skeleton the game does not ship, the shield names none.
+    const auto torch = Assemble(*install, "data/hd/objects/braziers/rogue_torch_1.json");
+    REQUIRE(torch);
+    CHECK(torch->GetBounds().valid);
+    CHECK(torch->UnresolvedBones() == 0);
+    CHECK(torch->Effects().size() == 1);
+    CHECK(torch->GetSequences().size() == 1);
+    const auto shield = Assemble(*install, "data/hd/items/armor/shield/_monsters/act3hire_shield.json");
+    REQUIRE(shield);
+    CHECK(shield->GetBounds().valid);
+    // Most missiles are effects and nothing else; a view of one still frames them.
+    const auto missile = Assemble(*install, "data/hd/missiles/blizzard.json");
+    REQUIRE(missile);
+    CHECK(missile->Effects().size() == 1);
+    CHECK(missile->GetMeshes().empty());
+    CHECK(missile->GetBounds().valid);
+    CHECK_FALSE(Assemble(*install, "data/hd/missiles/teleport.json"));
+}
+
 TEST_CASE("Diablo II Resurrected units assemble as the unit file says", "[d2r][install]") {
     auto install = OpenInstall();
     if (!install)

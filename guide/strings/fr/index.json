@@ -112,7 +112,7 @@
   "open.wow": "Les modèles et les objets de carte du monde de World of Warcraft. <a href=\"wow.html\">Le chapitre consacré à ce jeu</a> dit comment habiller un personnage.",
   "open.sc2": "Les modèles StarCraft II et Heroes of the Storm. Les chapitres sur <a href=\"starcraft2.html\">StarCraft II</a> et <a href=\"heroes.html\">Heroes of the Storm</a> disent à quoi servent leurs fichiers d'animation (<code>.m3a</code>).",
   "open.d3": "Les acteurs et les apparences de Diablo III. <a href=\"diablo3.html\">Le chapitre consacré à ce jeu</a> dit comment habiller un personnage.",
-  "open.d2r": "Les unités de Diablo II Resurrected, qui sont des personnages entiers, et les modèles isolés dont elles sont faites. <a href=\"diablo2r.html\">Le chapitre consacré à ce jeu</a> dit comment elles s'ouvrent.",
+  "open.d2r": "Les unités de Diablo II Resurrected, qui sont des personnages, des éléments du décor, des objets et des projectiles entiers, et les modèles isolés dont elles sont faites. <a href=\"diablo2r.html\">Le chapitre consacré à ce jeu</a> dit comment elles s'ouvrent.",
   "open.pkb": "Les effets PopcornFX, tels que Warcraft III Reforged les utilise. Un effet s'ouvre seul, en lecture.",
   "open.particles": "Les effets PopcornFX, tels que Diablo II Resurrected les utilise. Un effet s'ouvre seul, en lecture, et recommence une fois terminé.",
   "open.wem": "Le document propre à l'éditeur. En ouvrir un demande sous lequel des profils qu'il porte l'afficher.",

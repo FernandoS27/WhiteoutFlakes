@@ -9,7 +9,7 @@
   "pic.b.alt": "身穿紫色護甲、戴著帶角金面具的魔法使，手持一顆法球。",
 
   "open.p1": "{{UI:menu.tools.storage_explorer}}會列出遊戲的封存檔，按兩下即可從中開啟檔案。程式會在遊戲啟動器安裝遊戲的位置找到它；{{UI:menu.settings}}可以把它指到別的位置。可以開啟四種檔案：",
-  "open.unit": "單位，也就是一個完整的角色。單位檔案位於 <code>data/hd/character</code> 底下的 <code>enemy</code>、<code>npc</code> 與 <code>player</code> 中，每個檔案都以它的單位命名：Fallen 是 <code>enemy/fallen1.json</code>，野蠻人是 <code>player/barbarian.json</code>。",
+  "open.unit": "單位，也就是一個完整的角色、物體、物品或投射物，連同它的特效。角色位於 <code>data/hd/character</code> 底下的 <code>enemy</code>、<code>npc</code> 與 <code>player</code> 中，每個檔案都以它的單位命名：Fallen 是 <code>enemy/fallen1.json</code>，野蠻人是 <code>player/barbarian.json</code>。其餘的位於 <code>data/hd/objects</code>、<code>data/hd/items</code> 與 <code>data/hd/missiles</code>。",
   "open.model": "單獨的一個模型：一個部件、一個道具或一件物品。它沒有自己的動畫，維持製作時的樣子。",
   "open.effect": "遊戲裡的一個特效，單獨播放。只播放一次的特效（例如技能的爆發）播完後會重新開始。",
   "open.texture": "遊戲裡的一張圖片。",

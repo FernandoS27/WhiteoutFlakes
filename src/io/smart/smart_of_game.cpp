@@ -11,6 +11,10 @@ StorageViewPtr SmartViewOfGame(const StorageList& list, const SharedCasc& casc, 
     ProgressMonitor inert;
     const SmartGame game{list, casc, words, facts, progress ? *progress : inert};
     switch (list.info.product) {
+#if WDX_ENABLE_D2R
+    case ProductId::D2r:
+        return SmartViewOfDiablo2(game);
+#endif
 #if WDX_ENABLE_D3
     case ProductId::D3:
         return SmartViewOfDiablo3(game);

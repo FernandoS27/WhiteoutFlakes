@@ -44,7 +44,7 @@ std::vector<std::string> D2rItemUnitPaths(std::span<const std::string> listing);
 
 /// @brief The unit file @p bytes, read from @p path, put together with the
 ///        player @p items. Null when it does not parse, or has nothing to draw
-///        (no skeleton shipped, or no model): the log says which.
+///        (neither a model nor an effect): the log says which.
 std::shared_ptr<D2rModelAdapter> AssembleD2rUnit(std::string_view path, std::span<const u8> bytes,
                                                  D2rAssetCache& cache,
                                                  const D2rPlayerItems& items = {});

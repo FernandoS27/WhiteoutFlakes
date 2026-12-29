@@ -22,6 +22,7 @@ struct SmartGame {
 };
 
 /// Null when the storage lacks what they read, or when cancelled.
+StorageViewPtr SmartViewOfDiablo2(const SmartGame& game);
 StorageViewPtr SmartViewOfDiablo3(const SmartGame& game);
 StorageViewPtr SmartViewOfDiablo4(const SmartGame& game);
 StorageViewPtr SmartViewOfOverwatch(const SmartGame& game);

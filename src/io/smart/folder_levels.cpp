@@ -180,6 +180,20 @@ private:
 
 } // namespace
 
+LevelRules FourLevelRules(bool textures) {
+    LevelRules rules;
+    rules.deepest = 4;
+    rules.whole = 100;
+    // Nearly all of a top folder may be one part: `Items` is mostly armor and weapons.
+    rules.mostFrom = textures ? 3 : 2;
+    rules.loose = 0.5;
+    rules.looser = 0.6;
+    rules.alike = 40;
+    rules.longHeading = 40;
+    rules.deeperHeadings = true;
+    return rules;
+}
+
 std::vector<LevelsOut> FoldersOfLevels(std::span<const LevelsIn> rows, u32 other, const LevelRules& rules) {
     return Pass(rows, rules).Run(other);
 }

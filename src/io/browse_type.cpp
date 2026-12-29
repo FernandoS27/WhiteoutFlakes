@@ -6,7 +6,9 @@
 #endif
 
 #include <algorithm>
+#include <span>
 #include <string>
+#include <vector>
 
 namespace whiteout::flakes::io {
 
@@ -43,26 +45,37 @@ bool IsLesserLodName(std::string_view stem) {
            n.find_first_not_of('0') != std::string_view::npos;
 }
 
-// A `.json` directly in `data/hd/character/{enemy,npc,player}/`.
+// Whether a `.json` under `data/hd/` is a unit file: one thing of the game with its
+// models and effects. Only the folder says so without reading it, and the end of its
+// name where the makers keep a unit's other files beside it.
 bool IsD2rUnitPath(std::string_view path) {
-    std::string_view segs[5];
-    usize found = 0;
-    usize end = path.size();
-    while (found < 5) {
-        const auto cut = end == 0 ? std::string_view::npos : path.find_last_of("/\\:", end - 1);
-        const usize begin = cut == std::string_view::npos ? 0 : cut + 1;
-        if (begin < end)
-            segs[found++] = path.substr(begin, end - begin);
-        if (cut == std::string_view::npos)
-            break;
-        end = cut;
+    const std::string lower = ToLower(std::string(path));
+    std::vector<std::string_view> segs;
+    for (std::string_view rest = lower; !rest.empty();) {
+        const usize cut = std::min(rest.find_first_of("/\\:"), rest.size());
+        if (cut != 0)
+            segs.push_back(rest.substr(0, cut));
+        rest.remove_prefix(std::min(cut + 1, rest.size()));
     }
-    if (found < 5)
+    usize in = 0;
+    while (in + 1 < segs.size() && !(segs[in] == "data" && segs[in + 1] == "hd"))
+        ++in;
+    if (in + 4 > segs.size())
         return false;
-    const std::string cls = ToLower(std::string(segs[1]));
-    return ToLower(std::string(segs[2])) == "character" && ToLower(std::string(segs[3])) == "hd" &&
-           ToLower(std::string(segs[4])) == "data" &&
-           (cls == "enemy" || cls == "npc" || cls == "player");
+    const std::span<const std::string_view> at = std::span(segs).subspan(in + 2);
+    const std::string_view stem = at.back().substr(0, at.back().rfind('.'));
+    for (const std::string_view other : {"_state_machine", "_statemachine", "_sw", "_variant", "_drop"})
+        if (stem.ends_with(other))
+            return false;
+    if (stem.find("_flip") != std::string_view::npos)
+        return false;
+    if (at[0] == "character")
+        return at.size() == 3 && (at[1] == "enemy" || at[1] == "npc" || at[1] == "player");
+    if (at[0] == "objects")
+        return at.size() == 3;
+    if (at[0] == "missiles")
+        return at.size() == 2 && stem != "missiles"; // That one lists the others.
+    return at[0] == "items" && at.size() > 3 && (at[1] == "armor" || at[1] == "weapon" || at[1] == "misc");
 }
 
 // Diablo IV's tier folder (`meta`, `payload`, `paylow`, `paymed`, `child`) and

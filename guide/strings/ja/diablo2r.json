@@ -9,7 +9,7 @@
   "pic.b.alt": "紫の鎧と角のある金の仮面を着けたソーサレス。オーブを持っている。",
 
   "open.p1": "{{UI:menu.tools.storage_explorer}}はゲームのアーカイブを一覧表示し、ダブルクリックでそこからファイルを開きます。プログラムは、ランチャーがゲームをインストールした場所でゲームを見つけます。{{UI:menu.settings}}で別の場所を指定することもできます。開けるファイルは次の 4 種類です。",
-  "open.unit": "ユニット、つまりキャラクター全体です。ユニットファイルは <code>data/hd/character</code> の <code>enemy</code>、<code>npc</code>、<code>player</code> の下にあり、それぞれユニットの名前が付いています。Fallen は <code>enemy/fallen1.json</code>、バーバリアンは <code>player/barbarian.json</code> です。",
+  "open.unit": "ユニット、つまりキャラクター、オブジェクト、アイテム、飛び道具のいずれかの全体で、エフェクトも付いています。キャラクターは <code>data/hd/character</code> の <code>enemy</code>、<code>npc</code>、<code>player</code> の下にあり、ファイルにはそれぞれユニットの名前が付いています。Fallen は <code>enemy/fallen1.json</code>、バーバリアンは <code>player/barbarian.json</code> です。ほかのものは <code>data/hd/objects</code>、<code>data/hd/items</code>、<code>data/hd/missiles</code> にあります。",
   "open.model": "単独のモデル。パーツ、小道具、アイテムのいずれかです。それ自体のアニメーションはなく、作られたときの姿のまま立っています。",
   "open.effect": "ゲームのエフェクトの 1 つ。単独で再生されます。スキルのバーストのように 1 回だけ再生されるものは、終わると最初から再生し直します。",
   "open.texture": "ゲームの画像の 1 つ。",

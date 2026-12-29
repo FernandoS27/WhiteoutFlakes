@@ -13,6 +13,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "io/file_content_provider.h"
+#include "io/smart/smart_view.h"
 #include "io/storage_browser.h"
 #include "io/storage_keep.h"
 #include "io/storage_loader.h"
@@ -41,6 +42,7 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -143,15 +145,25 @@ TEST_CASE("Each game declares what it is worth browsing for", "[browser]") {
     CHECK(BrowseTypeOfFile("a/torso_lod1.model") == BrowseType::None);
     CHECK(BrowseTypeOfFile("a/door_large02_lod4.model") == BrowseType::None);
     CHECK(BrowseTypeOfFile("x.texture") == BrowseType::Textures);
-    // A unit file is a `.json` directly in one of three folders, under any
-    // separator; its name alone, or a `.json` anywhere else, is not one.
+    // A unit file is a `.json` where the game keeps those of characters, objects,
+    // items and missiles, under any separator; its name alone, or a `.json` anywhere
+    // else, is not one.
     CHECK(BrowseTypeOfFile("data:data\\hd\\character\\enemy\\fallen1.json") == BrowseType::D2rUnit);
     CHECK(BrowseTypeOfFile("data/hd/character/NPC/akara.json") == BrowseType::D2rUnit);
     CHECK(BrowseTypeOfFile("data\\hd\\character\\player\\barbarian.json") == BrowseType::D2rUnit);
     CHECK(BrowseTypeOfFile("fallen1.json") == BrowseType::None);
     CHECK(BrowseTypeOfFile("data/hd/character/enemy/fallen1/fallen1_state_machine.json") ==
           BrowseType::None);
+    CHECK(BrowseTypeOfFile("data:data\\hd\\objects\\chests\\bank.json") == BrowseType::D2rUnit);
+    CHECK(BrowseTypeOfFile("data/hd/items/weapon/axe/large_axe.json") == BrowseType::D2rUnit);
+    CHECK(BrowseTypeOfFile("data/hd/items/armor/helmet/coif_of_glory.json") == BrowseType::D2rUnit);
+    CHECK(BrowseTypeOfFile("data/hd/missiles/arrow.json") == BrowseType::D2rUnit);
+    CHECK(BrowseTypeOfFile("data/hd/missiles/missiles.json") == BrowseType::None);
+    CHECK(BrowseTypeOfFile("data/hd/objects/objects.json") == BrowseType::None);
     CHECK(BrowseTypeOfFile("data/hd/items/weapon/axe.json") == BrowseType::None);
+    CHECK(BrowseTypeOfFile("data/hd/items/weapon/axe/large_axe_drop.json") == BrowseType::None);
+    CHECK(BrowseTypeOfFile("data/hd/objects/chests/bank_state_machine.json") == BrowseType::None);
+    CHECK(BrowseTypeOfFile("data/hd/env/preset/act1/town/towne1.json") == BrowseType::None);
     // Diablo IV: the meta tier holds the files; the other tiers hold the same
     // names again as their bulk data. With the `base:` root or without it, as
     // the browser shows them.
@@ -536,6 +548,45 @@ TEST_CASE("A Diablo II Resurrected browse is units, models, effects and images",
     REQUIRE(bytes->size() > 4);
     CHECK(std::string(reinterpret_cast<const char*>(bytes->data()), 4) == "<DE(");
 }
+
+#if WDX_ENABLE_D2R
+TEST_CASE("Diablo II Resurrected's files all have a row by what they are", "[browser][smart][casc]") {
+    using namespace whiteout;
+    using namespace whiteout::flakes::io;
+    FileContentProvider probe;
+    StorageLoadRequest request;
+    request.storage.root = probe.GamePath(ProductId::D2r);
+    if (request.storage.root.empty())
+        SKIP("no Diablo II Resurrected install found");
+    StorageContents contents;
+    std::string error;
+    REQUIRE(LoadStorage(request, [&](StorageContents made) { contents = std::move(made); }, error));
+    std::vector<u8> facts;
+    const StorageViewPtr view = SmartViewOfGame(*contents.list, *contents.casc, request.words, facts);
+    REQUIRE(view);
+
+    std::vector<bool> shown(contents.list->files.size());
+    std::set<std::string> rows;
+    u32 alike = 0;
+    for (u32 f = 0; f < view->folders.size(); ++f) {
+        const StorageFolder& folder = view->folders[f];
+        const std::string path = view->PathOf(f);
+        INFO(path);
+        CHECK(std::count(path.begin(), path.end(), '\\') < 4);
+        for (u32 i = folder.firstItem; i < folder.firstItem + folder.itemCount; ++i) {
+            shown[view->FileOf(i)] = true;
+            for (u32 v = view->variantStart[i]; v < view->variantStart[i + 1]; ++v)
+                shown[view->variants[v].file] = true;
+            const std::string row = path + '\n' + std::string(view->Heading(i)) + '\n' + std::string(view->Title(i)) +
+                                    '\n' + std::string(view->Note(i));
+            alike += rows.insert(row).second ? 0 : 1;
+        }
+    }
+    CHECK(std::count(shown.begin(), shown.end(), false) == 0);
+    CHECK(alike == 0);
+    std::printf("[browser] d2r rows: %zu\n", rows.size());
+}
+#endif
 
 #if WDX_ENABLE_D4
 TEST_CASE("A Diablo IV storage path names its tier, group and name", "[browser]") {

@@ -215,13 +215,6 @@ std::string RegionOf(std::string_view path) {
     return out;
 }
 
-std::string Lower(std::string_view s) {
-    std::string out(s);
-    for (char& c : out)
-        c = static_cast<char>(LowerAscii(c));
-    return out;
-}
-
 class Records::Reader {
 public:
     Reader(const SmartGame& game, Records& out) : game_(game), storage_(game.casc.Storage()), out_(out) {}

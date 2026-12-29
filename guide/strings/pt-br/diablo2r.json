@@ -9,7 +9,7 @@
   "pic.b.alt": "Uma feiticeira de armadura violeta e máscara dourada com chifres, segurando um orbe.",
 
   "open.p1": "O {{UI:menu.tools.storage_explorer}} lista os arquivos de pacote do jogo, e um clique duplo abre um arquivo de dentro deles. O programa encontra o jogo onde o launcher dele o instalou; {{UI:menu.settings}} pode apontá-lo para outro lugar. Quatro tipos de arquivo podem ser abertos:",
-  "open.unit": "Uma unidade: um personagem inteiro. Os arquivos de unidade ficam em <code>data/hd/character</code>, dentro de <code>enemy</code>, <code>npc</code> e <code>player</code>, e cada um tem o nome da sua unidade: o Caído é <code>enemy/fallen1.json</code>, e o Bárbaro, <code>player/barbarian.json</code>.",
+  "open.unit": "Uma unidade: um personagem, um objeto do mundo, um item ou um projétil inteiro, com seus efeitos. Os personagens ficam em <code>data/hd/character</code>, dentro de <code>enemy</code>, <code>npc</code> e <code>player</code>, e cada arquivo tem o nome da sua unidade: o Caído é <code>enemy/fallen1.json</code>, e o Bárbaro, <code>player/barbarian.json</code>. Os outros ficam em <code>data/hd/objects</code>, <code>data/hd/items</code> e <code>data/hd/missiles</code>.",
   "open.model": "Um modelo avulso: uma parte, um objeto de cenário ou um item. Não tem animações próprias e fica como foi construído.",
   "open.effect": "Um dos efeitos do jogo, que se reproduz sozinho. Um que se reproduz uma vez só, como a explosão de uma habilidade, recomeça quando termina.",
   "open.texture": "Uma das imagens do jogo.",
