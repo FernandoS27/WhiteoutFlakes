@@ -1480,6 +1480,19 @@ TEST_CASE("an SC2 fresnel reads back as the Art Tools wrote it", "[material_edit
         CHECK(out.rotation.x == Catch::Approx(30.0f).margin(1e-3));
         CHECK(out.rotation.y == Catch::Approx(-20.0f).margin(1e-3));
     }
+    SECTION("a layer with no transform is unmasked, whatever its mask says") {
+        // An old record's, which an earlier import left at zero.
+        wem::native::M3TextureLayer layer;
+        layer.fresnelMode = wem::native::M3FresnelMode::Standard;
+        layer.fresnelMask = Vector3f(0.0f, 0.0f, 0.0f);
+        edit::M3Fresnel terms = edit::ReadM3Fresnel(layer);
+        CHECK(terms.mode == Mode::Standard);
+        CHECK(terms.mask.x == 0.0f);
+        terms.exponent = 3.0f;
+        edit::WriteM3Fresnel(terms, layer);
+        CHECK(layer.fresnelMask.x == 1.0f);
+        CHECK((static_cast<u32>(layer.flags) & 0xC000u) == 0u);
+    }
     SECTION("a masked view: one minus the mask, transformed and renormalised; the two bits ride") {
         edit::M3Fresnel in;
         in.mode = Mode::Standard;

@@ -695,7 +695,9 @@ M3Fresnel ReadM3Fresnel(const wem::native::M3TextureLayer& layer, bool preferCla
     M3Fresnel out;
     const u32 flags = static_cast<u32>(layer.flags);
     const bool inverted = layer.fresnelMode == native::M3FresnelMode::Inverted;
-    const bool constant = layer.fresnelMode != native::M3FresnelMode::None &&
+    // The game reads the translation, mask and rotation under this bit alone.
+    const bool transformed = (flags & kFresnelTransform) != 0;
+    const bool constant = transformed && layer.fresnelMode != native::M3FresnelMode::None &&
                           Dot(layer.fresnelMask, layer.fresnelMask) < kEpsilon &&
                           Dot(layer.fresnelTranslation, layer.fresnelTranslation) > kEpsilon;
     switch (layer.fresnelMode) {
@@ -742,7 +744,7 @@ M3Fresnel ReadM3Fresnel(const wem::native::M3TextureLayer& layer, bool preferCla
         const f32 length = std::sqrt(Dot(layer.fresnelTranslation, layer.fresnelTranslation));
         const Vector3f n = layer.fresnelTranslation * (1.0f / length);
         out.rotation = Vector2f(std::atan2(-n.y, -n.z) * kDegrees, std::asin(std::clamp(n.x, -1.0f, 1.0f)) * kDegrees);
-    } else {
+    } else if (transformed) {
         out.rotation = Vector2f(layer.fresnelRotation.x * kDegrees, layer.fresnelRotation.y * kDegrees);
         out.mask = Vector3f(1.0f - layer.fresnelMask.x, 1.0f - layer.fresnelMask.y, 1.0f - layer.fresnelMask.z);
     }

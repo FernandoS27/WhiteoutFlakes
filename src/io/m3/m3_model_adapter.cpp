@@ -14,6 +14,7 @@
 
 #include <whiteout/models/m3/engine_compat.h>
 #include <whiteout/models/m3/material_upgrade.h>
+#include <whiteout/models/m3/projector_upgrade.h>
 #include <whiteout/models/m3/vertex_layout.h>
 
 #include <algorithm>
@@ -2936,7 +2937,7 @@ void M3ModelAdapter::EvaluateProjectors(std::span<const M3Layer> layers,
         st.attackRandom = p.lifetimeAttackTo;
         st.decay = p.lifetimeDecay;
         st.decayRandom = p.lifetimeDecayTo;
-        st.attenuation = p.attenuationDistance;
+        st.attenuation = ::whiteout::m3::FadeDistance(p);
         st.layer = p.layer;
         st.terrainBake = p.materialReferenceIndex < model_.materialMaps.size() &&
                          model_.materialMaps[p.materialReferenceIndex].materialType ==
