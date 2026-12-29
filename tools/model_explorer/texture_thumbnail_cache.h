@@ -37,6 +37,11 @@ class IContentProvider;
 
 namespace whiteout::flakes::tools {
 
+// What a thumbnail is kept under: its path, and who reads it where @p from is not
+// the keeper's own provider. A kept one holds on to its provider, so no other can
+// come to have the same address.
+std::string ThumbnailKey(const std::string& path, const io::IContentProvider* from);
+
 // What a decoded image turned out to be — for the caller's aspect-correct fit
 // and for the preview pane's info line. Also the failure record: `ok` false
 // with a `error` set is a file that will not be retried until the cache is
@@ -77,8 +82,10 @@ public:
     // decoded entry, or one with `ok == false` and `error` empty while it is
     // still queued — the caller draws a placeholder for that. A decode that
     // FAILED comes back with `error` set, which a caller can show instead.
+    // @p from as ThumbnailPool::Acquire has it.
     const TextureThumbnail& Acquire(const std::string& archivePath, std::uint64_t frameId,
-                                    TextureChannel channel = TextureChannel::Rgba);
+                                    TextureChannel channel = TextureChannel::Rgba,
+                                    const std::shared_ptr<io::IContentProvider>& from = {});
 
     // Decode up to kDecodeBudget of the files Acquire asked for this frame.
     // Runs after the UI has built its draw list, so the budget is spent on
@@ -103,6 +110,7 @@ public:
 private:
     struct Entry {
         std::string path;
+        std::shared_ptr<io::IContentProvider> from; // null for the cache's own
         TextureChannel channel = TextureChannel::Rgba;
         TextureThumbnail info;
         std::uint64_t lastVisibleFrame = 0;

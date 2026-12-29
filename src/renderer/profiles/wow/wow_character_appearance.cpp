@@ -47,9 +47,14 @@ void WowCharacterAppearance::SetContentProvider(io::IContentProvider* provider) 
     // Each tab opened from a storage has a provider of its own: the tables are
     // the install's, and what a character has on is the tab's.
     const io::InstallRef from(provider);
-    if (!from.Same(install_))
-        Clear();
-    else if (provider_ != provider)
+    if (!from.Same(install_)) {
+        // Sheets are read again in no time and are the bulk of it.
+        of_.sheets.clear();
+        if (!of_.Empty())
+            others_.Put(install_, std::move(of_));
+        of_ = others_.Take(from);
+    }
+    if (provider_ != provider)
         byModel_.clear();
     install_ = from;
     provider_ = provider;
@@ -68,15 +73,6 @@ u32 WowCharacterAppearance::ModelFileId(const ContentRef& ref) const {
     return ref.IsFileId() ? ref.fileId : ref.path.empty() ? 0 : provider_->FileIdForPath(ref.path);
 }
 
-void WowCharacterAppearance::Clear() {
-    tables_.Clear();
-    equipment_.reset();
-    equipmentFailed_ = false;
-    particleColors_.Clear();
-    sheets_.clear();
-    byModel_.clear();
-}
-
 void WowCharacterAppearance::SetDress(const ContentRef& modelRef, CharacterDress dress) {
     byModel_[modelRef.Describe()] = std::move(dress);
 }
@@ -87,11 +83,11 @@ CharacterDress WowCharacterAppearance::Dress(const ContentRef& modelRef) const {
 }
 
 const wowio::ChrModelInfo* WowCharacterAppearance::BodyOf(const ContentRef& modelRef) const {
-    return tables_.Loaded() ? tables_.ModelForFile(ModelFileId(modelRef)) : nullptr;
+    return of_.tables.Loaded() ? of_.tables.ModelForFile(ModelFileId(modelRef)) : nullptr;
 }
 
 bool WowCharacterAppearance::Prewarm(io::ProgressMonitor* progress) {
-    return provider_ && tables_.Load(*provider_, progress);
+    return provider_ && of_.tables.Load(*provider_, progress);
 }
 
 bool WowCharacterAppearance::Read(Prepared& prepared, io::ProgressMonitor* progress) {
@@ -99,24 +95,34 @@ bool WowCharacterAppearance::Read(Prepared& prepared, io::ProgressMonitor* progr
 }
 
 void WowCharacterAppearance::Adopt(Prepared&& prepared) {
-    if (install_.Same(prepared.from) && !tables_.Loaded() && prepared.tables.Loaded())
-        tables_ = std::move(prepared.tables);
+    if (!prepared.tables.Loaded())
+        return;
+    if (install_.Same(prepared.from)) {
+        if (!of_.tables.Loaded())
+            of_.tables = std::move(prepared.tables);
+        return;
+    }
+    // Read for a build shown beside the current one.
+    Install other = others_.Take(prepared.from);
+    if (!other.tables.Loaded())
+        other.tables = std::move(prepared.tables);
+    others_.Put(prepared.from, std::move(other));
 }
 
 void WowCharacterAppearance::AdoptEquipment(const io::IContentProvider* from,
                                             std::shared_ptr<const wowio::EquipmentTables> tables) {
-    if (provider_ == from && !equipment_ && tables && tables->Loaded())
-        equipment_ = std::move(tables);
+    if (provider_ == from && !of_.equipment && tables && tables->Loaded())
+        of_.equipment = std::move(tables);
 }
 
 bool WowCharacterAppearance::ReadEquipment() {
-    if (!equipment_ && !equipmentFailed_) {
+    if (!of_.equipment && !of_.equipmentFailed) {
         auto tables = std::make_shared<wowio::EquipmentTables>();
-        equipmentFailed_ = !tables->Load(*provider_);
-        if (!equipmentFailed_)
-            equipment_ = std::move(tables);
+        of_.equipmentFailed = !tables->Load(*provider_);
+        if (!of_.equipmentFailed)
+            of_.equipment = std::move(tables);
     }
-    return equipment_ != nullptr;
+    return of_.equipment != nullptr;
 }
 
 namespace {
@@ -145,7 +151,7 @@ void AddBodyModels(std::span<const wowio::SkinnedModelRef> refs, std::vector<wow
 } // namespace
 
 const WowCharacterAppearance::Sheet& WowCharacterAppearance::SheetOf(u32 fileId) {
-    const auto [it, fresh] = sheets_.try_emplace(fileId);
+    const auto [it, fresh] = of_.sheets.try_emplace(fileId);
     Sheet& sheet = it->second;
     sheet.used = ++sheetClock_;
     if (!fresh)
@@ -172,21 +178,21 @@ const WowCharacterAppearance::Sheet& WowCharacterAppearance::SheetOf(u32 fileId)
 
 void WowCharacterAppearance::TrimSheets() {
     usize held = 0;
-    for (const auto& [id, sheet] : sheets_)
+    for (const auto& [id, sheet] : of_.sheets)
         held += sheet.rgba.size();
     while (held > kSheetBytes) {
-        const auto oldest = std::min_element(sheets_.begin(), sheets_.end(), [](const auto& a, const auto& b) {
+        const auto oldest = std::min_element(of_.sheets.begin(), of_.sheets.end(), [](const auto& a, const auto& b) {
             return a.second.used < b.second.used;
         });
         held -= oldest->second.rgba.size();
-        sheets_.erase(oldest);
+        of_.sheets.erase(oldest);
     }
 }
 
 std::optional<CharacterLook> WowCharacterAppearance::ResolveCreature(const io::M2ModelAdapter& adapter,
                                                                      const ContentRef& modelRef, u32 display) {
     const wowio::CreatureLook* creature =
-        provider_ && tables_.Load(*provider_) ? tables_.Creature(display) : nullptr;
+        provider_ && of_.tables.Load(*provider_) ? of_.tables.Creature(display) : nullptr;
     // A display of another model says nothing of this one.
     if (!creature || creature->modelFileId != ModelFileId(modelRef))
         return std::nullopt;
@@ -199,8 +205,8 @@ std::optional<CharacterLook> WowCharacterAppearance::ResolveCreature(const io::M
     for (usize i = 0; i < creature->textures.size(); ++i)
         if (creature->textures[i] != 0)
             look.skin[wowio::kMonsterSkinTypes[i]] = ContentRef::FromFileId(creature->textures[i]).Describe();
-    if (M2ParticleColorOverride colours; creature->particleColor != 0 && particleColors_.Load(*provider_) &&
-                                         particleColors_.Resolve(creature->particleColor, colours))
+    if (M2ParticleColorOverride colours; creature->particleColor != 0 && of_.particleColors.Load(*provider_) &&
+                                         of_.particleColors.Resolve(creature->particleColor, colours))
         look.colours = colours;
     return look;
 }
@@ -225,10 +231,10 @@ std::optional<CharacterLook> WowCharacterAppearance::Resolve(const io::M2ModelAd
     // twenty-six overlapping hairstyles, and it needs nothing but the model.
     const wowio::ChrModelInfo* info = nullptr;
     const u32 file = ModelFileId(modelRef);
-    if (provider_ && tables_.Load(*provider_)) {
-        info = tables_.ModelForFile(file);
-        const wowio::ChrModelInfo* asked = tables_.Model(dress.body);
-        if (info && asked && tables_.ModelForFile(asked->modelFileId) == info)
+    if (provider_ && of_.tables.Load(*provider_)) {
+        info = of_.tables.ModelForFile(file);
+        const wowio::ChrModelInfo* asked = of_.tables.Model(dress.body);
+        if (info && asked && of_.tables.ModelForFile(asked->modelFileId) == info)
             info = asked;
     }
     if (!info) {
@@ -245,10 +251,10 @@ std::optional<CharacterLook> WowCharacterAppearance::Resolve(const io::M2ModelAd
 
     const std::vector<u32> shown = wowio::WornChoices(
         *info,
-        wowio::ShownChoices(*info, wowio::ChoicesOnFile(tables_, *info, dress.choices, file), dress.classId,
+        wowio::ShownChoices(*info, wowio::ChoicesOnFile(of_.tables, *info, dress.choices, file), dress.classId,
                             dress.raceBit),
         outfit.Slots());
-    const std::vector<const wowio::ChoiceElement*> chosen = wowio::ChosenElements(tables_, shown);
+    const std::vector<const wowio::ChoiceElement*> chosen = wowio::ChosenElements(of_.tables, shown);
     wowio::DressedBody body;
     body.raceId = info->raceId;
     body.sex = info->sex;
@@ -258,10 +264,10 @@ std::optional<CharacterLook> WowCharacterAppearance::Resolve(const io::M2ModelAd
     body.declared = declared;
     body.chosen = chosen;
     body.layers = info->layers;
-    wowio::ResolvedEquipment worn = ResolveEquipment(dressed ? *equipment_ : kNoTables, body, outfit);
+    wowio::ResolvedEquipment worn = ResolveEquipment(dressed ? *of_.equipment : kNoTables, body, outfit);
 
     look.geosets = wowio::VisibleGeosets(worn.group, declared);
-    std::vector<wowio::CompositePaste> pastes = PastesOf(tables_, *info, chosen);
+    std::vector<wowio::CompositePaste> pastes = PastesOf(of_.tables, *info, chosen);
     std::erase_if(pastes, [&](const wowio::CompositePaste& p) {
         return std::find(worn.coveredTargets.begin(), worn.coveredTargets.end(), p.target) !=
                worn.coveredTargets.end();
@@ -280,8 +286,8 @@ std::optional<CharacterLook> WowCharacterAppearance::Resolve(const io::M2ModelAd
     // first dword of its geoset state, which only ever holds 0: no row carries
     // that relation, so nothing is scaled, exactly as in the game.
     if (hasFlag(model.globalFlags.value, ::whiteout::m2::GlobalFlag::HelmetAnimScaling) &&
-        helmet_.Load(*provider_))
-        wowio::ApplyHelmetAnimScaling(helmet_, info->raceId, /*key=*/0, model, look.modificators);
+        of_.helmet.Load(*provider_))
+        wowio::ApplyHelmetAnimScaling(of_.helmet, info->raceId, /*key=*/0, model, look.modificators);
 
     const auto fetch = [&](u32 fileId) -> std::optional<wowio::SourceImage> {
         const Sheet& sheet = SheetOf(fileId);

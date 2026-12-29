@@ -28,6 +28,7 @@
 #include "io/wow/chr_customization_table.h"
 #include "io/wow/helmet_anim_scaling_table.h"
 #include "io/wow/particle_color_table.h"
+#include "renderer/profiles/wow/install_shelf.h"
 #include "whiteout/flakes/content_ref.h"
 #include "whiteout/flakes/types.h"
 
@@ -105,8 +106,8 @@ CollectionsBinding BindCollectionsPiece(const ::whiteout::m2::Model& character,
 
 class WowCharacterAppearance {
 public:
-    /// The tables belong to the install they were read from, so pointing the
-    /// provider somewhere else drops them.
+    /// The tables belong to the install they were read from; those of the last few
+    /// are kept (InstallShelf), so going back and forth reads nothing.
     void SetContentProvider(io::IContentProvider* provider);
 
     /// What @p dress comes to on @p model, which was parsed from @p modelRef.
@@ -153,8 +154,8 @@ public:
 
     /// Prewarm split for a task thread, as Sc2ModelCatalog::Prepared: @ref Read
     /// fills tables of its own on any thread that keeps the provider pumped,
-    /// and @ref Adopt (host thread) takes them only if this still reads the
-    /// same install and a spawn has not loaded its own meanwhile.
+    /// and @ref Adopt (host thread) takes them, for the install they were read
+    /// from, unless a spawn has loaded its own meanwhile.
     struct Prepared {
         io::InstallRef from;
         io::wow::ChrCustomizationTable tables;
@@ -169,17 +170,15 @@ public:
     void AdoptEquipment(const io::IContentProvider* from,
                         std::shared_ptr<const io::wow::EquipmentTables> tables);
 
-    void Clear();
-
     const io::wow::ChrCustomizationTable& Tables() const noexcept {
-        return tables_;
+        return of_.tables;
     }
     /// Null until something was worn or a host gave them.
     const std::shared_ptr<const io::wow::EquipmentTables>& Equipment() const noexcept {
-        return equipment_;
+        return of_.equipment;
     }
     const io::wow::HelmetAnimScalingTable& HelmetScaling() const noexcept {
-        return helmet_;
+        return of_.helmet;
     }
 
 private:
@@ -192,6 +191,20 @@ private:
         u64 used = 0;
     };
 
+    /// What was read of one install.
+    struct Install {
+        io::wow::ChrCustomizationTable tables;
+        std::shared_ptr<const io::wow::EquipmentTables> equipment;
+        bool equipmentFailed = false;
+        io::wow::HelmetAnimScalingTable helmet;
+        io::wow::ParticleColorTable particleColors;
+        std::unordered_map<u32, Sheet> sheets;
+
+        bool Empty() const {
+            return !tables.Loaded() && !equipment && !helmet.Loaded() && !particleColors.Loaded() && sheets.empty();
+        }
+    };
+
     /// The look of a creature, on the model it was parsed from.
     std::optional<CharacterLook> ResolveCreature(const io::M2ModelAdapter& adapter, const ContentRef& modelRef,
                                                  u32 display);
@@ -202,12 +215,8 @@ private:
 
     io::IContentProvider* provider_ = nullptr;
     io::InstallRef install_; ///< What the tables were read from.
-    io::wow::ChrCustomizationTable tables_;
-    std::shared_ptr<const io::wow::EquipmentTables> equipment_;
-    bool equipmentFailed_ = false;
-    io::wow::HelmetAnimScalingTable helmet_;
-    io::wow::ParticleColorTable particleColors_;
-    std::unordered_map<u32, Sheet> sheets_;
+    Install of_;             ///< Of `install_`.
+    InstallShelf<Install> others_;
     u64 sheetClock_ = 0;
     // Keyed by ContentRef::Describe, like WowReplaceableTextures::byModel_, so
     // a host with several documents open can ask about any of them.

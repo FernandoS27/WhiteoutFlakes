@@ -11,9 +11,11 @@
 // ============================================================================
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include "io/file_content_provider.h"
 #include "io/smart/smart_view.h"
+#include "io/storage/install_builds.h"
 #include "io/storage_browser.h"
 #include "io/storage_keep.h"
 #include "io/storage_loader.h"
@@ -1047,6 +1049,95 @@ TEST_CASE("A file name that is not valid UTF-16 costs a folder nothing but itsel
     std::filesystem::remove(dir);
 }
 #endif
+
+TEST_CASE("The builds of one install are listed together, and read each from its own", "[browser][casc][builds]") {
+    using namespace whiteout::flakes::io;
+    const ProductId game = GENERATE(ProductId::Wow, ProductId::Wc3);
+    FileContentProvider probe;
+    StorageLoadRequest request;
+    request.storage.root = probe.GamePath(game);
+    const std::vector<InstallBuild> builds = OpenableBuilds(request.storage.root);
+    if (builds.size() < 2)
+        SKIP("no install with a second build found");
+    if (game == ProductId::Wow) {
+        const char* env = std::getenv("WDX_TEST_LISTFILE");
+        request.storage.listfilePath = env ? env : "C:/Projects/WhiteoutLib/Corpus/community-listfile.csv";
+        if (!std::filesystem::exists(request.storage.listfilePath))
+            SKIP("no listfile; a WoW root carries no names without one");
+    }
+    for (std::size_t i = 1; i < builds.size(); ++i)
+        request.builds.push_back({builds[i].product, BuildName(builds[i].product)});
+
+    StorageContents all;
+    std::string error;
+    bool early = false; // the first build shows while the others open
+    REQUIRE(LoadStorage(
+        request,
+        [&](StorageContents contents) {
+            early = early || (!contents.complete && contents.list->builds.empty());
+            all = std::move(contents);
+        },
+        error));
+    CHECK(early);
+    CHECK(all.complete);
+    CHECK(all.failed.empty());
+    REQUIRE(all.list->builds.size() == builds.size());
+    CHECK(all.buildCascs.size() == builds.size() - 1);
+
+    std::vector<std::vector<whiteout::u32>> models(builds.size());
+    for (whiteout::u32 file = 0; file < all.list->files.size(); ++file)
+        if (Any(all.list->files[file].Type() & (BrowseType::M2 | BrowseType::Models)))
+            models[all.list->BuildOf(file)].push_back(file);
+    for (std::size_t i = 0; i < builds.size(); ++i) {
+        INFO(builds[i].product);
+        FileContentProvider reader;
+        reader.SetGame(game);
+        reader.SetListfilePath(request.storage.listfilePath);
+        reader.SetCascProductCode(i == 0 ? std::string() : builds[i].product);
+        reader.SetInstallPath(request.storage.root);
+        // By content key: a second build that were the first one again has none.
+        std::size_t other = 0, added = 0;
+        for (const whiteout::u32 file : models[i]) {
+            const whiteout::u32 first = all.list->Find(all.list->PathInBuild(all.list->PathOf(file)));
+            added += first == kNoIndex ? 1 : 0;
+            other += first != kNoIndex && all.list->files[first].Key() != all.list->files[file].Key() ? 1 : 0;
+        }
+        std::printf("[builds] %s %s: %zu models, %zu not in the first build, %zu other than there\n",
+                    builds[i].product.c_str(), builds[i].version.c_str(), models[i].size(), added, other);
+        REQUIRE(models[i].size() > 100);
+        if (i > 0 && game == ProductId::Wow)
+            CHECK(added + other > 0);
+        for (std::size_t n = 0; n < 16; ++n) {
+            const std::string path = all.list->ArchivePath(models[i][n * models[i].size() / 16]);
+            INFO(path);
+            const auto bytes = reader.ReadFile(path);
+            CHECK((bytes && !bytes->empty()));
+        }
+    }
+
+    // Only the others: a build that shows alone keeps its folder.
+    request.own = false;
+    request.whole = true;
+    int shown = 0;
+    REQUIRE(LoadStorage(
+        request,
+        [&](StorageContents contents) {
+            ++shown;
+            all = std::move(contents);
+        },
+        error));
+    CHECK(shown == 1);
+    CHECK_FALSE(all.casc);
+    CHECK(all.list->BuildOf(0) != 0);
+
+    // One that is not installed is told of, and takes nothing with it.
+    request.own = true;
+    request.builds = {{"no_such_build", "Nothing"}};
+    REQUIRE(LoadStorage(request, [&](StorageContents contents) { all = std::move(contents); }, error));
+    CHECK(all.failed == std::vector<std::string>{"Nothing"});
+    CHECK(all.list->builds.empty());
+    CHECK(all.complete);
+}
 
 // The goals this is read against are in specs/SMART_EXPLORE_DESIGN.md, 5.1.
 TEST_CASE("How long every installed game takes to show, a first and a second time", "[.open-times]") {

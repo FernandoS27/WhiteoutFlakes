@@ -93,10 +93,10 @@ AssetClaim AssetManager::Acquire(AssetKind kind, AssetSubKind subKind, const Con
     // Capture the colour-space policy of the mode active at acquire time (the
     // acquiring model's mode) so the async decode uses it, not the live mode.
     const bool gamma = gammaColorTexturesQuery_ && gammaColorTexturesQuery_();
-    // And the art tier the acquiring scene reads through — the fetch must
-    // later run under exactly this (see DrainNeedsEx).
-    const Wc3ArtTier tier = artTierQuery_ ? artTierQuery_() : Wc3ArtTier::Classic;
-    return AssetClaim(link_, AcquireLocked(kind, subKind, norm, gamma, tier, scopeQuery_ ? scopeQuery_() : 0u));
+    // And the art tier and build the acquiring scene reads through — the fetch
+    // must later run under exactly these (see DrainNeedsEx).
+    const ReadAs as{artTierQuery_ ? artTierQuery_() : Wc3ArtTier::Classic, buildQuery_ ? buildQuery_() : 0u};
+    return AssetClaim(link_, AcquireLocked(kind, subKind, norm, gamma, as, scopeQuery_ ? scopeQuery_() : 0u));
 }
 
 AssetManager::SlotId AssetManager::AcquireDependency(SlotId parent, AssetKind kind,
@@ -109,21 +109,21 @@ AssetManager::SlotId AssetManager::AcquireDependency(SlotId parent, AssetKind ki
     if (it == slots_.end()) return kInvalidSlot;
     // Copied out first: the acquire below may rehash slots_.
     const bool gamma = it->second.acquireGamma;
-    const Wc3ArtTier tier = it->second.acquireTier;
+    const ReadAs as = it->second.acquireAs;
     const u32 scope = it->second.acquireScope;
-    const SlotId child = AcquireLocked(kind, subKind, norm, gamma, tier, scope);
+    const SlotId child = AcquireLocked(kind, subKind, norm, gamma, as, scope);
     slots_[parent].dependencies.push_back(child);
     return child;
 }
 
 AssetManager::SlotId AssetManager::AcquireLocked(AssetKind kind, AssetSubKind subKind,
                                                  const ContentRef& norm, bool gamma,
-                                                 Wc3ArtTier tier, u32 scope) {
+                                                 const ReadAs& as, u32 scope) {
     ++statAcquires_;
     std::vector<SlotId>& ids = refToSlot_[norm];
     for (SlotId existing : ids) {
         Slot& s = slots_[existing];
-        if (SlotServes(s, kind, subKind, gamma, tier)) {
+        if (SlotServes(s, kind, subKind, gamma, as)) {
             s.refCount++;
             return existing;
         }
@@ -136,7 +136,7 @@ AssetManager::SlotId AssetManager::AcquireLocked(AssetKind kind, AssetSubKind su
     s.ref      = norm;
     s.refCount = 1;
     s.acquireGamma = gamma;
-    s.acquireTier = tier;
+    s.acquireAs = as;
     s.acquireScope = scope;
     // Texture: bind the manager's shared "white" default until real
     // bytes arrive. Effect/Model: leave payload null — consumers
@@ -145,7 +145,7 @@ AssetManager::SlotId AssetManager::AcquireLocked(AssetKind kind, AssetSubKind su
         s.texHandle = textures_.GetDefaults().White;
     slots_.emplace(id, std::move(s));
     ids.push_back(id);
-    needs_.push_back(Need{kind, subKind, norm, tier, scope});
+    needs_.push_back(Need{kind, subKind, norm, as, scope});
     return id;
 }
 
@@ -428,7 +428,7 @@ void AssetManager::DrainNeedsEx(const NeededExFn& cb) {
     }
     if (!cb) return;
     for (const Need& n : batch)
-        cb(NeedInfo{n.kind, n.subKind, n.ref, n.tier, n.scope});
+        cb(NeedInfo{n.kind, n.subKind, n.ref, n.as, n.scope});
 }
 
 std::size_t AssetManager::RetryUnloaded() {
@@ -440,7 +440,7 @@ std::size_t AssetManager::RetryUnloaded() {
         // A duplicate already in needs_ (a slot Acquired but not yet drained
         // this frame) is harmless — DrainNeeds just re-fetches, and a re-Apply
         // of the same ref is idempotent.
-        needs_.push_back(Need{s.kind, s.subKind, s.ref, s.acquireTier, s.acquireScope});
+        needs_.push_back(Need{s.kind, s.subKind, s.ref, s.acquireAs, s.acquireScope});
         s.missing = false;
         ++n;
     }
@@ -465,14 +465,14 @@ std::size_t AssetManager::RefetchTextures(const std::function<bool(const Content
             continue;
         Slot& s = it->second;
         s.loaded = s.missing = false;
-        needs_.push_back(Need{s.kind, s.subKind, s.ref, s.acquireTier, s.acquireScope});
+        needs_.push_back(Need{s.kind, s.subKind, s.ref, s.acquireAs, s.acquireScope});
         ++n;
     }
     return n;
 }
 
 void AssetManager::MarkMissing(AssetKind kind, AssetSubKind subKind, const ContentRef& ref,
-                               std::optional<Wc3ArtTier> tier) {
+                               std::optional<ReadAs> as) {
     const ContentRef norm = NormalizeRef(ref);
     std::lock_guard<std::mutex> lk(mu_);
     const auto it = refToSlot_.find(norm);
@@ -481,7 +481,7 @@ void AssetManager::MarkMissing(AssetKind kind, AssetSubKind subKind, const Conte
         const auto slotIt = slots_.find(id);
         if (slotIt == slots_.end()) continue;
         Slot& s = slotIt->second;
-        if (s.kind == kind && s.subKind == subKind && (!tier || s.acquireTier == *tier) && !s.loaded)
+        if (s.kind == kind && s.subKind == subKind && (!as || s.acquireAs == *as) && !s.loaded)
             s.missing = true;
     }
 }
@@ -695,13 +695,13 @@ bool AssetManager::ApplyPrepared(AssetKind kind, AssetSubKind subKind, const Con
 }
 
 bool AssetManager::ApplyPreparedFor(AssetKind kind, AssetSubKind subKind, const ContentRef& ref,
-                                    Wc3ArtTier tier, std::span<const u8> bytes,
+                                    const ReadAs& as, std::span<const u8> bytes,
                                     std::string_view foundExt) {
-    return ApplyPreparedImpl(kind, subKind, ref, &tier, bytes, foundExt);
+    return ApplyPreparedImpl(kind, subKind, ref, &as, bytes, foundExt);
 }
 
 bool AssetManager::ApplyPreparedImpl(AssetKind kind, AssetSubKind subKind, const ContentRef& ref,
-                                     const Wc3ArtTier* tierFilter, std::span<const u8> bytes,
+                                     const ReadAs* only, std::span<const u8> bytes,
                                      std::string_view foundExt) {
     if (ref.Empty() || bytes.empty()) {
         std::lock_guard<std::mutex> lk(mu_);
@@ -733,9 +733,9 @@ bool AssetManager::ApplyPreparedImpl(AssetKind kind, AssetSubKind subKind, const
         if (auto it = refToSlot_.find(norm); it != refToSlot_.end()) {
             for (SlotId id : it->second) {
                 const Slot& s = slots_[id];
-                // Bytes fetched under a specific overlay serve only the slots
-                // acquired under it — the other variant is a different file.
-                if (tierFilter && s.acquireTier != *tierFilter)
+                // Bytes fetched under a specific overlay or build serve only the
+                // slots acquired under it — the other variant is a different file.
+                if (only && s.acquireAs != *only)
                     continue;
                 if (s.kind == kind && s.subKind == subKind)
                     targets.push_back({id, s.acquireGamma, s.acquireScope});

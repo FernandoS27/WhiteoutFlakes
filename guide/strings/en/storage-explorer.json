@@ -5,6 +5,7 @@
   "h.open": "Opening it",
   "open.p1": "{{UI:ribbon.explorer}} on the ribbon opens it, and so does {{UI:menu.tools.storage_explorer}} in the {{UI:menu.tools}} menu. The box labelled {{UI:storage.game}} picks the game. A click on a file shows a small picture of it, and a double click opens it.",
   "open.p2": "The program keeps each game's list. The next time, the list is there at once, while the game's storage opens behind it. A file opened before the storage is ready waits for it, then opens by itself. After an update of the game the list is read again.",
+  "open.p3": "Several versions of a game can be installed together: World of Warcraft with its test realms and Classic, Warcraft III with its PTR. {{UI:storage.builds}}, beside the types of files, then lists them. Each one that is ticked is shown as well, in a folder with its name, such as <code>PTR</code> or <code>Classic Era</code>. A file opens with the textures and the game data of its own version.",
   "h.look": "{{UIT:storage.look.smart}} and {{UIT:storage.look.raw}}",
   "look.p1": "Two buttons at the top say how the files are sorted. {{UI:storage.look.raw}} shows the folders as the game stores them. {{UI:storage.look.smart}} shows the same files sorted by what they are. Each game remembers which of the two it was left on.",
   "th.game": "Game",

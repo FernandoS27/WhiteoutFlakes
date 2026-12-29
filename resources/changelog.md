@@ -18,15 +18,65 @@
 - **Portraits.** A portrait takes the light its game data names, and its own camera shows the right view and blurs what is out of focus.
 - **Layered materials and see-through effects** are put together and sorted the way the games do it, so heat haze, hair, glass and glows sit in the right order. Parts the game hides stay hidden.
 - **Web viewer.** It draws StarCraft II and Heroes models with the same shadows, ambient occlusion and bloom, and its shadow and bloom switches now work for them too.
-- **Smaller fixes.** Local lights, lights that pass through smoke, wind on particles and ribbons, and the trails of Heroes missiles.
+- **Smaller fixes.** Local lights, lights that pass through smoke, wind on particles and ribbons, heat haze around fires, and the trails of Heroes missiles.
 - **New options**, all off at first: a ground that shows the shadow, the fog of the light's map, creep on rocks and floors, and anti-aliasing. Lights that change over the day have a time slider. Mineral fields and geysers stand on the ground of the tileset you pick.
-- **Conversions.** Models turned into Warcraft III ones shine as they do in StarCraft II, and hidden parts stay out. Export older conversions again to get this. The Warcraft III export now starts with the face animation, PopcornFX effects and one file for all effects.
 - **Anti-aliasing** no longer blurs the program's own text and buttons.
+- **Several animations at once.** *Advanced*, in the ribbon, opens a panel under the view with a bar for each track set the model plays. Drag a bar to move through it; a bar that shows nothing says why. Add `.m3a` files from a folder or straight from the game's own files. The panel takes the place of the *Anims* window.
+- **Animations play as in the game.** Keys and loops are read by the game's own rules, so parts that flickered, such as the Marine's shield in cover, no longer do.
+- **Effects without a mesh** are now in view when you open them, framed by what their particles cover.
+- **Older and unusual files.** Some models came out as a heap of shards and are now whole. Lens flares, projectors, cameras, particles and ribbons from old files are read the way the game reads them.
+- **New materials** start with the values the game's own Art Tools give them.
+
+## StarCraft II and Heroes to Warcraft III
+
+- **Colours and shine.** Models shine as they do in StarCraft II, their colours are much closer to the original, the team's glow comes along, and hidden parts stay out.
+- **Effects.** Particles and trails turned into PopcornFX play much closer to the original. They stop at the ground, start other effects, carry small models, bend the picture as heat haze does, and follow noise and force fields. Beams no longer scatter, and stray streaks are gone.
+- **Cinematic models.** Models from the cinematics and the story keep their layered materials, their moving pictures, and the parts that fade with the angle you see them from.
+- **Faces.** A face keeps its shape when it speaks in Warcraft III. Neither an export nor *Reduce Bones* takes away a bone that a face needs.
+- **Loops that never stop.** What StarCraft II plays all the time beside a model's animations now does so in Warcraft III too.
+- **New defaults.** The export now starts with the face animation, PopcornFX effects and one file for all effects.
+- **Export again.** Models you converted with an earlier version keep the old faults.
 
 ## World of Warcraft
 
 - **File names included.** The program comes with the community's newest listfile, so the Storage Explorer shows the game's files without any setup.
-- **Conversions.** The Warcraft III export now starts with PopcornFX effects in one file.
+- **Light by place.** *Place*, in the *Lighting* menu, lists the game's zones, dungeons and their floors by name, and lights the model as it is lit there. Before, you had to type numbers.
+- **Creature looks.** Mogu, mantid and many other creatures showed all their armour, heads and horns at once. Each look now shows its own, and *Skin* lists them.
+- **Old character models.** The models from before Warlords of Draenor were white, and now wear their skins, faces and hair again. The old orcs, tauren, blood elves, and troll and draenei women stay broken, because the game's own files lack parts of them.
+- **Upright orcs.** *Upright* now works in the Wardrobe.
+- **Trails and ground effects** are drawn as version 12.1 of the game draws them: trails with all their textures, and particles that belong on the ground lie on it.
+- **Patch 12.1.7.** The light of the zones and the looks of enchants work with the game's newest files.
+- **Preview pictures** of models with effects no longer let the panel behind them show through.
+
+## World of Warcraft to Warcraft III
+
+- **Trails.** The ribbons behind missiles, weapons and spells are now written into `.mdx` files, for Classic and Reforged.
+- **Effects that show.** Many spells came out with parts that were invisible, too dark, turned the wrong way, or a plain square on the ground. They now look much closer to the original.
+- **Ground effects and heat haze.** PopcornFX effects now lie on the ground and bend the picture as in the game. Where Warcraft III cannot bend it, as in Classic, that part is left out instead of showing as a square.
+- **Sharper pictures.** Effects that mix several textures keep more of their detail when they are baked into one.
+- **Smooth flipbook.** This new choice under *Effect cards* uses fewer and smaller frames that fade into one another. The textures get smaller, but the game draws the effect twice.
+- **Animations.** What plays once no longer repeats, and the animations of a spell are named *Birth*, *Stand* and *Death*, as Warcraft III expects.
+- **StarCraft II too.** Cards that always face the camera keep doing so in `.m3` files.
+- **New defaults.** The export now starts with PopcornFX effects in one file.
+- **Export again.** Models you exported or saved as `.wem` with an earlier version keep the old faults. Open the original and export it again.
+
+## Overwatch
+
+- **Materials.** Models look much closer to the game. Glass, holograms, ice, layered walls, decals, eyes, hair and skins have shaders of their own, more than 1,000 in all, and a model opens in the look the game gives it.
+- **Other looks.** *Parts* now also lists the looks the game has for a model and the skins that share it, such as the teams of a league.
+- **Names.** Nearly every model has a name, and so do most animations and parts. The names come with the program, and you can still add your own.
+- **Animations.** Heroes stand as they do in the game's hero gallery, and their emotes, intros and poses are in the list. Movements that are laid over another one, such as aiming, now play over the right one.
+- **Hair, straps and pouches** swing with the movement, as capes and coats already did.
+- **Exports** now carry dyes, team colours and the patterns on walls in the colour map.
+
+## Smart Storage
+
+- **World of Warcraft.** *Smart* now sorts creatures, mounts, items, spell effects, objects, buildings and places by the game's own names. The filter also finds a model by any item, creature or boss that uses it. Classic versions of the game keep their plain folders.
+- **Diablo II: Resurrected** is sorted too: monsters, bosses, classes, items, objects, skills and effects, and every place by its act. Objects, items and missiles open whole, with their effects. Many did not open before, and no missile did.
+- **Diablo IV.** The folders are new and easier to find your way in. An outfit opens on a character who wears it, and all the effects of a skill play together.
+- **Diablo III.** Models are sorted by what they show, so angels are no longer among the humans, and each model is listed once.
+- **Overwatch.** Heroes, maps, buildings and objects are sorted by their new names, in far fewer folders.
+- **StarCraft II and Heroes.** Every hero has a folder of their own, and so has each unit or building with several models. It holds the skins, portraits and effects, and a death model is under the model it belongs to.
 
 ## The program
 
@@ -34,6 +84,9 @@
 - **What's new.** This window opens after an update and lists the changes in every version. *Help* ▸ *What's New* opens it again.
 - **More themes.** *Preferences* ▸ *Themes* has four new colour themes: *Columbine*, *Blossom*, *Lotus* and *Ember*, which has the colours of fire. The interface can also be black, with *Carbon*. The dark one is now called *Midnight*, and the theme for deuteranopia, once *Ember*, is now *Canyon*. What you had picked stays picked.
 - **Smaller downloads.** Each version now brings only the shaders its own system can use.
+- **Easier on your computer.** The program uses almost no processor time while it is minimised or hidden, and little while it is paused or behind another program. On a computer that draws without a graphics card, a playing model took 23 % of a four-core processor in our test, down from 94 %. The menu bar then says *Software drawing (slow)*. *Frame rate*, in *Settings*, sets a limit of your own.
+- **A narrower ribbon.** *Play* and *Restart* now sit under the *Animation* list, which leaves more room for the rest.
+- **Warcraft III exports** now start with *Bake physics* on. Levels of detail are made at 85, 70 and 55 % of the triangles when you turn them on, and the program remembers the sizes you pick.
 
 # 4.0.0
 

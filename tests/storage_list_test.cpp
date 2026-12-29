@@ -19,6 +19,7 @@
 #include "io/smart/smart_view_builder.h"
 #include "io/smart/storm_names.h"
 #include "io/storage_browser.h"
+#include "io/storage_join.h"
 #include "io/storage_keep.h"
 #include "io/storage_sieve.h"
 #if WDX_ENABLE_D2R
@@ -331,8 +332,11 @@ StorageListPtr ListOfIds(ProductId product, const char* build, const StorageList
     StorageListBuilder builder;
     for (const u64 id : present)
         builder.AddPresent(id);
-    for (const NamedFile& file : files)
-        builder.Add("ids\\" + std::to_string(file.id), file.name, BrowseType::Models, true, file.key, file.id);
+    for (const NamedFile& file : files) {
+        const BrowseType type = BrowseTypeOfFile(file.name);
+        builder.Add("ids\\" + std::to_string(file.id), file.name, Any(type) ? type : BrowseType::Models, true, file.key,
+                    file.id);
+    }
     StorageInfo info = InfoOf(product);
     info.build = build;
     return builder.Finish(std::move(info), before);
@@ -1255,6 +1259,98 @@ TEST_CASE("The browser keeps its place when a newer list comes", "[storage-list]
     browser.SetLook(StorageLook::Smart);
     CHECK(browser.CurrentPath() == "units");
     CHECK(browser.ItemOfFile(three->Find("mods\\liberty.sc2mod\\base.sc2assets\\assets\\units\\b\\e.m3")) != kNoIndex);
+}
+
+TEST_CASE("Builds of one install are listed together, each in a folder of its own", "[storage-list][join]") {
+    const auto part = [](const char* product, const char* name, const std::vector<NamedFile>& files) {
+        StorageBuildPart out{product, name, ListOfIds(ProductId::Wow, product, nullptr, files), nullptr};
+        out.smart = SmartViewByName(*out.list, SmartWords());
+        return out;
+    };
+    const std::vector<NamedFile> retail = {{1, "creature\\a\\a.m2", 1}, {2, "creature\\b\\b.m2", 2}, {3, "world\\c.m2", 3}};
+    const std::vector<NamedFile> test = {{1, "creature\\a\\a.m2", 9}, {4, "creature\\new\\n.m2", 4}};
+    const std::vector<StorageBuildPart> parts = {part("wow", "Retail", retail), part("wowxptr", "XPTR", test),
+                                                 part("wow_classic_era", "Classic Era", {{2, "creature\\b\\b.m2", 7}})};
+    const JoinedStorage joined = JoinBuilds(parts);
+    const StorageList& list = *joined.list;
+
+    CHECK(RowsOf(list, list.raw) ==
+          std::vector<std::string>{"Classic Era\\", "Classic Era\\creature\\", "Classic Era\\creature\\b\\",
+                                   "Classic Era\\creature\\b\\b.m2", "XPTR\\", "XPTR\\creature\\",
+                                   "XPTR\\creature\\a\\", "XPTR\\creature\\a\\a.m2", "XPTR\\creature\\new\\",
+                                   "XPTR\\creature\\new\\n.m2", "creature\\", "creature\\a\\", "creature\\a\\a.m2",
+                                   "creature\\b\\", "creature\\b\\b.m2", "world\\", "world\\c.m2"});
+    REQUIRE(list.builds.size() == 3);
+    CHECK(list.builds[1].product == "wowxptr");
+
+    // What a provider of its build reads a file by, and which build that is.
+    const auto is = [&](const char* path, u32 build, const char* archivePath) {
+        const u32 file = list.Find(path);
+        REQUIRE(file != kNoIndex);
+        CHECK(list.BuildOf(file) == build);
+        CHECK(list.ArchivePath(file) == archivePath);
+        CHECK(list.PathOf(file) == path);
+        CHECK(list.BuildOfPath(path) == build);
+        return file;
+    };
+    const u32 one = is("creature\\a\\a.m2", 0, "ids\\1");
+    const u32 other = is("XPTR\\creature\\a\\a.m2", 1, "ids\\1");
+    is("XPTR\\creature\\new\\n.m2", 1, "ids\\4");
+    is("Classic Era\\creature\\b\\b.m2", 2, "ids\\2");
+    CHECK(list.PathInBuild("XPTR\\creature\\a\\a.m2") == "creature\\a\\a.m2");
+    CHECK(list.PathInBuild("creature\\a\\a.m2") == "creature\\a\\a.m2");
+    CHECK(list.PathInBuild("XPTR").empty());
+    // One id, two files: a favourite of one is not the other.
+    CHECK(list.IdOf(one) == 1);
+    CHECK(list.IdOf(other) != 1);
+
+    // The same in Smart, with every file somewhere below its build.
+    REQUIRE(joined.smart);
+    CHECK(FilesShown(list, *joined.smart) == 6);
+    for (u32 item = 0; item < joined.smart->ItemCount(list); ++item) {
+        const std::string folder = joined.smart->PathOf(joined.smart->FolderOfItem(item));
+        CHECK(list.BuildOfPath(folder) == list.BuildOf(joined.smart->FileOf(item)));
+    }
+
+    // Search, types and going places work as in any list.
+    StorageBrowser browser;
+    browser.SetLook(StorageLook::Raw);
+    browser.Show(joined.list, joined.smart);
+    browser.SetFilter("a.m2");
+    CHECK(browser.TreeMatchCount() == 2);
+    browser.SetFilter({});
+    browser.NavigateTo("XPTR\\creature\\new");
+    CHECK(browser.Current().modelFiles == std::vector<std::string>{"n.m2"});
+
+    // A build taken away: the others keep their files, and the place goes up.
+    const std::vector<StorageBuildPart> fewer = {parts[0], parts[2]};
+    const JoinedStorage less = JoinBuilds(fewer);
+    CHECK(less.list->FindSame(list, one) == less.list->Find("creature\\a\\a.m2"));
+    CHECK(less.list->FindSame(list, other) == kNoIndex);
+    CHECK(less.list->BuildOf(less.list->Find("Classic Era\\creature\\b\\b.m2")) == 1);
+    CHECK(less.list->hash != list.hash);
+}
+
+TEST_CASE("The build at the root can be hidden, and one without Smart shows its folders", "[storage-list][join]") {
+    StorageBuildPart hidden{"w3", "Retail", nullptr, nullptr};
+    const auto listed = [](const std::vector<std::string>& paths) { return ListOf(ProductId::Wc3, paths); };
+    StorageBuildPart ptr{"w3t", "PTR", listed({"_hd.w3mod\\units\\a.mdx", "_hd.w3mod\\units\\b.mdx"}), nullptr};
+    ptr.smart = SmartViewByName(*ptr.list, SmartWords());
+    REQUIRE(ptr.smart);
+    StorageBuildPart beta{"w3b", "Beta", listed({"_hd.w3mod\\units\\c.mdx"}), nullptr};
+    const std::vector<StorageBuildPart> parts = {hidden, ptr, beta};
+    const JoinedStorage joined = JoinBuilds(parts);
+    CHECK(joined.list->files.size() == 3);
+    CHECK(joined.list->info.product == ProductId::Wc3);
+    CHECK(joined.list->Find("_hd.w3mod\\units\\a.mdx") == kNoIndex);
+    const u32 file = joined.list->Find("PTR\\_hd.w3mod\\units\\a.mdx");
+    REQUIRE(file != kNoIndex);
+    CHECK(joined.list->BuildOf(file) == 1);
+    CHECK(joined.list->ArchivePath(file) == "_hd.w3mod\\units\\a.mdx");
+    REQUIRE(joined.smart);
+    CHECK(Has(RowsOf(*joined.list, *joined.smart), "Beta\\_hd.w3mod\\units\\c.mdx"));
+    CHECK(Has(RowsOf(*joined.list, *joined.smart), "PTR\\units\\a.mdx"));
+    CHECK(FilesShown(*joined.list, *joined.smart) == 3);
 }
 
 #if WDX_ENABLE_OVERWATCH

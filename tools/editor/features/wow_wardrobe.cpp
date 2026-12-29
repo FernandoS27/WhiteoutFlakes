@@ -11,6 +11,7 @@
 #include "features/wow_icons.h"
 #include "features/wow_outfit.h"
 #include "features/wow_rows.h"
+#include "io/install_ref.h"
 #include "io/load_task.h"
 #include "io/wow/character_appearance.h"
 #include "io/m2/m2_animation.h"
@@ -147,6 +148,7 @@ public:
         }
         if (!f)
             return;
+        FollowInstall();
         WowWardrobeState& state = *f->state;
         if (state.worn.classId == 0 && catalog_)
             if (const WowBodyOf who = WhoseBody(*f); who.race)
@@ -1289,6 +1291,18 @@ private:
 
     // ---- The catalogue ----
 
+    /// A tab of another build of the game has other items.
+    void FollowInstall() {
+        io::IContentProvider* provider = service_.Scene().ActiveContentProvider();
+        if (!catalog_ || provider == catalogOf_.provider)
+            return;
+        const io::InstallRef now(provider);
+        if (now.Same(catalogOf_))
+            catalogOf_ = now;
+        else
+            OnProfileApplying();
+    }
+
     void StartRead() {
         io::IContentProvider* provider = service_.Scene().ActiveContentProvider();
         asked_ = true;
@@ -1321,6 +1335,7 @@ private:
         weapons_ = {};
         body_ = {};
         catalog_ = std::move(catalog);
+        catalogOf_ = io::InstallRef(provider);
         if (!catalog_ || !provider)
             return;
         if (auto read = provider->ViewStorage(ProductId::Wow).readId)
@@ -1374,6 +1389,7 @@ private:
     bool reading_ = false;
     i32 install_ = 0;
     std::shared_ptr<const Catalog> catalog_;
+    io::InstallRef catalogOf_; ///< What it was read from.
     std::unique_ptr<IconReader> icons_;
 
     std::vector<Cell> looks_, versions_, enchants_;

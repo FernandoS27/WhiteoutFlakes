@@ -201,6 +201,27 @@ std::string StorageList::ArchivePath(u32 file) const {
     return out += ArchiveName(file);
 }
 
+u32 StorageList::BuildOf(u32 file) const {
+    u32 build = 0;
+    while (build + 1 < builds.size() && files[file].ArchiveFolder() >= builds[build + 1].firstArchiveFolder)
+        ++build;
+    return build;
+}
+
+u32 StorageList::BuildOfPath(std::string_view path) const {
+    const std::string_view top = path.substr(0, path.find_first_of("\\/"));
+    for (u32 build = 1; build < builds.size(); ++build)
+        if (CompareNames(builds[build].name, top) == 0)
+            return build;
+    return 0;
+}
+
+std::string_view StorageList::PathInBuild(std::string_view path) const {
+    if (const u32 build = BuildOfPath(path); build != 0)
+        path.remove_prefix(std::min(builds[build].name.size() + 1, path.size()));
+    return path;
+}
+
 std::string StorageList::PathOf(u32 file) const {
     std::string out = raw.PathOf(raw.FolderOfItem(file));
     if (!out.empty())

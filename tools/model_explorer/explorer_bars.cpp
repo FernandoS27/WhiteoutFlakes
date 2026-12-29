@@ -188,7 +188,8 @@ void StorageExplorer::BuildMenuBar() {
     // and which view you want is a decision you may well be making *because* the
     // other one showed nothing.
     const ImGuiStyle& style = ImGui::GetStyle();
-    const bool looks = browser_.IsOpen() && io::HasSmartView(browser_.List()->info);
+    // Another build may have what the first has not.
+    const bool looks = browser_.IsOpen() && (io::HasSmartView(browser_.List()->info) || browser_.HasSmart());
     const float viewWidth = ui::Dp(110.0f);
     const float lookWidth = looks ? SwitchOfTwoWidth(Tx(Say::Smart), Tx(Say::Raw)) + style.ItemSpacing.x : 0.0f;
     const float right = ImGui::GetWindowWidth() - viewWidth - lookWidth - style.WindowPadding.x - style.ItemSpacing.x;
@@ -344,6 +345,7 @@ void StorageExplorer::BuildFilterBar() {
             browser_.ShowChangedOnly(on);
         ImGui::SetItemTooltip("%s", Tx(Say::ChangedTip, browser_.List()->info.since).c_str());
     }
+    BuildBuildsButton(rightEdge);
 }
 
 // Search box, match count and zoom — the controls that decide how much of the
@@ -535,8 +537,11 @@ void StorageExplorer::BuildContextMenu() {
         else
             treeToggle_ = OutlineRow{folder, 0, 0, OutlineRow::Kind::Folder};
     }
-    if (ImGui::MenuItem(Tx(Say::CopyPath)))
-        ImGui::SetClipboardText(path.c_str());
+    if (ImGui::MenuItem(Tx(Say::CopyPath))) {
+        // The build's folder is this panel's, not the game's.
+        const std::string inBuild(browser_.List()->PathInBuild(path));
+        ImGui::SetClipboardText((inBuild.empty() ? path : inBuild).c_str());
+    }
 #if WDX_ENABLE_OVERWATCH
     if (ofFile && browser_.Product() == ProductId::Overwatch) {
         // A name to start from: the one it has.

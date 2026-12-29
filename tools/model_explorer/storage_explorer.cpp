@@ -65,20 +65,6 @@ std::shared_ptr<io::IContentProvider> StorageExplorer::Provider() const {
     return provider_;
 }
 
-std::shared_ptr<io::FileContentProvider> StorageExplorer::DetachedProvider() const {
-    // Game first: the rest belongs to its slot (SettleOn). The storages
-    // themselves are shared per install, so this opens nothing twice.
-    auto out = std::make_shared<io::FileContentProvider>();
-    out->SetGame(provider_->Game());
-    out->SetListfilePath(FsPathFromUtf8(provider_->ListfilePath()));
-    out->SetTactKeyPath(FsPathFromUtf8(provider_->TactKeyPath()));
-    out->SetCascProductCode(provider_->CascProductCode());
-    out->SetInstallPath(provider_->InstallPath());
-    out->SetHotsInstallPath(provider_->HotsInstallPath());
-    out->SetArtTier(provider_->ArtTier());
-    return out;
-}
-
 // ---------------------------------------------------------------------------
 // Opening
 // ---------------------------------------------------------------------------
@@ -97,6 +83,10 @@ bool StorageExplorer::OpenInternal(const std::string& root, std::optional<io::St
     openedRoot_ = root;
     request_.storage = {root, kind, archiveOverride_, productCode_, listfilePath_, tactKeyPath_};
     request_.smart = true;
+    request_.whole = false;
+    FindBuilds(root, kind);
+    RequestBuilds();
+    goingTo_.reset();
 
     ClearSelection();
     browser_.Close();
@@ -131,6 +121,16 @@ bool StorageExplorer::OpenInternal(const std::string& root, std::optional<io::St
     return true;
 }
 
+void StorageExplorer::StartLoad() {
+    if (background_) {
+        loader_.Start(request_);
+        return;
+    }
+    std::string error;
+    if (!io::LoadStorage(request_, [this](io::StorageContents contents) { Adopt(std::move(contents)); }, error))
+        LoadFailed(error);
+}
+
 void StorageExplorer::OpenFailed(const std::string& why) {
     opening_ = ready_ = false;
     browser_.Close();
@@ -145,6 +145,8 @@ void StorageExplorer::Reload() {
         return;
     request_.storage.listfilePath = listfilePath_;
     request_.storage.tactKeyPath = tactKeyPath_;
+    // Several builds change places in one go; one shows what there is of it.
+    request_.whole = !request_.builds.empty();
     loader_.Start(request_);
 }
 
@@ -159,7 +161,8 @@ void StorageExplorer::Adopt(io::StorageContents contents) {
     }
     if (const std::size_t top = static_cast<std::size_t>(treeScroll_); !first && top < outline_.Rows().size())
         treeTop_ = PathOfRow(outline_.Rows()[top]);
-    browser_.Show(contents.list, contents.smart, contents.casc);
+    browser_.Show(contents.list, contents.smart,
+                  !contents.casc && !contents.buildCascs.empty() ? contents.buildCascs.front() : contents.casc);
     const bool nowReady = contents.opened && !ready_;
     ready_ = contents.opened;
     checked_ = contents.checked;
@@ -173,6 +176,7 @@ void StorageExplorer::Adopt(io::StorageContents contents) {
     if (first) {
         cards_.Clear();
         SettleOn(contents.list->info);
+        buildSources_.clear(); // of another root
     } else if (before && before != contents.list) {
         // The same files under other numbers.
         const auto again = [&](u32 file) {
@@ -198,13 +202,24 @@ void StorageExplorer::Adopt(io::StorageContents contents) {
         contextFile_ = contextFolder_ = variantsOf_ = kNone;
         ShowInPreview(shown != kNone || selection_.empty() ? shown : selection_.back());
     }
-    if (nowReady && onOpened_)
+    const bool newBuild = FollowBuilds(*contents.list);
+    if ((nowReady || newBuild) && onOpened_)
         onOpened_();
+    if (!contents.failed.empty()) {
+        std::string names;
+        for (const std::string& name : contents.failed)
+            names += (names.empty() ? "" : ", ") + name;
+        notice_ = Tx(Say::BuildNotOpened, names);
+        noticeTip_.clear();
+    }
     RenameMarks();
     if (restore_)
         ApplyStagedRestore();
-    if (contents.complete)
+    if (contents.complete) {
         restore_.reset();
+        if (goingTo_)
+            Stage([this, mark = *std::exchange(goingTo_, std::nullopt)] { GoToMark(mark); });
+    }
     if (checked_ && !waiting_.empty())
         Stage([this] { HandOver(std::exchange(waiting_, {})); });
 }
@@ -306,6 +321,7 @@ ExplorerState StorageExplorer::State() const {
     st.iconSize = iconSize_;
     st.treeSplit = treeSplit_;
     st.raw = raw_;
+    st.builds = ticked_;
     st.placeholders = browser_.ShowsPlaceholders();
     st.favourites = favourites_;
     st.recent = recent_;
@@ -319,6 +335,7 @@ void StorageExplorer::RestoreState(const ExplorerState& state) {
     SetIconSize(state.iconSize);
     treeSplit_ = state.treeSplit;
     raw_ = state.raw;
+    ticked_ = state.builds;
     favourites_ = state.favourites;
     recent_ = state.recent;
     browser_.ShowPlaceholders(state.placeholders);
@@ -660,8 +677,8 @@ ActivatedFile StorageExplorer::ActivatedOf(u32 file, std::shared_ptr<io::IConten
         af.title = TitleOf(file);
     }
     af.provider = std::move(provider);
-    if (deliverBytes_ && provider_) {
-        if (auto data = provider_->ReadFile(af.path)) {
+    if (deliverBytes_) {
+        if (auto data = SourceOf(file).ReadFile(af.path)) {
             af.bytes = std::move(*data);
             af.hasBytes = true;
         }
@@ -692,17 +709,23 @@ void StorageExplorer::HandOver(const std::vector<u32>& files) {
         if (recent_.size() > kMaxRecent)
             recent_.resize(kMaxRecent);
     }
-    // They leave together, through one provider.
-    const std::shared_ptr<io::IContentProvider> provider = DetachedProvider();
+    // They leave together, through one provider for each build.
+    std::vector<std::shared_ptr<io::IContentProvider>> providers(buildSources_.size() + 1);
+    const auto providerOf = [&](u32 file) {
+        const std::size_t build = std::min<std::size_t>(browser_.List()->BuildOf(file), buildSources_.size());
+        if (!providers[build])
+            providers[build] = build == 0 ? DetachedProvider() : ProviderOfBuild(buildSources_[build - 1].product);
+        return providers[build];
+    };
     if (files.size() == 1 || !onActivateMany_) {
         if (onActivate_)
-            onActivate_(ActivatedOf(files.front(), provider));
+            onActivate_(ActivatedOf(files.front(), providerOf(files.front())));
         return;
     }
     std::vector<ActivatedFile> out;
     out.reserve(files.size());
     for (const u32 file : files)
-        out.push_back(ActivatedOf(file, provider));
+        out.push_back(ActivatedOf(file, providerOf(file)));
     onActivateMany_(out);
 }
 
@@ -755,6 +778,8 @@ void StorageExplorer::ToggleFavourite(const ExplorerMark& mark) {
 }
 
 void StorageExplorer::GoToMark(const ExplorerMark& mark) {
+    if (TickBuildOf(mark))
+        return;
     const io::StorageLook look =
         mark.kind == ExplorerMark::Kind::SmartFolder ? io::StorageLook::Smart : io::StorageLook::Raw;
     if (mark.kind == ExplorerMark::Kind::File) {
@@ -815,11 +840,13 @@ void StorageExplorer::NewFrame(float dt) {
         if (std::optional<io::StorageContents> contents = loader_.Take())
             Adopt(std::move(*contents));
         if (const std::optional<std::string> error = loader_.TakeError())
-            OpenFailed(*error);
+            LoadFailed(*error);
         FollowListfile(dt);
     }
 
     provider_->Pump();
+    for (const BuildSource& source : buildSources_)
+        source.provider->Pump();
 
     ++frameCounter_;
     pool_->BeginFrame(frameCounter_);

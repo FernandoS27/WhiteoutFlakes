@@ -136,6 +136,12 @@ struct FileContentProvider::Impl {
     std::atomic<ProductId> active{ProductId::Wc3};
     // Where a path the active game misses is read next (`SetFallbackGame`).
     std::atomic<ProductId> fallback{ProductId::Neutral};
+    // FileContentProvider::BuildStamp: moves with `active` and its product code.
+    std::atomic<u64> buildStamp{0};
+    void StampBuild() {
+        const std::string& code = Slot().config.productCode;
+        buildStamp = code.empty() ? 0 : std::hash<std::string>{}(code) | 1;
+    }
 
     std::string hotsInstallPath; // active Heroes root, for the Sc2 product
 
@@ -1039,6 +1045,7 @@ void FileContentProvider::SetGame(ProductId game) {
     // the host comes back, and the one being entered opens on its first read.
     impl_->Configure(game);
     impl_->active = game;
+    impl_->StampBuild();
 }
 
 void FileContentProvider::SetListfilePath(const std::filesystem::path& csv) {
@@ -1103,7 +1110,12 @@ void FileContentProvider::SetCascProductCode(const std::string& code) {
     if (s.config.productCode == code)
         return;
     s.config.productCode = code;
+    impl_->StampBuild();
     impl_->Invalidate(s.config.game);
+}
+
+u64 FileContentProvider::BuildStamp() const {
+    return impl_->buildStamp;
 }
 
 std::string FileContentProvider::CascProductCode() const {

@@ -1,5 +1,6 @@
 #include "thumbnail_pool.h"
 #include "string_util.h"
+#include "texture_thumbnail_cache.h"
 
 #include "io/storage/storage_paths.h"
 #include "renderer/model/corn_effect_source.h"
@@ -54,22 +55,22 @@ void ThumbnailPool::SetCap(int cap) {
         return;
     // Most-recently-visible first, so what survives the trim is what the user
     // was just looking at. The cells themselves don't move, only the owning
-    // pointers, so byPath_ stays valid.
+    // pointers, so byKey_ stays valid.
     std::sort(cells_.begin(), cells_.end(),
               [](const auto& a, const auto& b) { return a->lastVisibleFrame > b->lastVisibleFrame; });
     if (auto* gfx = svc_.Pipeline().Gfx())
         gfx->WaitIdle();
     for (std::size_t i = static_cast<std::size_t>(cap_); i < cells_.size(); ++i) {
-        byPath_.erase(cells_[i]->path);
+        byKey_.erase(cells_[i]->key);
         DestroyCell(*cells_[i]);
     }
     cells_.resize(static_cast<std::size_t>(cap_));
 }
 
-void ThumbnailPool::SetupScene(SceneId scene) {
+void ThumbnailPool::SetupScene(SceneId scene, const std::shared_ptr<io::IContentProvider>& from) {
     auto& sm = svc_.SceneAt(scene);
-    // All cell scenes read files from the one shared CASC-backed provider.
-    sm.SetContentProvider(provider_);
+    // The cell scenes of one build read files through one shared provider.
+    sm.SetContentProvider(from ? from : provider_);
     // Cell render state is the SCENE's, set once here — no global flipping
     // per rendered cell, and no save/restore in the host. SD-HDR is pinned on
     // so SD additive / team-color geosets (water foam, banners, propeller
@@ -106,9 +107,10 @@ void ThumbnailPool::SetupScene(SceneId scene) {
     cam.SetClip(Camera::kDefaultNearZ, Camera::kDefaultFarZ);
 }
 
-ThumbnailPool::Cell* ThumbnailPool::AcquireSlot(const std::string& path, bool isEffect,
-                                                std::uint64_t frameId) {
-    if (auto it = byPath_.find(path); it != byPath_.end()) {
+ThumbnailPool::Cell* ThumbnailPool::AcquireSlot(const std::string& path, bool isEffect, std::uint64_t frameId,
+                                                const std::shared_ptr<io::IContentProvider>& from) {
+    std::string key = ThumbnailKey(path, from.get());
+    if (auto it = byKey_.find(key); it != byKey_.end()) {
         it->second->visible = true;
         it->second->lastVisibleFrame = frameId;
         return it->second;
@@ -124,7 +126,7 @@ ThumbnailPool::Cell* ThumbnailPool::AcquireSlot(const std::string& path, bool is
         // No target yet: EnsureCellTargetSize creates it at the size the caller
         // is about to display it at, so a small cell never allocates a large one
         // just to throw it away on the same Acquire.
-        SetupScene(slot->scene);
+        SetupScene(slot->scene, from);
     } else {
         std::uint64_t oldest = ~0ull;
         for (auto& c : cells_) {
@@ -140,20 +142,21 @@ ThumbnailPool::Cell* ThumbnailPool::AcquireSlot(const std::string& path, bool is
         // finish with the old scene first (its target was sampled last frame).
         if (auto* gfx = svc_.Pipeline().Gfx())
             gfx->WaitIdle();
-        byPath_.erase(slot->path);
+        byKey_.erase(slot->key);
         svc_.DestroyScene(slot->scene);
         slot->scene = svc_.CreateScene();
-        SetupScene(slot->scene);
+        SetupScene(slot->scene, from);
     }
 
     slot->path = path;
+    slot->key = std::move(key);
     slot->isEffect = isEffect;
     slot->actor = 0;
     slot->loaded = false;
     slot->effectWarmup = -1;
     slot->visible = true;
     slot->lastVisibleFrame = frameId;
-    byPath_[path] = slot;
+    byKey_[slot->key] = slot;
     return slot;
 }
 
@@ -306,9 +309,9 @@ void ThumbnailPool::EnsureCellTargetFormat(Cell& cell) {
         EnsureCellTargetSize(cell, res);
 }
 
-gfx::TextureHandle ThumbnailPool::Acquire(const std::string& path, bool isEffect,
-                                          std::uint64_t frameId, int pixelSize) {
-    Cell* cell = AcquireSlot(path, isEffect, frameId);
+gfx::TextureHandle ThumbnailPool::Acquire(const std::string& path, bool isEffect, std::uint64_t frameId,
+                                          int pixelSize, const std::shared_ptr<io::IContentProvider>& from) {
+    Cell* cell = AcquireSlot(path, isEffect, frameId, from);
     if (!cell)
         return gfx::TextureHandle::Invalid;
     EnsureCellTargetSize(*cell, pixelSize > 0 ? pixelSize : res_);
@@ -413,7 +416,7 @@ void ThumbnailPool::Clear() {
     for (auto& c : cells_)
         DestroyCell(*c);
     cells_.clear();
-    byPath_.clear();
+    byKey_.clear();
 }
 
 } // namespace whiteout::flakes::tools

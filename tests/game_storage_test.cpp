@@ -14,6 +14,7 @@
 
 #include "io/storage/casc_registry.h"
 #include "io/storage/game_rules.h"
+#include "io/storage/install_builds.h"
 #include "io/storage/storage_paths.h"
 #include "whiteout/flakes/util/path_utf8.h"
 
@@ -170,6 +171,41 @@ TEST_CASE("An unset listfile falls back to the conventional names", "[storage]")
         fs::remove_all(shipped, ec);
     }
 
+    fs::remove_all(root, ec);
+}
+
+TEST_CASE("An install's builds are read from its .build.info", "[storage]") {
+    namespace fs = std::filesystem;
+    const fs::path root = fs::temp_directory_path() / "wf_install_builds";
+    std::error_code ec;
+    fs::remove_all(root, ec);
+    fs::create_directories(root / "Data", ec);
+    const std::string install = whiteout::flakes::PathToUtf8(root);
+    CHECK(OpenableBuilds(install).empty());
+    CHECK(OpenableBuilds({}).empty());
+
+    std::ofstream(root / ".build.info", std::ios::binary)
+        << "Branch!STRING:0|Active!DEC:1|Tags!STRING:0|Version!STRING:0|Product!STRING:0\r\n"
+        << "us|1|Windows enUS text?|12.1.7.71586|wow\r\n"
+        << "us|0|Windows|12.0.0.1|wowt\r\n"
+        << "us|1|Windows|12.2.0.71601|wowxptr\r\n"
+        << "eu|1|Windows|12.1.7.1|wow\r\n"
+        << "us|1|Windows|1.15.9.71313|wow_classic_era\r\n"
+        << "us|1|Windows|1.0|\r\n";
+    CHECK(ReadBuildInfo(install).size() == 6);
+    // Those that can be opened, each once: the same for the Data folder.
+    for (const std::string& at : {install, whiteout::flakes::PathToUtf8(root / "Data")}) {
+        const std::vector<InstallBuild> builds = OpenableBuilds(at);
+        REQUIRE(builds.size() == 3);
+        CHECK(builds[0].product == "wow");
+        CHECK(builds[0].version == "12.1.7.71586");
+        CHECK(builds[1].product == "wowxptr");
+        CHECK(builds[2].product == "wow_classic_era");
+    }
+    CHECK(BuildName("wowxptr") == "XPTR");
+    CHECK(BuildName("w3t") == "PTR");
+    CHECK(BuildName("wow_classic_era") == "Classic Era");
+    CHECK(BuildName("wowz") == "wowz");
     fs::remove_all(root, ec);
 }
 

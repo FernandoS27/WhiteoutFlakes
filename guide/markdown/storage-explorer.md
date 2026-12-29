@@ -13,6 +13,8 @@ The Storage Explorer lists the files of an installed game and opens models, effe
 
 The program keeps each game's list. The next time, the list is there at once, while the game's storage opens behind it. A file opened before the storage is ready waits for it, then opens by itself. After an update of the game the list is read again.
 
+Several versions of a game can be installed together: World of Warcraft with its test realms and Classic, Warcraft III with its PTR. *Builds*, beside the types of files, then lists them. Each one that is ticked is shown as well, in a folder with its name, such as `PTR` or `Classic Era`. A file opens with the textures and the game data of its own version.
+
 <a id="look"></a>
 ## Smart and Raw
 

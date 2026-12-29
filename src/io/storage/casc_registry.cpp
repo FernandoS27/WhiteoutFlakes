@@ -2,6 +2,7 @@
 
 #if WHITEOUT_HAS_CASC
 
+#include "install_builds.h"
 #include "io/progress.h"
 #include "io/worker_pool.h"
 #include "storage_paths.h"
@@ -64,53 +65,6 @@ std::vector<u8> LoadListfile(const std::string& path, ProgressMonitor& mon) {
     return bytes;
 }
 
-// True when the `.build.info` at @p info names a product of a family: "wow" for
-// wow, wowt, wow_classic and so on. The header row names its columns
-// `Name!TYPE:len` separated by '|'; data rows hold bare values in the same
-// order.
-bool BuildInfoNames(const fs::path& info, std::string_view family) {
-    std::ifstream f(info);
-    if (!f)
-        return false;
-
-    auto field = [](const std::string& line, int index) -> std::string_view {
-        usize start = 0;
-        for (int i = 0; i < index; ++i) {
-            const usize sep = line.find('|', start);
-            if (sep == std::string::npos)
-                return {};
-            start = sep + 1;
-        }
-        usize end = line.find('|', start);
-        if (end == std::string::npos)
-            end = line.size();
-        while (end > start && (line[end - 1] == '\r' || line[end - 1] == '\n'))
-            --end;
-        return std::string_view(line).substr(start, end - start);
-    };
-
-    std::string header;
-    if (!std::getline(f, header))
-        return false;
-    int col = -1;
-    for (int i = 0;; ++i) {
-        const std::string_view name = field(header, i);
-        if (name.empty())
-            break;
-        if (name.substr(0, name.find('!')) == "Product") {
-            col = i;
-            break;
-        }
-    }
-    if (col < 0)
-        return false;
-
-    for (std::string line; std::getline(f, line);)
-        if (field(line, col).starts_with(family))
-            return true;
-    return false;
-}
-
 /// The registry slot for one key. Present in the map from the moment a key is
 /// claimed, so a second caller finds it and waits on `mu` instead of opening
 /// the same install again — while a caller with a *different* key never
@@ -144,8 +98,14 @@ std::string CascInstallRoot(const std::string& root, std::string_view productPre
     // pointed at `Data/`. A `.build.info` naming another product is decisive —
     // no walking further up into whatever contains the install.
     for (int up = 0; up < 2; ++up) {
-        if (const fs::path info = dir / ".build.info"; fs::is_regular_file(info, ec))
-            return BuildInfoNames(info, productPrefix) ? PathToUtf8(dir) : std::string{};
+        if (fs::is_regular_file(dir / ".build.info", ec)) {
+            const std::string install = PathToUtf8(dir);
+            const std::vector<InstallBuild> builds = ReadBuildInfo(install);
+            const bool ours = std::any_of(builds.begin(), builds.end(), [&](const InstallBuild& build) {
+                return build.product.starts_with(productPrefix);
+            });
+            return ours ? install : std::string{};
+        }
         const fs::path parent = dir.parent_path();
         if (parent == dir)
             break;

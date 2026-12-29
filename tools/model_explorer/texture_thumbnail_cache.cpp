@@ -86,6 +86,10 @@ void BoxDownsample(std::vector<u8>& pixels, int& w, int& h, int factor) {
 
 } // namespace
 
+std::string ThumbnailKey(const std::string& path, const io::IContentProvider* from) {
+    return from ? path + '\x02' + std::to_string(reinterpret_cast<std::uintptr_t>(from)) : path;
+}
+
 TextureThumbnailCache::TextureThumbnailCache(renderer::RenderService& svc,
                                              std::shared_ptr<io::IContentProvider> provider,
                                              int cap, int maxEdge)
@@ -109,11 +113,11 @@ void TextureThumbnailCache::SetCap(int cap) {
 }
 
 const TextureThumbnail& TextureThumbnailCache::Acquire(const std::string& archivePath,
-                                                       std::uint64_t frameId,
-                                                       TextureChannel channel) {
+                                                       std::uint64_t frameId, TextureChannel channel,
+                                                       const std::shared_ptr<io::IContentProvider>& from) {
     // A channel view is an entry of its own; the full-colour one keeps the
     // plain path as its key.
-    std::string key = archivePath;
+    std::string key = ThumbnailKey(archivePath, from.get());
     if (channel != TextureChannel::Rgba) {
         key.push_back('\x01');
         key.push_back(static_cast<char>('0' + static_cast<int>(channel)));
@@ -123,6 +127,7 @@ const TextureThumbnail& TextureThumbnailCache::Acquire(const std::string& archiv
     if (!e.queued)
         return e.info; // decoded, or decoded-and-failed; either way it is settled
     e.path = archivePath;
+    e.from = from;
     e.channel = channel;
 
     // Still waiting. Re-queue every frame it is asked for rather than only on
@@ -157,12 +162,13 @@ void TextureThumbnailCache::Decode(Entry& entry) {
     TextureThumbnail& info = entry.info;
     info = TextureThumbnail{};
 
-    if (!provider_) {
+    io::IContentProvider* provider = entry.from ? entry.from.get() : provider_.get();
+    if (!provider) {
         info.error = "no content provider";
         return;
     }
     std::string actualExt;
-    auto bytes = provider_->ReadFile(archivePath, &actualExt);
+    auto bytes = provider->ReadFile(archivePath, &actualExt);
     if (!bytes || bytes->empty()) {
         info.error = "could not read the file";
         return;
@@ -181,13 +187,13 @@ void TextureThumbnailCache::Decode(Entry& entry) {
     // A Diablo IV `.tex` only describes the texture: its mips are in two more
     // files, read as the viewer's texture pump reads them.
     if (io::D4IsCascPath(archivePath) && io::D4IsMetaTexture(*bytes)) {
-        if (auto bundle = io::D4ReadTexture(*provider_, archivePath, *bytes))
+        if (auto bundle = io::D4ReadTexture(*provider, archivePath, *bytes))
             decoded = io::D4DecodeTexture(*bundle);
     } else
 #endif
 #if WDX_ENABLE_OVERWATCH
     if (io::OwIsTexturePath(archivePath)) {
-        if (auto bundle = io::OwReadTexture(*provider_, archivePath, *bytes))
+        if (auto bundle = io::OwReadTexture(*provider, archivePath, *bytes))
             decoded = io::OwDecodeTexture(*bundle);
     } else
 #endif

@@ -28,6 +28,15 @@ struct BrowseTarget {
     bool operator==(const BrowseTarget&) const = default;
 };
 
+// A build of a game's install that is ticked: one line for each, and none for a
+// game that shows only the build its settings name.
+struct ExplorerBuild {
+    BrowseTarget target;
+    std::string product; // its code in `.build.info` (io::InstallBuild)
+
+    bool operator==(const ExplorerBuild&) const = default;
+};
+
 // A place or a file the user goes back to.
 struct ExplorerMark {
     enum class Kind { File, RawFolder, SmartFolder };
@@ -87,6 +96,7 @@ struct ExplorerState {
     // The games shown as the storage has them. Every other opens in Smart
     // Explore, where it has that; `folder` is in the look `game` is shown in.
     std::vector<BrowseTarget> raw;
+    std::vector<ExplorerBuild> builds;
     bool placeholders = false; // Smart Explore lists placeholders too
     std::vector<ExplorerMark> favourites;
     std::vector<ExplorerMark> recent; // the newest first

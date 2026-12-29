@@ -57,13 +57,18 @@ void ConfigureWc3(StorageBuilder& b, const StorageConfig& c) {
 // *contents* for a shipped file whose frames are TACT-encrypted without a
 // community key list — plus, on pre-Warlords installs only, a Data/ archive set
 // whose names move with the expansion. Retail has none, and that is not an
-// error. An empty listfile path is passed through as-is: the CASC registry
-// resolves it to a conventionally placed CSV (see DiscoverWowListfile in
-// casc_registry.h), and it must be the one doing so — every consumer of the
-// install shares a storage only while they agree on the key.
+// error. Its test realms and Classic games install into retail's directory, so
+// it names a build as Warcraft III does. An empty listfile path is passed
+// through as-is: the CASC registry resolves it to a conventionally placed CSV
+// (see DiscoverWowListfile in casc_registry.h), and it must be the one doing so —
+// every consumer of the install shares a storage only while they agree on the key.
 void ConfigureWow(StorageBuilder& b, const StorageConfig& c) {
     if (!c.ignoreCasc)
-        b.FileIds().Listfile(c.listfilePath).TactKeys(c.tactKeyPath).Casc(c.installPath);
+        b.FileIds()
+            .Listfile(c.listfilePath)
+            .TactKeys(c.tactKeyPath)
+            .ProductCode(c.productCode)
+            .Casc(c.installPath);
     if (!c.ignoreArchives)
         b.Archives(c.installPath, c.archives);
 }

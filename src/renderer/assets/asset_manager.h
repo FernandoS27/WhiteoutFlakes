@@ -163,6 +163,22 @@ public:
         artTierQuery_ = std::move(query);
     }
 
+    /// @brief Predicate answering which build of its game the acquiring scene
+    ///        reads (io::BuildStampOf). Captured like the tier and part of a
+    ///        slot's identity for the same reason: a game and its test realm
+    ///        have different files under one path, or one fileDataID.
+    void SetBuildQuery(std::function<u64()> query) {
+        buildQuery_ = std::move(query);
+    }
+
+    /// @brief What a ref is read through: with the ref, what file it is.
+    struct ReadAs {
+        Wc3ArtTier tier = Wc3ArtTier::Classic; ///< See SetArtTierQuery.
+        u64 build = 0;                         ///< See SetBuildQuery.
+
+        bool operator==(const ReadAs&) const = default;
+    };
+
     /// @brief Predicate naming who is acquiring: a token the host maps back to
     ///        where that acquirer reads from. Captured per slot at Acquire and
     ///        handed back with the need (see DrainNeedsEx), because the queue
@@ -270,24 +286,25 @@ public:
     ///        mid-call (avoids re-entry).
     void DrainNeeds(const NeededFn& cb);
 
-    /// @brief A drained need with its full acquire-time context. `tier` is
+    /// @brief A drained need with its full acquire-time context. `as.tier` is
     ///        the art tier the acquiring scene read through: the fetch must run
     ///        under it, because the tier decides which bytes the path resolves
     ///        to (a Definitive cell and a Classic document can want the same
-    ///        path as two different files).
+    ///        path as two different files). `as.build` needs nothing of the
+    ///        fetch: the acquirer's provider reads that build alone.
     struct NeedInfo {
         AssetKind kind = AssetKind::Texture;
         AssetSubKind subKind = kSoleSubKind;
         ContentRef ref;
-        Wc3ArtTier tier = Wc3ArtTier::Classic;
+        ReadAs as;
         /// Who acquired it (SetScopeQuery): whose source the fetch reads.
         u32 scope = 0;
     };
     using NeededExFn = std::function<void(const NeedInfo&)>;
 
     /// @brief DrainNeeds with the acquire-time context attached. The plain
-    ///        DrainNeeds forwards here dropping `tier` — kept for hosts with
-    ///        a single-tier provider (the web viewer), and for the bound API.
+    ///        DrainNeeds forwards here dropping `as` — kept for hosts with
+    ///        a single provider of one tier (the web viewer), and for the bound API.
     void DrainNeedsEx(const NeededExFn& cb);
 
     /// @brief Re-queue every slot whose payload never arrived (still on the
@@ -305,10 +322,10 @@ public:
     std::size_t RefetchTextures(const std::function<bool(const ContentRef&)>& pred);
 
     /// @brief The host could not fetch @p ref, or could not decode it, for
-    ///        the slots of (@p kind, @p subKind, @p tier, or any): they keep the
+    ///        the slots of (@p kind, @p subKind, @p as, or any): they keep the
     ///        placeholder, and FetchStateOf reports them missing until a
     ///        RetryUnloaded re-queues them.
-    void MarkMissing(AssetKind kind, AssetSubKind subKind, const ContentRef& ref, std::optional<Wc3ArtTier> tier);
+    void MarkMissing(AssetKind kind, AssetSubKind subKind, const ContentRef& ref, std::optional<ReadAs> as);
 
     /// @brief Number of refs currently queued in the needs list.
     std::size_t PendingNeedsCount() const;
@@ -330,12 +347,12 @@ public:
         return ApplyPrepared(kind, subKind, ContentRef::FromPath(path), bytes, foundExt);
     }
 
-    /// @brief ApplyPrepared for bytes fetched under a specific art tier: only
-    ///        slots whose acquire-time tier matches @p tier take the payload.
-    ///        The tier-less ApplyPrepared applies to every matching slot, which
-    ///        is only correct when the host's provider has a single tier.
+    /// @brief ApplyPrepared for bytes fetched for one need: only slots acquired
+    ///        under the same @p as take the payload. The plain ApplyPrepared
+    ///        applies to every matching slot, which is only correct when the
+    ///        host has a single provider with a single tier.
     bool ApplyPreparedFor(AssetKind kind, AssetSubKind subKind, const ContentRef& ref,
-                          Wc3ArtTier tier, std::span<const u8> bytes,
+                          const ReadAs& as, std::span<const u8> bytes,
                           std::string_view foundExt = {});
 
     /// @brief GPU half of Apply: drains the prepared queue and finalises
@@ -415,13 +432,13 @@ private:
         // Texture kinds (see SlotServes): two contexts wanting the same file in
         // different colour spaces get two slots, not a fight over one latch.
         bool      acquireGamma = false;
-        // The HD texture overlay the acquiring scene read through, captured
-        // the same way. Part of EVERY kind's identity, not just Texture's:
+        // The HD texture overlay and the build the acquiring scene read through,
+        // captured the same way. Part of EVERY kind's identity, not just Texture's:
         // the overlay changes which bytes the path resolves to, so an HD cell
         // and an SD document wanting one path want two different files. The
-        // host pump fetches each need under this bit (DrainNeedsEx) and
+        // host pump fetches each need under this (DrainNeedsEx) and
         // applies with ApplyPreparedFor so the two never cross.
-        Wc3ArtTier acquireTier = Wc3ArtTier::Classic;
+        ReadAs acquireAs;
         // Who first acquired it — see SetScopeQuery. Not identity.
         u32 acquireScope = 0;
 
@@ -492,18 +509,17 @@ private:
         AssetKind kind = AssetKind::Texture;
         AssetSubKind subKind = kSoleSubKind;
         ContentRef ref;
-        // The acquiring scene's tier — see Slot::acquireTier.
-        Wc3ArtTier tier = Wc3ArtTier::Classic;
+        ReadAs as; // Slot::acquireAs
         u32 scope = 0; // Slot::acquireScope
     };
 
     /// @brief Acquire's body, with the acquirer's context spelled out. Call
     ///        with mu_ held and @p norm normalised.
     SlotId AcquireLocked(AssetKind kind, AssetSubKind subKind, const ContentRef& norm, bool gamma,
-                         Wc3ArtTier tier, u32 scope);
+                         const ReadAs& as, u32 scope);
 
     bool ApplyPreparedImpl(AssetKind kind, AssetSubKind subKind, const ContentRef& ref,
-                           const Wc3ArtTier* tierFilter, std::span<const u8> bytes,
+                           const ReadAs* only, std::span<const u8> bytes,
                            std::string_view foundExt);
 
     // Handed to every AssetPreload this manager issues; see AssetManagerLink.
@@ -511,16 +527,16 @@ private:
         std::make_shared<detail::AssetManagerLink>();
 
     /// @brief True when an existing slot can serve an acquire of
-    ///        (kind, subKind, gamma, tier) — the binding policy that is part
+    ///        (kind, subKind, gamma, as) — the binding policy that is part
     ///        of the slot's identity alongside its ref.
     static bool SlotServes(const Slot& s, AssetKind kind, AssetSubKind subKind, bool gamma,
-                           Wc3ArtTier tier) {
+                           const ReadAs& as) {
         // The colour-space latch splits Texture slots only: for every other
         // kind the query result at acquire time is meaningless, and splitting
-        // on it would fetch the same .pkb twice for nothing. The art tier
-        // splits every kind — it changes which bytes the path resolves to,
-        // .pkb and child .mdx included.
-        return s.kind == kind && s.subKind == subKind && s.acquireTier == tier &&
+        // on it would fetch the same .pkb twice for nothing. The art tier and
+        // the build split every kind — they change which bytes the path
+        // resolves to, .pkb and child .mdx included.
+        return s.kind == kind && s.subKind == subKind && s.acquireAs == as &&
                (kind != AssetKind::Texture || s.acquireGamma == gamma);
     }
 
@@ -556,6 +572,8 @@ private:
     std::function<bool()> gammaColorTexturesQuery_;
     // Acquiring scene's art tier — see SetArtTierQuery. Empty ⇒ Classic.
     std::function<Wc3ArtTier()> artTierQuery_;
+    // The build it reads — see SetBuildQuery. Empty ⇒ 0.
+    std::function<u64()> buildQuery_;
     // Who is acquiring — see SetScopeQuery. Empty ⇒ 0.
     std::function<u32()> scopeQuery_;
 

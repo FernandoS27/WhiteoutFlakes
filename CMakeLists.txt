@@ -1951,6 +1951,7 @@ add_library(WhiteoutFlakesLib STATIC
     src/io/storage/install_locator.cpp
     # Diablo IV's storage names; the browser classifies by them whatever is enabled.
     src/io/d4/d4_paths.cpp
+    src/io/storage/install_builds.cpp
     src/io/storage/casc_registry.cpp
     src/io/storage/casc_source.cpp
     src/io/storage/mpq_source.cpp
@@ -2308,6 +2309,7 @@ if(NOT EMSCRIPTEN)
         src/io/smart/storm_names.cpp
         src/io/smart/world_words.cpp
         src/io/storage_browser.cpp
+        src/io/storage_join.cpp
         src/io/storage_keep.cpp
         src/io/storage_list.cpp
         src/io/storage_loader.cpp
@@ -2644,6 +2646,7 @@ add_library(WhiteoutFlakesExplorerLib STATIC
     tools/model_explorer/texture_thumbnail_cache.cpp
     tools/model_explorer/storage_explorer.cpp
     tools/model_explorer/explorer_bars.cpp
+    tools/model_explorer/explorer_builds.cpp
     tools/model_explorer/explorer_draw.cpp
     tools/model_explorer/explorer_grid.cpp
     tools/model_explorer/explorer_outline.cpp

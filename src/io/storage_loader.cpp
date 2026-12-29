@@ -2,7 +2,10 @@
 
 #include "io/load_task.h"
 #include "io/smart/smart_view.h"
+#include "io/storage_join.h"
 #include "io/storage_keep.h"
+
+#include <cstdio>
 
 namespace whiteout::flakes::io {
 
@@ -40,13 +43,9 @@ StorageViewPtr MakeSmart(const StorageListPtr& list, const std::shared_ptr<const
     return view;
 }
 
-} // namespace
-
-bool LoadStorage(const StorageLoadRequest& request, const std::function<void(StorageContents)>& show,
-                 std::string& error, ProgressMonitor* progress) {
-    ProgressMonitor inert;
-    ProgressMonitor& m = progress ? *progress : inert;
-    StorageRequest storage = request.storage;
+/// One build of @p request, or a storage that has none: @p storage.
+bool LoadOne(const StorageLoadRequest& request, const StorageRequest& storage,
+             const std::function<void(StorageContents)>& show, std::string& error, ProgressMonitor& m) {
     const StorageKind kind = storage.kind.value_or(ClassifyStorage(storage.root));
     m.Begin("Opening storage", 20);
 
@@ -122,6 +121,75 @@ bool LoadStorage(const StorageLoadRequest& request, const std::function<void(Sto
         return true;
     next.complete = true;
     show(next);
+    return true;
+}
+
+} // namespace
+
+bool LoadStorage(const StorageLoadRequest& request, const std::function<void(StorageContents)>& show,
+                 std::string& error, ProgressMonitor* progress) {
+    ProgressMonitor inert;
+    ProgressMonitor& m = progress ? *progress : inert;
+    StorageContents last;
+    const auto keep = [&](StorageContents contents) { last = std::move(contents); };
+    if (request.builds.empty()) {
+        if (!request.whole)
+            return LoadOne(request, request.storage, show, error, m);
+        if (!LoadOne(request, request.storage, keep, error, m))
+            return false;
+        if (last.complete)
+            show(std::move(last));
+        return true;
+    }
+
+    m.Begin("Opening storage", request.builds.size() + (request.own ? 1 : 0));
+    std::vector<StorageBuildPart> parts(1);
+    parts[0].product = request.storage.productCode;
+    StorageContents out;
+    if (request.own) {
+        ProgressMonitor step = m.Split(1);
+        const auto early = [&](StorageContents contents) {
+            last = contents;
+            contents.complete = false;
+            show(std::move(contents));
+        };
+        const auto each = request.whole ? std::function<void(StorageContents)>(keep) : early;
+        if (!LoadOne(request, request.storage, each, error, step))
+            return false;
+        if (!last.complete)
+            return true; // cancelled
+        out.casc = last.casc;
+        parts[0].list = last.list;
+        parts[0].smart = last.smart;
+    }
+    for (const StorageLoadRequest::Build& build : request.builds) {
+        ProgressMonitor step = m.Split(1);
+        StorageRequest storage = request.storage;
+        storage.productCode = build.product;
+        storage.archives.clear(); // The user's lie over the one build.
+        last = {};
+        std::string why;
+        const bool opened = LoadOne(request, storage, keep, why, step);
+        if (m.Cancelled())
+            return true;
+        if (!opened || !last.complete) {
+            std::printf("[storage] build '%s' of %s: %s\n", build.product.c_str(), storage.root.c_str(), why.c_str());
+            out.failed.push_back(build.name);
+            error = why;
+            continue;
+        }
+        parts.push_back({build.product, build.name, last.list, last.smart});
+        out.buildCascs.push_back(last.casc);
+    }
+    if (parts.size() == 1 && !parts[0].list)
+        return false;
+    // Alone after all, it is shown as any storage is.
+    JoinedStorage joined =
+        parts.size() == 1 ? JoinedStorage{parts[0].list, parts[0].smart} : JoinBuilds(parts);
+    out.list = std::move(joined.list);
+    out.smart = std::move(joined.smart);
+    out.opened = out.checked = out.complete = true;
+    show(std::move(out));
     return true;
 }
 

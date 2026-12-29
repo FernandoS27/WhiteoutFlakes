@@ -44,15 +44,15 @@
 //     shield's four looks are four `.blp`s beside it — so the fallback
 //     serves both.
 //
-// One manager per RenderService, holding one parsed copy of the tables. The
-// tables belong to the install they were read from, so pointing the provider
-// at another one drops them.
+// One manager per RenderService, holding one parsed copy of the tables an
+// install. Which install's are in use follows the provider.
 // ============================================================================
 
 #include "io/install_ref.h"
 #include "io/wow/creature_skin_table.h"
 #include "io/wow/item_appearance_table.h"
 #include "io/wow/particle_color_table.h"
+#include "renderer/profiles/wow/install_shelf.h"
 #include "whiteout/flakes/content_ref.h"
 #include "whiteout/flakes/types.h"
 
@@ -93,8 +93,9 @@ struct SkinVariation {
 
 class WowReplaceableTextures {
 public:
-    /// The tables are read through this, and dropped when it changes — a
-    /// second install has its own fileDataIDs and its own display rows.
+    /// The tables are read through this — a second install, or another build of
+    /// one, has its own fileDataIDs and its own display rows. Those of the last
+    /// few are kept (InstallShelf), so going back and forth reads nothing.
     void SetContentProvider(io::IContentProvider* provider);
 
     /// Which variation a creature wears when it is spawned. Out-of-range wraps
@@ -140,8 +141,8 @@ public:
 
     /// Prewarm split for a task thread, as Sc2ModelCatalog::Prepared: @ref Read
     /// fills tables of its own on any thread that keeps the provider pumped,
-    /// and @ref Adopt (host thread) takes each one only if this still reads
-    /// the same install and a spawn has not loaded its own meanwhile.
+    /// and @ref Adopt (host thread) takes each one, for the install it was read
+    /// from, unless a spawn has loaded its own meanwhile.
     struct Prepared {
         io::InstallRef from;
         io::wow::CreatureSkinTable table;
@@ -154,35 +155,46 @@ public:
     static bool Read(Prepared& prepared, io::ProgressMonitor* progress = nullptr);
     void Adopt(Prepared&& prepared);
 
-    void Clear() {
-        table_.Clear();
-        items_.Clear();
-        particleColors_.Clear();
-        byModel_.clear();
-    }
-
     const io::wow::CreatureSkinTable& Table() const noexcept {
-        return table_;
+        return of_.table;
     }
 
     /// Whether a `CreatureModelData` row names @p modelRef: a model 12.1 spawns
     /// as a unit, a character's included. Never reads the tables; false until
     /// they are loaded.
     bool IsCreatureModel(const ContentRef& modelRef) const {
-        return table_.Loaded() && !table_.ForModel(ModelFileId(modelRef)).empty();
+        return of_.table.Loaded() && !of_.table.ForModel(ModelFileId(modelRef)).empty();
     }
     const io::wow::ItemAppearanceTable& ItemTable() const noexcept {
-        return items_;
+        return of_.items;
     }
     const io::wow::ParticleColorTable& ParticleColors() const noexcept {
-        return particleColors_;
+        return of_.particleColors;
     }
     /// The colours of `ParticleColor` row @p id, read on the first ask.
     bool ParticleColourOf(u32 id, renderer::M2ParticleColorOverride& out) {
-        return provider_ && particleColors_.Load(*provider_) && particleColors_.Resolve(id, out);
+        return provider_ && of_.particleColors.Load(*provider_) && of_.particleColors.Resolve(id, out);
     }
 
 private:
+    /// What was read of one install.
+    struct Tables {
+        io::wow::CreatureSkinTable table;
+        io::wow::ItemAppearanceTable items;
+        io::wow::ParticleColorTable particleColors;
+        // Keyed by ContentRef::Describe, so a host with several models open can
+        // ask about any of them. Filled by Apply, which is also the only thing
+        // that knows a model has a slot worth looking for at all.
+        std::unordered_map<std::string, std::vector<SkinVariation>> byModel;
+
+        bool Empty() const {
+            return !table.Loaded() && !items.Loaded() && !particleColors.Loaded() && byModel.empty();
+        }
+    };
+
+    /// Give @p tables what @p prepared read that they have not.
+    static void Fill(Tables& tables, Prepared&& prepared);
+
     /// The fileDataID naming @p ref, which is the key every one of these
     /// tables joins on. Zero when nothing can say — a loose file with no
     /// listfile behind it.
@@ -205,13 +217,8 @@ private:
 
     io::IContentProvider* provider_ = nullptr;
     io::InstallRef install_; ///< What the tables were read from.
-    io::wow::CreatureSkinTable table_;
-    io::wow::ItemAppearanceTable items_;
-    io::wow::ParticleColorTable particleColors_;
-    // Keyed by ContentRef::Describe, so a host with several models open can
-    // ask about any of them. Filled by Apply, which is also the only thing
-    // that knows a model has a slot worth looking for at all.
-    std::unordered_map<std::string, std::vector<SkinVariation>> byModel_;
+    Tables of_;              ///< Of `install_`.
+    InstallShelf<Tables> others_;
     u32 variation_ = 0;
 };
 

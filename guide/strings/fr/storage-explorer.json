@@ -5,6 +5,7 @@
   "h.open": "L'ouvrir",
   "open.p1": "{{UI:ribbon.explorer}} dans le ruban l'ouvre, tout comme {{UI:menu.tools.storage_explorer}} dans le menu {{UI:menu.tools}}. La liste déroulante intitulée {{UI:storage.game}} choisit le jeu. Un clic sur un fichier en montre une petite image, et un double-clic l'ouvre.",
   "open.p2": "Le programme conserve la liste de chaque jeu. La fois suivante, elle est là aussitôt, pendant que le stockage du jeu s'ouvre derrière elle. Un fichier ouvert avant que le stockage soit prêt attend, puis s'ouvre tout seul. Après une mise à jour du jeu, la liste est relue.",
+  "open.p3": "Plusieurs versions d'un jeu peuvent être installées ensemble : World of Warcraft avec ses royaumes de test et Classic, Warcraft III avec son PTR. {{UI:storage.builds}}, à côté des types de fichiers, en donne alors la liste. Chaque version cochée s'affiche aussi, dans un dossier à son nom, comme <code>PTR</code> ou <code>Classic Era</code>. Un fichier s'ouvre avec les textures et les données de sa propre version.",
   "h.look": "{{UIT:storage.look.smart}} et {{UIT:storage.look.raw}}",
   "look.p1": "Deux boutons en haut indiquent comment les fichiers sont classés. {{UI:storage.look.raw}} montre les dossiers tels que le jeu les range. {{UI:storage.look.smart}} montre les mêmes fichiers classés selon ce qu'ils sont. Chaque jeu se souvient du choix sur lequel vous l'avez laissé.",
   "th.game": "Jeu",

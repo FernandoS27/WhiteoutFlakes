@@ -17,6 +17,7 @@
 #include "explorer_cards.h"
 #include "explorer_outline.h"
 #include "explorer_state.h" // ExplorerView, ExplorerState
+#include "io/storage/install_builds.h"
 #include "io/smart/smart_words.h"
 #include "io/storage_browser.h"
 #include "io/storage_loader.h"
@@ -401,7 +402,8 @@ public:
         onActivateMany_ = std::move(cb);
     }
 
-    // Fired when a storage was opened and Provider() reads it.
+    // Fired when a storage was opened and Provider() reads it, and again when more
+    // of its builds are shown.
     void SetOnOpened(std::function<void()> cb) {
         onOpened_ = std::move(cb);
     }
@@ -414,6 +416,9 @@ public:
 
     // The CASC-backed provider the panel reads through.
     std::shared_ptr<io::IContentProvider> Provider() const;
+    // One for each build of the game that is shown: that one, unless its build is
+    // hidden, and those of the others.
+    std::vector<std::shared_ptr<io::IContentProvider>> ShownProviders() const;
     // A new provider on the storage the panel shows, configured as the panel's
     // is now. What a file leaves the panel with: the panel re-points its own
     // at every game it opens and every tier a thumbnail comes from, and a
@@ -436,6 +441,33 @@ private:
     void OpenFailed(const std::string& why);
     // Load the open storage once more, with what shows staying until then.
     void Reload();
+    void StartLoad();
+    void LoadFailed(const std::string& why);
+
+    // ---- Builds of one install (explorer_builds.cpp) ----
+    //
+    // Retail, a test realm and Classic can share one directory. The panel opens the
+    // one Settings names; the others the user ticks are listed with it, each in a
+    // folder of its own (storage_join.h) and read through a provider of its own.
+    void FindBuilds(const std::string& root, std::optional<io::StorageKind> kind);
+    // The code of the build Settings names.
+    const std::string& OwnBuild() const;
+    // The codes of the ticked builds, in the install's order.
+    std::vector<std::string> TickedBuilds() const;
+    // Remember @p products as the ticked ones of this game.
+    void KeepTicked(const std::vector<std::string>& products);
+    void RequestBuilds(); // into request_, as they are ticked
+    void TickBuild(const std::string& product, bool on);
+    // Providers for the builds of the list just shown. True when one is new.
+    bool FollowBuilds(const io::StorageList& list);
+    // What reads @p file where it is not of the build provider_ reads; else null.
+    std::shared_ptr<io::FileContentProvider> OtherSourceOf(u32 file) const;
+    io::FileContentProvider& SourceOf(u32 file) const;
+    std::shared_ptr<io::FileContentProvider> ProviderOfBuild(const std::string& product) const;
+    // Whether @p mark is in a build that is not ticked, which this ticks.
+    bool TickBuildOf(const ExplorerMark& mark);
+    void BuildBuildsButton(float rightEdge);
+
     // The staged part of RestoreState that the storage shown so far can take.
     void ApplyStagedRestore();
     void OpenCascDialog(); // native folder picker → OpenStorage
@@ -570,6 +602,17 @@ private:
     // last time's, so that every file in it is there.
     bool ready_ = false, checked_ = false;
     std::shared_ptr<io::FileContentProvider> provider_;
+    std::vector<io::InstallBuild> builds_; // of the open root, when there is a choice
+    BrowseTarget buildsOf_;                // the game they are of
+    std::vector<ExplorerBuild> ticked_;    // as ExplorerState::builds
+    // Of the list's builds but the first, in their order.
+    struct BuildSource {
+        std::string product;
+        std::shared_ptr<io::FileContentProvider> provider;
+    };
+    std::vector<BuildSource> buildSources_;
+    // Where to go once the build it is in is there.
+    std::optional<ExplorerMark> goingTo_;
     std::unique_ptr<ThumbnailPool> pool_;
     // Textures do not go through the pool: they are decoded once and sampled,
     // not loaded into a scene and rendered. See texture_thumbnail_cache.h.

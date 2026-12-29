@@ -41,8 +41,9 @@ struct StorageConfig {
     // missing rather than as encrypted.
     std::string tactKeyPath;
     // Which build of the install to open, by its `.build.info` product code.
-    // Warcraft III only, whose PTR (`w3t`) shares a directory with retail
-    // (`w3`). Empty is the first active build.
+    // For the games whose test realms share retail's directory: Warcraft III
+    // (`w3`, `w3t`) and World of Warcraft (`wow`, `wowxptr`, `wow_classic_era`).
+    // Empty is the first active build.
     std::string productCode;
     bool ignoreCasc = false;
     bool ignoreArchives = false;

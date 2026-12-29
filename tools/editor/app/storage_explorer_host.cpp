@@ -172,7 +172,8 @@ void StorageExplorerHost::PrepareWhatItOpens(tools::StorageExplorer& panel) {
     panel.SetOnOpened([this, &panel] {
         const auto reading = std::make_shared<bool>(true);
         panel.HoldThumbnailsFor(reading);
-        session_.PrepareQuietly(panel.Provider(), [reading] {});
+        for (const auto& provider : panel.ShownProviders())
+            session_.PrepareQuietly(provider, [reading] {});
     });
 }
 

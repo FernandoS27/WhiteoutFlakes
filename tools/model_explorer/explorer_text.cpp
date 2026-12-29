@@ -47,6 +47,12 @@ constexpr ExplorerTextRow kRows[] = {
      "Models that only mark a place in the game, and its test files."},
     {Say::Changed, "storage.changed", "New since the update"},
     {Say::ChangedTip, "storage.changed.tip", "Only files that are new or changed since build %s."},
+    {Say::Builds, "storage.builds", "Builds"},
+    {Say::BuildsSome, "storage.builds.some", "Builds (%s)"},
+    {Say::BuildsTip, "storage.builds.tip",
+     "The builds of this game that are installed together, such as a test realm or Classic.\\nTick one to list its "
+     "files too, in a folder of its own."},
+    {Say::BuildNotOpened, "storage.builds.failed", "This build did not open: %s"},
     {Say::MarkNew, "storage.mark.new", "New"},
     {Say::MarkChanged, "storage.mark.changed", "Changed"},
     {Say::FilterHint, "storage.filter.hint", "Filter ({mod.cmd}+F)"},

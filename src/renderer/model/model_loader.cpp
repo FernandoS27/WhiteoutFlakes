@@ -1140,12 +1140,17 @@ Actor* ModelLoader::SpawnD3ChildActor(Actor& parent, i32 snoActor, i32 bone,
 profiles::wow::WowReplaceableTextures& ModelLoader::WowReplaceables() {
     if (!wowReplaceables_)
         wowReplaceables_ = std::make_unique<profiles::wow::WowReplaceableTextures>();
+    // A thumbnail's spawn may have left it on another build's tables.
+    if (auto* provider = rs_.Scene().ActiveContentProviderIfAny())
+        wowReplaceables_->SetContentProvider(provider);
     return *wowReplaceables_;
 }
 
 profiles::wow::WowCharacterAppearance& ModelLoader::WowCharacters() {
     if (!wowCharacters_)
         wowCharacters_ = std::make_unique<profiles::wow::WowCharacterAppearance>();
+    if (auto* provider = rs_.Scene().ActiveContentProviderIfAny())
+        wowCharacters_->SetContentProvider(provider);
     return *wowCharacters_;
 }
 

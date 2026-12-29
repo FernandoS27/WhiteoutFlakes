@@ -5,6 +5,7 @@
   "h.open": "Aprirlo",
   "open.p1": "{{UI:ribbon.explorer}} nella barra multifunzione lo apre, e così {{UI:menu.tools.storage_explorer}} nel menu {{UI:menu.tools}}. La casella con l'etichetta {{UI:storage.game}} sceglie il gioco. Un clic su un file ne mostra una piccola immagine, un doppio clic lo apre.",
   "open.p2": "Il programma conserva l'elenco di ogni gioco. La volta dopo l'elenco compare subito, mentre l'archivio del gioco si apre alle sue spalle. Un file aperto prima che l'archivio sia pronto aspetta e poi si apre da solo. Dopo un aggiornamento del gioco l'elenco viene riletto.",
+  "open.p3": "Più versioni di un gioco possono essere installate insieme: World of Warcraft con i suoi reami di prova e Classic, Warcraft III con il suo PTR. {{UI:storage.builds}}, accanto ai tipi di file, le elenca. Ogni versione spuntata compare anch'essa, in una cartella con il suo nome, come <code>PTR</code> o <code>Classic Era</code>. Un file si apre con le texture e i dati della propria versione.",
   "h.look": "{{UIT:storage.look.smart}} e {{UIT:storage.look.raw}}",
   "look.p1": "Due pulsanti in alto dicono come sono ordinati i file. {{UI:storage.look.raw}} mostra le cartelle come le conserva il gioco. {{UI:storage.look.smart}} mostra gli stessi file ordinati in base a ciò che sono. Ogni gioco ricorda su quale dei due è stato lasciato.",
   "th.game": "Gioco",

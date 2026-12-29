@@ -2,13 +2,13 @@
 
 #if WHITEOUT_HAS_CASC
 
+#include "install_builds.h"
 #if WDX_ENABLE_OVERWATCH
 #include "io/ow/ow_paths.h"
 #endif
 #include "io/progress.h"
 #include "io/wc3/replaceable_resolver.h" // TilesetLetter
 #include "storage_paths.h"
-#include "whiteout/flakes/util/path_utf8.h"
 
 #include <whiteout/models/gltf/json.h>
 
@@ -17,7 +17,6 @@
 #include <cctype>
 #include <cstdint>
 #include <cstdio>
-#include <fstream>
 #include <optional>
 #include <set>
 #include <span>
@@ -33,56 +32,21 @@ namespace casc = whiteout::storages::casc;
 // that was always going to work.
 const std::array<std::string, 1> kNoChain = {std::string()};
 
-// One `|`-separated cell of a `.build.info` line.
-std::string_view BuildInfoCell(std::string_view line, usize index) {
-    for (usize i = 0; i < index; ++i) {
-        const usize sep = line.find('|');
-        if (sep == std::string_view::npos)
-            return {};
-        line.remove_prefix(sep + 1);
-    }
-    line = line.substr(0, line.find('|'));
-    while (!line.empty() && (line.back() == '\r' || line.back() == '\n'))
-        line.remove_suffix(1);
-    return line;
-}
-
 } // namespace
 
 std::string CascSpeechLocale(const std::string& root, const std::string& product) {
-    std::ifstream in(FsPathFromUtf8(root) / ".build.info");
-    std::string header;
-    if (!in || !std::getline(in, header))
-        return {};
-    usize active = SIZE_MAX, tags = SIZE_MAX, productCol = SIZE_MAX;
-    for (usize i = 0;; ++i) {
-        const std::string_view cell = BuildInfoCell(header, i);
-        if (cell.empty())
-            break;
-        const std::string_view name = cell.substr(0, cell.find('!'));
-        if (name == "Active")
-            active = i;
-        else if (name == "Tags")
-            tags = i;
-        else if (name == "Product")
-            productCol = i;
-    }
-    if (tags == SIZE_MAX)
-        return {};
     std::string found;
-    for (std::string line; std::getline(in, line);) {
-        if (active != SIZE_MAX && BuildInfoCell(line, active) != "1")
+    for (const InstallBuild& build : ReadBuildInfo(root)) {
+        const bool named = !product.empty() && build.product == product;
+        if (!build.active || (!found.empty() && !named))
             continue;
-        const bool named = !product.empty() && productCol != SIZE_MAX && BuildInfoCell(line, productCol) == product;
-        if (!found.empty() && !named)
+        const std::string_view tags = build.tags;
+        const usize at = tags.find(" speech?");
+        if (at == std::string_view::npos || at == 0)
             continue;
-        const std::string_view cell = BuildInfoCell(line, tags);
-        const usize at = cell.find(" speech?");
-        if (at == std::string_view::npos)
-            continue;
-        const usize start = cell.find_last_of(' ', at - 1);
-        found = std::string(cell.substr(start == std::string_view::npos ? 0 : start + 1,
-                                        at - (start == std::string_view::npos ? 0 : start + 1)));
+        const usize space = tags.find_last_of(' ', at - 1);
+        const usize start = space == std::string_view::npos ? 0 : space + 1;
+        found = std::string(tags.substr(start, at - start));
         if (named)
             break;
     }

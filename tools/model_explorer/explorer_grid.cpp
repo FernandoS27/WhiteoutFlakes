@@ -180,7 +180,7 @@ gfx::TextureHandle StorageExplorer::CoverOf(u32 folder, float cell) {
     if (IsPlateKind(kind) || kind == StorageFileKind::Texture)
         return gfx::TextureHandle::Invalid;
     return pool_->Acquire(browser_.List()->ArchivePath(file), IsEffectKind(kind), frameCounter_,
-                          static_cast<int>(cell));
+                          static_cast<int>(cell), OtherSourceOf(file));
 }
 
 void StorageExplorer::BuildCell(std::size_t index, const GridShape& shape) {
@@ -267,12 +267,12 @@ void StorageExplorer::BuildCell(std::size_t index, const GridShape& shape) {
     gfx::TextureHandle tex = gfx::TextureHandle::Invalid;
     if (ready_ && !IsPlateKind(kind)) {
         if (kind == StorageFileKind::Texture) {
-            image = &textures_->Acquire(path, frameCounter_);
+            image = &textures_->Acquire(path, frameCounter_, TextureChannel::Rgba, OtherSourceOf(file));
             tex = image->texture;
         } else {
             const std::string_view dressed = view.Dressed(VariantShown(item));
             tex = pool_->Acquire(dressed.empty() ? path : std::string(dressed), IsEffectKind(kind), frameCounter_,
-                                 static_cast<int>(cell));
+                                 static_cast<int>(cell), OtherSourceOf(file));
         }
     }
     const std::string_view name = list.Name(view.FileOf(item));

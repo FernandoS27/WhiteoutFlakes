@@ -325,7 +325,8 @@ public:
     // here because the spawn path is its only caller: an `.m2` actor is built
     // from a freshly parsed model every time, so the slots are resolved per
     // spawn rather than cached on a template. Hosts reach it to offer a skin
-    // picker (see WowReplaceableTextures::SetVariation).
+    // picker (see WowReplaceableTextures::SetVariation). It answers for the
+    // active scene's install, as WowCharacters does.
     profiles::wow::WowReplaceableTextures& WowReplaceables();
 
     // The other half of the same idea, for the models the client dresses

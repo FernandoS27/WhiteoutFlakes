@@ -5,6 +5,7 @@
   "h.open": "打开存储浏览器",
   "open.p1": "功能区上的{{UI:ribbon.explorer}}可以打开它，{{UI:menu.tools}}菜单中的{{UI:menu.tools.storage_explorer}}也可以。在标着{{UI:storage.game}}的下拉框里选择游戏。单击文件会显示它的小图，双击则打开它。",
   "open.p2": "程序会保存每个游戏的列表。下一次列表会立即出现，游戏的存储则在后台打开。在存储就绪之前打开的文件会先等待，然后自动打开。游戏更新后，列表会重新读取。",
+  "open.p3": "同一游戏的多个版本可以安装在一起：World of Warcraft 与它的测试服和经典版，Warcraft III 与它的 PTR。这时，文件类型旁边的 {{UI:storage.builds}} 会列出它们。勾选的每个版本也会显示出来，放在以它命名的文件夹中，例如 <code>PTR</code> 或 <code>Classic Era</code>。文件打开时使用它自己版本的贴图和游戏数据。",
   "h.look": "{{UIT:storage.look.smart}}与{{UIT:storage.look.raw}}",
   "look.p1": "顶部的两个按钮决定文件如何排列。{{UI:storage.look.raw}}按游戏存储的样子显示文件夹。{{UI:storage.look.smart}}把同样的文件按用途分类。每个游戏都会记住上次使用的是哪一个。",
   "th.game": "游戏",

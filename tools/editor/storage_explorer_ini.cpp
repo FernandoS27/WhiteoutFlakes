@@ -26,7 +26,8 @@ std::string Key(const char* k) {
 
 // The keys, in the order the change key concatenates them.
 constexpr const char* kKeys[] = {"View",     "Game",     "Types",     "Folder", "Filter",
-                                 "Selected", "IconSize", "TreeSplit", "Raw",    "Placeholders"};
+                                 "Selected", "IconSize", "TreeSplit", "Raw",    "Placeholders",
+                                 "Builds"};
 // Lists: `Favourite1=`, `Favourite2=`, ...
 constexpr const char* kFavourite = "Favourite";
 constexpr const char* kRecent = "Recent";
@@ -153,6 +154,18 @@ std::vector<Mark> ReadMarks(const IniMap& ini, const char* name) {
     }
 }
 
+/// The values of a comma-separated line.
+std::vector<std::string> ReadList(const IniMap& ini, const char* name) {
+    std::vector<std::string> out;
+    const std::string* line = ini.Get(Key(name));
+    for (usize at = 0; line && at < line->size();) {
+        const usize end = std::min(line->find(',', at), line->size());
+        out.push_back(line->substr(at, end - at));
+        at = end + 1;
+    }
+    return out;
+}
+
 void WriteState(IniMap& ini, const tools::ExplorerState& st) {
     ini.Set(Key("View"), st.view == tools::ExplorerView::Tree ? "tree" : "grid");
     ini.Set(Key("Game"), GameName(st.game, st.heroes));
@@ -170,6 +183,12 @@ void WriteState(IniMap& ini, const tools::ExplorerState& st) {
         if (const char* name = GameName(target.game, target.heroes); *name)
             raw += (raw.empty() ? "" : ",") + std::string(name);
     ini.Set(Key("Raw"), raw);
+    // `wow:wow,wow:wowxptr`
+    std::string builds;
+    for (const tools::ExplorerBuild& build : st.builds)
+        if (const char* name = GameName(build.target.game, build.target.heroes); *name)
+            builds += (builds.empty() ? "" : ",") + std::string(name) + ":" + build.product;
+    ini.Set(Key("Builds"), builds);
     ini.Set(Key("Placeholders"), st.placeholders ? "1" : "0");
     WriteMarks(ini, kFavourite, st.favourites);
     WriteMarks(ini, kRecent, st.recent);
@@ -211,14 +230,15 @@ tools::ExplorerState LoadStorageExplorerState() {
         if (ParseFloat(*s, v))
             st.treeSplit = v;
     }
-    if (auto* s = ini.Get(Key("Raw"))) {
-        for (usize at = 0; at < s->size();) {
-            const usize end = std::min(s->find(',', at), s->size());
-            const std::string name = s->substr(at, end - at);
-            if (const ProductId game = GameFromName(name); game != ProductId::Neutral)
-                st.raw.push_back({game, HeroesFromName(name)});
-            at = end + 1;
-        }
+    for (const std::string& name : ReadList(ini, "Raw"))
+        if (const ProductId game = GameFromName(name); game != ProductId::Neutral)
+            st.raw.push_back({game, HeroesFromName(name)});
+    for (const std::string& build : ReadList(ini, "Builds")) {
+        const usize colon = build.find(':');
+        const std::string name = build.substr(0, colon);
+        if (const ProductId game = GameFromName(name);
+            game != ProductId::Neutral && colon != std::string::npos && colon + 1 < build.size())
+            st.builds.push_back({{game, HeroesFromName(name)}, build.substr(colon + 1)});
     }
     if (auto* s = ini.Get(Key("Placeholders")))
         st.placeholders = *s == "1";

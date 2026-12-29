@@ -234,11 +234,13 @@ void WowReplaceableTextures::SetContentProvider(io::IContentProvider* provider) 
     // Each tab opened from a storage has a provider of its own, and the tables
     // are the install's.
     const io::InstallRef from(provider);
-    const bool same = from.Same(install_);
+    if (!from.Same(install_)) {
+        if (!of_.Empty())
+            others_.Put(install_, std::move(of_));
+        of_ = others_.Take(from);
+    }
     install_ = from;
     provider_ = provider;
-    if (!same)
-        Clear();
 }
 
 u32 WowReplaceableTextures::ModelFileId(const ContentRef& ref) const {
@@ -252,8 +254,8 @@ u32 WowReplaceableTextures::ModelFileId(const ContentRef& ref) const {
 const std::vector<SkinVariation>& WowReplaceableTextures::Variations(
     const ContentRef& modelRef) const {
     static const std::vector<SkinVariation> kNone;
-    const auto it = byModel_.find(modelRef.Describe());
-    return it == byModel_.end() ? kNone : it->second;
+    const auto it = of_.byModel.find(modelRef.Describe());
+    return it == of_.byModel.end() ? kNone : it->second;
 }
 
 namespace {
@@ -288,7 +290,7 @@ bool LoadSkinTables(io::IContentProvider& provider, io::wow::CreatureSkinTable& 
 } // namespace
 
 bool WowReplaceableTextures::Prewarm(io::ProgressMonitor* progress) {
-    return provider_ && LoadSkinTables(*provider_, table_, particleColors_, items_, progress);
+    return provider_ && LoadSkinTables(*provider_, of_.table, of_.particleColors, of_.items, progress);
 }
 
 bool WowReplaceableTextures::Read(Prepared& prepared, io::ProgressMonitor* progress) {
@@ -297,14 +299,25 @@ bool WowReplaceableTextures::Read(Prepared& prepared, io::ProgressMonitor* progr
 }
 
 void WowReplaceableTextures::Adopt(Prepared&& prepared) {
-    if (!install_.Same(prepared.from))
+    if (install_.Same(prepared.from)) {
+        Fill(of_, std::move(prepared));
         return;
-    if (!table_.Loaded() && prepared.table.Loaded())
-        table_ = std::move(prepared.table);
-    if (!items_.Loaded() && prepared.items.Loaded())
-        items_ = std::move(prepared.items);
-    if (!particleColors_.Loaded() && prepared.particleColors.Loaded())
-        particleColors_ = std::move(prepared.particleColors);
+    }
+    // Read for a build shown beside the current one.
+    Tables tables = others_.Take(prepared.from);
+    const io::InstallRef from = prepared.from;
+    Fill(tables, std::move(prepared));
+    if (!tables.Empty())
+        others_.Put(from, std::move(tables));
+}
+
+void WowReplaceableTextures::Fill(Tables& tables, Prepared&& prepared) {
+    if (!tables.table.Loaded() && prepared.table.Loaded())
+        tables.table = std::move(prepared.table);
+    if (!tables.items.Loaded() && prepared.items.Loaded())
+        tables.items = std::move(prepared.items);
+    if (!tables.particleColors.Loaded() && prepared.particleColors.Loaded())
+        tables.particleColors = std::move(prepared.particleColors);
 }
 
 std::vector<SkinVariation> WowReplaceableTextures::FindVariations(const ContentRef& modelRef,
@@ -330,10 +343,10 @@ std::vector<SkinVariation> WowReplaceableTextures::FindVariations(const ContentR
         const bool item = std::any_of(slots.begin(), slots.end(), IsItemSkin);
         const bool creature = recolourable || (!pieces.empty() && !item) ||
                               std::any_of(slots.begin(), slots.end(), IsMonsterSkin);
-        if (creature && table_.Load(*provider_))
-            variations = DistinctLooks<io::wow::MonsterSkin>(table_.ForModel(modelFile));
-        if (variations.empty() && item && items_.Load(*provider_))
-            variations = DistinctLooks<io::wow::ItemAppearance>(items_.ForModel(modelFile));
+        if (creature && of_.table.Load(*provider_))
+            variations = DistinctLooks<io::wow::MonsterSkin>(of_.table.ForModel(modelFile));
+        if (variations.empty() && item && of_.items.Load(*provider_))
+            variations = DistinctLooks<io::wow::ItemAppearance>(of_.items.ForModel(modelFile));
         // Record-id order decides which look is canonical, but not at the cost
         // of a white patch: a row may leave a slot the model *declares* empty
         // while a later row fills it. `necromancer2` is the case — 106 displays,
@@ -448,7 +461,7 @@ usize WowReplaceableTextures::Apply(io::M2ModelAdapter& adapter, const ContentRe
 
     // Re-found on every spawn rather than cached-and-reused: the entry exists so
     // a host can ask later, not to make the second spawn cheaper.
-    auto& variations = byModel_[modelRef.Describe()];
+    auto& variations = of_.byModel[modelRef.Describe()];
     variations = FindVariations(modelRef, slots, recolourable, pieces);
     if (variations.empty())
         return 0;
@@ -463,8 +476,8 @@ usize WowReplaceableTextures::Apply(io::M2ModelAdapter& adapter, const ContentRe
     // row, so stepping from a red skin back to the default puts the model's own
     // colours back instead of keeping the last one applied.
     renderer::M2ParticleColorOverride colors;
-    if (recolourable && skin.particleColorId != 0 && particleColors_.Load(*provider_) &&
-        particleColors_.Resolve(skin.particleColorId, colors))
+    if (recolourable && skin.particleColorId != 0 && of_.particleColors.Load(*provider_) &&
+        of_.particleColors.Resolve(skin.particleColorId, colors))
         adapter.SetParticleColorOverride(colors);
     else
         adapter.ClearParticleColorOverride();

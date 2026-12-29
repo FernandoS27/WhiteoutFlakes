@@ -13,13 +13,23 @@
 #include <mutex>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace whiteout::flakes::io {
 
 class LoadTaskRunner;
 
 struct StorageLoadRequest {
+    /// Another build of the same install to show with it (storage_join.h).
+    struct Build {
+        std::string product; ///< CascOpenKey::productCode.
+        std::string name;    ///< The folder it gets.
+    };
+
     StorageRequest storage;
+    std::vector<Build> builds;
+    bool own = true;    ///< Show the build `storage` names; if not, `builds` alone.
+    bool whole = false; ///< Nothing is shown until all of it is there.
     bool smart = false; ///< Make Smart Explore's folders too, where there are any.
     SmartWords words;   ///< For those.
 };
@@ -31,6 +41,10 @@ struct StorageContents {
     /// The storage, once it is open: before that the list is last time's, and
     /// nothing can be read. Always null for one that is no CASC.
     std::shared_ptr<const SharedCasc> casc;
+    /// The same of every build of `list` that has a folder, in the list's order. Those
+    /// are shown once they are open, all at once.
+    std::vector<std::shared_ptr<const SharedCasc>> buildCascs;
+    std::vector<std::string> failed; ///< The names of builds that did not open.
     bool opened = false;
     /// The list is the opened storage's own, not last time's: every file in it is
     /// there to be read.

@@ -193,6 +193,35 @@ TEST_CASE("one read serves both colour spaces, and a tier each its own", "[asset
     CHECK(f.files.ArtTier() == Wc3ArtTier::Classic);
 }
 
+TEST_CASE("one path in two builds of a game is two files", "[assets]") {
+    Fixture f;
+    Files test;
+    f.files.direct = test.direct = GENERATE(true, false);
+    f.files.files["a.tga"] = Tga(1);
+    f.files.files["b.tga"] = Tga(2);
+    test.files["a.tga"] = Tga(3);
+    // As RenderService has it: the scene says both whose files and which build.
+    u32 scene = 1;
+    f.manager.SetScopeQuery([&] { return scene; });
+    f.manager.SetBuildQuery([&] { return scene == 1 ? u64{0} : u64{77}; });
+    for (scene = 1; scene <= 2; ++scene)
+        for (const char* path : {"a.tga", "b.tga"})
+            f.Ask(path);
+    CHECK(f.manager.GetStats().liveSlots == 4);
+    std::vector<assets::AssetFetch> fetches;
+    f.manager.DrainNeedsEx([&](const assets::AssetManager::NeedInfo& need) {
+        fetches.push_back({need, need.scope == 1 ? &f.files : &test});
+    });
+    assets::FetchAssets(f.manager, fetches, &f.pool);
+    f.manager.CommitPrepared();
+    CHECK(f.files.reads.size() == 2);
+    CHECK(test.reads.size() == 2);
+    // The one the second build has not got is missing there alone.
+    CHECK(f.manager.GetStats().loadedSlots == 3);
+    CHECK(f.manager.FetchStateOf(f.claims[1].Slot()) == State::Loaded);
+    CHECK(f.manager.FetchStateOf(f.claims[3].Slot()) == State::Missing);
+}
+
 TEST_CASE("a file is looked for under every name it may have", "[assets]") {
     Fixture f;
     f.files.files["textures/a.tga"] = Tga(1);

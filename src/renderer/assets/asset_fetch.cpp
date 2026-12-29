@@ -80,7 +80,7 @@ io::RequestResult ReadNeed(io::IContentProvider& provider, const AssetManager::N
     }
 #endif
     for (const ContentRef& ref : CandidatesOf(need)) {
-        read = ReadUnder(provider, ref, need.tier);
+        read = ReadUnder(provider, ref, need.as.tier);
         read.ok = read.ok && !read.data.empty();
         if (read.ok)
             break;
@@ -107,8 +107,8 @@ io::RequestResult ReadNeed(io::IContentProvider& provider, const AssetManager::N
 /// yet" (EffectView::AssetState).
 void Hand(AssetManager& assets, const AssetManager::NeedInfo& need, const io::RequestResult& read) {
     if (!read.ok ||
-        !assets.ApplyPreparedFor(need.kind, need.subKind, need.ref, need.tier, read.data, read.actualExt))
-        assets.MarkMissing(need.kind, need.subKind, need.ref, need.tier);
+        !assets.ApplyPreparedFor(need.kind, need.subKind, need.ref, need.as, read.data, read.actualExt))
+        assets.MarkMissing(need.kind, need.subKind, need.ref, need.as);
 }
 
 } // namespace
@@ -130,7 +130,7 @@ void FetchAssets(AssetManager& assets, std::span<const AssetFetch> fetches, inte
         std::vector<const AssetFetch*>& same = asked[need.ref];
         if (std::any_of(same.begin(), same.end(), [&](const AssetFetch* f) {
                 return f->provider == fetch.provider && f->need.kind == need.kind &&
-                       f->need.subKind == need.subKind && f->need.tier == need.tier;
+                       f->need.subKind == need.subKind && f->need.as == need.as;
             }))
             continue;
         same.push_back(&fetch);

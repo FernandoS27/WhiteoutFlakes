@@ -2,6 +2,7 @@
 #include "bls/bls_frame.h"
 #include "animation/live_skin.h"
 #include "debug/debug_renderer.h"
+#include "io/install_ref.h"
 #include "renderer/assets/asset_fetch.h"
 #include "renderer/assets/asset_manager.h"
 #include "renderer/assets/replaceable_texture_manager.h"
@@ -2042,7 +2043,11 @@ void RenderService::CreateDeviceAssetManagers(gfx::IGFXDevice& gfx) {
     // fetch resolves, so the pump replays it per need — see
     // PumpAssetsViaProvider.
     impl_->assets_->SetArtTierQuery([this]() { return EffectiveArtTier(); });
-    // And the third: the scene itself, which is whose provider the pump reads
+    // The third: which build of the game it reads, retail or a test realm.
+    impl_->assets_->SetBuildQuery([this]() {
+        return impl_->activeScene_ ? io::BuildStampOf(impl_->activeScene_->ActiveContentProviderIfAny()) : 0;
+    });
+    // And the last: the scene itself, which is whose provider the pump reads
     // the need through. One queue serves every scene, and the scene that
     // drains it is the next to render, not the one that asked.
     impl_->assets_->SetScopeQuery([this]() { return impl_->activeSceneId_; });

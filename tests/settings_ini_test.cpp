@@ -300,6 +300,9 @@ TEST_CASE("The Storage Explorer's looks, favourites and recent files come back",
     ExplorerState st = SampleState();
     st.raw = {{ProductId::Sc2, true}, {ProductId::D4, false}};
     st.placeholders = true;
+    st.builds = {{{ProductId::Wow, false}, "wow"},
+                 {{ProductId::Wow, false}, "wow_classic_era"},
+                 {{ProductId::Wc3, false}, "w3t"}};
     st.favourites = {{{ProductId::Sc2, false}, Mark::Kind::SmartFolder, "units\\zerg"},
                      {{ProductId::Wow, false}, Mark::Kind::RawFolder, "world\\a|b=c"},
                      {{ProductId::Sc2, true}, Mark::Kind::File, "mods\\x\\a.m3"}};
@@ -310,6 +313,7 @@ TEST_CASE("The Storage Explorer's looks, favourites and recent files come back",
     const ExplorerState back = whiteout::flakes::LoadStorageExplorerState();
     CHECK(back.raw == st.raw);
     CHECK(back.placeholders);
+    CHECK(back.builds == st.builds);
     CHECK(back.favourites == st.favourites);
     CHECK(back.recent == st.recent);
     CHECK(whiteout::flakes::ExplorerStateKey(back) == whiteout::flakes::ExplorerStateKey(st));

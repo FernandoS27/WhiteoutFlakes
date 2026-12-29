@@ -6,6 +6,8 @@
 // them on one install read the same files.
 // ============================================================================
 
+#include "whiteout/flakes/types.h"
+
 #include <string>
 
 namespace whiteout::flakes::io {
@@ -25,5 +27,10 @@ struct InstallRef {
         return key == other.key && (!key.empty() || provider == other.provider);
     }
 };
+
+/// Which build of its game @p provider reads: 0 for one no product code names, else
+/// a hash of the code. For what is asked every time a file is wanted: InstallKey
+/// takes a lock and builds a text.
+u64 BuildStampOf(const IContentProvider* provider);
 
 } // namespace whiteout::flakes::io

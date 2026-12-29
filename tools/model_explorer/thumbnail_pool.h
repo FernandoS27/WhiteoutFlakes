@@ -73,8 +73,10 @@ public:
     // so a large grid cell stays crisp instead of upscaling a small texture.
     // 0 keeps the pool's default resolution.
     // @p path may be a Diablo IV character's and, after a line end, its outfit.
+    // @p from is what reads it where that is not the pool's own provider: a file of
+    // another build of the game, which may well have the same path.
     gfx::TextureHandle Acquire(const std::string& path, bool isEffect, std::uint64_t frameId,
-                               int pixelSize = 0);
+                               int pixelSize = 0, const std::shared_ptr<io::IContentProvider>& from = {});
 
     // Whether a cell on screen still waits for its model.
     bool Loading() const;
@@ -104,6 +106,7 @@ public:
 
 private:
     struct Cell {
+        std::string key; // in byKey_
         std::string path;
         renderer::SceneId scene = 0;
         renderer::RenderTargetId target = 0;
@@ -121,7 +124,8 @@ private:
         std::uint64_t lastVisibleFrame = 0;
     };
 
-    Cell* AcquireSlot(const std::string& path, bool isEffect, std::uint64_t frameId);
+    Cell* AcquireSlot(const std::string& path, bool isEffect, std::uint64_t frameId,
+                      const std::shared_ptr<io::IContentProvider>& from);
     // Size `cell`'s render target to `wantPx` (rounded to a step + clamped to
     // [res_, kMaxRes]) so it matches the on-screen cell size. Recreates the
     // target (with a GPU drain) only when the rounded size actually changes.
@@ -130,7 +134,7 @@ private:
     // other colour space. Call with the cell's scene active and its settings
     // applied — that is what the answer depends on.
     void EnsureCellTargetFormat(Cell& cell);
-    void SetupScene(renderer::SceneId scene);
+    void SetupScene(renderer::SceneId scene, const std::shared_ptr<io::IContentProvider>& from);
     void LoadCell(Cell& cell);
     void ResetEffect(Cell& cell);
     void DestroyCell(Cell& cell);
@@ -142,7 +146,7 @@ private:
     int cap_;
     int res_;
     std::vector<std::unique_ptr<Cell>> cells_;
-    std::unordered_map<std::string, Cell*> byPath_;
+    std::unordered_map<std::string, Cell*> byKey_;
 };
 
 } // namespace whiteout::flakes::tools

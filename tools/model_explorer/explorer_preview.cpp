@@ -42,7 +42,9 @@ void StorageExplorer::BuildPreviewPane() {
     // What a texture preview is for: the numbers you cannot read off the
     // picture. Drawn before the separator so the image still gets the pane.
     if (shownKind_ == StorageFileKind::Texture && ready_) {
-        if (const TextureThumbnail& image = textures_->Acquire(shownPath_, frameCounter_); image.ok) {
+        if (const TextureThumbnail& image =
+                textures_->Acquire(shownPath_, frameCounter_, TextureChannel::Rgba, OtherSourceOf(shown_));
+            image.ok) {
             ImGui::SameLine();
             ImGui::TextDisabled("%dx%d  %s%s%s", image.width, image.height, image.format.c_str(),
                                 image.hasAlpha ? "  " : "", image.hasAlpha ? Tx(Say::Alpha) : "");
@@ -71,11 +73,13 @@ void StorageExplorer::BuildPicture(const ImVec2& p0, const ImVec2& p1) {
     // clicking back and forth along a folder does not reload each time.
     pool_->SetCap(32);
     const TextureThumbnail* image =
-        shownKind_ == StorageFileKind::Texture ? &textures_->Acquire(shownPath_, frameCounter_) : nullptr;
+        shownKind_ == StorageFileKind::Texture
+            ? &textures_->Acquire(shownPath_, frameCounter_, TextureChannel::Rgba, OtherSourceOf(shown_))
+            : nullptr;
     const gfx::TextureHandle tex =
         image ? image->texture
               : pool_->Acquire(shownDressed_.empty() ? shownPath_ : shownDressed_, IsEffectKind(shownKind_),
-                               frameCounter_, static_cast<int>(p1.x - p0.x));
+                               frameCounter_, static_cast<int>(p1.x - p0.x), OtherSourceOf(shown_));
     ImDrawList* dl = ImGui::GetWindowDrawList();
     if (tex != gfx::TextureHandle::Invalid) {
         ImVec2 q0 = p0, q1 = p1;
@@ -97,11 +101,11 @@ void StorageExplorer::BuildPicture(const ImVec2& p0, const ImVec2& p1) {
 // What tells two actors apart, and what choosing one costs: Warcraft III plays
 // an actor only on a model that has every bone it binds, by exact name.
 void StorageExplorer::BuildActorPreview() {
-    if (actorOf_ != shownPath_) {
-        actorOf_ = shownPath_;
+    if (const std::string of = ThumbnailKey(shownPath_, OtherSourceOf(shown_).get()); actorOf_ != of) {
+        actorOf_ = of;
         actorBones_.clear();
         const std::optional<std::vector<std::uint8_t>> bytes =
-            actorReader_ ? provider_->ReadFile(shownPath_) : std::nullopt;
+            actorReader_ ? SourceOf(shown_).ReadFile(shownPath_) : std::nullopt;
         std::optional<std::vector<std::string>> bones = bytes ? actorReader_(*bytes, shownPath_) : std::nullopt;
         actorRead_ = bones.has_value();
         if (bones)

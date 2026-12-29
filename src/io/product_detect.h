@@ -49,7 +49,9 @@ inline ProductId ProductIdFromBuildProduct(std::string_view name) {
         // World of Warcraft
         {"wow", ProductId::Wow},    {"wowt", ProductId::Wow},
         {"wow_beta", ProductId::Wow}, {"wow_classic", ProductId::Wow},
+        {"wow_classic_ptr", ProductId::Wow}, {"wow_classic_beta", ProductId::Wow},
         {"wow_classic_era", ProductId::Wow},
+        {"wow_classic_era_ptr", ProductId::Wow}, {"wow_classic_era_beta", ProductId::Wow},
         {"wowxptr", ProductId::Wow},
         // StarCraft II
         {"sc2", ProductId::Sc2},    {"s2", ProductId::Sc2},

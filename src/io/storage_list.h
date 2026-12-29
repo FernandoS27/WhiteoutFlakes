@@ -169,6 +169,13 @@ struct StorageInfo {
     std::string since; ///< The build StorageChange compares with.
 };
 
+/// One of the builds a list is joined of (storage_join.h).
+struct StorageBuild {
+    std::string product;        ///< CascOpenKey::productCode.
+    std::string name;           ///< The folder its files are in; empty for the build at the root.
+    u32 firstArchiveFolder = 0; ///< Its own are those up to the next build's.
+};
+
 struct StorageList {
     StorageInfo info;
     std::vector<char> text{'\0'};
@@ -185,6 +192,9 @@ struct StorageList {
     std::vector<u64> present, presentBefore;
     /// Of all the above but `info`: two lists with one hash hold the same.
     u64 hash = 0;
+    /// The builds of the install its files are of, that of the root first. Empty for
+    /// a list of one build alone.
+    std::vector<StorageBuild> builds;
 
     std::string_view Text(u32 at) const {
         return text.data() + at;
@@ -195,8 +205,13 @@ struct StorageList {
     std::string_view ArchiveName(u32 file) const {
         return Text(files[file].archiveName);
     }
-    /// @brief The path a content provider reads @p file by.
+    /// @brief The path a content provider reads @p file by, one of its build's.
     std::string ArchivePath(u32 file) const;
+    /// @brief Which of `builds` @p file is of; 0 without any.
+    u32 BuildOf(u32 file) const;
+    /// @brief The same of a path in either look; and the path without its build's folder.
+    u32 BuildOfPath(std::string_view path) const;
+    std::string_view PathInBuild(std::string_view path) const;
     /// @brief Where @p file is in `raw`: its identity in any view.
     std::string PathOf(u32 file) const;
     /// @brief The file of such a path, or kNoIndex.
