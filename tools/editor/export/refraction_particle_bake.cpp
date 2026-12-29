@@ -509,7 +509,7 @@ void BakeDistortionParticles(wem::Document& document, io::IContentProvider* prov
     const f32 rate = layers::RateFactor(options.flipbookRate);
     const auto rated = [&](u64 texels) { return static_cast<u64>(static_cast<f64>(texels) * rate); };
     BendMapSettings settings;
-    settings.flipbook = options.effectCards == EffectCardBake::Flipbook;
+    settings.flipbook = BakesFlipbooks(options.effectCards);
     settings.framesPerSecond *= rate;
     settings.minFrames = std::max(static_cast<u32>(static_cast<f32>(settings.minFrames) * rate), 2u);
     settings.maxFrames = static_cast<u32>(static_cast<f32>(settings.maxFrames) * rate);

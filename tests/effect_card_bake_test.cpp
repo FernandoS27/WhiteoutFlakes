@@ -5,6 +5,7 @@
 #include "export/effect_card_bake.h"
 #include "export/ground_decal.h"
 #include "export/premultiplied_bake.h"
+#include "export/smooth_flipbook.h"
 
 #include "whiteout/flakes/content_provider.h"
 
@@ -58,6 +59,8 @@ struct Card {
     Memory provider;
     std::map<u32, BakedTexture> baked;
     wem::Diagnostics diagnostics;
+    MdxExportOptions options;
+    SlotPasses passes;
 
     explicit Card(wem::BlendMode blend) {
         document.name = "card";
@@ -136,7 +139,7 @@ struct Card {
     }
 
     void Bake() {
-        BakeEffectCards(document, &provider, {}, baked, diagnostics);
+        BakeEffectCards(document, &provider, options, baked, passes, diagnostics);
         BakePremultiplied(document, &provider, {}, true, baked, diagnostics);
     }
     const tx::Texture& Picture() {
@@ -214,6 +217,120 @@ TEST_CASE("an effect card's UVs lie in its sheet whether it moves or not", "[con
     REQUIRE(card.Stages().size() == 1);
     CHECK(card.baked.size() == 1);
     CHECK(card.UvsHold());
+}
+
+TEST_CASE("a smooth flipbook plays in two passes that fade into one another", "[convert][card]") {
+    Card card(wem::BlendMode::AdditiveAlpha);
+    // A soft wave under a steady window, one tile in two seconds.
+    card.Stage(64, [](u32 x) {
+        const u8 v = static_cast<u8>(127.5 + 127.5 * std::sin(x * 6.2831853 / 64.0));
+        return Texel{v, v, v, 255};
+    });
+    card.Stage(64, [](u32 x) {
+        const u8 v = static_cast<u8>(127.5 + 127.5 * std::cos(x * 6.2831853 / 64.0));
+        return Texel{v, v, v, 255};
+    });
+    card.Animated({0.5f, 0.0f});
+    wem::Model& model = card.document.models[0];
+    // A fade on the layer, as World of Warcraft's texture weights are.
+    wem::AnimChannel fade;
+    fade.id = 1;
+    fade.target.kind = wem::TrackTarget::Kind::MaterialLayer;
+    fade.target.material = {wem::ProfileId::Wow, 0, 0};
+    fade.target.sub = 0;
+    fade.target.channel = wem::Channel::Alpha;
+    fade.valueType = geom::AttrType::F32;
+    model.animChannels.add(fade);
+    wem::Clip clip;
+    clip.name = "Stand";
+    clip.model = 0;
+    clip.duration = 1.0f;
+    wem::SubTrack track;
+    track.channel = fade.id;
+    track.times = {0.0f, 1.0f};
+    f32 levels[2] = {1.0f, 0.0f};
+    SECTION("a layer that fades hands it to the geosets") {}
+    SECTION("one that never does leaves its level to the passes") {
+        levels[1] = 1.0f;
+    }
+    track.values.resize(sizeof(levels));
+    std::memcpy(track.values.data(), levels, sizeof(levels));
+    clip.containers.emplace_back().subTracks.push_back(track);
+    card.document.clips.push_back(clip);
+
+    Card held = card;
+    held.Bake();
+    CHECK(held.passes.empty());
+
+    card.options.effectCards = EffectCardBake::Smooth;
+    card.Bake();
+    REQUIRE(card.passes.size() == 1);
+    REQUIRE(card.passes.at(0).size() == 2);
+    const u32 second = card.passes.at(0)[1];
+    const wem::ProfileMaterialSet& set = *model.setFor(wem::ProfileId::Wow);
+    REQUIRE(set.materials.size() == 2);
+    CHECK(set.slotBindings[second].byLook[0] == 1);
+    CHECK(card.baked.size() == 1); // both passes read one sheet
+    CHECK(card.Picture().width() * card.Picture().height() < held.Picture().width() * held.Picture().height());
+    CHECK(card.UvsHold());
+
+    const wem::Clip& loop = card.document.clips.back();
+    const auto keyed = [&](u32 slot, wem::Channel what) -> const wem::SubTrack* {
+        for (const wem::AnimChannel& channel : model.animChannels.channels)
+            if (channel.target.material.slot == slot && channel.target.channel == what &&
+                channel.target.sub != wem::kWholeMaterial)
+                return loop.containers[0].find(channel.id);
+        return nullptr;
+    };
+    for (const u32 slot : card.passes.at(0)) {
+        REQUIRE(keyed(slot, wem::Channel::Alpha) != nullptr);
+        REQUIRE(keyed(slot, wem::Channel::UvTranslate) != nullptr);
+        CHECK(keyed(slot, wem::Channel::Alpha)->interp == wem::Interpolation::Linear);
+    }
+    u32 onGeosets = 0;
+    for (const wem::AnimChannel& channel : model.animChannels.channels)
+        onGeosets += channel.target.sub == wem::kWholeMaterial;
+    CHECK(onGeosets == (levels[1] == 1.0f ? 0u : 2u));
+}
+
+TEST_CASE("a smooth flipbook's passes add up to one, and change frame unseen", "[convert][card]") {
+    const smooth_flipbook::Grid grid{8, 2, 4, 2, 2, 4.0f}; // 16 steps of 0.25 s, two sheets
+    const Vector2f drift{0.1f, 0.0f};
+    const smooth_flipbook::PassKeys even = smooth_flipbook::KeysOf(0, grid, drift, 0.5f, 1.0f);
+    const smooth_flipbook::PassKeys odd = smooth_flipbook::KeysOf(1, grid, drift, 0.5f, 1.0f);
+    const auto at = [](const std::vector<f32>& times, const auto& values, f32 t, auto&& mix) {
+        std::size_t k = 0;
+        while (k + 1 < times.size() && times[k + 1] <= t)
+            ++k;
+        const f32 s = k + 1 < times.size() ? (t - times[k]) / (times[k + 1] - times[k]) : 0.0f;
+        return mix(values[k], values[std::min(k + 1, values.size() - 1)], s);
+    };
+    const auto weight = [&](const smooth_flipbook::PassKeys& keys, f32 t) {
+        return at(keys.weightTimes, keys.weights, t, [](f32 a, f32 b, f32 s) { return a + (b - a) * s; });
+    };
+    const auto place = [&](const smooth_flipbook::PassKeys& keys, f32 t) {
+        return at(keys.moveTimes, keys.moves, t, [](const Vector3f& a, const Vector3f& b, f32 s) {
+            return Vector3f{a.x + (b.x - a.x) * s, a.y + (b.y - a.y) * s, 0.0f};
+        });
+    };
+    CHECK(std::is_sorted(even.moveTimes.begin(), even.moveTimes.end()));
+    CHECK(even.weightTimes.back() == 4.0f);
+    for (f32 t = 0.01f; t < 4.0f; t += 0.03f)
+        CHECK(weight(even, t) + weight(odd, t) == Catch::Approx(1.0f).margin(1e-4));
+    // At a frame's instant its pass is alone, on its own cell and not slid.
+    for (u32 k = 0; k < 16; ++k) {
+        const f32 t = (k + 0.5f) * 0.25f;
+        const smooth_flipbook::PassKeys& shows = k % 2 == 0 ? even : odd;
+        const u32 cell = k % 8 % 4;
+        CHECK(weight(shows, t) == Catch::Approx(1.0f).margin(1e-4));
+        CHECK(place(shows, t).x == Catch::Approx(cell % 2 * 0.5f).margin(1e-3));
+        CHECK(place(shows, t).y == Catch::Approx(cell / 2 * 0.5f).margin(1e-3));
+        const std::size_t page = std::upper_bound(shows.sheetTimes.begin(), shows.sheetTimes.end(), t) -
+                                 shows.sheetTimes.begin() - 1;
+        CHECK(shows.sheets[page] == k % 8 / 4);
+        // A tenth of a second later it has slid a tenth of that.
+        CHECK(place(shows, t + 0.1f).x - place(shows, t).x == Catch::Approx(0.01f).margin(1e-3));
+    }
 }
 
 TEST_CASE("a blend 7 product keeps the light its alpha says nothing of", "[convert][card]") {

@@ -908,7 +908,7 @@ void BakeMultiTexParticles(wem::Document& document, io::IContentProvider* provid
         return static_cast<u64>(static_cast<f64>(texels) * rate);
     };
     MultiTexParticleBakeSettings settings;
-    settings.flipbook = options.effectCards == EffectCardBake::Flipbook;
+    settings.flipbook = BakesFlipbooks(options.effectCards);
     settings.framesPerSecond = kFramesPerSecond * rate;
     settings.minFrames = std::max(static_cast<u32>(static_cast<f32>(kMinFrames) * rate), 2u);
     settings.maxFrames = static_cast<u32>(static_cast<f32>(kMaxFrames) * rate);

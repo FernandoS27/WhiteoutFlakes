@@ -414,6 +414,9 @@ std::optional<Layout> Build(const Cards& cards, const Options& options, std::str
         whyNot = "no geometry";
         return std::nullopt;
     }
+    // What a cell keeps clear of its chart on each side.
+    const u32 gutterX = kGutter + options.marginX;
+    const u32 gutterY = kGutter + options.marginY;
     const std::vector<Card> components = Components(cards);
     std::vector<Card> list;
     for (Card card : components) {
@@ -463,14 +466,16 @@ std::optional<Layout> Build(const Cards& cards, const Options& options, std::str
             continue;
         }
         if (card.collapsed) {
-            card.cellW = card.cellH = RoundUp4(static_cast<f32>(options.minCellSide + 2 * kGutter));
+            card.cellW = RoundUp4(static_cast<f32>(options.minCellSide + 2 * gutterX));
+            card.cellH = RoundUp4(static_cast<f32>(options.minCellSide + 2 * gutterY));
             continue;
         }
 
         const Vector2f detail = DetailTexels(cards, card, options);
-        const f32 side = static_cast<f32>(options.maxCellSide - 2 * kGutter);
+        const u32 gutter = std::max(gutterX, gutterY);
+        const f32 side = static_cast<f32>(std::max(options.maxCellSide, 4 * gutter) - 2 * gutter);
         const f32 across = static_cast<f32>(
-            std::min(options.maxCellSide, std::max(options.maxWidth, 4 * kGutter)) - 2 * kGutter);
+            std::max(std::min(options.maxCellSide, options.maxWidth), 4 * gutterX) - 2 * gutterX);
         const f32 floor = static_cast<f32>(options.minCellSide);
         f32 w = std::clamp(detail.x * options.scale, floor, side);
         f32 h = std::clamp(detail.y * options.scale, floor, side);
@@ -479,8 +484,8 @@ std::optional<Layout> Build(const Cards& cards, const Options& options, std::str
             std::swap(w, h);
         }
         w = std::min(w, across);
-        card.cellW = RoundUp4(w + 2 * kGutter);
-        card.cellH = RoundUp4(h + 2 * kGutter);
+        card.cellW = RoundUp4(w + 2 * gutterX);
+        card.cellH = RoundUp4(h + 2 * gutterY);
     }
 
     // Shelf packing, tallest first, into the power-of-two width that leaves
@@ -551,14 +556,14 @@ std::optional<Layout> Build(const Cards& cards, const Options& options, std::str
         const Card& cell = list[card.cell];
         // Chart → atlas texels, inside the cell's gutter. A duplicate shares
         // its original's cell and, being identical, its original's mapping.
-        const Vector2f inner{static_cast<f32>(cell.cellW - 2 * kGutter),
-                             static_cast<f32>(cell.cellH - 2 * kGutter)};
+        const Vector2f inner{static_cast<f32>(cell.cellW - 2 * gutterX),
+                             static_cast<f32>(cell.cellH - 2 * gutterY)};
         const auto toTexel = [&](const Vector2f& p) {
             if (cell.collapsed) {
                 return Vector2f{cell.cellX + cell.cellW * 0.5f, cell.cellY + cell.cellH * 0.5f};
             }
             const Vector2f at = CellPoint(cell, p, inner);
-            return Vector2f{cell.cellX + kGutter + at.x, cell.cellY + kGutter + at.y};
+            return Vector2f{cell.cellX + gutterX + at.x, cell.cellY + gutterY + at.y};
         };
         for (u32 t : card.triangles) {
             for (u32 c = 0; c < 3; ++c) {
@@ -569,10 +574,11 @@ std::optional<Layout> Build(const Cards& cards, const Options& options, std::str
     }
 
     // Every covered texel's UVs, per original cell.
+    std::vector<u32> ownerOf(options.marginX + options.marginY > 0 ? layout.covered.size() : 0, 0);
     for (std::size_t i : order) {
         const Card& card = list[i];
-        const Vector2f inner{static_cast<f32>(card.cellW - 2 * kGutter),
-                             static_cast<f32>(card.cellH - 2 * kGutter)};
+        const Vector2f inner{static_cast<f32>(card.cellW - 2 * gutterX),
+                             static_cast<f32>(card.cellH - 2 * gutterY)};
         const auto texelAt = [&](u32 tx, u32 ty) {
             return static_cast<std::size_t>(card.cellY + ty) * width + card.cellX + tx;
         };
@@ -589,6 +595,25 @@ std::optional<Layout> Build(const Cards& cards, const Options& options, std::str
             }
             continue;
         }
+        // The UVs triangle @p t gives a texel, inside it or past its rim.
+        const auto barycentric = [&](u32 t, u32 tx, u32 ty, std::array<f32, 3>& l) {
+            const Vector2f texel{tx + 0.5f - gutterX, ty + 0.5f - gutterY};
+            return Barycentric(Corner(cards, card.set, t, 0), Corner(cards, card.set, t, 1),
+                               Corner(cards, card.set, t, 2), ChartPoint(card, texel, inner), l);
+        };
+        const auto cover = [&](std::size_t at, u32 t, const std::array<f32, 3>& l) {
+            layout.covered[at] = 1;
+            if (!ownerOf.empty()) {
+                ownerOf[at] = t;
+            }
+            for (u32 set = 0; set < cards.uvSets.size(); ++set) {
+                const Vector2f& a = Corner(cards, set, t, 0);
+                const Vector2f& b = Corner(cards, set, t, 1);
+                const Vector2f& c = Corner(cards, set, t, 2);
+                layout.texelUv[set][at] = {l[0] * a.x + l[1] * b.x + l[2] * c.x,
+                                           l[0] * a.y + l[1] * b.y + l[2] * c.y};
+            }
+        };
         // Each triangle over the texels its box takes in, a texel two of them
         // touch staying the first's.
         for (u32 t : card.triangles) {
@@ -596,30 +621,52 @@ std::optional<Layout> Build(const Cards& cards, const Options& options, std::str
             for (u32 c = 0; c < 3; ++c) {
                 texels.add(CellPoint(card, Corner(cards, card.set, t, c), inner));
             }
-            const auto clampTo = [](f32 v, u32 side) {
-                return static_cast<u32>(std::clamp(v + kGutter, 0.0f, static_cast<f32>(side)));
+            const auto clampTo = [](f32 v, u32 gutter, u32 side) {
+                return static_cast<u32>(std::clamp(v + gutter, 0.0f, static_cast<f32>(side)));
             };
-            const u32 x1 = clampTo(texels.hi.x + 2.0f, card.cellW);
-            const u32 y1 = clampTo(texels.hi.y + 2.0f, card.cellH);
-            for (u32 ty = clampTo(texels.lo.y - 1.0f, card.cellH); ty < y1; ++ty) {
-                for (u32 tx = clampTo(texels.lo.x - 1.0f, card.cellW); tx < x1; ++tx) {
+            const u32 x1 = clampTo(texels.hi.x + 2.0f, gutterX, card.cellW);
+            const u32 y1 = clampTo(texels.hi.y + 2.0f, gutterY, card.cellH);
+            for (u32 ty = clampTo(texels.lo.y - 1.0f, gutterY, card.cellH); ty < y1; ++ty) {
+                for (u32 tx = clampTo(texels.lo.x - 1.0f, gutterX, card.cellW); tx < x1; ++tx) {
                     const std::size_t at = texelAt(tx, ty);
                     std::array<f32, 3> l;
-                    if (layout.covered[at] ||
-                        !Barycentric(Corner(cards, card.set, t, 0), Corner(cards, card.set, t, 1),
-                                     Corner(cards, card.set, t, 2),
-                                     ChartPoint(card, {tx + 0.5f - kGutter, ty + 0.5f - kGutter}, inner), l) ||
-                        l[0] < -1e-4f || l[1] < -1e-4f || l[2] < -1e-4f) {
+                    if (layout.covered[at] || !barycentric(t, tx, ty, l) || l[0] < -1e-4f ||
+                        l[1] < -1e-4f || l[2] < -1e-4f) {
                         continue;
                     }
-                    layout.covered[at] = 1;
-                    for (u32 set = 0; set < cards.uvSets.size(); ++set) {
-                        const Vector2f& a = Corner(cards, set, t, 0);
-                        const Vector2f& b = Corner(cards, set, t, 1);
-                        const Vector2f& c = Corner(cards, set, t, 2);
-                        layout.texelUv[set][at] = {l[0] * a.x + l[1] * b.x + l[2] * c.x,
-                                                   l[0] * a.y + l[1] * b.y + l[2] * c.y};
+                    cover(at, t, l);
+                }
+            }
+        }
+        // The margin: each texel past the rim goes on as the covered one it is
+        // reached from does, a ring of texels at a time.
+        std::vector<std::pair<u32, u32>> rim;
+        for (u32 ring = 0; ring < std::max(options.marginX, options.marginY); ++ring) {
+            rim.clear();
+            for (u32 ty = 0; ty < card.cellH; ++ty) {
+                for (u32 tx = 0; tx < card.cellW; ++tx) {
+                    if (layout.covered[texelAt(tx, ty)]) {
+                        continue;
                     }
+                    const auto from = [&](i32 dx, i32 dy) {
+                        const u32 nx = tx + dx, ny = ty + dy;
+                        return nx < card.cellW && ny < card.cellH && layout.covered[texelAt(nx, ny)];
+                    };
+                    const bool across = ring < options.marginX;
+                    const bool down = ring < options.marginY;
+                    const i32 dx = across && from(-1, 0) ? -1 : across && from(1, 0) ? 1 : 0;
+                    const i32 dy = dx != 0 ? 0 : down && from(0, -1) ? -1 : down && from(0, 1) ? 1 : 0;
+                    if (dx != 0 || dy != 0) {
+                        ownerOf[texelAt(tx, ty)] = ownerOf[texelAt(tx + dx, ty + dy)];
+                        rim.emplace_back(tx, ty);
+                    }
+                }
+            }
+            for (const auto& [tx, ty] : rim) {
+                const std::size_t at = texelAt(tx, ty);
+                std::array<f32, 3> l;
+                if (barycentric(ownerOf[at], tx, ty, l)) {
+                    cover(at, ownerOf[at], l);
                 }
             }
         }

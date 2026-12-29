@@ -620,12 +620,13 @@ MdxExportReport ExportModelAsMdx(const MdxExportRequest& request) {
     RestatePointsForWc3(document, report.diagnostics);
     RestateGroundDecals(document, options.profile, report.diagnostics);
     std::map<u32, BakedTexture> wowBakes;
+    SlotPasses blended;
     TakeComposed(std::move(media), wowBakes);
     if (options.textures) {
         progress.Begin(io::ExportStage::BakingTextures);
         BakeMaskedFolds(document, subject.provider, wowBakes, report.diagnostics);
         BakeEnvAdds(document, subject.provider, wowBakes, report.diagnostics);
-        BakeEffectCards(document, subject.provider, options, wowBakes, report.diagnostics);
+        BakeEffectCards(document, subject.provider, options, wowBakes, blended, report.diagnostics);
         BakeMultiTexParticles(document, subject.provider, options, wowBakes, report.diagnostics, corn);
         if (corn)
             BakeDistortionParticles(document, subject.provider, options, wowBakes, report.diagnostics);
@@ -675,6 +676,8 @@ MdxExportReport ExportModelAsMdx(const MdxExportRequest& request) {
             BandSc2Masks(document, passes, subject.provider, report.diagnostics);
         }
     }
+    // The smooth flipbooks' too, on slots a composite is never on.
+    passes.merge(blended);
     Sc2PbrBakeResult pbr;
     if (wem::IsWc3Hd(options.profile) && fromStarCraft) {
         if (options.textures) {

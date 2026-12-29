@@ -18,12 +18,15 @@
 // with the same UVs share texels however they sit in the model (mirrored
 // halves, double-sided planes, triangle soup), and a card whose UVs are
 // another's slid along the scroll shows the other's frames some rows ahead.
+// A smooth flipbook (`smooth_flipbook.h`) takes fewer frames and fades each into
+// the next, with a second pass over the cards.
 // A picture that barely moves, or whose flipbook would outgrow the model's
 // texel budget, bakes as a still.
 // ============================================================================
 
 #include "baked_texture.h"
 #include "export_options.h"
+#include "slot_passes.h"
 
 #include "whiteout/flakes/types.h"
 
@@ -41,9 +44,9 @@ class IContentProvider;
 /// Bake every effect card of @p document's source set whose chain no MDX pass
 /// stack can draw, as @p options' `effectCards`, `flipbookRate` and
 /// `bakeQuality` ask. Runs before the derive; nothing without a provider or
-/// with the mode `Off`.
+/// with the mode `Off`. A slot drawn in two passes is put in @p passes.
 void BakeEffectCards(::whiteout::models::wem::Document& document, io::IContentProvider* provider,
-                     const MdxExportOptions& options, std::map<u32, BakedTexture>& baked,
+                     const MdxExportOptions& options, std::map<u32, BakedTexture>& baked, SlotPasses& passes,
                      ::whiteout::models::wem::Diagnostics& diagnostics);
 
 } // namespace whiteout::flakes

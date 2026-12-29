@@ -17,6 +17,8 @@
 // `sc2_pbr_export.h` crosses the surface each pass is drawn with.
 // ============================================================================
 
+#include "slot_passes.h"
+
 #include "whiteout/flakes/types.h"
 
 #include <whiteout/models/wem/anim/channel.h>
@@ -35,8 +37,7 @@ namespace io {
 class IContentProvider;
 }
 
-/// A section's slot to the slots it is drawn with, first to last.
-using Sc2SlotPasses = std::map<u32, std::vector<u32>>;
+using Sc2SlotPasses = SlotPasses;
 
 /// The standard material behind @p material, whether the file held one or a
 /// `MADD` the loader restores one from; null for every other kind.

@@ -59,6 +59,11 @@ struct Options {
     u32 maxAtlasSide = 2048;
     /// Narrower than `maxAtlasSide` for a caller laying frames side by side.
     u32 maxWidth = 2048;
+    /// Texels past a chart's rim, across and down, that carry the UVs its
+    /// nearest triangle would go on with, for a caller that slides the cards
+    /// over their cells between frames.
+    u32 marginX = 0;
+    u32 marginY = 0;
 };
 
 struct Layout {
@@ -66,7 +71,7 @@ struct Layout {
     u32 height = 0;
     /// Per triangle corner (parallel to `Cards::triangles`): its UV into the atlas.
     std::vector<Vector2f> cornerUv;
-    /// Per texel, row-major: whether a card covers its centre...
+    /// Per texel, row-major: whether a card, or its margin, covers its centre...
     std::vector<u8> covered;
     /// ...and, where one does, every set's UV there: [set][texel].
     std::vector<std::vector<Vector2f>> texelUv;

@@ -342,10 +342,12 @@ constexpr std::array kOptions = {
         ROW_FLAG(convert.allClips)},
     Option{"--export-mdx-effect-cards", "", "s", Group::Conversion, "<mode>",
         "WoW effect cards and multi-texture particles no layer or PRE2 can draw: flipbook "
-        "(default) | still | off",
+        "(default) | smooth (smaller, its frames fade into one another) | still | off",
         [](CliOptions& o, Values v, std::vector<std::string>&) {
             if (v[0] == "flipbook")
                 o.convert.mdx.effectCards = EffectCardBake::Flipbook;
+            else if (v[0] == "smooth")
+                o.convert.mdx.effectCards = EffectCardBake::Smooth;
             else if (v[0] == "still")
                 o.convert.mdx.effectCards = EffectCardBake::Still;
             else if (v[0] == "off")

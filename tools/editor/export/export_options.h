@@ -29,7 +29,16 @@ enum class EffectCardBake : unsigned char {
     Off,      ///< Export the stages as passes, as before.
     Still,    ///< Bake the product once into an atlas of the cards' own.
     Flipbook, ///< Bake one frame per step of the scroll and flip through them.
+    /// As few and as small frames as still play like the original, each faded
+    /// into the next by a second pass over the cards.
+    Smooth,
 };
+
+/// Whether @p bake makes frames; everything but an effect card flips through
+/// them the one way.
+inline bool BakesFlipbooks(EffectCardBake bake) {
+    return bake == EffectCardBake::Flipbook || bake == EffectCardBake::Smooth;
+}
 
 /// How fast a baked flipbook steps: 6, 12 or 24 frames a second. The texel
 /// budget follows, so each frame keeps its resolution.

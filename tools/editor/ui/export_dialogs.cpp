@@ -328,7 +328,7 @@ void ExportDialogs::KeptRows(Choices& o, Row&& row) {
         row("MdlDialect", o.dialect, 0, 1);
         row("MdxTextures", o.textures, 0, 1);
         row("MdxTextureSize", o.textureSize, 0, largest);
-        row("MdxEffectCards", o.effectCards, 0, 2);
+        row("MdxEffectCards", o.effectCards, 0, 3);
         row("MdxFlipbookRate", o.flipbookRate, 0, 2);
         row("MdxBakeQuality", o.bakeQuality, 0, 1);
         // A game's own keys: the games start from different defaults, and an
@@ -1289,12 +1289,15 @@ void ExportDialogs::MdxRows(MdxChoices& o, bool folderHints) {
         // A bake is textures; with none written there is nothing to bake into.
         const char* cards[] = {i18n::tr("dialog.mdx.effect_cards_off"),
                                i18n::tr("dialog.mdx.effect_cards_still"),
-                               i18n::tr("dialog.mdx.effect_cards_flipbook")};
+                               i18n::tr("dialog.mdx.effect_cards_flipbook"),
+                               i18n::tr("dialog.mdx.effect_cards_smooth")};
         ImGui::Combo(i18n::tr("dialog.mdx.effect_cards"), &o.effectCards, cards,
                      IM_ARRAYSIZE(cards));
         ImGui::TextDisabled("%s", i18n::tr("dialog.mdx.effect_cards_hint"));
+        if (o.effectCards == 3)
+            ImGui::TextDisabled("%s", i18n::tr("dialog.mdx.effect_cards_smooth_hint"));
         // The frame rate is a flipbook's alone; the resolution is any bake's.
-        ImGui::BeginDisabled(o.effectCards != 2);
+        ImGui::BeginDisabled(o.effectCards < 2);
         const char* rates[] = {i18n::tr("dialog.mdx.flipbook_fps_low"),
                                i18n::tr("dialog.mdx.flipbook_fps_medium"),
                                i18n::tr("dialog.mdx.flipbook_fps_high")};

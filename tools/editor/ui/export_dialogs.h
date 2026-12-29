@@ -165,7 +165,7 @@ private:
         bool madeMaps = false;
         /// `ModelCapabilities::exportSampled`.
         bool sampled = false;
-        i32 effectCards = 2;  // EffectCardBake: 0 off, 1 still, 2 flipbook
+        i32 effectCards = 2;  // EffectCardBake: 0 off, 1 still, 2 flipbook, 3 smooth
         i32 flipbookRate = 1; // FlipbookRate: 0 low, 1 medium, 2 high
         i32 bakeQuality = 1;  // BakeQuality: 0 low, 1 high
         bool held = false;    // the active tab holds a WEM document

@@ -492,6 +492,7 @@ TEST_CASE("The MDX export takes an effect-card mode", "[viewer][cli]") {
               .options.convert.mdx.effectCards == EffectCardBake::Flipbook);
     CHECK(mode("still").options.convert.mdx.effectCards == EffectCardBake::Still);
     CHECK(mode("off").options.convert.mdx.effectCards == EffectCardBake::Off);
+    CHECK(mode("smooth").options.convert.mdx.effectCards == EffectCardBake::Smooth);
     CHECK(mode("flipbook").options.convert.mdx.effectCards == EffectCardBake::Flipbook);
     const ParseResult bad = mode("sometimes");
     REQUIRE(bad.exitCode.has_value());

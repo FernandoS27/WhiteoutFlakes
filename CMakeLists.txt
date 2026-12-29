@@ -2714,6 +2714,8 @@ add_library(WhiteoutFlakesConvert STATIC
     tools/editor/export/attachment_points.cpp
     tools/editor/export/card_atlas.cpp
     tools/editor/export/effect_card_bake.cpp
+    tools/editor/export/smooth_flipbook.cpp
+    tools/editor/export/slot_passes.cpp
     tools/editor/export/multitex_layers.cpp
     tools/editor/export/multitex_particle_bake.cpp
     # World of Warcraft's distortion particles, as the map PopcornFX bends the scene by.

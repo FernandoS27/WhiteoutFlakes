@@ -3,6 +3,7 @@
 #include "card_atlas.h"
 #include "d3_surface_bake.h"
 #include "premultiplied_bake.h"
+#include "smooth_flipbook.h"
 #include "texture_bakes.h"
 
 #include "io/wem/wem_import.h"
@@ -1013,7 +1014,7 @@ u32 SheetFrames(const card_atlas::Layout& layout, u32 frames) {
 
 /// The largest resolution scale (up to the source's density) at which the
 /// atlas of @p cards, @p frames times over, stays inside @p budget texels and
-/// one sheet, or several where @p split.
+/// one sheet, or several where @p split. No larger than `options.scale`.
 std::optional<card_atlas::Layout> Fit(const card_atlas::Cards& cards,
                                       card_atlas::Options options, u32 frames, u64 budget,
                                       bool split, f32& scale, std::string& whyNot) {
@@ -1021,14 +1022,14 @@ std::optional<card_atlas::Layout> Fit(const card_atlas::Cards& cards,
         return layout && static_cast<u64>(layout->width) * layout->height * frames <= budget &&
                (split ? SheetFrames(*layout, frames) : SheetColumns(*layout, frames)) != 0;
     };
-    options.scale = 1.0f;
+    const f32 most = options.scale;
     std::optional<card_atlas::Layout> best = card_atlas::Build(cards, options, whyNot);
     if (fits(best)) {
-        scale = 1.0f;
+        scale = most;
         return best;
     }
-    f32 lo = 1.0f / 64.0f;
-    f32 hi = 1.0f;
+    f32 lo = std::min(1.0f / 64.0f, most);
+    f32 hi = most;
     options.scale = lo;
     best = card_atlas::Build(cards, options, whyNot);
     if (!fits(best)) {
@@ -1245,6 +1246,58 @@ std::optional<u32> SoleMaterial(const wem::ProfileMaterialSet& set, u32 slot) {
     return byLook[look];
 }
 
+/// What @p chain shows, for the smooth flipbook to be planned on.
+smooth_flipbook::Picture PictureOf(const Chain& chain, wem::BlendMode blend, f32 cycle) {
+    smooth_flipbook::Picture picture;
+    picture.cycle = cycle;
+    picture.adds = chain.adds() || blend == wem::BlendMode::Additive;
+    picture.shade = [&chain, samples = std::vector<Rgba>()](std::span<const Vector2f> uv, f32 t) mutable {
+        return chain.shade([&](u32 set) { return uv[set]; }, t, samples);
+    };
+    for (std::size_t i = 0; i < chain.stages.size(); ++i) {
+        const Motion& motion = chain.motions[i];
+        if (!chain.images[i] || (motion.period <= 0.0f && motion.rate.x == 0.0f && motion.rate.y == 0.0f)) {
+            continue;
+        }
+        const wem::TextureInput& input = chain.stages[i].input;
+        picture.moving.push_back({input.uvSet, [&motion, &input](Vector2f uv, f32 t) {
+                                      return motion.apply(input.uvTransform.apply(uv), t);
+                                  }});
+    }
+    return picture;
+}
+
+/// Key @p values at @p times in @p clip on a new channel of @p model that
+/// drives @p target.
+template <class T>
+void AddKeys(wem::Model& model, wem::Clip& clip, const wem::TrackTarget& target, geom::AttrType type,
+             wem::Interpolation interp, const std::vector<f32>& times, const std::vector<T>& values) {
+    wem::AnimChannel channel;
+    channel.id = model.animChannels.nextFreeId();
+    channel.target = target;
+    channel.valueType = type;
+    channel.initValue.resize(sizeof(T));
+    std::memcpy(channel.initValue.data(), values.data(), sizeof(T));
+    model.animChannels.add(channel);
+    wem::SubTrack track;
+    track.channel = channel.id;
+    track.interp = interp;
+    track.times = times;
+    track.values.resize(values.size() * sizeof(T));
+    std::memcpy(track.values.data(), values.data(), track.values.size());
+    clip.containers.front().subTracks.push_back(std::move(track));
+}
+
+/// A flipbook's UV translation on layer 0 of @p common; the feature's id.
+u32 AddFlipbookFeature(wem::CommonMaterial& common) {
+    wem::MaterialFeature feature;
+    feature.id = wem::NextFeatureId(common.features);
+    feature.layer = 0;
+    feature.payload = wem::UvAnimationFeature{};
+    common.features.push_back(feature);
+    return feature.id;
+}
+
 /// The power of two nearest @p frames, in ratio.
 u32 NearestPow2(f32 frames) {
     return 1u << static_cast<u32>(std::max(0.0f, std::round(std::log2(std::max(frames, 1.0f)))));
@@ -1254,8 +1307,9 @@ u32 NearestPow2(f32 frames) {
 
 void BakeEffectCards(wem::Document& document, io::IContentProvider* provider,
                      const MdxExportOptions& options, std::map<u32, BakedTexture>& baked,
-                     wem::Diagnostics& diagnostics) {
+                     SlotPasses& passes, wem::Diagnostics& diagnostics) {
     const EffectCardBake mode = options.effectCards;
+    const bool flips = BakesFlipbooks(mode);
     if (provider == nullptr || mode == EffectCardBake::Off) {
         return;
     }
@@ -1405,7 +1459,7 @@ void BakeEffectCards(wem::Document& document, io::IContentProvider* provider,
 
             // No slower than half the frame rate at the most frames.
             const f32 retimed =
-                mode == EffectCardBake::Flipbook && !frozen
+                flips && !frozen
                     ? RetimeScrolls(chain, period, 2.0f * static_cast<f32>(kMaxFrames) / kFramesPerSecond)
                     : 0.0f;
             if (retimed > 0.0f) {
@@ -1419,7 +1473,7 @@ void BakeEffectCards(wem::Document& document, io::IContentProvider* provider,
             f32 cycle = period;
             bool still = false;
             std::optional<Probe> probe;
-            if (mode == EffectCardBake::Flipbook && period > 0.0f && !frozen) {
+            if (flips && period > 0.0f && !frozen) {
                 probe.emplace(gathered->cards);
                 repeats = Repeats(chain, *probe, period);
                 cycle = period / static_cast<f32>(repeats);
@@ -1460,6 +1514,7 @@ void BakeEffectCards(wem::Document& document, io::IContentProvider* provider,
             u64 room = budget;
             const u32 wanted = frames;
             const bool split = sharing.shared == 0;
+
             for (;;) {
                 layout = Fit(drawn, options, frames, room, split, scale, whyNot);
                 if ((layout && scale >= kMinScale) || frames == 1) {
@@ -1483,10 +1538,69 @@ void BakeEffectCards(wem::Document& document, io::IContentProvider* provider,
                 chain.drawn = Drawn::Added;
             }
 
-            // Frames that follow one another stay sharp; frames that do not
+            // Two passes that fade between fewer, smaller frames, as few and as
+            // small as still play like the picture and never more texels than
+            // the held ones take. Its layer's alpha has to be free for them, and
+            // only the first model's sections are written once per pass.
+            std::optional<smooth_flipbook::Plan> smooth;
+            std::optional<f32> strength;
+            bool folded = false;
+            if (mode == EffectCardBake::Smooth && wanted > 1 && modelIndex == 0) {
+                f32 fullScale = 0.0f;
+                const std::optional<card_atlas::Layout> full =
+                    Fit(drawn, options, 1, kMaxMaterialTexels, false, fullScale, whyNot);
+                const u64 taken = static_cast<u64>(layout->width) * layout->height * frames;
+                if (full) {
+                    smooth = smooth_flipbook::Choose(*full, PictureOf(chain, common.blend, cycle),
+                                                     {.held = crowded ? wanted : frames,
+                                                      .minFrames = minFrames,
+                                                      .maxFrames = maxFrames,
+                                                      .texels = crowded ? spare : taken,
+                                                      .scale = fullScale,
+                                                      .minScale = kMinScale});
+                }
+                // A sharp still beats frames too few to play like the picture.
+                if (smooth && crowded && !smooth->close) {
+                    smooth.reset();
+                }
+                std::optional<card_atlas::Layout> blended;
+                f32 blendedScale = 0.0f;
+                if (smooth) {
+                    card_atlas::Options margins = options;
+                    margins.scale = fullScale * smooth->share;
+                    margins.marginX = smooth->marginX;
+                    margins.marginY = smooth->marginY;
+                    // The margins come out of the frame, not out of the next
+                    // power of two.
+                    const u64 texelsAll = static_cast<u64>(static_cast<f64>(full->width) * full->height *
+                                                           smooth->share * smooth->share * smooth->frames);
+                    blended = Fit(drawn, margins, smooth->frames, texelsAll, split, blendedScale, whyNot);
+                }
+                if (blended) {
+                    // The texels hold the fold's tint from here on, whichever way
+                    // the frames play, and the fades are told apart by their keys.
+                    ApplyFold(document, modelIndex, fold);
+                    folded = true;
+                    strength = smooth_flipbook::FreeLayerAlpha(document, modelIndex, profile, slot, look,
+                                                               common.inputAt(0)->weight);
+                    if (strength) {
+                        layout = std::move(blended);
+                        scale = blendedScale;
+                        frames = smooth->frames;
+                        crowded = false;
+                    } else {
+                        diagnostics.info(wem::DiagCode::LossyKindConversion,
+                                         name + " fades on its layer and its geosets both, which leaves two "
+                                                "blending passes no alpha of their own; its frames are held");
+                    }
+                }
+            }
+
+            // Frames that follow one another stay sharp, as do those that fade
+            // into one another closely enough; frames that do not
             // each average as many instants as keep one from the next close.
             u32 instants = 1;
-            if (frames > 1 && probe) {
+            if (frames > 1 && probe && !(strength && smooth->close)) {
                 const auto step = [&](u32 perCycle) {
                     return probe->difference(chain, cycle, cycle / static_cast<f32>(perCycle));
                 };
@@ -1510,7 +1624,9 @@ void BakeEffectCards(wem::Document& document, io::IContentProvider* provider,
                                                  {tx::TextureKind::Diffuse, tx::TextureKind::TransparencyMask, true}));
             }
             const u32 texture = sheets.front();
-            ApplyFold(document, modelIndex, fold);
+            if (!folded) {
+                ApplyFold(document, modelIndex, fold);
+            }
 
             // The cards sample the sheet through uv0, a shared card its
             // original's cells some whole number of rows down: a row is a whole
@@ -1566,7 +1682,66 @@ void BakeEffectCards(wem::Document& document, io::IContentProvider* provider,
                 baking.blend = chain.adds() ? wem::BlendMode::AdditiveAlpha : wem::BlendMode::AlphaBlend;
             }
 
-            if (frames > 1) {
+            if (frames > 1 && loopClip == kInvalidIndex) {
+                // A constant rate had no clip; the flipbook gets a loop of its own.
+                wem::Clip clip;
+                clip.name = "effectCards_" + std::to_string(slot);
+                clip.model = modelIndex;
+                clip.duration = period;
+                clip.looping = true;
+                clip.flags = wem::ClipFlags::AutoPlay | wem::ClipFlags::WorldClocked;
+                clip.containers.emplace_back().concurrent = true;
+                loopClip = static_cast<u32>(document.clips.size());
+                document.clips.push_back(std::move(clip));
+            }
+            if (strength) {
+                // Each pass a slot of its own over the same cards and sheets.
+                std::optional<Vector2f> drift;
+                if (smooth->follows) {
+                    const Vector2f texelsASecond =
+                        smooth_flipbook::Drift(*layout, PictureOf(chain, baking.blend, cycle), *smooth->follows);
+                    drift = Vector2f{texelsASecond.x / static_cast<f32>(layout->width * columns),
+                                     texelsASecond.y / static_cast<f32>(layout->height * rows)};
+                }
+                const u32 second = AddSlotLike(model, slot, " (blend)");
+                CloneSlotChannels(document, modelIndex, slot, second, [](wem::TrackTarget&) { return true; });
+                wem::Material copy = set->materials[*materialIndex];
+                copy.name += " (blend)";
+                const u32 secondMaterial = static_cast<u32>(set->materials.size());
+                set->materials.push_back(std::move(copy));
+                std::fill(set->slotBindings[second].byLook.begin(), set->slotBindings[second].byLook.end(),
+                          secondMaterial);
+                passes[slot] = {slot, second};
+                const smooth_flipbook::Grid grid{frames, repeats, perSheet, columns, rows, period};
+                for (u32 pass = 0; pass < 2; ++pass) {
+                    const smooth_flipbook::PassKeys keys =
+                        smooth_flipbook::KeysOf(pass, grid, drift, smooth->halfway, *strength);
+                    wem::Clip& clip = document.clips[loopClip];
+                    wem::TrackTarget target;
+                    target.kind = wem::TrackTarget::Kind::MaterialFeature;
+                    target.material = {profile, pass == 0 ? slot : second, look};
+                    target.sub = AddFlipbookFeature(
+                        set->materials[pass == 0 ? *materialIndex : secondMaterial].MutableCommon());
+                    target.channel = wem::Channel::UvTranslate;
+                    AddKeys(model, clip, target, geom::AttrType::F32x3,
+                            drift ? wem::Interpolation::Linear : wem::Interpolation::Step, keys.moveTimes,
+                            keys.moves);
+                    target.kind = wem::TrackTarget::Kind::MaterialLayer;
+                    target.sub = 0;
+                    target.channel = wem::Channel::Alpha;
+                    AddKeys(model, clip, target, geom::AttrType::F32, wem::Interpolation::Linear,
+                            keys.weightTimes, keys.weights);
+                    if (sheets.size() > 1) {
+                        std::vector<u32> pages;
+                        for (const u32 page : keys.sheets) {
+                            pages.push_back(sheets[page]);
+                        }
+                        target.channel = wem::Channel::TextureIndex;
+                        AddKeys(model, clip, target, geom::AttrType::U32, wem::Interpolation::Step,
+                                keys.sheetTimes, pages);
+                    }
+                }
+            } else if (frames > 1) {
                 // The flipbook: a stepped UV translation, a frame's cell a step.
                 wem::MaterialFeature feature;
                 feature.id = wem::NextFeatureId(baking.features);
@@ -1584,18 +1759,6 @@ void BakeEffectCards(wem::Document& document, io::IContentProvider* provider,
                 channel.initValue.assign(sizeof(Vector3f), 0);
                 model.animChannels.add(channel);
 
-                if (loopClip == kInvalidIndex) {
-                    // A constant rate had no clip; the flipbook gets a loop of its own.
-                    wem::Clip clip;
-                    clip.name = "effectCards_" + std::to_string(slot);
-                    clip.model = modelIndex;
-                    clip.duration = period;
-                    clip.looping = true;
-                    clip.flags = wem::ClipFlags::AutoPlay | wem::ClipFlags::WorldClocked;
-                    clip.containers.emplace_back().concurrent = true;
-                    loopClip = static_cast<u32>(document.clips.size());
-                    document.clips.push_back(std::move(clip));
-                }
                 wem::SubTrack track;
                 track.channel = channel.id;
                 track.interp = wem::Interpolation::Step;
@@ -1658,6 +1821,12 @@ void BakeEffectCards(wem::Document& document, io::IContentProvider* provider,
                 if (retimed > 0.0f) {
                     what += ", its scrolls rounded to whole tiles a loop";
                 }
+                if (strength) {
+                    char off[96];
+                    std::snprintf(off, sizeof(off), ", faded into one another%s (%.0f%% off the moving picture)",
+                                  smooth->follows ? " as they slide" : "", smooth->error * 100.0f);
+                    what += off;
+                }
                 if (instants > 1) {
                     what += ", each the mean of " + std::to_string(instants) + " instants";
                 }
@@ -1675,7 +1844,7 @@ void BakeEffectCards(wem::Document& document, io::IContentProvider* provider,
                 std::snprintf(share, sizeof(share), "%.2f", density);
                 what += std::string(" at ") + share + " of the source's texel density";
             }
-            if (frozen && mode == EffectCardBake::Flipbook) {
+            if (frozen && flips) {
                 what += " (its UVs turn or move per sequence, which a flipbook does not follow)";
             }
             diagnostics.info(wem::DiagCode::LossyKindConversion, what);

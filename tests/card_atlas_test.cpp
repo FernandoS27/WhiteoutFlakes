@@ -152,3 +152,38 @@ TEST_CASE("card atlas: a card grows past its rim with its alpha", "[card_atlas]"
     CHECK(rgba[0] == 0.5f);
     CHECK(rgba[3] == 0.5f);
 }
+
+TEST_CASE("card atlas: a margin goes on with the UVs of the rim it is past", "[card_atlas]") {
+    card_atlas::Cards cards;
+    cards.uvSets.resize(2);
+    AddQuad(cards, {0.0f, 0.0f}, {1.0f, 1.0f});
+    // Twice as fast across in the second set.
+    cards.uvSets[1] = {{0.0f, 0.0f}, {2.0f, 0.0f}, {2.0f, 1.0f}, {0.0f, 1.0f}};
+    card_atlas::Options options;
+    options.texelsPerSet = {{64, 64}, {64, 64}};
+    std::string whyNot;
+    const std::optional<card_atlas::Layout> bare = card_atlas::Build(cards, options, whyNot);
+    options.marginX = 6;
+    const std::optional<card_atlas::Layout> layout = card_atlas::Build(cards, options, whyNot);
+    REQUIRE(bare);
+    REQUIRE(layout);
+    const Vector2f corner{layout->cornerUv[0].x * layout->width, layout->cornerUv[0].y * layout->height};
+    CHECK(corner.x >= 8.0f);
+    u32 past = 0;
+    for (u32 y = 0; y < layout->height; ++y) {
+        for (u32 x = 0; x < layout->width; ++x) {
+            const std::size_t at = static_cast<std::size_t>(y) * layout->width + x;
+            if (!layout->covered[at]) {
+                continue;
+            }
+            const Vector2f& uv = layout->texelUv[0][at];
+            past += uv.x < 0.0f || uv.x > 1.0f || uv.y < 0.0f || uv.y > 1.0f;
+            const bool lies = std::abs(layout->texelUv[1][at].x - 2.0f * uv.x) < 1e-3f &&
+                              std::abs(layout->texelUv[1][at].y - uv.y) < 1e-3f;
+            if (!lies) {
+                FAIL("a texel's sets disagree");
+            }
+        }
+    }
+    CHECK(past > 6 * 40);
+}
