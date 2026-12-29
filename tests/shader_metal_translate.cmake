@@ -18,6 +18,8 @@ foreach(entry IN LISTS ENTRIES)
         list(GET parts 4 flag_set)
         if(flag_set STREQUAL "wc3")
             set(include -I "${WC3_DIR}")
+        elseif(flag_set STREQUAL "overlay")
+            set(include -I "${OW_DIR}")
         endif()
     endif()
     execute_process(

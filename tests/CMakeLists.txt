@@ -1790,6 +1790,7 @@ if(SLANGC)
                  COMMAND "${CMAKE_COMMAND}" "-DSLANGC=${SLANGC}"
                          "-DSHADER_DIR=${SHADER_SRC_DIR}"
                          "-DWC3_DIR=${WhiteoutFlakes_SOURCE_DIR}/externals/Wc3Shaders/wc3_shaders"
+                         "-DOW_DIR=${OW_SHADER_DIR}"
                          "-DFLAGS=${_metal_flags}" "-DENTRIES=${_metal_entries}"
                          "-DOUT_DIR=${CMAKE_CURRENT_BINARY_DIR}/shader_metal"
                          -P "${CMAKE_CURRENT_SOURCE_DIR}/shader_metal_translate.cmake")
@@ -1967,10 +1968,10 @@ if(Python3_Interpreter_FOUND)
     add_test(NAME guide_check
              COMMAND "${Python3_EXECUTABLE}" "${WhiteoutFlakes_SOURCE_DIR}/scripts/guide.py" check
              WORKING_DIRECTORY "${WhiteoutFlakes_SOURCE_DIR}")
-    # The prebuilt shaders of Overwatch's graphs are of the sources there are
-    # (scripts/build-ow-graphs.py). Compiles nothing.
-    add_test(NAME ow_graphs_check
-             COMMAND "${Python3_EXECUTABLE}" "${WhiteoutFlakes_SOURCE_DIR}/scripts/build-ow-graphs.py" --check
+    # Overwatch's prebuilt shaders and their tables are of the sources in
+    # externals/Wc3Shaders (scripts/gen-ow-slots.py). Compiles nothing.
+    add_test(NAME ow_slots_check
+             COMMAND "${Python3_EXECUTABLE}" "${WhiteoutFlakes_SOURCE_DIR}/scripts/gen-ow-slots.py" --check
              WORKING_DIRECTORY "${WhiteoutFlakes_SOURCE_DIR}")
     # The viewer's shot table (harness/shots/shot_table.h): a name it does not
     # list is no shot, so every panel the guide's pictures name must be listed,

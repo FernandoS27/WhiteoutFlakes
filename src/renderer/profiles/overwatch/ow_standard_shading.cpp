@@ -83,7 +83,7 @@ void OwStandardShading::Init() {
     if (initTried_)
         return;
     auto* gfxDev = rs_.Pipeline().Gfx();
-    if (!gfxDev)
+    if (!gfxDev || !rs_.Pipeline().ShaderCache())
         return;
     initTried_ = true;
 
@@ -105,24 +105,22 @@ void OwStandardShading::Init() {
 #define WDX_OW_BLOB(name)                                                                          \
     k##name, sizeof(k##name), k##name##Spv, sizeof(k##name##Spv), k##name##Wgsl,                   \
         sizeof(k##name##Wgsl), k##name##Mtl, sizeof(k##name##Mtl)
-    vs_ = mk(gfx::ShaderStage::Vertex, WDX_OW_BLOB(OwStandardVS));
-    vsSkinned_ = mk(gfx::ShaderStage::Vertex, WDX_OW_BLOB(OwStandardSkinnedVS));
-    ps_ = mk(gfx::ShaderStage::Pixel, WDX_OW_BLOB(OwStandardPS));
-    psMrt_ = mk(gfx::ShaderStage::Pixel, WDX_OW_BLOB(OwStandardMrtPS));
-    psGBuffer_ = mk(gfx::ShaderStage::Pixel, WDX_OW_BLOB(OwGBufferPS));
-    psDecal_ = mk(gfx::ShaderStage::Pixel, WDX_OW_BLOB(OwGBufferDecalPS));
-    psCaster_ = mk(gfx::ShaderStage::Pixel, WDX_OW_BLOB(OwShadowCasterPS));
-    psDebug_ = mk(gfx::ShaderStage::Pixel, WDX_OW_BLOB(OwStandardDebugPS));
     vsOverlay_ = mk(gfx::ShaderStage::Vertex, WDX_OW_BLOB(OwOverlayVS));
     vsOverlaySkinned_ = mk(gfx::ShaderStage::Vertex, WDX_OW_BLOB(OwOverlaySkinnedVS));
-    vsLights_ = mk(gfx::ShaderStage::Vertex, WDX_OW_BLOB(OwLightsVS));
-    psLights_ = mk(gfx::ShaderStage::Pixel, WDX_OW_BLOB(OwLightsPS));
+#undef WDX_OW_BLOB
+    vs_ = Shader(kVsOwStandard);
+    vsSkinned_ = Shader(kVsOwStandardSkinned);
+    ps_ = Shader(kPsOwStandard);
+    psMrt_ = Shader(kPsOwStandardMrt);
+    psGBuffer_ = Shader(kPsOwGBuffer);
+    psDecal_ = Shader(kPsOwGBufferDecal);
+    psCaster_ = Shader(kPsOwShadowCaster);
+    psDebug_ = Shader(kPsOwStandardDebug);
+    vsLights_ = Shader(kVsOwLights);
+    psLights_ = Shader(kPsOwLights);
     gbuffer_.Init(vsLights_, psLights_);
     if (OwGameGBuffer::Runs(*gfxDev))
-        game_.Init(mk(gfx::ShaderStage::Vertex, WDX_OW_BLOB(OwGameScreenVS)),
-                   mk(gfx::ShaderStage::Pixel, WDX_OW_BLOB(OwGameDecalsPS)),
-                   mk(gfx::ShaderStage::Pixel, WDX_OW_BLOB(OwGameResolvePS)));
-#undef WDX_OW_BLOB
+        game_.Init(Shader(kVsOwGameScreen), Shader(kPsOwGameDecals), Shader(kPsOwGameResolve));
 
     const auto constants = [&](usize size, u32 ringSlots) {
         gfx::BufferDesc desc{};
@@ -204,15 +202,19 @@ const OwSurfaceTable* OwStandardShading::TableOf(const render_detail::Renderable
     return core::SurfaceTableCast<OwSurfaceTable>(view.surfaceTable);
 }
 
-gfx::ShaderHandle OwStandardShading::GraphShader(const io::OwGraph& graph, OwGraphShaders::Entry entry) const {
-    return graphs_.Get(rs_.Pipeline().ShaderCache(), graph, entry);
+gfx::ShaderHandle OwStandardShading::Shader(const OwProgram& program) const {
+    return shaders_.Get(rs_.Pipeline().ShaderCache(), program);
+}
+
+gfx::ShaderHandle OwStandardShading::GraphShader(const io::OwGraph& graph, OwShaders::Entry entry) const {
+    return shaders_.Get(rs_.Pipeline().ShaderCache(), graph, entry);
 }
 
 const OwSurface* OwStandardShading::SurfaceOf(const render_detail::RenderableView& view, u32 i) const {
     const OwSurfaceTable* table = TableOf(view);
     const OwSurface* s = table ? table->Surface(i) : nullptr;
     // Asked before the first pass begins, so before Init.
-    if (!s || !s->graph || GraphShader(*s->graph, OwGraphShaders::Entry::Draw) != gfx::ShaderHandle::Invalid)
+    if (!s || !s->graph || GraphShader(*s->graph, OwShaders::Entry::Draw) != gfx::ShaderHandle::Invalid)
         return s;
     // Some have nothing to show for it.
     return s->standIn->desc.kind == io::OwSurfaceDesc::Kind::Effect ? nullptr : s->standIn.get();
@@ -291,7 +293,7 @@ gfx::PipelineHandle OwStandardShading::GetOrBuildPso(const PsoKey& key) {
 
     gfx::GraphicsPipelineDesc desc{};
     desc.vs = key.skinned ? vsSkinned_ : vs_;
-    using Entry = OwGraphShaders::Entry;
+    using Entry = OwShaders::Entry;
     desc.ps = key.graph     ? GraphShader(*key.graph, key.caster    ? Entry::Caster
                                                       : key.gbuffer ? Entry::Fill
                                                       : key.debug   ? Entry::Debug

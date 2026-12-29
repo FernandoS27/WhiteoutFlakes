@@ -538,6 +538,7 @@ struct RenderPipeline::Impl {
     struct ProfileTonemap {
         gfx::ShaderHandle vs = gfx::ShaderHandle::Invalid;
         gfx::ShaderHandle ps = gfx::ShaderHandle::Invalid;
+        bool fromCache = false; ///< The shaders are the shader cache's.
         std::vector<std::pair<gfx::Format, gfx::PipelineHandle>> psos;
     };
     std::array<ProfileTonemap, static_cast<usize>(core::TonemapRule::Linear) + 1> profileTonemaps_;

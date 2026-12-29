@@ -1,9 +1,9 @@
 #pragma once
 
 // The programs Overwatch's artists put together, one for an effect, a window or a
-// screen, that have a shader of ours: src/renderer/shaders/ow_graphs/, whose bundles
-// and table scripts/build-ow-graphs.py writes. What a material hands one is its
-// OwGraphDesc (ow_material.h).
+// screen, that have a shader of ours: externals/Wc3Shaders/ow_shaders/ow_graphs/, whose
+// table scripts/gen-ow-slots.py writes. What a material hands one is its OwGraphDesc
+// (ow_material.h).
 
 #include "whiteout/flakes/types.h"
 

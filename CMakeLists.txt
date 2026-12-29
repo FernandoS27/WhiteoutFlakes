@@ -555,26 +555,6 @@ set(SHADER_ENTRIES
     # And its vertices pushed by the material's VertexDisplacement.
     "d2r_standard.slang|vsD2rFxTracked|vertex|kD2rFxTrackedVS|stages"
     "d2r_standard.slang|vsD2rFxTrackedSkinned|vertex|kD2rFxTrackedSkinnedVS|stages"
-    # Overwatch's surfaces, from the game's maps: into its G-buffer, lit in the
-    # scene pass, or lit as they are drawn; its key-light shadow casters and its
-    # debug views.
-    "ow_material.slang|vsOwStandard|vertex|kOwStandardVS|ow"
-    "ow_material.slang|vsOwStandardSkinned|vertex|kOwStandardSkinnedVS|ow"
-    "ow_gbuffer.slang|psOwGBuffer|fragment|kOwGBufferPS|ow"
-    "ow_gbuffer.slang|psOwGBufferDecal|fragment|kOwGBufferDecalPS|ow"
-    "ow_lights.slang|vsOwLights|vertex|kOwLightsVS|ow"
-    "ow_lights.slang|psOwLights|fragment|kOwLightsPS|ow"
-    # What the game's own programs drew, in our G-buffer's terms.
-    "ow_game_resolve.slang|vsOwGameScreen|vertex|kOwGameScreenVS|ow"
-    "ow_game_resolve.slang|psOwGameDecals|fragment|kOwGameDecalsPS|ow"
-    "ow_game_resolve.slang|psOwGameResolve|fragment|kOwGameResolvePS|ow"
-    "ow_standard.slang|psOwStandard|fragment|kOwStandardPS|ow"
-    "ow_standard.slang|psOwStandardMrt|fragment|kOwStandardMrtPS|ow"
-    "ow_standard.slang|psOwShadowCaster|fragment|kOwShadowCasterPS|ow"
-    "ow_standard.slang|psOwStandardDebug|fragment|kOwStandardDebugPS|ow"
-    # Its tone curve.
-    "ow_tonemap.slang|vsOwTonemap|vertex|kOwTonemapVS"
-    "ow_tonemap.slang|psOwTonemap|fragment|kOwTonemapPS"
     # Warcraft III's HDR scene onto the back buffer, with no curve.
     "wc3_present.slang|vsWc3Present|vertex|kWc3PresentVS"
     "wc3_present.slang|psWc3Present|fragment|kWc3PresentPS"
@@ -742,6 +722,18 @@ set(SHADER_SPV_FILES  "")
 set(SHADER_WGSL_FILES "")
 set(SHADER_MTL_FILES  "")
 
+# Overwatch's shaders are built in the submodule and come as bundles
+# (scripts/gen-ow-slots.py); its mesh overlay alone is ours, over their vertex code.
+set(OW_SHADER_DIR "${CMAKE_CURRENT_SOURCE_DIR}/externals/Wc3Shaders/ow_shaders")
+if(NOT EXISTS "${OW_SHADER_DIR}/ow_material.slang")
+    message(FATAL_ERROR "externals/Wc3Shaders has no ow_shaders/. "
+        "Update the submodule with: git submodule update --init externals/Wc3Shaders")
+endif()
+set(OW_SHADER_DEPS "")
+foreach(module material inputs gear patterns team own_light point sky light nodes)
+    list(APPEND OW_SHADER_DEPS "${OW_SHADER_DIR}/ow_${module}.slang")
+endforeach()
+
 foreach(entry IN LISTS SHADER_ENTRIES)
     string(REPLACE "|" ";" parts "${entry}")
     list(GET parts 0 src_file)
@@ -772,31 +764,17 @@ foreach(entry IN LISTS SHADER_ENTRIES)
         elseif(flag_set STREQUAL "d4")
             # Diablo IV's families import d4_standard.slang; its particles d4_vfx.slang too.
             list(APPEND entry_deps "${SHADER_SRC_DIR}/d4_standard.slang" "${SHADER_SRC_DIR}/d4_vfx.slang")
-        elseif(flag_set STREQUAL "ow")
-            # Each stage its own b2: the bones and the material.
-            set(entry_flags -warnings-disable 39001)
-            list(APPEND entry_deps "${SHADER_SRC_DIR}/ow_nodes.slang" "${SHADER_SRC_DIR}/ow_light.slang"
-                "${SHADER_SRC_DIR}/ow_sky.slang" "${SHADER_SRC_DIR}/ow_inputs.slang"
-                "${SHADER_SRC_DIR}/ow_patterns.slang" "${SHADER_SRC_DIR}/ow_team.slang"
-                "${SHADER_SRC_DIR}/ow_own_light.slang" "${SHADER_SRC_DIR}/ow_gear.slang"
-                "${SHADER_SRC_DIR}/ow_material.slang" "${SHADER_SRC_DIR}/ow_point.slang"
-                "${SHADER_SRC_DIR}/ow_shade.slang")
         elseif(flag_set STREQUAL "stages")
             # A register number each stage holds its own resource at
             # (d2r_standard's vertex and pixel t11).
             set(entry_flags -warnings-disable 39001)
         elseif(flag_set STREQUAL "overlay")
-            set(entry_flags -warnings-disable 39001)
+            set(entry_flags -I "${OW_SHADER_DIR}" -warnings-disable 39001)
             list(APPEND entry_deps "${SHADER_SRC_DIR}/mesh_overlay.slang"
                 "${SHADER_SRC_DIR}/m2_combiners.slang" "${SHADER_SRC_DIR}/m3_standard.slang"
                 "${SHADER_SRC_DIR}/m3_sidecar.slang" "${SHADER_SRC_DIR}/sc2_shadow_kernel.slang"
                 "${SHADER_SRC_DIR}/d3_standard.slang" "${SHADER_SRC_DIR}/unlit.slang"
-                "${SHADER_SRC_DIR}/wmo_uber.slang" "${SHADER_SRC_DIR}/ow_nodes.slang"
-                "${SHADER_SRC_DIR}/ow_light.slang" "${SHADER_SRC_DIR}/ow_sky.slang"
-                "${SHADER_SRC_DIR}/ow_inputs.slang" "${SHADER_SRC_DIR}/ow_patterns.slang"
-                "${SHADER_SRC_DIR}/ow_team.slang" "${SHADER_SRC_DIR}/ow_own_light.slang"
-                "${SHADER_SRC_DIR}/ow_gear.slang" "${SHADER_SRC_DIR}/ow_material.slang"
-                "${SHADER_SRC_DIR}/ow_point.slang")
+                "${SHADER_SRC_DIR}/wmo_uber.slang" ${OW_SHADER_DEPS})
         endif()
     endif()
 
@@ -2153,7 +2131,7 @@ if(WDX_ENABLE_OVERWATCH)
         src/io/smart/ow/ow_listed.cpp
         src/renderer/profiles/overwatch/ow_game_constants.cpp
         src/renderer/profiles/overwatch/ow_game_gbuffer.cpp
-        src/renderer/profiles/overwatch/ow_graph_shaders.cpp
+        src/renderer/profiles/overwatch/ow_shaders.cpp
         src/renderer/profiles/overwatch/ow_gbuffer.cpp
         src/renderer/profiles/overwatch/ow_material_constants.cpp
         src/renderer/profiles/overwatch/ow_standard_shading.cpp

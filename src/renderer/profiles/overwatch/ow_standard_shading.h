@@ -3,7 +3,7 @@
 // ============================================================================
 // OwStandardShading — Overwatch's IShadingModel.
 //
-// The host half of ow_material.slang and its entries: one PBR over the game's
+// The host half of externals/Wc3Shaders/ow_shaders/: one PBR over the game's
 // maps, decoded as they were measured (specs/OVERWATCH_PLAN.md §3.5), lit by one
 // of the game's own maps (io/ow/ow_environment.h) with its sun where the viewer's
 // key light is. Not the game's shaders, which are compiled one per material.
@@ -21,7 +21,7 @@
 #include "gfx/gfx.h"
 #include "renderer/profiles/overwatch/ow_game_gbuffer.h"
 #include "renderer/profiles/overwatch/ow_gbuffer.h"
-#include "renderer/profiles/overwatch/ow_graph_shaders.h"
+#include "renderer/profiles/overwatch/ow_shaders.h"
 #include "shading/shading_model.h"
 #include "whiteout/flakes/types.h"
 
@@ -57,10 +57,13 @@ public:
     /// @brief Destroy every GPU object while the device is still alive —
     ///        called from RenderPipeline::CleanupGFX, never the destructor.
     void ReleaseGpu();
-    /// @brief Hand the graphs' shaders back to the cache, which goes before the device does.
-    void ReleaseGraphs() {
-        graphs_.Release();
+    /// @brief Hand the shaders back to the cache, which goes before the device does.
+    void ReleaseShaders() {
+        shaders_.Release();
     }
+    /// @brief One that is no graph's; Invalid where the backend has none. The cache's, so
+    ///        never destroyed.
+    gfx::ShaderHandle Shader(const OwProgram& program) const;
 
     core::ShadingModelId Id() const override {
         return core::ShadingModelId::OwStandard;
@@ -183,7 +186,7 @@ private:
     /// Surface @p i of @p view, or what stands in for it where its graph has no shader;
     /// null for none.
     const OwSurface* SurfaceOf(const render_detail::RenderableView& view, u32 i) const;
-    gfx::ShaderHandle GraphShader(const io::OwGraph& graph, OwGraphShaders::Entry entry) const;
+    gfx::ShaderHandle GraphShader(const io::OwGraph& graph, OwShaders::Entry entry) const;
     /// By the game's program into the open pass, one of its fills or the scene's;
     /// false where it does not draw @p surface there.
     bool DrawGame(const render_detail::DrawItem& item, const OwSurface& surface, bool scene);
@@ -225,7 +228,7 @@ private:
     assets::AssetClaim reflections_;
     gfx::TextureHandle passReflections_ = gfx::TextureHandle::Invalid;
     std::map<PsoKey, gfx::PipelineHandle> psos_;
-    mutable OwGraphShaders graphs_; ///< Opened as they are asked for.
+    mutable OwShaders shaders_; ///< Opened as they are asked for.
     /// How far the scene is, in the renderer's units, which some graphs ask; Invalid
     /// where the frame has not copied it.
     gfx::TextureHandle passSceneDepth_ = gfx::TextureHandle::Invalid;

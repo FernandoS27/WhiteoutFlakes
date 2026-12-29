@@ -2326,7 +2326,7 @@ void RenderPipeline::ShutdownBlsShaders() {
         impl_->blsPrograms_->Clear();
 #if WDX_ENABLE_OVERWATCH
     if (impl_->owShading_)
-        impl_->owShading_->ReleaseGraphs();
+        impl_->owShading_->ReleaseShaders();
 #endif
     if (impl_->blsShaderCache_)
         impl_->blsShaderCache_->ReleaseAll();
@@ -5289,8 +5289,10 @@ void RenderPipeline::ReleaseProfileTonemap() {
     for (auto& tonemap : impl_->profileTonemaps_) {
         for (auto& [fmt, pso] : tonemap.psos)
             impl_->gfx_->Destroy(pso);
-        impl_->gfx_->Destroy(tonemap.vs);
-        impl_->gfx_->Destroy(tonemap.ps);
+        if (!tonemap.fromCache) {
+            impl_->gfx_->Destroy(tonemap.vs);
+            impl_->gfx_->Destroy(tonemap.ps);
+        }
         tonemap = {};
     }
 }
@@ -5337,8 +5339,13 @@ gfx::PipelineHandle RenderPipeline::ProfileTonemapPso(gfx::Format dstFormat) {
             tonemap.vs = mk(gfx::ShaderStage::Vertex, WDX_TONEMAP_BLOB(D4TonemapVS));
             tonemap.ps = mk(gfx::ShaderStage::Pixel, WDX_TONEMAP_BLOB(D4TonemapPS));
         } else if (rule == core::TonemapRule::Ow) {
-            tonemap.vs = mk(gfx::ShaderStage::Vertex, WDX_TONEMAP_BLOB(OwTonemapVS));
-            tonemap.ps = mk(gfx::ShaderStage::Pixel, WDX_TONEMAP_BLOB(OwTonemapPS));
+#if WDX_ENABLE_OVERWATCH
+            if (const auto* ow = impl_->owShading_.get()) {
+                tonemap.vs = ow->Shader(profiles::overwatch::kVsOwTonemap);
+                tonemap.ps = ow->Shader(profiles::overwatch::kPsOwTonemap);
+                tonemap.fromCache = true;
+            }
+#endif
         } else {
             tonemap.vs = mk(gfx::ShaderStage::Vertex, WDX_TONEMAP_BLOB(D2rTonemapVS));
             tonemap.ps = mk(gfx::ShaderStage::Pixel, WDX_TONEMAP_BLOB(D2rTonemapPS));
