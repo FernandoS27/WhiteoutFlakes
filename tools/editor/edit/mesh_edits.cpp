@@ -642,6 +642,12 @@ bool SameLodExport(const wem::LodExport& a, const wem::LodExport& b) {
            a.sourceHadLevels == b.sourceHadLevels;
 }
 
+bool HasOwnLodExport(const wem::LodExport& setting) {
+    wem::LodExport former;
+    former.ratios = {1.00f, 0.88f, 0.71f};
+    return !SameLodExport(setting, wem::LodExport{}) && !SameLodExport(setting, former);
+}
+
 LodExportEdit SetLodExport(wem::Document& document, u32 model, const wem::LodExport& after) {
     LodExportEdit edit;
     if (model >= document.models.size())

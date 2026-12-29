@@ -186,17 +186,22 @@ private:
         // combo shows from two (ModelExportService::SkinProfileTriangles).
         i32 skinProfile = 0;
         std::vector<u32> profileTriangles;
-        // The generated levels of detail (EDIT_MODE_MODELLING_DESIGN.md §8.2),
-        // from the model's own setting. In Edit Mode the dialog writes them
-        // back through the journal (C12); elsewhere they are this export's.
+        // The generated levels of detail (EDIT_MODE_MODELLING_DESIGN.md §8.2):
+        // the model's own setting where it has one, else what Settings kept.
+        // In Edit Mode the dialog writes them back through the journal (C12);
+        // elsewhere they are this export's.
         bool lodGenerate = false;
-        f32 lodRatios[3] = {1.00f, 0.88f, 0.71f};
+        f32 lodRatios[3] = {0.85f, 0.70f, 0.55f};
         bool lodLockBorders = false;
         bool lodSourceHad = false;
         bool lodEditing = false;
+        /// The model has its own (`edit::HasOwnLodExport`), `lodModel`: Settings
+        /// then keeps only what the user changed of it.
+        bool lodOwn = false;
+        ::whiteout::models::wem::LodExport lodModel;
         /// The clips the physics acts in, not baked, and whether the export bakes them.
         u32 bakeable = 0;
-        bool bakePhysics = false;
+        bool bakePhysics = true;
         /// Cloths that become bones (`ModelExportService::ClothsAsBones`), and
         /// the tier they become, into `wem::ClothDetail`.
         u32 cloths = 0;

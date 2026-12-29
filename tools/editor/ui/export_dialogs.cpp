@@ -342,6 +342,16 @@ void ExportDialogs::KeptRows(Choices& o, Row&& row) {
         // No face says nothing of the row either.
         if (!o.faceFile.empty())
             row(!o.addsFace ? "MdxFace" : o.sc2 ? "Sc2MdxAddFace" : "MdxAddFace", o.writeFace, 0, 1);
+        row("MdxBakePhysics", o.bakePhysics, 0, 1);
+        const auto lods = [&](const char* key, auto& field, auto model, f64 low) {
+            if (!o.lodOwn || field != model)
+                row(key, field, low, 1);
+        };
+        lods("MdxLods", o.lodGenerate, o.lodModel.generate, 0);
+        lods("MdxLod1Ratio", o.lodRatios[0], o.lodModel.ratios[0], 0.01);
+        lods("MdxLod2Ratio", o.lodRatios[1], o.lodModel.ratios[1], 0.01);
+        lods("MdxLod3Ratio", o.lodRatios[2], o.lodModel.ratios[2], 0.01);
+        lods("MdxLodLockBorders", o.lodLockBorders, o.lodModel.lockBorders, 0);
         reduceKeys(o);
     } else if constexpr (std::is_same_v<C, M3Choices>) {
         row("M3Textures", o.textures, 0, 1);
@@ -570,7 +580,6 @@ void ExportDialogs::PreparePhysicsChoices() {
         for (const wem::Clip& clip : held->clips)
             baked += clip.physics && clip.physics->baked ? 1u : 0u;
     mdx_.Values().bakeable = m3_.Values().bakeable = bakeable;
-    mdx_.Values().bakePhysics = defaults.bakePhysics;
     gltf_.Values().bakeable = bakeable;
     gltf_.Values().bakePhysics = defaults.bakePhysics;
     obj_.Values().bakeable = bakeable;
@@ -865,18 +874,21 @@ void ExportDialogs::PrepareMdxChoices(MdxChoices& o, bool mdl) {
     o.writeFace = !o.addsFace || o.sc2;
     o.particles = o.wow || o.sc2 ? 1 : 0;
     o.oneEffectFile = o.wow || o.sc2;
-    RecallRows([&](auto&& row) { KeptRows(o, row); });
-    o.profileTriangles = ctx_.app.Exports().SkinProfileTriangles();
-    o.skinProfile = 0;
+    o.bakePhysics = true;
     // What the export starts from: the model's own setting, or from a Preview
-    // what its import will record.
-    const wem::LodExport lods = ctx_.app.Exports().SourceLodExport();
+    // what its import will record; without one, the last export's.
+    o.lodModel = ctx_.app.Exports().SourceLodExport();
+    o.lodOwn = edit::HasOwnLodExport(o.lodModel);
+    const wem::LodExport lods = o.lodOwn ? o.lodModel : wem::LodExport{};
     o.lodGenerate = lods.generate;
     for (i32 level = 0; level < 3; ++level)
         o.lodRatios[level] = lods.ratios[static_cast<usize>(level)];
     o.lodLockBorders = lods.lockBorders;
     o.lodSourceHad = lods.sourceHadLevels;
     o.lodEditing = state.edit != nullptr;
+    RecallRows([&](auto&& row) { KeptRows(o, row); });
+    o.profileTriangles = ctx_.app.Exports().SkinProfileTriangles();
+    o.skinProfile = 0;
 }
 
 // The MDX export one game over. See m3_export.h.
@@ -1387,13 +1399,13 @@ MdxExportOptions ExportDialogs::MdxOptionsOf(const MdxChoices& o, bool rememberP
         options.bakePhysics = o.bakePhysics;
         if (o.bakePhysics)
             options.bakeRuns = {ctx_.app.Edit().SharedSimulateRecording()};
-        SaveExportPhysics({o.bakePhysics, LoadExportPhysics().m3BakedKeys});
     }
     options.clothDetail = ClothDetailOf(o.cloths, o.clothDetail);
     options.clips = ClipPicksOf(o.animations);
     // In Edit Mode the dialog's fields are the model's setting (C12),
-    // journalled as one entry like the LODs section's.
-    if (o.lodEditing)
+    // journalled as one entry like the LODs section's. Sizes Settings brought
+    // are none of the model's while it generates nothing.
+    if (o.lodEditing && (o.lodOwn || o.lodGenerate))
         if (edit::EditSession* session = ctx_.app.Edit().Session())
             session->Commit(edit::SetLodExport(session->Document(), session->ModelIndex(), lods));
     return options;
@@ -1727,7 +1739,6 @@ void ExportDialogs::OpenCommit(std::filesystem::path archive, CommitGame game) {
     else
         PrepareClipChoices(o.m3.animations, ClipNaming::M3);
     o.mdx.bakeable = mdx_.Values().bakeable;
-    o.mdx.bakePhysics = mdx_.Values().bakePhysics;
     o.mdx.cloths = mdx_.Values().cloths;
     o.mdx.clothDetail = mdx_.Values().clothDetail;
     o.m3.bakeable = m3_.Values().bakeable;

@@ -287,6 +287,11 @@ void Redo(wem::Document& document, const MeshRemoveEdit& edit, u32 model);
 /// Whether @p a and @p b are the same setting, field by field.
 bool SameLodExport(const wem::LodExport& a, const wem::LodExport& b);
 
+/// Whether @p setting says something of its model: generation on, the ladder
+/// its file had, or a field set by hand. The defaults say nothing, nor do those
+/// a `.wem` was saved with before they were lowered.
+bool HasOwnLodExport(const wem::LodExport& setting);
+
 /// The model's `LodExport`, before and after: what the Export dialog and the
 /// Mesh level's LODs section write back (C12). It renumbers nothing.
 struct LodExportEdit {

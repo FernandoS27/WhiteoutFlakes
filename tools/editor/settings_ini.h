@@ -158,7 +158,8 @@ std::string LoadMdxTexturePrefix();
 void SaveMdxTexturePrefix(const std::string& prefix);
 
 // `[Export] BakePhysics= M3BakedKeys=`: the export dialogs' physics rows
-// (EDIT_MODE_PHYSICS_BAKE_DESIGN.md §8.6), both off unless set.
+// (EDIT_MODE_PHYSICS_BAKE_DESIGN.md §8.6), both off unless set. The MDX
+// export's is a row of its own, `MdxBakePhysics=`, on unless set.
 struct ExportPhysicsDefaults {
     bool bakePhysics = false;
     bool m3BakedKeys = false;

@@ -522,6 +522,27 @@ TEST_CASE("a composite's further passes wear their section's material", "[mesh_e
     CHECK(edit::GeosetsWithoutMaterial(model, geosets, {{0, 0, 0}}) == std::vector<u32>{0, 1, 2});
 }
 
+TEST_CASE("only a levels-of-detail setting off its defaults is the model's own", "[mesh_edits][lod]") {
+    wem::LodExport lods;
+    CHECK_FALSE(lods.generate);
+    CHECK(lods.ratios == std::array<f32, 3>{0.85f, 0.70f, 0.55f});
+    CHECK_FALSE(edit::HasOwnLodExport(lods));
+    SECTION("the defaults of an older .wem") {
+        lods.ratios = {1.00f, 0.88f, 0.71f};
+        CHECK_FALSE(edit::HasOwnLodExport(lods));
+        lods.generate = true;
+        CHECK(edit::HasOwnLodExport(lods));
+    }
+    SECTION("a size") {
+        lods.ratios[1] = 0.6f;
+        CHECK(edit::HasOwnLodExport(lods));
+    }
+    SECTION("the file's ladder") {
+        lods.sourceHadLevels = true;
+        CHECK(edit::HasOwnLodExport(lods));
+    }
+}
+
 TEST_CASE("the levels-of-detail setting is one entry that undoes to the byte", "[mesh_edits][lod]") {
     Fixture f(1000);
     const wem::Document original = f.Doc();
