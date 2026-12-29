@@ -1072,6 +1072,27 @@ else()
     set(WDX_VIEWER_EXE_DIR "${CMAKE_BINARY_DIR}/standalone")
 endif()
 
+# ---- The backends beside Direct3D (Windows) ----
+# Here because the staging below asks which of them the build has.
+# The Vulkan backend compiles in whenever the Vulkan SDK is installed
+# (find_package(Vulkan) succeeds). It targets Vulkan 1.3 + dynamic
+# rendering and pulls VMA from the SDK's bundled vk_mem_alloc.h.
+find_package(Vulkan QUIET)
+
+# WebGPU/Dawn backend — opt-in (Dawn is a multi-minute first build).
+# See WebGPU.md for the design. When ON, fetch a pinned Dawn revision via
+# FetchContent and compile in src/gfx/webgpu/*.cpp.
+option(WDX_ENABLE_WEBGPU "Enable WebGPU/Dawn backend (fetches Dawn via FetchContent)" OFF)
+
+# Native Metal backend — macOS only. Default ON on Apple platforms so a
+# stock checkout on macOS gets a native gfx path without manual flags.
+# Forced OFF elsewhere because Metal.framework only ships with Xcode.
+if(APPLE)
+    option(WDX_ENABLE_METAL "Enable native Metal backend (macOS only)" ON)
+else()
+    set(WDX_ENABLE_METAL OFF CACHE BOOL "Enable native Metal backend (macOS only)" FORCE)
+endif()
+
 # The web build has no viewer to stage beside; its package copies the bundles
 # it ships itself (packages/whiteout-js-viewer/package-files.cmake).
 if(WDX_USE_PREBUILT_SHADERS AND NOT EMSCRIPTEN)
@@ -1088,14 +1109,38 @@ if(WDX_USE_PREBUILT_SHADERS AND NOT EMSCRIPTEN)
     # codegen layout exactly).
     set(_prebuilt_stage "${CMAKE_BINARY_DIR}/standalone/shaders")
     set(_prebuilt_stamp "${CMAKE_CURRENT_BINARY_DIR}/wc3_prebuilt.stamp")
+    # Only the bundles of the backends this build has: every package (zip,
+    # AppImage, DMG) is made from the stage. ps/ and vs/ are Direct3D 11's, and
+    # Direct3D 12 reads them where d3d12/ has no bundle.
+    set(_prebuilt_dirs "")
+    if(WIN32)
+        list(APPEND _prebuilt_dirs ps vs d3d12)
+    endif()
+    if(Vulkan_FOUND)
+        list(APPEND _prebuilt_dirs vulkan)
+    endif()
+    if(WDX_ENABLE_METAL)
+        list(APPEND _prebuilt_dirs metal)
+    endif()
+    if(WDX_ENABLE_WEBGPU)
+        list(APPEND _prebuilt_dirs webgpu)
+    endif()
+    message(STATUS "Wc3Shaders[prebuilt]: staging ${_prebuilt_dirs}")
     # Every file too: a folder's time moves only with its own entries, so a
     # bundle added deeper (prebuilt/shaders/<api>/<stage>/d4/) would not re-stage.
-    file(GLOB_RECURSE _prebuilt_files CONFIGURE_DEPENDS "${WDX_PREBUILT_SHADERS_DIR}/*")
+    set(_prebuilt_files "")
+    set(_prebuilt_copies "")
+    foreach(_dir IN LISTS _prebuilt_dirs)
+        file(GLOB_RECURSE _dir_files CONFIGURE_DEPENDS "${WDX_PREBUILT_SHADERS_DIR}/${_dir}/*")
+        list(APPEND _prebuilt_files ${_dir_files})
+        list(APPEND _prebuilt_copies
+            COMMAND "${CMAKE_COMMAND}" -E copy_directory
+                    "${WDX_PREBUILT_SHADERS_DIR}/${_dir}" "${_prebuilt_stage}/${_dir}")
+    endforeach()
     add_custom_command(
         OUTPUT  "${_prebuilt_stamp}"
         COMMAND "${CMAKE_COMMAND}" -E rm -rf "${_prebuilt_stage}"
-        COMMAND "${CMAKE_COMMAND}" -E copy_directory
-                "${WDX_PREBUILT_SHADERS_DIR}" "${_prebuilt_stage}"
+        ${_prebuilt_copies}
         COMMAND "${CMAKE_COMMAND}" -E touch "${_prebuilt_stamp}"
         # Re-stage when any prebuilt file changes (developer pulled new
         # prebuilt/ from git).
@@ -1445,25 +1490,6 @@ if(WDX_ENABLE_IMGUI)
 endif()
 
 # ---- Static library: GFX Service (backend-agnostic abstraction) ----
-# The Vulkan backend compiles in whenever the Vulkan SDK is installed
-# (find_package(Vulkan) succeeds). It targets Vulkan 1.3 + dynamic
-# rendering and pulls VMA from the SDK's bundled vk_mem_alloc.h.
-find_package(Vulkan QUIET)
-
-# WebGPU/Dawn backend — opt-in (Dawn is a multi-minute first build).
-# See WebGPU.md for the design. When ON, fetch a pinned Dawn revision via
-# FetchContent and compile in src/gfx/webgpu/*.cpp.
-option(WDX_ENABLE_WEBGPU "Enable WebGPU/Dawn backend (fetches Dawn via FetchContent)" OFF)
-
-# Native Metal backend — macOS only. Default ON on Apple platforms so a
-# stock checkout on macOS gets a native gfx path without manual flags.
-# Forced OFF elsewhere because Metal.framework only ships with Xcode.
-if(APPLE)
-    option(WDX_ENABLE_METAL "Enable native Metal backend (macOS only)" ON)
-else()
-    set(WDX_ENABLE_METAL OFF CACHE BOOL "Enable native Metal backend (macOS only)" FORCE)
-endif()
-
 set(WHITEOUTFLAKES_GFX_SOURCES
     src/gfx/gfx_factory.cpp
 )

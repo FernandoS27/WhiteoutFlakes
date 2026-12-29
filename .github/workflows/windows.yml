@@ -129,9 +129,10 @@ jobs:
           $rt = 'build/standalone'
           Copy-Item "$rt/WhiteoutFlakes.exe" $stage/
 
-          # Prebuilt .bls shader bundles (d3d12/ps/vs used by the D3D backends),
-          # staged into standalone/shaders by WDX_USE_PREBUILT_SHADERS. The exe
-          # resolves ./shaders next to itself at runtime.
+          # Prebuilt .bls shader bundles of the backends this build has (ps, vs
+          # and d3d12 for Direct3D, vulkan), staged into standalone/shaders by
+          # WDX_USE_PREBUILT_SHADERS. The exe resolves ./shaders next to itself
+          # at runtime.
           Copy-Item "$rt/shaders" "$stage/shaders" -Recurse
 
           # Localization catalogs (lang/*.ini) + bundled Noto CJK fonts

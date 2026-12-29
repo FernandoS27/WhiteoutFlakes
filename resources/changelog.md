@@ -32,6 +32,7 @@
 
 - **A fresh start.** The first time you open this version, the graphics and export settings go back to their defaults. Your language, sound volume, looping, graphics device, folders, keys and window layout stay.
 - **What's new.** This window opens after an update and lists the changes in every version. *Help* ▸ *What's New* opens it again.
+- **Smaller downloads.** Each version now brings only the shaders its own system can use.
 
 # 4.0.0
 
