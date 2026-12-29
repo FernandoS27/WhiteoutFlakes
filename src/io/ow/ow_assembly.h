@@ -28,6 +28,7 @@
 #include <memory>
 #include <optional>
 #include <span>
+#include <string>
 #include <vector>
 
 namespace whiteout::flakes {
@@ -64,6 +65,11 @@ struct OwPiece {
     using Guid = models::ow::Guid;
 
     models::ow::Model model;
+    Guid file = 0; ///< The model's own; in a skin, that skin's.
+    /// What the listfile calls the model beyond whose it is, `pulse_pistol`, and each of
+    /// its Model::partIds. Empty for nothing.
+    std::string name;
+    std::vector<std::string> partNames;
     std::vector<OwSurface> surfaces; ///< One for each of the model's material keys.
     /// Of the model's parts, those shown to begin with; all of them without a look.
     std::optional<std::vector<u32>> shownParts;

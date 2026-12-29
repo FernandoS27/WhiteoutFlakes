@@ -21,7 +21,7 @@
   "anim.p1": "有動畫的模型開啟時會播放它的靜止姿勢片段。遊戲沒有為片段命名。{{UI:toolbar.animation}}依用途列出每個片段，例如 <code>move_forward</code>，名稱來自 listfile。listfile 中沒有的片段依編號與長度列出。",
   "anim.p2": "列在{{UI:toolbar.ow_clips.partial}}下的片段只移動身體的一部分。列在{{UI:toolbar.ow_clips.additive}}下的片段是疊加到姿勢上的動作。兩者都在遊戲為它們指定的片段之上播放：奔跑時的瞄準姿勢疊加在奔跑之上。遊戲沒有指定時，就在靜止姿勢片段之上播放。",
   "anim.p3": "英雄攜帶的物品會隨英雄的片段一起播放。只有某些片段才用到的物品，例如表情動作的道具，只在那些片段中顯示。大衣、披風與其他布料會隨動作擺動，頭髮、帶子和小包也一樣。",
-  "parts.p1": "功能區{{UI:ribbon.group.look}}群組中的{{UI:toolbar.d2r_parts}}會開啟一個快顯視窗，用來顯示或隱藏模型的部件。{{UI:toolbar.ow_parts.carried}}列出它攜帶的物品。{{UI:toolbar.ow_parts.groups}}列出它自身網格的部件（有多個部件時）。它們沒有名稱，因此依編號列出。有些部件會互相取代，例如戴帽子時的頭髮和不戴帽子時的頭髮，模型一開始不用的那些會隱藏。只有當模型有內容可列時，才會出現這個按鈕。",
+  "parts.p1": "功能區{{UI:ribbon.group.look}}群組中的{{UI:toolbar.d2r_parts}}會開啟一個快顯視窗，用來顯示或隱藏模型的部件。{{UI:toolbar.ow_parts.carried}}列出它攜帶的物品。{{UI:toolbar.ow_parts.groups}}列出它自身網格的部件（有多個部件時）。兩者都依 listfile 中的名稱列出，listfile 中沒有的則依編號列出。將指標移到某一列上，即可看到 listfile 使用的 ID。有些部件會互相取代，例如戴帽子時的頭髮和不戴帽子時的頭髮，模型一開始不用的那些會隱藏。只有當模型有內容可列時，才會出現這個按鈕。",
   "parts.p2": "同一個快顯視窗也說明模型的樣子。{{UI:toolbar.ow_parts.looks}}列出遊戲為它準備的各組材質，在遊戲地圖上用得最多的排在最前。{{UI:toolbar.ow_parts.skins}}列出共用這個模型的造型，例如聯賽的各支隊伍。{{UI:toolbar.ow_parts.left}}說明哪些表面不會繪製：碰撞形狀等在遊戲中沒人看得到的表面，以及程式還無法繪製的表面。",
   "export.p1": "{{UI:menu.file}} ▸ {{UI:menu.file.export}}會把 Overwatch 模型寫成 glTF、FBX、OBJ 或 WEM（<code>.wem</code>），或寫成 Warcraft III 或 StarCraft II 模型：顯示的部件、骨架，以及每個片段，每秒取樣 30 次。遊戲沒有附帶骨骼名稱，所以每根骨骼以它的編號命名，以十六進位表示。",
   "export.p2": "在匯出的片段中，布料會跟著身體。要讓它在那裡也擺動，請開啟把物理烘焙進片段的選項。<code>.wem</code> 一定會包含它。",

@@ -33,7 +33,7 @@ The installed game holds names for its heroes and their skins only. The rest hav
 <a id="parts"></a>
 ## Parts
 
-*Parts*, in the ribbon's *Look* group, opens a popup that shows and hides parts of the model. *Carried* lists what it carries. *Parts of the model* lists the parts of its own mesh, when it has more than one. They have no names, so they are numbered. Some take each other's place, such as the hair under a hat and the hair without one, and those a model does not start with are hidden. The button is there only for a model that has something to list.
+*Parts*, in the ribbon's *Look* group, opens a popup that shows and hides parts of the model. *Carried* lists what it carries. *Parts of the model* lists the parts of its own mesh, when it has more than one. Both go by their names in the listfile, and one that the listfile lacks is numbered. Point at a row to see the id a listfile uses for it. Some take each other's place, such as the hair under a hat and the hair without one, and those a model does not start with are hidden. The button is there only for a model that has something to list.
 
 The same popup says what the model looks like. *Look* lists the sets of materials the game has for it, the one most used on the game's maps first. *Skins* lists the skins that share the model, such as the teams of a league. *Left out* says which surfaces are not drawn: collision shapes and others nobody sees in the game, and those the program cannot draw yet.
 

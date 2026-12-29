@@ -306,7 +306,7 @@ void OwModelAdapter::BuildGeosets() {
         nodes.cubes.assign(piece.surfaces.size(), -1);
         std::vector<u8> mapped(piece.surfaces.size(), 0);
         const u32 whole = static_cast<u32>(parts_.size());
-        parts_.push_back({static_cast<u32>(p), std::nullopt, piece.shown});
+        parts_.push_back({.piece = static_cast<u32>(p), .shown = piece.shown, .name = piece.name});
         // With none of its parts shown a look says nothing of them.
         const u64 bits = piece.shownParts ? piece.model.partBits(*piece.shownParts) : ~u64{0};
         const bool asLook = std::ranges::any_of(submeshes, [&](const ow::Submesh& s) {
@@ -319,20 +319,24 @@ void OwModelAdapter::BuildGeosets() {
             if (kept(submesh))
                 for (const auto& ids : {piece.model.partsOf(submesh), needs(submesh)})
                     used.insert(ids.begin(), ids.end());
-        for (const u32 id : piece.model.partIds)
+        for (usize i = 0; i < piece.model.partIds.size(); ++i) {
+            const u32 id = piece.model.partIds[i];
             if (used.contains(id) &&
                 partOf.try_emplace(id, static_cast<u32>(parts_.size())).second)
-                parts_.push_back({static_cast<u32>(p), id,
-                                  !piece.shownParts || !asLook ||
-                                      std::ranges::find(*piece.shownParts, id) !=
-                                          piece.shownParts->end()});
+                parts_.push_back(
+                    {.piece = static_cast<u32>(p),
+                     .id = id,
+                     .shown = !piece.shownParts || !asLook ||
+                              std::ranges::find(*piece.shownParts, id) != piece.shownParts->end(),
+                     .name = i < piece.partNames.size() ? piece.partNames[i] : std::string()});
+        }
         std::map<Left, u32> partOfLeft;
         for (const Left left : {Left::Unseen, Left::NoShader})
             if (std::ranges::any_of(submeshes, [&](const ow::Submesh& s) {
                     return kept(s) && leftOf(s) == left;
                 })) {
                 partOfLeft.emplace(left, static_cast<u32>(parts_.size()));
-                parts_.push_back({static_cast<u32>(p), std::nullopt, false, left});
+                parts_.push_back({.piece = static_cast<u32>(p), .shown = false, .left = left});
             }
         for (usize s = 0; s < submeshes.size(); ++s) {
             const ow::Submesh& submesh = submeshes[s];

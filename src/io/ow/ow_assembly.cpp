@@ -4,8 +4,10 @@
 #include "io/ow/ow_asset_cache.h"
 #include "io/ow/ow_catalog.h"
 #include "io/ow/ow_files.h"
+#include "io/ow/ow_names.h"
 #include "io/ow/ow_paths.h"
 #include "io/ow/ow_skins.h"
+#include "io/smart/ow/ow_listed.h"
 #include "whiteout/flakes/content_ref.h"
 
 #include <whiteout/models/ow/entity.h>
@@ -90,6 +92,22 @@ void PutOn(OwPiece& piece, Dress dress, const OwWorn& worn, OwAssetCache& cache)
                            : surfaces[i].desc.kind == OwSurfaceDesc::Kind::Effect && !surfaces[i].desc.graph
                                ? Left::NoShader
                                : Left::No;
+    }
+}
+
+/// Give @p piece, whose model things call @p source, the names a listfile has for it. A
+/// skin's file that has none of its own goes by those of what it takes the place of.
+void Name(OwPiece& piece, ow::Guid source, const OwWorn& worn, const OwNames* names) {
+    piece.file = worn(source);
+    piece.partNames.resize(piece.model.partIds.size());
+    if (!names)
+        return;
+    for (const ow::Guid guid : {piece.file, source}) {
+        if (piece.name.empty())
+            piece.name = overwatch::ListedOf(names->PathOf(guid), guid).name;
+        for (usize i = 0; i < piece.partNames.size(); ++i)
+            if (piece.partNames[i].empty())
+                piece.partNames[i] = names->PartOf(guid, piece.model.partIds[i]);
     }
 }
 
@@ -214,6 +232,7 @@ void Carry(OwAssembly& assembly, std::span<const ow::ChildEntity> children, usiz
            const Menus& shownIn, const OwWorn& worn, OwAssetCache& cache) {
     ow::Parser parser;
     std::unordered_map<ow::Guid, OwPiece> read; // some are carried nine times
+    const std::shared_ptr<const OwNames> names = cache.Names();
     const auto menus = [&](const OwPiece& piece) {
         const auto it = shownIn.shown.find(piece.identifier);
         return it == shownIn.shown.end() ? usize{0} : it->second;
@@ -239,6 +258,7 @@ void Carry(OwAssembly& assembly, std::span<const ow::ChildEntity> children, usiz
                     it->second.ragdoll = entity->ragdoll;
                     it->second.clipSkeleton = entity->clipSkeleton;
                     it->second.model = std::move(*model);
+                    Name(it->second, entity->model, worn, names.get());
                     PutOn(it->second,
                           entity->look != 0
                               ? Dress{entity->look, true}
@@ -389,6 +409,7 @@ std::optional<OwAssembly> OwAssemble(const ContentRef& ref, std::span<const u8> 
     if (entity)
         body.ragdoll = entity->ragdoll;
     body.model = std::move(*mesh);
+    Name(body, model, worn, cache.Names().get());
     PutOn(body, dress, worn, cache);
     if (catalog)
         body.animation =

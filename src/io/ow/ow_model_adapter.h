@@ -103,6 +103,8 @@ public:
         bool shown = true;
         /// Not No: what of the piece is left out for that.
         OwSurface::Left left = OwSurface::Left::No;
+        /// What the listfile calls it: the part, or for a whole piece its model. Empty for nothing.
+        std::string name;
 
         bool whole() const {
             return !id && left == OwSurface::Left::No;

@@ -8,17 +8,20 @@
 //
 //   0D000000000002B1;heroes/genji/default.model
 //   0000000002B1.00C;heroes/genji/default.model
+//   0D000000000002B1#95;broken
 //   # a comment
 //
 // The id is a file's GUID as the Storage Explorer shows it, or its index and type
 // as the community writes them. A comma does for the semicolon. The path is free:
 // a name without a folder is fine, and so is one without an extension. The last
-// line of an id counts.
+// line of an id counts. An id with a number behind it (`#`, in hex) is a part of a
+// model, one of Model::partIds, and has a name instead of a path.
 
 #include "whiteout/flakes/types.h"
 
 #include <whiteout/models/ow/guid.h>
 
+#include <map>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -39,6 +42,8 @@ public:
     /// @brief The file of such a path, in any case, with either separator and
     ///        with or without the extension; 0 when there is none.
     Guid GuidOf(std::string_view path) const;
+    /// @brief What part @p part of the model @p guid was called; empty when it was not.
+    std::string_view PartOf(Guid guid, u32 part) const;
 
     usize size() const {
         return paths_.size();
@@ -51,6 +56,7 @@ public:
 private:
     std::unordered_map<Guid, std::string> paths_;
     std::unordered_map<std::string, Guid> guids_; ///< By path, lower case, no extension.
+    std::unordered_map<Guid, std::map<u32, std::string>> parts_;
     u64 hash_ = 0;
 };
 
@@ -60,6 +66,9 @@ models::ow::Guid OwGuidOfId(std::string_view id);
 
 /// @brief The line that names @p guid @p path in a listfile.
 std::string OwListfileLine(models::ow::Guid guid, std::string_view path);
+/// @brief What a listfile calls @p guid by, and part @p part of the model @p guid.
+std::string OwFileId(models::ow::Guid guid);
+std::string OwPartId(models::ow::Guid guid, u32 part);
 
 /// @brief The install root above @p root when it is an Overwatch install, as
 ///        WowInstallRoot tells World of Warcraft's. Empty for any other.

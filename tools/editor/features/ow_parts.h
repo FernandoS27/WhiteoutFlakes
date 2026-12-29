@@ -3,8 +3,9 @@
 // ============================================================================
 // What an Overwatch model on screen shows: the things it carries (its weapons
 // are models of their own), the parts of its own mesh, where a newer hero has
-// its weapons instead, and what is left out of it. The files name none of them,
-// so they are numbered. And the look it wears, of those the game has it in.
+// its weapons instead, and what is left out of it. The files name none of them:
+// the listfile does, and what it has no name for is numbered. And the look it
+// wears, of those the game has it in.
 //
 // Addressed through the focus actor, as Diablo III's wardrobe is. Abstract so a
 // build without Overwatch has no implementation to link: MakeOwParts returns
@@ -33,6 +34,8 @@ public:
     struct Row {
         i32 number = 0; ///< In its list, from 1.
         std::string id; ///< The game's number: of a carried thing's file, or of the part.
+        std::string name;   ///< By the listfile; empty for none. No two in a list are the same.
+        std::string listed; ///< What a listfile calls it by.
         bool shown = true;
         u32 part = 0; ///< Into the adapter's.
     };

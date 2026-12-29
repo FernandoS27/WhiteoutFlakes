@@ -82,6 +82,8 @@ constexpr owm::Guid kAnaModel = 0x0D00000000003686ull;
 constexpr owm::Guid kCaptainAmari = 0x0A50000000001950ull;
 constexpr owm::Guid kCaptainAmariModel = 0x0D00000000003768ull;
 constexpr owm::Guid kDVa = 0x02E000000000007Aull;
+constexpr owm::Guid kMech = 0x0D000000000011CEull;
+constexpr owm::Guid kSkinnedMech = 0x0D00000000011317ull;
 constexpr owm::Guid kBlackCat = 0x0A50000000001C3Dull; // a skin of hers
 constexpr owm::Guid kAnaTeamMaterial = 0x0E0000000000BD41ull;
 constexpr owm::Guid kAnaInSeoul = 0x0A50000000005111ull;
@@ -1511,6 +1513,7 @@ TEST_CASE("A submesh is drawn with one of its parts and all that it needs", "[ow
     body.model = Strip(3);
     owm::Submesh& mesh = body.model.submeshes[0];
     body.model.partIds = {kFull, kUnused, kUnder, kHat};
+    body.partNames = {"hair", "nothing", "", "hat"};
     body.model.submeshes.resize(4, mesh);
     body.model.submeshes[1].parts = 0b1000;
     body.model.submeshes[2].parts = 0b0100;
@@ -1533,6 +1536,9 @@ TEST_CASE("A submesh is drawn with one of its parts and all that it needs", "[ow
     CHECK(adapter.Parts()[1].id == kFull);
     CHECK_FALSE(adapter.Parts()[1].shown);
     CHECK(adapter.Parts()[2].id == kUnder);
+    CHECK(adapter.Parts()[1].name == "hair");
+    CHECK(adapter.Parts()[2].name.empty());
+    CHECK(adapter.Parts()[3].name == "hat");
     adapter.SetPartShown(1, true);
     CHECK(hidden(adapter).empty());
     adapter.SetPartShown(3, false);
@@ -2266,6 +2272,38 @@ TEST_CASE("An Overwatch hero idles as in the menus, with its weapon in hand", "[
                 highest = std::max(highest,
                                    pose[static_cast<usize>(adapter->FirstNode(p)) - 1].data[3][2]);
         CHECK(highest > 0.5f);
+    }
+}
+
+TEST_CASE("An Overwatch hero's clips and pieces go by the listfile's names", "[ow][install]") {
+    Install install;
+    install.reader.SetListfilePath(std::string(WDX_LISTFILE_DIR) + "/overwatch.csv");
+    const auto adapter = install.Open(kTracer);
+    REQUIRE(adapter);
+    REQUIRE(adapter->Animation());
+    const auto clips = adapter->Animation()->SequenceTable();
+    std::set<std::string> names;
+    for (usize s = 0; s < clips.size(); ++s) {
+        INFO(clips[s].name);
+        CHECK_FALSE(adapter->Animation()->Sequences()[s].name.empty());
+        CHECK(names.insert(clips[s].name).second);
+    }
+    CHECK(names.contains("melee"));
+    usize pistols = 0;
+    for (const OwPiece& piece : adapter->Pieces())
+        pistols += piece.name == "pulse_pistol" ? 1 : 0;
+    CHECK(pistols == 2);
+    CHECK(adapter->Pieces()[0].name == "body");
+
+    // The mech holds its pilot and its guns; a skin's own is named as the hero's.
+    for (const owm::Guid mech : {kMech, kSkinnedMech}) {
+        CAPTURE(mech);
+        const auto meka = install.Open(mech);
+        REQUIRE(meka);
+        const auto pilot =
+            std::ranges::find(meka->Parts(), std::optional<u32>(0x65), &OwModelAdapter::Part::id);
+        REQUIRE(pilot != meka->Parts().end());
+        CHECK(pilot->name == "pilot");
     }
 }
 

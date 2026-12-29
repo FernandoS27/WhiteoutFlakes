@@ -1259,6 +1259,23 @@ TEST_CASE("Overwatch's listfile takes both ways to write an id", "[storage-list]
     CHECK(OwNames::Parse(OwListfileLine(0x0D000000000002B1ull, "a\\b")).PathOf(0x0D000000000002B1ull) == "a\\b.model");
 }
 
+TEST_CASE("Overwatch's listfile names the parts of a model", "[storage-list][overwatch]") {
+    const std::string whole = "0D000000000002B1;maps/busan/furniture/chair\n";
+    const OwNames names = OwNames::Parse(whole + "0D000000000002B1#95;broken\r\n"
+                                                 "0000000002B1.00C#1 ; intact\n"
+                                                 "0D000000000002B1#zz;rubbish\n"
+                                                 "0D000000000002B1#7;\n"
+                                                 "nothing#7;rubbish\n");
+    CHECK(names.size() == 1);
+    CHECK(names.PathOf(0x0D000000000002B1ull) == "maps\\busan\\furniture\\chair.model");
+    CHECK(names.PartOf(0x0D000000000002B1ull, 0x95) == "broken");
+    CHECK(names.PartOf(0x0D000000000002B1ull, 1) == "intact");
+    CHECK(names.PartOf(0x0D000000000002B1ull, 7).empty());
+    CHECK(names.PartOf(0x0D000000000002B2ull, 1).empty());
+    CHECK(OwPartId(0x0D000000000002B1ull, 0x95) == "0D000000000002B1#95");
+    CHECK(names.Hash() != OwNames::Parse(whole).Hash());
+}
+
 TEST_CASE("A path of Overwatch's listfile says what the file is", "[smart][overwatch]") {
     using namespace overwatch;
     const auto of = [](std::string_view path, u64 guid = 0x0D00000000001234ull) { return ListedOf(path, guid); };
@@ -1333,7 +1350,7 @@ TEST_CASE("The listfile that comes with the program is read and sorted", "[smart
         if (!name.empty() && !known.contains(name))
             missing.emplace(name);
     };
-    usize unread = 0, sorted = 0, things = 0;
+    usize unread = 0, sorted = 0, things = 0, parts = 0;
     for (usize at = 0; at < csv.size();) {
         const usize end = std::min(csv.find('\n', at), csv.size());
         const std::string_view line = std::string_view(csv).substr(at, end - at);
@@ -1341,6 +1358,10 @@ TEST_CASE("The listfile that comes with the program is read and sorted", "[smart
         const usize cut = line.find(';');
         if (line.starts_with('#') || cut == std::string_view::npos)
             continue;
+        if (line.substr(0, cut).find('#') != std::string_view::npos) {
+            ++parts;
+            continue;
+        }
         const overwatch::Listed listed = overwatch::ListedOf(line.substr(cut + 1), OwGuidOfId(line.substr(0, cut)));
         unread += listed.of == overwatch::Listed::Of::Nothing ? 1 : 0;
         named(overwatch::RoleOf(listed.role));
@@ -1355,6 +1376,7 @@ TEST_CASE("The listfile that comes with the program is read and sorted", "[smart
             named(name);
     }
     CHECK(unread == 0);
+    CHECK(parts > 3'000);
     CHECK(things > 20'000);
     CHECK(sorted == things);
     CHECK(missing == std::set<std::string, std::less<>>{});

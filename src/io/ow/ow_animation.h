@@ -76,12 +76,14 @@ public:
         /// What it was made for; null for the model's own.
         std::shared_ptr<const models::ow::Skeleton> madeFor;
         std::string name; ///< Empty for none.
+        std::string whose; ///< The folder it is in: another hero's clips have the same names.
         /// What its effect has the model's children play, and which bones it has swing.
         models::ow::ClipEffect effect;
     };
     struct Sequence {
         Guid guid = 0;
         std::string name;
+        std::string whose;
         Group group = Group::FullBody;
         models::ow::ClipInfo info;
         std::vector<u8> bytes;

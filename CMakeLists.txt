@@ -2150,6 +2150,7 @@ if(WDX_ENABLE_OVERWATCH)
         src/io/ow/ow_texture.cpp
         src/io/ow/ow_wem_export.cpp
         src/io/ow/ow_wem_maps.cpp
+        src/io/smart/ow/ow_listed.cpp
         src/renderer/profiles/overwatch/ow_game_constants.cpp
         src/renderer/profiles/overwatch/ow_game_gbuffer.cpp
         src/renderer/profiles/overwatch/ow_graph_shaders.cpp
@@ -2337,7 +2338,6 @@ if(NOT EMSCRIPTEN)
             src/io/smart/ow/ow_facts.cpp
             src/io/smart/ow/ow_heroes.cpp
             src/io/smart/ow/ow_kinds.cpp
-            src/io/smart/ow/ow_listed.cpp
             src/io/smart/ow/ow_name_rows.cpp
             src/io/smart/ow/ow_part.cpp
             src/io/smart/ow/ow_textures.cpp

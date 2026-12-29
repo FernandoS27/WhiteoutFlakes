@@ -1573,6 +1573,8 @@ if(WDX_ENABLE_OVERWATCH)
     # Storage names, the catalog, what a material asks for, the split by bones,
     # and heroes of the installed game through the adapter and its clips.
     wdx_add_test(ow_model_test ow_model_test.cpp)
+    target_compile_definitions(ow_model_test PRIVATE
+        WDX_LISTFILE_DIR="${WhiteoutFlakes_SOURCE_DIR}/resources/listfiles")
     # Heroes to WEM and, through it, glTF; the maps restated for both.
     wdx_add_test(ow_wem_export_test ow_wem_export_test.cpp)
     target_link_libraries(ow_wem_export_test PRIVATE WhiteoutFlakesConvert)

@@ -16,6 +16,7 @@
 #include <cmath>
 #include <cstdio>
 #include <functional>
+#include <map>
 #include <tuple>
 #include <unordered_map>
 #include <utility>
@@ -34,6 +35,18 @@ std::string NameIn(std::string_view path) {
     const usize folder = path.rfind('\\');
     path = path.substr(folder == std::string_view::npos ? 0 : folder + 1);
     return std::string(path.substr(0, path.rfind('.')));
+}
+
+/// Whose clip it is by its path: `ana` in `heroes\ana\animations\reload.stu`, `d_va_meka` in
+/// `heroes\d_va\animations\d_va_meka\reload.stu`.
+std::string WhoseIn(std::string_view path) {
+    while (path.find('\\') != std::string_view::npos) {
+        path = path.substr(0, path.rfind('\\'));
+        const std::string_view folder = path.substr(path.rfind('\\') + 1);
+        if (folder != "animations")
+            return std::string(folder);
+    }
+    return {};
 }
 
 f32 Dot(const Quaternion& a, const Quaternion& b) {
@@ -162,6 +175,7 @@ std::shared_ptr<OwAnimation> OwAnimation::Load(std::span<const OwCatalog::Use> u
         files[i].sets = std::max(1u, by.sets);
         files[i].menus = by.menus;
         files[i].name = NameIn(path);
+        files[i].whose = WhoseIn(path);
     });
     unique(effects);
     OwReadFiles(*provider, effects, [&](usize i, std::vector<u8>&& bytes) {
@@ -254,7 +268,7 @@ OwAnimation::OwAnimation(std::vector<File> files, const ow::Skeleton& skeleton, 
         const Group group = info->additive   ? Group::Additive
                             : info->fullBody ? Group::FullBody
                                              : Group::Partial;
-        sequences_.push_back({file.guid, std::move(file.name), group, *info,
+        sequences_.push_back({file.guid, std::move(file.name), std::move(file.whose), group, *info,
                               std::move(file.bytes), file.sets, file.menus, file.idle, file.once,
                               -1, std::move(file.madeFor), std::move(file.effect)});
     }
@@ -352,19 +366,27 @@ std::vector<SequenceInfo> OwAnimation::SequenceTable() const {
     std::vector<SequenceInfo> out;
     out.reserve(sequences_.size());
     std::unordered_map<std::string_view, u32> called;
-    for (const Sequence& sequence : sequences_)
+    std::map<std::pair<std::string_view, std::string_view>, u32> calledOf;
+    for (const Sequence& sequence : sequences_) {
         ++called[sequence.name];
+        ++calledOf[{sequence.name, sequence.whose}];
+    }
     for (const Sequence& sequence : sequences_) {
         const auto id = static_cast<unsigned long long>(ow::assetIndex(sequence.guid));
         char text[64] = "";
         if (sequence.name.empty())
             std::snprintf(text, sizeof(text), "%llX (%.1f s)", id, sequence.info.duration);
-        else if (called[sequence.name] > 1) // One hero's clip and another's, or a skin's own.
+        const bool shared = !sequence.name.empty() && called[sequence.name] > 1;
+        const bool byOwner =
+            shared && !sequence.whose.empty() && calledOf[{sequence.name, sequence.whose}] == 1;
+        if (shared && !byOwner) // A skin's own, which has the name of the hero's.
             std::snprintf(text, sizeof(text), " (%llX)", id);
         SequenceInfo info;
         if (sequence.group != Group::FullBody)
             info.name = (sequence.group == Group::Partial ? partialLabel_ : additiveLabel_) + ": ";
         info.name += sequence.name + text;
+        if (byOwner) // One hero's clip and another's.
+            info.name += " (" + sequence.whose + ")";
         info.startMs = 0;
         info.endMs = std::max(1, static_cast<i32>(std::lround(sequence.info.duration * 1000.0f)));
         info.nonLooping = sequence.once;

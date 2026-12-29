@@ -94,8 +94,16 @@ OwNames OwNames::Parse(std::string_view csv) {
         const usize cut = line.find_first_of(";,");
         if (line.empty() || line.front() == '#' || cut == std::string_view::npos)
             continue;
-        const Guid guid = OwGuidOfId(line.substr(0, cut));
+        const std::string_view id = line.substr(0, cut);
+        const usize part = id.find('#');
+        const Guid guid = OwGuidOfId(id.substr(0, part));
         const std::string_view given = Trim(line.substr(cut + 1));
+        if (part != std::string_view::npos) {
+            const auto number = Hex(Trim(id.substr(part + 1)));
+            if (guid != 0 && number && *number <= ~u32{0} && !given.empty())
+                out.parts_[guid][static_cast<u32>(*number)] = given;
+            continue;
+        }
         std::string path;
         for (const char c : given) {
             const char p = c == '/' ? '\\' : c;
@@ -122,13 +130,18 @@ OwNames OwNames::Parse(std::string_view csv) {
         out.guids_[std::move(key)] = guid;
         out.paths_[guid] = std::move(path);
     }
-    // In no order, as the table has none.
-    for (const auto& [guid, path] : out.paths_) {
-        u64 h = 0xCBF29CE484222325ull ^ guid;
-        for (const char c : path)
+    // In no order, as the tables have none.
+    const auto add = [&](u64 of, std::string_view name) {
+        u64 h = 0xCBF29CE484222325ull ^ of;
+        for (const char c : name)
             h = (h ^ static_cast<u8>(c)) * 0x100000001B3ull;
         out.hash_ += h ^ h >> 31;
-    }
+    };
+    for (const auto& [guid, path] : out.paths_)
+        add(guid, path);
+    for (const auto& [guid, parts] : out.parts_)
+        for (const auto& [part, name] : parts)
+            add(guid ^ (u64{part} + 1) * 0x9E3779B97F4A7C15ull, name);
     return out;
 }
 
@@ -144,10 +157,28 @@ OwNames::Guid OwNames::GuidOf(std::string_view path) const {
     return it == guids_.end() ? 0 : it->second;
 }
 
-std::string OwListfileLine(ow::Guid guid, std::string_view path) {
+std::string_view OwNames::PartOf(Guid guid, u32 part) const {
+    const auto model = parts_.find(guid);
+    if (model == parts_.end())
+        return {};
+    const auto it = model->second.find(part);
+    return it == model->second.end() ? std::string_view() : std::string_view(it->second);
+}
+
+std::string OwFileId(ow::Guid guid) {
     char id[24];
-    std::snprintf(id, sizeof(id), "%016llX;", static_cast<unsigned long long>(guid));
-    std::string out = id;
+    std::snprintf(id, sizeof(id), "%016llX", static_cast<unsigned long long>(guid));
+    return id;
+}
+
+std::string OwPartId(ow::Guid guid, u32 part) {
+    char id[12];
+    std::snprintf(id, sizeof(id), "#%X", part);
+    return OwFileId(guid) + id;
+}
+
+std::string OwListfileLine(ow::Guid guid, std::string_view path) {
+    std::string out = OwFileId(guid) + ";";
     for (const char c : path)
         out.push_back(c == '\\' ? '/' : c);
     return out;

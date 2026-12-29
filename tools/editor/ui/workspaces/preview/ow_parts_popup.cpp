@@ -16,6 +16,8 @@ void Box(OwParts& parts, const OwParts::Row& row, const std::string& label) {
     bool shown = row.shown;
     if (ImGui::Checkbox(label.c_str(), &shown))
         parts.SetShown(row, shown);
+    if (!row.listed.empty())
+        ImGui::SetItemTooltip("%s", row.listed.c_str());
     ImGui::PopID();
 }
 
@@ -64,12 +66,18 @@ void BuildOwPartsPopup(OwParts& parts, const OwParts::Rows& rows) {
     if (!rows.carried.empty()) {
         ImGui::SeparatorText(i18n::tr("toolbar.ow_parts.carried"));
         for (const OwParts::Row& row : rows.carried)
-            Box(parts, row, i18n::Formatted("toolbar.ow_parts.carried.row", row.number, row.id));
+            Box(parts, row,
+                !row.name.empty()
+                    ? row.name
+                    : i18n::Formatted("toolbar.ow_parts.carried.row", row.number, row.id));
     }
     if (!rows.groups.empty()) {
         ImGui::SeparatorText(i18n::tr("toolbar.ow_parts.groups"));
         for (const OwParts::Row& row : rows.groups)
-            Box(parts, row, i18n::Formatted("toolbar.ow_parts.groups.row", row.number, row.id));
+            Box(parts, row,
+                !row.name.empty()
+                    ? row.name
+                    : i18n::Formatted("toolbar.ow_parts.groups.row", row.number, row.id));
     }
     if (!rows.unseen.empty() || !rows.noShader.empty()) {
         ImGui::SeparatorText(i18n::tr("toolbar.ow_parts.left"));

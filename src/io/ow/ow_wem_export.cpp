@@ -158,6 +158,17 @@ u32 TextureFor(const std::string& path, wem::ColorSpace space, MaterialTable& ta
     return at->second;
 }
 
+/// By the names a listfile has: `broken`, `pulse_pistol_mesh0`. What has none is numbered.
+std::string MeshName(const OwModelAdapter& adapter, const OwModelAdapter::Geoset& geoset) {
+    const std::string& piece = adapter.Pieces()[geoset.piece].name;
+    std::string out = geoset.piece == 0 ? std::string()
+                      : piece.empty()   ? Label("carried%u_", geoset.piece)
+                                        : piece + "_";
+    const std::string* part =
+        geoset.anyOf.size() == 1 ? &adapter.Parts()[geoset.anyOf[0]].name : nullptr;
+    return out + (part && !part->empty() ? *part : Label("mesh%u", geoset.submesh));
+}
+
 /// Which of its maps a layer of a surface is made of.
 struct PlainMaps {
     Desc::Map base = Desc::kBaseColor;
@@ -445,10 +456,8 @@ bool ExportOwToWem(OwModelAdapter& adapter, const shared::Sampling& sampling, we
             const UsedVertices used = layered ? UsedOf(vertices, skins[g], indices) : UsedVertices();
             shared::Geoset geoset;
             geoset.index = g;
-            geoset.name = shared::UniqueName((from.piece > 0 ? Label("carried%u_", from.piece) : std::string()) +
-                                                 Label("mesh%u", from.submesh) +
-                                                 (part == OwLayerPart::Upper ? "_over" : ""),
-                                             meshNames);
+            geoset.name = shared::UniqueName(
+                MeshName(adapter, from) + (part == OwLayerPart::Upper ? "_over" : ""), meshNames);
             geoset.slot = SlotFor(adapter, g, part, textures, materials, model, document);
             geoset.uvSets = 1;
             for (u32 set = 1; set < ow::kMaxUvSets; ++set)

@@ -7,6 +7,7 @@
 #include "io/ow/ow_model_adapter.h"
 #include "io/ow/ow_names.h"
 #include "io/ow/ow_skins.h"
+#include "io/smart/ow/ow_listed.h"
 #include "localization.h"
 #include "renderer/model/model_loader.h"
 #include "renderer/render_service.h"
@@ -16,6 +17,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <map>
 #include <string>
 #include <utility>
 #include <vector>
@@ -80,17 +82,32 @@ public:
             if (part.left != io::OwSurface::Left::No) {
                 std::vector<Row>& rows =
                     part.left == io::OwSurface::Left::Unseen ? out.unseen : out.noShader;
-                rows.push_back({static_cast<i32>(rows.size()) + 1, {}, part.shown, i});
+                rows.push_back(
+                    {.number = static_cast<i32>(rows.size()) + 1, .shown = part.shown, .part = i});
                 continue;
             }
             if (part.piece == 0 ? !part.id || WholeBody(*adapter, i) : part.id.has_value())
                 continue;
             std::vector<Row>& rows = part.piece == 0 ? out.groups : out.carried;
-            rows.push_back({static_cast<i32>(rows.size()) + 1,
-                            Hex(part.id ? *part.id
-                                        : ::whiteout::models::ow::assetIndex(
-                                              adapter->Pieces()[part.piece].entity)),
-                            part.shown, i});
+            const io::OwPiece& piece = adapter->Pieces()[part.piece];
+            rows.push_back(
+                {.number = static_cast<i32>(rows.size()) + 1,
+                 .id = Hex(part.id ? *part.id : ::whiteout::models::ow::assetIndex(piece.entity)),
+                 .name = io::overwatch::TitleOf(part.name),
+                 .listed = part.id ? io::OwPartId(piece.file, *part.id) : io::OwFileId(piece.file),
+                 .shown = part.shown,
+                 .part = i});
+        }
+        // Two pistols are two rows.
+        for (std::vector<Row>* rows : {&out.carried, &out.groups}) {
+            std::map<std::string, int> all, sofar;
+            for (const Row& row : *rows)
+                ++all[row.name];
+            for (Row& row : *rows)
+                if (!row.name.empty() && all[row.name] > 1) {
+                    const std::string name = row.name;
+                    row.name += " " + std::to_string(++sofar[name]);
+                }
         }
         const io::OwCatalog* catalog = service_.Loader().OwCache().Catalog();
         const auto looks = catalog && adapter->ModelGuid() != 0 ? catalog->LooksOf(adapter->ModelGuid())
