@@ -38,6 +38,7 @@
 #include "ui/hotkeys.h"
 #include "ui/ui_metrics.h"
 #include "ui/welcome_window.h"
+#include "ui/whats_new_window.h"
 #include "app/viewer_app.h"
 #include "whiteout/flakes/util/path_utf8.h"
 #if WDX_HAVE_MCP
@@ -616,6 +617,7 @@ i32 RunViewer(renderer::RenderService& renderer, renderer::SceneManager& scene,
     // about the check first, and runs it as it closes.
     if (interactive) {
         const bool welcome = OpenWelcomeAtLaunch(app.Ui());
+        OpenWhatsNewAtLaunch(app.Ui(), welcome);
         OpenBackendNoticeAtLaunch(app.Ui(), backend.api);
         const UpdateSettings updates = LoadUpdateSettings();
         update::Updater::Instance().Startup(updates.checkAtStartup && !welcome, updates.nightly);

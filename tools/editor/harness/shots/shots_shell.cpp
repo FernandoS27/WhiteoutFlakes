@@ -244,6 +244,10 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         }
         return welcomeWindow_.OpenForShot(page);
     }
+    // Help ▸ What's New on the newest version, the one before it, and the oldest,
+    // whose notes hold the tables.
+    if (panel == "whats-new" || panel == "whats-new-1" || panel == "whats-new-last")
+        return whatsNewWindow_.OpenForShot(panel == "whats-new" ? 0 : panel == "whats-new-1" ? 1 : ~usize{0});
     // Help ▸ Check for Updates before it has asked GitHub anything.
     if (panel == "updates") {
         updateWindow_.Open();
@@ -436,6 +440,10 @@ constexpr ShotInstance kRows[] = {
     {.name = "welcome-guide"},
     {.name = "welcome-updates"},
     {.name = "welcome-start"},
+    // Help ▸ What's New.
+    {.name = "whats-new"},
+    {.name = "whats-new-1"},
+    {.name = "whats-new-last"},
 
     // The viewport bar (VIEWPORT_MENU_REDESIGN.md): its three plates over Preview
     // and their submenus; each edit workspace's Shading and Show, which are

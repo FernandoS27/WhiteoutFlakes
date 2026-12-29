@@ -951,6 +951,13 @@ add_dependencies(update_release_test WhiteoutFlakesVersion)
 if(WIN32)
     target_link_libraries(update_release_test PRIVATE winhttp bcrypt)
 endif()
+# Help ▸ What's New: the notes as they ship, and which launch shows them.
+wdx_add_test(changelog_test changelog_test.cpp
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/changelog.cpp"
+             "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/platform/update_release.cpp")
+target_include_directories(changelog_test PRIVATE "${WhiteoutFlakes_SOURCE_DIR}/tools/editor")
+target_compile_definitions(changelog_test PRIVATE
+    WDX_CHANGELOG="${WhiteoutFlakes_SOURCE_DIR}/resources/changelog.md")
 # The viewer's scalar setting descriptors against the [Display] keys and value
 # spellings the hand-written ini code wrote (tests/data/viewer_settings_display.ini).
 wdx_add_test(viewer_setting_descriptors_test viewer_setting_descriptors_test.cpp

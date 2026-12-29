@@ -268,6 +268,11 @@ void SaveShowViewCube(bool show);
 bool LoadWelcomed();
 void SaveWelcomed();
 
+// `[Viewer] LastVersion=`: the version of the last interactive launch, which
+// tells the first one after an update (ui/whats_new_window.h). Empty when unset.
+std::string LoadLastVersion();
+void SaveLastVersion(const std::string& version);
+
 // `[Viewer] ColorTheme=`: Preferences ▸ Themes, by the theme's key
 // (ui/color_theme.h). Empty when unset, which is the default theme.
 std::string LoadColorThemeKey();

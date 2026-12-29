@@ -23,6 +23,10 @@ CI-equivalent viewer build flags (used by the workflows):
   About and the macOS bundle read it. About adds the commit (`3.0.0-gabc1234`)
   until a tag at or past the number is in reach, so the commit tagged
   `v<number>` reads the bare number. Bump it with each release.
+- **The release notes are `resources/changelog.md`**, which Help ▸ What's New
+  shows (`tools/editor/changelog.h` says what Markdown it reads). New work goes
+  under `# Next`; name that chapter by its number (`# 4.1.0`) in the commit the
+  release is tagged on, with the days it covers in the line under it.
 - **Released viewers update from the releases** (Help ▸ Check for Updates,
   `tools/editor/platform/app_update.h`). Windows downloads the asset whose name
   ends `-windows-x64.zip`, checks it against GitHub's SHA-256 digest, and

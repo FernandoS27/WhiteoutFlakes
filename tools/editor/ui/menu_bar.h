@@ -22,6 +22,7 @@ class OpenDialog;
 class SettingsWindow;
 class UpdateWindow;
 class WelcomeWindow;
+class WhatsNewWindow;
 struct UiContext;
 
 class MenuBar {
@@ -29,7 +30,8 @@ public:
     MenuBar(UiContext& ctx, OpenDialog& openDialog, ExportDialogs& exportDialogs, ExportWindow& exportWindow,
             SettingsWindow& settings, AnimationManager& animationManager, CurveEditor& curveEditor,
             HotkeysWindow& hotkeys, MouseWindow& mouse, InterfaceWindow& interfaceWindow, ThemesWindow& themes,
-            AboutWindow& about, UpdateWindow& update, WelcomeWindow& welcome, LanguagePacks& languagePacks);
+            AboutWindow& about, UpdateWindow& update, WelcomeWindow& welcome, WhatsNewWindow& whatsNew,
+            LanguagePacks& languagePacks);
 
     /// Inside the ribbon's menu row.
     void BuildStrip();
@@ -66,6 +68,7 @@ private:
     AboutWindow& about_;
     UpdateWindow& update_;
     WelcomeWindow& welcome_;
+    WhatsNewWindow& whatsNew_;
     LanguagePacks& languagePacks_;
     bool showLogConsole_ = false;
     bool showMcpLog_ = false;

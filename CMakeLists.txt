@@ -3594,6 +3594,9 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     tools/editor/ui/themes_window.cpp
     # The first launch's wizard, and Help ▸ Welcome (WELCOME_WIZARD_DESIGN.md).
     tools/editor/ui/welcome_window.cpp
+    # Help ▸ What's New: the release notes, read from resources/changelog.md.
+    tools/editor/changelog.cpp
+    tools/editor/ui/whats_new_window.cpp
     # Help ▸ About: the version, the licence and the third-party components.
     tools/editor/ui/about_window.cpp
     tools/editor/ui/backend_notice.cpp
@@ -4397,6 +4400,10 @@ add_custom_command(TARGET WhiteoutFlakesStandalone POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E copy_directory
         "${CMAKE_CURRENT_SOURCE_DIR}/resources/templates"
         "${WDX_ASSET_STAGE_DIR}/templates"
+    # The release notes Help ▸ What's New shows.
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+        "${CMAKE_CURRENT_SOURCE_DIR}/resources/changelog.md"
+        "${WDX_ASSET_STAGE_DIR}/changelog.md"
     VERBATIM)
 # The names of Overwatch's files (io/ow/ow_names.h), which the game has none for,
 # and in a release World of Warcraft's (scripts/fetch-wow-listfile.sh).
@@ -4735,6 +4742,8 @@ if(UNIX AND NOT APPLE AND NOT EMSCRIPTEN)
             DESTINATION ${CMAKE_INSTALL_BINDIR}/samples)
     install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/resources/templates/"
             DESTINATION ${CMAKE_INSTALL_BINDIR}/templates)
+    install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/resources/changelog.md"
+            DESTINATION ${CMAKE_INSTALL_BINDIR})
     if(WDX_ENABLE_OVERWATCH OR WDX_ENABLE_M2)
         install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/resources/listfiles/"
                 DESTINATION ${CMAKE_INSTALL_BINDIR}/listfiles)
@@ -4845,6 +4854,8 @@ if(APPLE)
             DESTINATION WhiteoutFlakes.app/Contents/Resources/samples)
     install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/resources/templates/"
             DESTINATION WhiteoutFlakes.app/Contents/Resources/templates)
+    install(FILES "${CMAKE_CURRENT_SOURCE_DIR}/resources/changelog.md"
+            DESTINATION WhiteoutFlakes.app/Contents/Resources)
     if(WDX_ENABLE_OVERWATCH OR WDX_ENABLE_M2)
         install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/resources/listfiles/"
                 DESTINATION WhiteoutFlakes.app/Contents/Resources/listfiles)

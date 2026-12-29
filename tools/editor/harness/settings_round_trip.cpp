@@ -45,6 +45,7 @@ i32 RunSettingsRoundTrip(ViewerApp& app, const std::filesystem::path& out) {
     const Sc2EntryChoices entry = LoadSc2EntryChoices();
     const bool viewCube = LoadShowViewCube();
     const bool welcomed = LoadWelcomed();
+    const std::string lastVersion = LoadLastVersion();
     const std::string theme = LoadColorThemeKey();
     const bool light = LoadLightInterface();
     const bool colouredIcons = LoadColouredIcons();
@@ -82,6 +83,8 @@ i32 RunSettingsRoundTrip(ViewerApp& app, const std::filesystem::path& out) {
     // Written once the wizard closes, never as "not yet".
     if (welcomed)
         SaveWelcomed();
+    if (!lastVersion.empty())
+        SaveLastVersion(lastVersion);
     SaveColorThemeKey(theme);
     SaveLightInterface(light);
     SaveColouredIcons(colouredIcons);

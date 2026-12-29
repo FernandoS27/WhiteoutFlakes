@@ -622,6 +622,21 @@ void SaveWelcomed() {
     ini.Save(file);
 }
 
+std::string LoadLastVersion() {
+    IniMap ini;
+    ini.Load(SettingsIniPath());
+    const std::string* s = ini.Get("Viewer.LastVersion");
+    return s ? *s : std::string();
+}
+
+void SaveLastVersion(const std::string& version) {
+    const fs::path file = SettingsIniPath();
+    IniMap ini;
+    ini.Load(file);
+    ini.Set("Viewer.LastVersion", version);
+    ini.Save(file);
+}
+
 std::string LoadColorThemeKey() {
     IniMap ini;
     ini.Load(SettingsIniPath());

@@ -561,7 +561,7 @@ void WelcomeWindow::BuildGuide(f32 width) {
     const char* strip[] = {T("menu.tools"), T("menu.preferences"), T("menu.language"), T("menu.help")};
     const std::string key = hotkeys::Label(hotkeys::Hotkey::Guide);
     const char* rows[] = {T("menu.help.guide"), T("menu.help.discord"), T("menu.help.updates"),
-                          T("menu.help.welcome"), T("menu.help.about")};
+                          T("menu.help.whats_new"), T("menu.help.welcome"), T("menu.help.about")};
     f32 listW = 0.0f;
     for (const char* row : rows)
         listW = std::max(listW, ImGui::CalcTextSize(row).x);

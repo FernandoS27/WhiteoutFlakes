@@ -43,6 +43,7 @@
 #include "ui/view_navigation.h"
 #include "ui/viewport_menu.h"
 #include "ui/welcome_window.h"
+#include "ui/whats_new_window.h"
 #include "ui/workspaces/workspace_ui.h"
 
 #include <array>
@@ -135,6 +136,11 @@ public:
     /// An interactive launch's: the welcome wizard, when the settings file
     /// has never had it closed. True when it opens (`OpenWelcomeAtLaunch`).
     bool WelcomeAtLaunch();
+    /// The same launch's: the release notes after an update. @p welcoming: the
+    /// wizard is up.
+    void WhatsNewAtLaunch(bool welcoming) {
+        whatsNewWindow_.OpenAtLaunch(welcoming);
+    }
     /// The same launch's: a word about a backend that stands in for @p chosen.
     void BackendNoticeAtLaunch(gfx::GfxApi chosen) {
         backendNotice_.OpenAtLaunch(chosen);
@@ -246,6 +252,8 @@ private:
     UpdateWindow updateWindow_{ctx_};
     /// The first launch's wizard, and Help ▸ Welcome.
     WelcomeWindow welcomeWindow_{ctx_, themesWindow_, settings_, openDialog_};
+    /// Help ▸ What's New, and the first launch after an update.
+    WhatsNewWindow whatsNewWindow_;
     /// The Language menu's pack commands and their prompts.
     LanguagePacks languagePacks_{ctx_};
     AnimationWindow animationWindow_;

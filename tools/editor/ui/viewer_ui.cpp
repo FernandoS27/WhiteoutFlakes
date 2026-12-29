@@ -71,7 +71,7 @@ ViewerUI::ViewerUI(ViewerApp& app)
       curveEditor_(ctx_, keyProperties_),
       menuBar_(ctx_, openDialog_, exportDialogs_, exportWindow_, settings_, animationManager_, curveEditor_,
                hotkeys_, mouseWindow_, interfaceWindow_, themesWindow_, aboutWindow_, updateWindow_, welcomeWindow_,
-               languagePacks_),
+               whatsNewWindow_, languagePacks_),
       meshOverlay_(ctx_),
       elementOverlay_(ctx_),
       viewportMenu_(ctx_),
@@ -123,6 +123,10 @@ bool ViewerUI::WelcomeAtLaunch() {
 
 bool OpenWelcomeAtLaunch(ViewerUI& ui) {
     return ui.WelcomeAtLaunch();
+}
+
+void OpenWhatsNewAtLaunch(ViewerUI& ui, bool welcoming) {
+    ui.WhatsNewAtLaunch(welcoming);
 }
 
 void OpenBackendNoticeAtLaunch(ViewerUI& ui, gfx::GfxApi chosen) {

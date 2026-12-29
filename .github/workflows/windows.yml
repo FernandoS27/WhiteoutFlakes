@@ -147,6 +147,9 @@ jobs:
           Copy-Item "$rt/samples"   "$stage/samples"   -Recurse
           Copy-Item "$rt/templates" "$stage/templates" -Recurse
 
+          # The release notes Help > What's New shows.
+          Copy-Item "$rt/changelog.md" $stage/
+
           # The names of Overwatch's and World of Warcraft's files.
           Copy-Item "$rt/listfiles" "$stage/listfiles" -Recurse
           if (-not (Test-Path "$stage/listfiles/community-listfile.csv")) { throw "the World of Warcraft listfile is missing" }

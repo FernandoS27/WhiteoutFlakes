@@ -391,6 +391,7 @@ void ViewerUI::BuildModals(UiFrame& frame) {
     languagePacks_.Build();
     // After the unsaved prompt, which it gives way to until answered.
     welcomeWindow_.Build();
+    whatsNewWindow_.Build();
     if (iconSheet_)
         BuildIconSheet();
     // Last, so it lands over everything else — the point of a modal for work the

@@ -31,6 +31,7 @@
 #include "ui/ui_context.h"
 #include "ui/update_window.h"
 #include "ui/welcome_window.h"
+#include "ui/whats_new_window.h"
 #include "ui/workspaces/animations/tvanim_window.h"
 
 #include <imgui.h>
@@ -49,11 +50,12 @@ constexpr const char* kDiscordInvite = "https://discord.gg/4cvEDPMGn3";
 MenuBar::MenuBar(UiContext& ctx, OpenDialog& openDialog, ExportDialogs& exportDialogs, ExportWindow& exportWindow,
                  SettingsWindow& settings, AnimationManager& animationManager, CurveEditor& curveEditor,
                  HotkeysWindow& hotkeys, MouseWindow& mouse, InterfaceWindow& interfaceWindow, ThemesWindow& themes,
-                 AboutWindow& about, UpdateWindow& update, WelcomeWindow& welcome, LanguagePacks& languagePacks)
+                 AboutWindow& about, UpdateWindow& update, WelcomeWindow& welcome, WhatsNewWindow& whatsNew,
+                 LanguagePacks& languagePacks)
     : ctx_(ctx), openDialog_(openDialog), exportDialogs_(exportDialogs), exportWindow_(exportWindow),
       settings_(settings), animationManager_(animationManager), curveEditor_(curveEditor), hotkeys_(hotkeys),
       mouse_(mouse), interfaceWindow_(interfaceWindow), themes_(themes), about_(about), update_(update),
-      welcome_(welcome), languagePacks_(languagePacks) {}
+      welcome_(welcome), whatsNew_(whatsNew), languagePacks_(languagePacks) {}
 
 void MenuBar::BuildStrip() {
     // Every frame: a window appearing takes focus and closes popups.
@@ -169,6 +171,9 @@ void MenuBar::BuildStrip() {
         // The releases page, where the platform does not install updates.
         if (ImGui::MenuItem(i18n::tr("menu.help.updates")))
             update_.CheckFromHelp();
+        // The release notes, greyed where they are not staged beside the exe.
+        if (ImGui::MenuItem(i18n::tr("menu.help.whats_new"), nullptr, false, WhatsNewWindow::Available()))
+            whatsNew_.Open();
         // The first launch's wizard again, on its first page.
         if (ImGui::MenuItem(i18n::tr("menu.help.welcome")))
             welcome_.Open();
