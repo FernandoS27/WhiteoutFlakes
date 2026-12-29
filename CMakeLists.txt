@@ -2008,6 +2008,7 @@ if(WDX_ENABLE_M2)
         src/io/wow/light_tables.cpp
         src/io/wow/old_body.cpp
         src/io/wow/particle_color_table.cpp
+        src/io/wow/place_names.cpp
         src/io/wow/wind_settings_table.cpp
         src/io/wow/wmo_model_adapter.cpp
         src/renderer/profiles/wow/m2_lighting.cpp

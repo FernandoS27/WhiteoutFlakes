@@ -13,7 +13,9 @@
 #include "io/d4/d4_weather.h"
 #endif
 #if WDX_ENABLE_M2
+#include "io/wow/place_names.h"
 #include "renderer/profiles/wow/wow_shadow.h"
+#include "renderer/profiles/wow/wow_zone_light.h"
 #endif
 #if WDX_ENABLE_M3
 #include "renderer/profiles/sc2_heroes/sc2_light_rig.h"
@@ -403,19 +405,112 @@ bool WowSsaoRow([[maybe_unused]] RenderSettings& render) {
     return changed;
 }
 
-// The zone light every `.m2` is lit by and its time of day. 12.1 takes the
-// `Light` row from the zone and the time from the game clock; the viewer has
-// neither, so both are picked here.
-bool WowLightRows([[maybe_unused]] renderer::RenderService& service) {
-    bool changed = false;
 #if WDX_ENABLE_M2
-    RenderSettings& render = service.Settings();
-    auto& tables = service.Loader().WowLightTables();
-    if (!tables.Loaded()) {
-        if (auto* provider = service.Scene().ActiveContentProvider())
-            tables.Load(*provider);
+namespace {
+
+/// `Kul Tiras (1643)`: for a list that is of rows, not of places.
+std::string WithId(const io::wow::NamedRow& row) {
+    return row.name + " (" + std::to_string(row.id) + ")";
+}
+
+/// The game's own places. One sets where the models stand, and in which area.
+bool WowPlaceRow(RenderSettings& render, const io::wow::LightTables& tables, const io::wow::PlaceNames& names) {
+    using Place = RenderSettings::WowZonePlace;
+    const Place place = render.GetWowZonePlace();
+    const auto stand = [&render](const Place& at, u32 light, u32 area) {
+        render.SetWowZonePlace(at);
+        render.SetWowLightId(light);
+        RenderSettings::WowPlayerState state = render.GetWowPlayerState();
+        state.areaId = area;
+        render.SetWowPlayerState(state);
+    };
+
+    const char* byDefault = i18n::tr("settings.general.wow_place.default");
+    const bool untouched = place == Place{};
+    std::string preview = byDefault;
+    if (const io::wow::PlaceRow* picked = names.FindPlace(place.placeId)) {
+        preview = picked->name;
+    } else if (!untouched) {
+        const io::wow::PlaceRow* around = names.PlaceAround(place.mapId, {place.x, place.y, place.z});
+        const std::string& where = around ? around->name
+                                          : io::wow::PlaceNames::NameOf(names.Maps(), static_cast<u32>(place.mapId));
+        preview = i18n::Formatted("settings.general.wow_place.custom", where.empty() ? "-" : where.c_str());
     }
 
+    bool changed = false;
+    ImGui::SetNextItemWidth(ui::kSettingsWideFieldWidth);
+    if (ui::SearchCombo combo(i18n::tr("settings.general.wow_place"), preview.c_str(), names.Places().size() + 1);
+        combo) {
+        if (combo.Row(byDefault, untouched)) {
+            stand({}, 1, 0);
+            changed = true;
+        }
+        std::optional<u32> header;
+        for (const io::wow::PlaceRow& p : names.Places()) {
+            if (header != p.continent && combo.Shows(p.name.c_str())) {
+                header = p.continent;
+                const std::string& continent = names.ContinentName(p.continent);
+                ImGui::SeparatorText(continent.empty() ? i18n::tr("storage.smart.wow.other") : continent.c_str());
+            }
+            ImGui::PushID(static_cast<int>(p.id));
+            if (combo.Row(p.name.c_str(), p.id == place.placeId)) {
+                const auto spot = renderer::profiles::wow::FindWowZoneSpot(tables, p.mapId, p.lo, p.hi);
+                stand({p.mapId, spot.position.x, spot.position.y, spot.position.z, p.id}, spot.lightId, p.areaId);
+                changed = true;
+            }
+            ImGui::PopID();
+        }
+    }
+    ImGui::SetItemTooltip("%s", i18n::tr("settings.general.wow_place.tip"));
+    return changed;
+}
+
+/// One of @p rows by name into @p id, with its id where @p ids; @p none, when
+/// given, is a first row for 0. Without names, the number itself.
+template <typename Offered>
+bool WowNamedRow(const char* labelKey, const char* tipKey, const std::vector<io::wow::NamedRow>& rows, bool ids,
+                 const char* none, i32& id, Offered&& offered) {
+    bool changed = false;
+    if (rows.empty()) {
+        i32 typed = id;
+        if (ui::InputInt(i18n::tr(labelKey), &typed) && typed >= 0) {
+            id = typed;
+            changed = true;
+        }
+        ImGui::SetItemTooltip("%s", i18n::tr(tipKey));
+        return changed;
+    }
+    const auto label = [ids](const io::wow::NamedRow& row) { return ids ? WithId(row) : row.name; };
+    const auto current = std::find_if(rows.begin(), rows.end(),
+                                      [&id](const io::wow::NamedRow& r) { return static_cast<i32>(r.id) == id; });
+    const std::string preview = none && id == 0        ? std::string(none)
+                                : current == rows.end() ? std::to_string(id)
+                                                        : label(*current);
+    ImGui::SetNextItemWidth(ui::kSettingsWideFieldWidth);
+    if (ui::SearchCombo combo(i18n::tr(labelKey), preview.c_str(), rows.size()); combo) {
+        if (none && combo.Row(none, id == 0)) {
+            changed = id != 0;
+            id = 0;
+        }
+        for (const io::wow::NamedRow& row : rows) {
+            if (!offered(row))
+                continue;
+            ImGui::PushID(static_cast<int>(row.id));
+            if (combo.Row(label(row).c_str(), static_cast<i32>(row.id) == id)) {
+                id = static_cast<i32>(row.id);
+                changed = true;
+            }
+            ImGui::PopID();
+        }
+    }
+    ImGui::SetItemTooltip("%s", i18n::tr(tipKey));
+    return changed;
+}
+
+/// The same place in the numbers the light is evaluated at.
+bool WowExactPlaceRows(RenderSettings& render, const io::wow::LightTables& tables,
+                       const io::wow::PlaceNames& names) {
+    bool changed = false;
     // A `Light` row is a shortcut to where it stands; the map and the position
     // decide the light, which blends every row that reaches there.
     i32 id = static_cast<i32>(render.WowLightId());
@@ -431,9 +526,10 @@ bool WowLightRows([[maybe_unused]] renderer::RenderService& service) {
     else if (!tables.FindLight(render.WowLightId()))
         ImGui::TextDisabled("%s", i18n::tr("settings.general.wow_light.missing"));
 
+    const auto any = [](const io::wow::NamedRow&) { return true; };
     RenderSettings::WowZonePlace place = render.GetWowZonePlace();
-    bool moved = ui::InputInt(i18n::tr("settings.general.wow_zone_map"), &place.mapId);
-    ImGui::SetItemTooltip("%s", i18n::tr("settings.general.wow_zone_map.tip"));
+    bool moved = WowNamedRow("settings.general.wow_zone_map", "settings.general.wow_zone_map.tip", names.Maps(), true,
+                             nullptr, place.mapId, any);
     f32 position[3] = {place.x, place.y, place.z};
     if (ui::InputFloat3(i18n::tr("settings.general.wow_zone_position"), position, "%.2f")) {
         place.x = position[0];
@@ -443,9 +539,41 @@ bool WowLightRows([[maybe_unused]] renderer::RenderService& service) {
     }
     ImGui::SetItemTooltip("%s", i18n::tr("settings.general.wow_zone_position.tip"));
     if (moved) {
+        place.placeId = 0;
         render.SetWowZonePlace(place);
         changed = true;
     }
+
+    RenderSettings::WowPlayerState state = render.GetWowPlayerState();
+    i32 area = static_cast<i32>(state.areaId);
+    if (WowNamedRow("settings.general.wow_area", "settings.general.wow_area.tip", names.Areas(), true,
+                    i18n::tr("settings.general.wow_none"), area,
+                    [&place](const io::wow::NamedRow& row) { return row.mapId == place.mapId; })) {
+        state.areaId = static_cast<u32>(area);
+        render.SetWowPlayerState(state);
+        changed = true;
+    }
+    return changed;
+}
+
+} // namespace
+#endif
+
+// The zone light every `.m2` is lit by and its time of day. 12.1 takes the
+// place from the player and the time from the game clock; the viewer has
+// neither, so both are picked here.
+bool WowLightRows([[maybe_unused]] renderer::RenderService& service) {
+    bool changed = false;
+#if WDX_ENABLE_M2
+    RenderSettings& render = service.Settings();
+    auto& tables = service.Loader().WowLightTables();
+    auto& names = service.Loader().WowPlaceNames();
+    if (auto* provider = service.Scene().ActiveContentProvider(); provider && !names.Loaded()) {
+        if (tables.Load(*provider))
+            names.Load(*provider);
+    }
+    if (names.Loaded())
+        changed |= WowPlaceRow(render, tables, names);
 
     u32 minutes = render.WowTimeOfDayMinutes();
     if (ClockRow("settings.general.wow_time.tip", minutes)) {
@@ -473,24 +601,27 @@ bool WowLightRows([[maybe_unused]] renderer::RenderService& service) {
     ImGui::SetItemTooltip("%s", i18n::tr("settings.general.wow_underwater.tip"));
     ImGui::BeginDisabled(!state.underwater);
     i32 liquid = static_cast<i32>(state.liquidType);
-    if (ui::InputInt(i18n::tr("settings.general.wow_liquid_type"), &liquid) && liquid >= 0) {
+    if (WowNamedRow("settings.general.wow_liquid_type", "settings.general.wow_liquid_type.tip", names.Liquids(),
+                    false, i18n::tr("settings.general.wow_none"), liquid,
+                    [](const io::wow::NamedRow&) { return true; })) {
         state.liquidType = static_cast<u32>(liquid);
         restated = true;
     }
-    ImGui::SetItemTooltip("%s", i18n::tr("settings.general.wow_liquid_type.tip"));
     restated |= ui::InputFloat(i18n::tr("settings.general.wow_liquid_depth"), &state.liquidDepth, 1.0f, 10.0f,
                                "%.1f");
     ImGui::SetItemTooltip("%s", i18n::tr("settings.general.wow_liquid_depth.tip"));
     ImGui::EndDisabled();
-    i32 area = static_cast<i32>(state.areaId);
-    if (ui::InputInt(i18n::tr("settings.general.wow_area"), &area) && area >= 0) {
-        state.areaId = static_cast<u32>(area);
-        restated = true;
-    }
-    ImGui::SetItemTooltip("%s", i18n::tr("settings.general.wow_area.tip"));
     if (restated) {
         render.SetWowPlayerState(state);
         changed = true;
+    }
+
+    // Folded away under the names, or all there is without them.
+    if (!names.Loaded()) {
+        changed |= WowExactPlaceRows(render, tables, names);
+    } else if (ImGui::TreeNode("##exact", "%s", i18n::tr("settings.general.wow_place.exact"))) {
+        changed |= WowExactPlaceRows(render, tables, names);
+        ImGui::TreePop();
     }
 #endif
     return changed;

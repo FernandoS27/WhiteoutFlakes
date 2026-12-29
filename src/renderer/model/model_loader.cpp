@@ -92,6 +92,7 @@
 #include <whiteout/models/m2/types.h>
 #include "io/m2/m2_model_adapter.h"
 #include "model/wow_restyle.h"
+#include "io/wow/place_names.h"
 #include "io/wow/wmo_model_adapter.h"
 #include "renderer/profiles/wow/m2_surface_table.h"
 #include "renderer/profiles/wow/wmo_doodads.h"
@@ -1170,6 +1171,12 @@ io::wow::LightTables& ModelLoader::WowLightTables() {
     if (!wowLightTables_)
         wowLightTables_ = std::make_unique<io::wow::LightTables>();
     return *wowLightTables_;
+}
+
+io::wow::PlaceNames& ModelLoader::WowPlaceNames() {
+    if (!wowPlaceNames_)
+        wowPlaceNames_ = std::make_unique<io::wow::PlaceNames>();
+    return *wowPlaceNames_;
 }
 #endif
 

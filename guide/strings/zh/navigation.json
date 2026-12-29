@@ -79,7 +79,7 @@
   "m.see_through": "半透明的灰色面，里面或后面的东西因此看得见。",
   "m.edges": "网格的边，绘制在表面之上。叠在一种表面上时，背面的边被遮住；叠在{{UI:viewport.shading.see_through}}上时，什么都不会被遮住，这一组合就是线框，按 {{KEY:view_wireframe}} 可以切换过去，再按一次切换回来。",
   "m.exposure": "画面的明亮程度，从 0 到 3。{{UI:viewport.sensitivity.reset}}将其恢复为 1。魔兽世界、Diablo III 和经典版魔兽争霸 III 的绘制不使用曝光，所以对它们这一行变灰。",
-  "m.lighting": "照亮模型的光，因游戏而异。魔兽争霸 III、星际争霸 II、风暴英雄和 Diablo III 可选{{UI:lighting.ingame}}、{{UI:lighting.glue}}或{{UI:lighting.dynamic}}。魔兽争霸 III 还有{{UI:settings.general.time_of_day}}、{{UI:settings.general.dnc_model}}、{{UI:settings.general.ibl}}和{{UI:settings.general.shadows}}；星际争霸 II 和风暴英雄还有地形组的光照。魔兽世界有所在区域的光照、一天中的时间和阴影。这些就是该游戏自己的设置页上的设置，每个工作区都有。其他游戏只有一种光照，所以没有这一行。",
+  "m.lighting": "照亮模型的光，因游戏而异。魔兽争霸 III、星际争霸 II、风暴英雄和 Diablo III 可选{{UI:lighting.ingame}}、{{UI:lighting.glue}}或{{UI:lighting.dynamic}}。魔兽争霸 III 还有{{UI:settings.general.time_of_day}}、{{UI:settings.general.dnc_model}}、{{UI:settings.general.ibl}}和{{UI:settings.general.shadows}}；星际争霸 II 和风暴英雄还有地形组的光照。魔兽世界有某个地点的光照（在{{UI:settings.general.wow_place}}中按游戏自己的名称选择）、一天中的时间和阴影。这些就是该游戏自己的设置页上的设置，每个工作区都有。其他游戏只有一种光照，所以没有这一行。",
   "m.debugview": "每次显示模型材质的一个通道：法线、粗糙度、金属度、队伍颜色遮罩等等，还有通过每一组纹理坐标铺上的棋盘格。列表是与模型的材质相配的那一份，它的第一行写明是哪一份。通道会取代表面，直到重新选择一种表面为止。",
   "m.lod": "绘制哪一个细节层次：按模型在屏幕上的大小决定，或者强制为某一个层次，这时标牌会在表面名称之后写出这个层次。在编辑模式下，文档只保存最高细节的那一层，所以这一行只在{{UI:ribbon.mode.preview}}和{{UI:ribbon.mode.mesh}}中出现，它绘制的某个层次，就是导出时将写出的那个层次。如果导出只写第一层而不写别的，这一行就变灰，原因写在它的工具提示里。",
   "shading.p2": "{{UI:viewport.shading.shaded}}以外的表面只绘制模型本身，所以只要选用了这样一种表面，第三个菜单里的{{UI:menu.view.particles}}和{{UI:menu.view.ribbons}}就变灰，并说明原因。只开{{UI:viewport.shading.edges}}则不会隐藏任何东西。",

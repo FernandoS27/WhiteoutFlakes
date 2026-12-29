@@ -65,6 +65,9 @@ class Game;
 } // namespace whiteout::sno::d4
 namespace whiteout::flakes::io {
 class IContentProvider;
+namespace wow {
+class PlaceNames;
+}
 class M2ModelAdapter;
 class M3ModelAdapter;
 class WmoModelAdapter;
@@ -335,6 +338,8 @@ public:
     io::wow::WindSettingsTable& WowWindSettings();
     /// Light, LightParams and LightData: the zone light every `.m2` is lit by.
     io::wow::LightTables& WowLightTables();
+    /// What the game calls the places that light is picked at; read when a host asks.
+    io::wow::PlaceNames& WowPlaceNames();
     /// `AnimationData`, for the unit path's forced ground alignment; read the
     /// first time an `.m2` loads through a provider.
     io::wow::AnimationDataTable& WowAnimationData();
@@ -841,6 +846,7 @@ private:
     std::unique_ptr<io::wow::BoneWindTable> wowBoneWind_;
     std::unique_ptr<io::wow::WindSettingsTable> wowWindSettings_;
     std::unique_ptr<io::wow::LightTables> wowLightTables_;
+    std::unique_ptr<io::wow::PlaceNames> wowPlaceNames_;
     std::unique_ptr<io::wow::AnimationDataTable> wowAnimationData_;
     // Geometry models for M2 model particles, by `EmitterDesc::ChildModelPath()`.
     // A null entry is a remembered failure: an emitter births every frame, and

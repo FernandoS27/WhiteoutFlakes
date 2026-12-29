@@ -14,6 +14,7 @@
 
 #include "io/file_content_provider.h"
 #include "io/wow/light_tables.h"
+#include "io/wow/place_names.h"
 #include "renderer/profiles/wow/wow_replaceable_textures.h"
 #include "renderer/profiles/wow/wow_sun_query.h"
 #include "renderer/profiles/wow/wow_zone_light.h"
@@ -23,6 +24,8 @@
 #include <cmath>
 #include <cstdint>
 #include <initializer_list>
+#include <set>
+#include <string>
 #include <vector>
 
 using Catch::Approx;
@@ -1971,4 +1974,66 @@ TEST_CASE("the real liquid tables: WMO water and magma", "[wow][light][liquid][i
     REQUIRE(ocean != nullptr);
     CHECK((ocean->flags & 0x200u) != 0);
     CHECK(ocean->depthTexture == 0);
+}
+
+// By id: the names are in the install's language.
+TEST_CASE("the game's own places have a name, an area and a light", "[wow][light][places][install]") {
+    io::FileContentProvider provider;
+    provider.SetGame(whiteout::flakes::ProductId::Wow);
+    if (!provider.HasCasc())
+        SKIP("no World of Warcraft install");
+    io::wow::LightTables tables;
+    REQUIRE(tables.Load(provider));
+    io::wow::PlaceNames names;
+    REQUIRE(names.Load(provider));
+    REQUIRE(names.Places().size() > 1000);
+
+    // Elwynn Forest, a zone.
+    const io::wow::PlaceRow* elwynn = names.FindPlace(37);
+    REQUIRE(elwynn != nullptr);
+    CHECK(elwynn->mapId == 0);
+    CHECK(elwynn->areaId == 12);
+    CHECK(elwynn->continent == 13);
+    CHECK_FALSE(names.ContinentName(13).empty());
+    CHECK(names.PlaceAround(0, {-9458.0f, 63.0f, 56.0f}) != nullptr);
+
+    // The Seat of the Pantheon, a floor of Antorus: its name has the dungeon's
+    // before it, its area is the dungeon's, and its light its own, not the map's.
+    const io::wow::PlaceRow* antorus = names.FindPlace(909);
+    const io::wow::PlaceRow* seat = names.FindPlace(918);
+    REQUIRE(antorus != nullptr);
+    REQUIRE(seat != nullptr);
+    CHECK(seat->name.starts_with(antorus->name + ": "));
+    CHECK(seat->mapId == 1712);
+    CHECK(seat->areaId == antorus->areaId);
+    const wow::WowZoneSpot spot = wow::FindWowZoneSpot(tables, seat->mapId, seat->lo, seat->hi);
+    CHECK(spot.lightId == 8987);
+    CHECK(spot.lightId != tables.GlobalLightFor(1712));
+    const auto lit = wow::EvaluateWowZoneLightAt(tables, seat->mapId, spot.position, {}, 0.5f);
+    const auto own = wow::EvaluateWowZoneLight(tables, spot.lightId, 0, 0.5f);
+    CHECK(lit.ambient.x == Approx(own.ambient.x).margin(0.02f));
+    CHECK(lit.direct.z == Approx(own.direct.z).margin(0.02f));
+
+    // No two rows read alike, and each stands in its own box, in some light.
+    std::set<std::string> seen;
+    std::string twice, outside, dark;
+    for (const io::wow::PlaceRow& p : names.Places()) {
+        if (!seen.insert(p.name).second)
+            twice += p.name + "; ";
+        const wow::WowZoneSpot s = wow::FindWowZoneSpot(tables, p.mapId, p.lo, p.hi);
+        if (s.position.x < p.lo.x || s.position.x > p.hi.x || s.position.y < p.lo.y || s.position.y > p.hi.y)
+            outside += p.name + "; ";
+        if (!wow::EvaluateWowZoneLightAt(tables, p.mapId, s.position, {}, 0.5f).hasFog)
+            dark += p.name + "; ";
+    }
+    CHECK(twice == "");
+    CHECK(outside == "");
+    CHECK(dark == "");
+
+    // The lists a row is picked from tell their rows apart.
+    std::set<std::string> liquids;
+    for (const io::wow::NamedRow& r : names.Liquids())
+        CHECK(liquids.insert(r.name).second);
+    CHECK_FALSE(io::wow::PlaceNames::NameOf(names.Maps(), 1643).empty());
+    CHECK(io::wow::PlaceNames::NameOf(names.Maps(), 999999).empty());
 }

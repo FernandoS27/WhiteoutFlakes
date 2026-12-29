@@ -8,6 +8,7 @@
 #include "io/wow/animation_data_table.h"
 #include "io/wow/bone_wind_table.h"
 #include "io/wow/light_tables.h"
+#include "io/wow/place_names.h"
 #include "io/wow/wind_settings_table.h"
 #include "renderer/profiles/wow/wow_character_appearance.h"
 #include "renderer/profiles/wow/wow_replaceable_textures.h"
@@ -51,6 +52,7 @@ std::optional<CatalogRead> WowTables(ModelLoader& loader, io::FileContentProvide
         Skins::Prepared skins;
         Characters::Prepared characters;
         io::wow::LightTables lights;
+        io::wow::PlaceNames places;
         io::wow::WindSettingsTable wind;
         io::wow::BoneWindTable boneWind;
         io::wow::AnimationDataTable animations;
@@ -75,6 +77,7 @@ std::optional<CatalogRead> WowTables(ModelLoader& loader, io::FileContentProvide
             if (m.Cancelled())
                 return;
             tables->lights.Load(provider);
+            tables->places.Load(provider);
             tables->wind.Load(provider);
             tables->boneWind.Load(provider);
             tables->animations.Load(provider);
@@ -88,6 +91,7 @@ std::optional<CatalogRead> WowTables(ModelLoader& loader, io::FileContentProvide
                     live = std::move(read);
             };
             take(loader.WowLightTables(), tables->lights);
+            take(loader.WowPlaceNames(), tables->places);
             take(loader.WowWindSettings(), tables->wind);
             take(loader.WowBoneWind(), tables->boneWind);
             take(loader.WowAnimationData(), tables->animations);

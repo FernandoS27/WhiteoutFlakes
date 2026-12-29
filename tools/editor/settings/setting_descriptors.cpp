@@ -135,6 +135,11 @@ void LoadWowZonePlace(RenderSettings& settings, const ini::IniMap& ini) {
     readF32("WowZoneX", p.x);
     readF32("WowZoneY", p.y);
     readF32("WowZoneZ", p.z);
+    if (const std::string* stored = ini.Get(KeyOf("WowZonePlace"))) {
+        i32 v = 0;
+        if (ini::ParseInt(*stored, v) && v >= 0)
+            p.placeId = static_cast<u32>(v);
+    }
     settings.SetWowZonePlace(p);
 }
 
@@ -144,6 +149,7 @@ void SaveWowZonePlace(const RenderSettings& settings, ini::IniMap& ini) {
     ini.Set(KeyOf("WowZoneX"), ini::FloatToString(p.x));
     ini.Set(KeyOf("WowZoneY"), ini::FloatToString(p.y));
     ini.Set(KeyOf("WowZoneZ"), ini::FloatToString(p.z));
+    ini.Set(KeyOf("WowZonePlace"), std::to_string(p.placeId));
 }
 
 void LoadWowPlayerState(RenderSettings& settings, const ini::IniMap& ini) {

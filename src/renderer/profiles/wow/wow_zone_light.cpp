@@ -1492,6 +1492,124 @@ WowZoneLight EvaluateWowZoneLightAt(const io::wow::LightTables& tables, i32 mapI
     return water;
 }
 
+WowZoneSpot FindWowZoneSpot(const io::wow::LightTables& tables, i32 mapId, const Vector3f& lo, const Vector3f& hi) {
+    // The rows that reach the box and have a light to give.
+    std::vector<const io::wow::LightRow*> areas;
+    for (const io::wow::LightRow& r : tables.Lights()) {
+        const Vector3f& c = r.gameCoords;
+        if (r.continentId != mapId || r.falloffEnd < 3.0f || c.x * c.x + c.y * c.y + c.z * c.z < 2.3841858e-7f ||
+            tables.Keys(r.paramsId[0]).empty())
+            continue;
+        const f32 dx = c.x - std::clamp(c.x, lo.x, hi.x);
+        const f32 dy = c.y - std::clamp(c.y, lo.y, hi.y);
+        if (dx * dx + dy * dy < r.falloffEnd * r.falloffEnd)
+            areas.push_back(&r);
+    }
+    std::vector<const io::wow::ZoneLightRow*> zones;
+    for (const io::wow::ZoneLightRow& z : tables.ZoneLights()) {
+        const io::wow::LightRow* light = z.mapId == mapId ? tables.FindLight(z.lightId) : nullptr;
+        if (light && !tables.Keys(light->paramsId[0]).empty())
+            zones.push_back(&z);
+    }
+    std::stable_sort(zones.begin(), zones.end(), [](const auto* a, const auto* b) {
+        return a->flags != b->flags ? a->flags < b->flags : a->id < b->id;
+    });
+    const bool grouped = tables.GroupsZoneLights(mapId);
+
+    constexpr u32 kSide = 16;
+    struct Sample {
+        Vector3f at;
+        f32 middle = 0.0f; ///< 1 in the middle of the box, 0 at its edges
+        std::vector<std::pair<u32, f32>> shares;
+    };
+    std::vector<Sample> samples;
+    samples.reserve(kSide * kSide);
+    std::vector<std::pair<u32, f32>> totals;
+    const u32 global = tables.GlobalLightFor(mapId);
+    for (u32 i = 0; i < kSide * kSide; ++i) {
+        const f32 u = (static_cast<f32>(i % kSide) + 0.5f) / static_cast<f32>(kSide);
+        const f32 v = (static_cast<f32>(i / kSide) + 0.5f) / static_cast<f32>(kSide);
+        Sample s;
+        s.middle = (1.0f - std::fabs(2.0f * u - 1.0f)) * (1.0f - std::fabs(2.0f * v - 1.0f));
+        s.at = {Lerp(lo.x, hi.x, u), Lerp(lo.y, hi.y, v), 0.0f};
+        f32 nearest = std::numeric_limits<f32>::max();
+        for (const io::wow::LightRow* r : areas) {
+            const f32 dx = r->gameCoords.x - s.at.x;
+            const f32 dy = r->gameCoords.y - s.at.y;
+            if (dx * dx + dy * dy < nearest) {
+                nearest = dx * dx + dy * dy;
+                s.at.z = r->gameCoords.z;
+            }
+        }
+        s.at.z = std::clamp(s.at.z, lo.z, std::max(lo.z, hi.z));
+
+        // What each layer leaves of those under it, in DoAreaLights' order: the map's, the
+        // polygons', whose runs of equal Flags share one layer where the map says so, the areas'.
+        s.shares.push_back({global, 1.0f});
+        const auto lay = [&s](std::span<const std::pair<u32, f32>> layer) {
+            f32 total = 0.0f;
+            for (const auto& [id, w] : layer)
+                total += w;
+            const f32 over = std::min(total, 1.0f);
+            for (auto& share : s.shares)
+                share.second *= 1.0f - over;
+            for (const auto& [id, w] : layer)
+                s.shares.push_back({id, w / total * over});
+        };
+        std::vector<std::pair<u32, f32>> run;
+        for (usize k = 0; k < zones.size(); ++k) {
+            if (const f32 w = WowZoneLightWeight(*zones[k], s.at); w > 0.0f)
+                run.push_back({zones[k]->lightId, w});
+            const bool last = k + 1 == zones.size() || !grouped || zones[k + 1]->flags != zones[k]->flags;
+            if (last && !run.empty()) {
+                lay(run);
+                run.clear();
+            }
+        }
+        std::vector<std::pair<f32, const io::wow::LightRow*>> reach;
+        for (const io::wow::LightRow* r : areas) {
+            const Vector3f& c = r->gameCoords;
+            const f32 d = std::sqrt((c.x - s.at.x) * (c.x - s.at.x) + (c.y - s.at.y) * (c.y - s.at.y) +
+                                    (c.z - s.at.z) * (c.z - s.at.z));
+            if (d < r->falloffEnd)
+                reach.push_back({d, r});
+        }
+        std::stable_sort(reach.begin(), reach.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+        for (const auto& [d, r] : reach) {
+            const std::pair<u32, f32> one[] = {{r->id, WowAreaLightWeight(d, r->falloffStart, r->falloffEnd)}};
+            if (one[0].second > 0.0f)
+                lay(one);
+        }
+        for (const auto& share : s.shares) {
+            const auto it = std::find_if(totals.begin(), totals.end(),
+                                         [&share](const auto& t) { return t.first == share.first; });
+            if (it != totals.end())
+                it->second += share.second * s.middle;
+            else
+                totals.push_back({share.first, share.second * s.middle});
+        }
+        samples.push_back(std::move(s));
+    }
+
+    WowZoneSpot out;
+    out.lightId = std::max_element(totals.begin(), totals.end(), [](const auto& a, const auto& b) {
+                      return a.second < b.second;
+                  })->first;
+    // A light nearly to itself beats a point a little nearer the middle.
+    constexpr f32 kMiddle = 0.2f;
+    f32 best = -1.0f;
+    for (const Sample& s : samples) {
+        f32 share = 0.0f;
+        for (const auto& [id, w] : s.shares)
+            share += id == out.lightId ? w : 0.0f;
+        if (const f32 score = share + kMiddle * s.middle; score > best) {
+            best = score;
+            out.position = s.at;
+        }
+    }
+    return out;
+}
+
 void WowStepCloudLayers(WowZoneState& state, std::span<const WowWorldShadow, kWowWorldShadows> entries,
                         const Vector2f& camera, f32 dt, WowCloudTextures* textures) {
     std::vector<WowCloudLayer>& layers = state.clouds;

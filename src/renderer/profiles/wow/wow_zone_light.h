@@ -496,6 +496,20 @@ WowZoneLight EvaluateWowZoneLightAt(const io::wow::LightTables& tables, i32 mapI
                                     const WowZoneConditions& conditions, f32 tod, WowZoneState* state = nullptr,
                                     f32 dt = 0.0f);
 
+/// Where to stand for the light a stretch of a map is known by, and the `Light`
+/// row most of it is lit by.
+struct WowZoneSpot {
+    Vector3f position = {0.0f, 0.0f, 0.0f};
+    u32 lightId = 0;
+};
+
+/// The spot of the box @p lo to @p hi (game yards) on @p mapId: the row with the
+/// largest share over the box, its middle counting most, and the point nearest
+/// the middle where that row has the light to itself. The tables have no ground,
+/// so a point takes the height of the area light nearest it. The viewer's own;
+/// the game has a player to ask.
+WowZoneSpot FindWowZoneSpot(const io::wow::LightTables& tables, i32 mapId, const Vector3f& lo, const Vector3f& hi);
+
 /// @p lightId's @p slot alone at @p tod, standing at the row's own position;
 /// WowZoneLightWithoutData when the row, its params or their keys are missing.
 WowZoneLight EvaluateWowZoneLight(const io::wow::LightTables& tables, u32 lightId, u32 slot,

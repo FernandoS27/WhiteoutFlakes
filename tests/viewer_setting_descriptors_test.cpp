@@ -231,13 +231,13 @@ TEST_CASE("World of Warcraft's shadow CVars round-trip one key each", "[viewer][
 
 TEST_CASE("where World of Warcraft models stand round-trips its map and position", "[viewer][settings]") {
     RenderSettings s;
-    s.SetWowZonePlace({530, 1.5f, -2.25f, 100.125f});
+    s.SetWowZonePlace({530, 1.5f, -2.25f, 100.125f, 104});
     ini::IniMap map;
     SaveWowZonePlace(s, map);
     CHECK(*map.Get("Display.WowZoneMap") == "530");
     RenderSettings back;
     LoadWowZonePlace(back, map);
-    CHECK(back.GetWowZonePlace() == RenderSettings::WowZonePlace{530, 1.5f, -2.25f, 100.125f});
+    CHECK(back.GetWowZonePlace() == RenderSettings::WowZonePlace{530, 1.5f, -2.25f, 100.125f, 104});
 
     // An unreadable key keeps its value.
     ini::IniMap partial;
