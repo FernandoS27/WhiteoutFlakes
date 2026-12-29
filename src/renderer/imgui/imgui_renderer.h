@@ -23,6 +23,7 @@
 #include "gfx/gfx.h"
 #include "whiteout/flakes/types.h"
 
+#include <functional>
 #include <memory>
 
 namespace whiteout::flakes::renderer::bls {
@@ -62,6 +63,11 @@ public:
     // / `viewportH` are the framebuffer pixel size and become the scissor
     // clip + the 2D projection extent.
     void Render(gfx::IGFXCommandList& cmd, i32 viewportW, i32 viewportH);
+
+    // Tells a scene's finished picture from any other texture. Such a picture
+    // is drawn opaque: the alpha a gamma frame leaves in it is whatever its
+    // last blended surface wrote, not how much of it is there.
+    void SetScenePictureTest(std::function<bool(gfx::TextureHandle)> isScenePicture);
 
     // The host rebuilt the font atlas: upload it now, in place of the old
     // texture, which goes once the device is idle. Between frames, before the

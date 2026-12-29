@@ -12,7 +12,9 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <functional>
 #include <map>
+#include <utility>
 #include <vector>
 
 namespace whiteout::flakes::renderer::dear_imgui {
@@ -72,14 +74,20 @@ struct ImGuiRenderer::Impl {
     // beside `pso` from the embedded imgui_convert entries; Invalid when they
     // didn't ship, which falls every draw back to the retail passthrough.
     gfx::PipelineHandle psoConvert = gfx::PipelineHandle::Invalid;
-    // Every pair built, by RTV format: the SD view draws into the UNORM back
-    // buffer and HD into the sRGB one, so a frame can need both. `pso` and
-    // `psoConvert` are the current format's; the map owns them.
-    struct PsoPair {
+    // Every set built, by RTV format: the SD view draws into the UNORM back
+    // buffer and HD into the sRGB one, so a frame can need both. The members
+    // of the same names are the current format's; the map owns them.
+    struct PsoSet {
         gfx::PipelineHandle pso = gfx::PipelineHandle::Invalid;
         gfx::PipelineHandle psoConvert = gfx::PipelineHandle::Invalid;
+        // The two without blending, for a scene's picture.
+        gfx::PipelineHandle psoOpaque = gfx::PipelineHandle::Invalid;
+        gfx::PipelineHandle psoConvertOpaque = gfx::PipelineHandle::Invalid;
     };
-    std::map<gfx::Format, PsoPair> psoByFormat;
+    std::map<gfx::Format, PsoSet> psoByFormat;
+    gfx::PipelineHandle psoOpaque = gfx::PipelineHandle::Invalid;
+    gfx::PipelineHandle psoConvertOpaque = gfx::PipelineHandle::Invalid;
+    std::function<bool(gfx::TextureHandle)> isScenePicture;
     gfx::ShaderHandle convVs = gfx::ShaderHandle::Invalid;
     gfx::ShaderHandle convToLinearPs = gfx::ShaderHandle::Invalid;
     gfx::ShaderHandle convToDisplayPs = gfx::ShaderHandle::Invalid;
@@ -167,6 +175,14 @@ bool EnsureStream(ImGuiRenderer::Impl& im, ImGuiRenderer::Impl::Stream& stream, 
     bd.usage = usage | gfx::BufferUsage::CpuWritable;
     stream.buffer = im.device->CreateBuffer(bd);
     return stream.buffer != gfx::BufferHandle::Invalid;
+}
+
+/// Whether every vertex of @p dc is at full alpha, so it hides what is under it.
+bool TintIsOpaque(const ImDrawList& list, const ImDrawCmd& dc) {
+    const ImDrawIdx* index = list.IdxBuffer.Data + dc.IdxOffset;
+    return std::all_of(index, index + dc.ElemCount, [&](ImDrawIdx i) {
+        return (list.VtxBuffer.Data[dc.VtxOffset + i].col >> IM_COL32_A_SHIFT) == 0xFFu;
+    });
 }
 
 } // namespace
@@ -282,11 +298,10 @@ ImGuiRenderer::ImGuiRenderer(gfx::IGFXDevice& device, bls::BlsShaderCache& shade
 ImGuiRenderer::~ImGuiRenderer() {
     if (!impl_ || !impl_->device)
         return;
-    for (const auto& [format, pair] : impl_->psoByFormat) {
-        if (pair.pso != gfx::PipelineHandle::Invalid)
-            impl_->device->Destroy(pair.pso);
-        if (pair.psoConvert != gfx::PipelineHandle::Invalid)
-            impl_->device->Destroy(pair.psoConvert);
+    for (const auto& [format, set] : impl_->psoByFormat) {
+        for (const gfx::PipelineHandle pso : {set.pso, set.psoConvert, set.psoOpaque, set.psoConvertOpaque})
+            if (pso != gfx::PipelineHandle::Invalid)
+                impl_->device->Destroy(pso);
     }
     if (impl_->convVs != gfx::ShaderHandle::Invalid)
         impl_->device->Destroy(impl_->convVs);
@@ -312,6 +327,10 @@ ImGuiRenderer::~ImGuiRenderer() {
     // alive (the host owns the context lifetime).
     if (ImGui::GetCurrentContext())
         ImGui::GetIO().Fonts->SetTexID(ImTextureID_Invalid);
+}
+
+void ImGuiRenderer::SetScenePictureTest(std::function<bool(gfx::TextureHandle)> isScenePicture) {
+    impl_->isScenePicture = std::move(isScenePicture);
 }
 
 void ImGuiRenderer::InvalidateFontAtlas() {
@@ -344,6 +363,8 @@ void ImGuiRenderer::SetRtvFormat(gfx::Format rtvFormat) {
     if (auto it = impl_->psoByFormat.find(rtvFormat); it != impl_->psoByFormat.end()) {
         impl_->pso = it->second.pso;
         impl_->psoConvert = it->second.psoConvert;
+        impl_->psoOpaque = it->second.psoOpaque;
+        impl_->psoConvertOpaque = it->second.psoConvertOpaque;
         impl_->rtvIsSrgb = srgbTarget;
         impl_->rtvFormat = rtvFormat;
         return;
@@ -353,6 +374,8 @@ void ImGuiRenderer::SetRtvFormat(gfx::Format rtvFormat) {
         return;
     impl_->pso = gfx::PipelineHandle::Invalid;
     impl_->psoConvert = gfx::PipelineHandle::Invalid;
+    impl_->psoOpaque = gfx::PipelineHandle::Invalid;
+    impl_->psoConvertOpaque = gfx::PipelineHandle::Invalid;
 
     // PS permute 0 = HAS_SRGB_DECODE on, permute 1 = passthrough. Pick by the
     // target view: an _SRGB RTV re-encodes linear→sRGB on store, so we decode
@@ -399,6 +422,12 @@ void ImGuiRenderer::SetRtvFormat(gfx::Format rtvFormat) {
                      static_cast<int>(rtvFormat));
         return;
     }
+    const auto createOpaque = [&] {
+        gfx::GraphicsPipelineDesc opaque = pd;
+        opaque.blend = {};
+        return impl_->device->CreateGraphicsPipeline(opaque);
+    };
+    impl_->psoOpaque = createOpaque();
 
     // Twin PSO for image draws whose texture arrives in the other colour
     // space (see Impl::psoConvert): decode the texel on an sRGB RTV, encode it
@@ -422,10 +451,11 @@ void ImGuiRenderer::SetRtvFormat(gfx::Format rtvFormat) {
             if (impl_->psoConvert == gfx::PipelineHandle::Invalid)
                 std::fprintf(stderr, "[imgui] convert PSO creation FAILED (rtvFormat=%d)\n",
                              static_cast<int>(rtvFormat));
+            impl_->psoConvertOpaque = createOpaque();
         }
     }
 
-    impl_->psoByFormat[rtvFormat] = {impl_->pso, impl_->psoConvert};
+    impl_->psoByFormat[rtvFormat] = {impl_->pso, impl_->psoConvert, impl_->psoOpaque, impl_->psoConvertOpaque};
     impl_->rtvIsSrgb = srgbTarget;
     impl_->rtvFormat = rtvFormat;
 }
@@ -557,6 +587,8 @@ void ImGuiRenderer::Render(gfx::IGFXCommandList& cmd, i32 viewportW, i32 viewpor
 
     gfx::TextureHandle lastTex = gfx::TextureHandle::Invalid;
     gfx::PipelineHandle boundPso = im.pso;
+    gfx::PipelineHandle blendPso = im.pso;  // the current texture's
+    gfx::PipelineHandle opaquePso = im.pso; // the same for a draw with no see-through tint
     const auto bindState = [&] {
         cmd.BindPipeline(im.pso);
         cmd.BindVertexBuffer(0, im.vb.buffer, sizeof(EngineImGuiVert));
@@ -644,13 +676,22 @@ void ImGuiRenderer::Render(gfx::IGFXCommandList& cmd, i32 viewportW, i32 viewpor
                 const bool wantConvert = im.psoConvert != gfx::PipelineHandle::Invalid &&
                                          bind != im.fontAtlas &&
                                          im.device->IsTextureSrgb(bind) != im.rtvIsSrgb;
-                const gfx::PipelineHandle want = wantConvert ? im.psoConvert : im.pso;
-                if (want != boundPso) {
-                    cmd.BindPipeline(want);
-                    boundPso = want;
+                blendPso = wantConvert ? im.psoConvert : im.pso;
+                opaquePso = blendPso;
+                if (bind != im.fontAtlas && im.isScenePicture && im.isScenePicture(bind)) {
+                    const gfx::PipelineHandle opaque = wantConvert ? im.psoConvertOpaque : im.psoOpaque;
+                    if (opaque != gfx::PipelineHandle::Invalid)
+                        opaquePso = opaque;
                 }
                 cmd.BindShaderResource(gfx::ShaderStage::Pixel, 0, bind);
                 lastTex = bind;
+            }
+            // A picture that is fading blends still.
+            const gfx::PipelineHandle want =
+                opaquePso != blendPso && TintIsOpaque(*list, dc) ? opaquePso : blendPso;
+            if (want != boundPso) {
+                cmd.BindPipeline(want);
+                boundPso = want;
             }
 
             cmd.DrawIndexed(dc.ElemCount, r.idxBase + dc.IdxOffset,

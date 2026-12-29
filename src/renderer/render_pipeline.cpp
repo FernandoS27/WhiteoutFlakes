@@ -1969,6 +1969,13 @@ bool RenderPipeline::InitBlsShaders(gfx::GfxApi api) {
     // (also target.color) — both write through the same sRGB RTV.
     rs_.EnsureImGui(*impl_->gfx_, *impl_->blsShaderCache_, gfx::Format::R8G8B8A8_UNORM_SRGB,
                     impl_->depthStencilFormat_);
+#if WDX_ENABLE_IMGUI
+    if (auto* im = rs_.ImGui())
+        im->SetScenePictureTest([this](gfx::TextureHandle texture) {
+            return std::any_of(impl_->targets_.begin(), impl_->targets_.end(),
+                               [&](const auto& entry) { return entry.second.color == texture; });
+        });
+#endif
 
     // tonemapPSO_ is intentionally not part of the readiness check — it's
     // built lazily on first RunTonemapPass, against the actual swap-chain
