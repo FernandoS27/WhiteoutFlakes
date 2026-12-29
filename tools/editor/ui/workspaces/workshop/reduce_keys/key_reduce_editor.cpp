@@ -351,6 +351,7 @@ void MarkVertexErrors(UiContext& ctx, const edit::EditSession& session,
             core::GeosetElementDisplay shown;
             shown.geosetId = g.geoset;
             shown.dots = true;
+            shown.markedEdges = true;
             display.push_back(shown);
         }
     }

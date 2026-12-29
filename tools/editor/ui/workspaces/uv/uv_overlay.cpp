@@ -818,10 +818,10 @@ void UvOverlay::Publish(edit::EditSession& session, const edit::ElementScope& sc
             here = MeshElementsOf(*at, hoverLevel, hoverElements_);
         }
     }
-    // Nothing hovered here: the island the window's pointer is over (R§6.3).
+    // Nothing hovered here: the island under the window's pointer, with Edges (R§6.3).
     const SharedHover shared = windowHover_;
     windowHover_ = {};
-    if (hoverMesh == ~0u && shared.mesh != ~0u) {
+    if (hoverMesh == ~0u && shared.mesh != ~0u && elements_.CageShown()) {
         if (const edit::UvPickTarget* target = edit::CachedUvTarget(scope, shared.mesh)) {
             const u32 island = target->islands.islandOf(shared.face);
             if (island != wem::kInvalidIndex) {
@@ -864,7 +864,7 @@ void UvOverlay::Publish(edit::EditSession& session, const edit::ElementScope& sc
     // Either serial moving sends everything again.
     const u32 serial = session.SelectionSerial() * 2654435761u ^ marksSerial_;
     elements_.PublishUv(session, PublishLevel(level), selected, decor, serial, hoverMesh, *hover,
-                        PublishLevel(hoverLevel));
+                        PublishLevel(hoverLevel), {.keepCage = previewMade_, .inWindow = true});
 }
 
 UvOverlay::SharedHover UvOverlay::ViewHover(edit::EditSession& session) {

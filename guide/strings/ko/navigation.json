@@ -77,7 +77,7 @@
   "m.unshaded": "조명 없이 색 텍스처만.",
   "m.clay": "조명을 받은 회색: 텍스처를 뺀 형태.",
   "m.see_through": "반투명한 회색 면. 안이나 뒤에 있는 것이 비쳐 보입니다.",
-  "m.edges": "표면 위에 그리는 메시의 모서리. 표면 위에서는 반대쪽이 가려지지만 {{UI:viewport.shading.see_through}} 위에서는 아무것도 가려지지 않으며, 이 조합이 와이어프레임입니다. {{KEY:view_wireframe}} 키로 와이어프레임으로 갔다가 돌아옵니다.",
+  "m.edges": "표면 위에 그리는 메시의 모서리. 표면 위에서는 반대쪽이 가려지지만 {{UI:viewport.shading.see_through}} 위에서는 아무것도 가려지지 않으며, 이 조합이 와이어프레임입니다. {{KEY:view_wireframe}} 키로 와이어프레임으로 갔다가 돌아옵니다. 메시의 점, 모서리, 면이나 UV 맵을 편집하는 작업 공간에서는 모서리가 처음부터 그려지며, 여기에서 끕니다. {{UI:ribbon.mode.uv}}에서는 창에서 맵을 편집하는 동안 모델에 텍스처만 보입니다.",
   "m.exposure": "화면이 얼마나 밝게 나오는지를 0에서 3까지 정합니다. {{UI:viewport.sensitivity.reset}}은 1로 되돌립니다. World of Warcraft, Diablo III, 클래식 Warcraft III는 노출 없이 그리므로 이 행이 회색으로 비활성화됩니다.",
   "m.lighting": "모델을 비추는 조명으로, 게임마다 다릅니다. Warcraft III, StarCraft II, Heroes of the Storm, Diablo III에서는 {{UI:lighting.ingame}}, {{UI:lighting.glue}}, {{UI:lighting.dynamic}} 중 하나입니다. Warcraft III에는 {{UI:settings.general.time_of_day}}, {{UI:settings.general.dnc_model}}, {{UI:settings.general.ibl}}, {{UI:settings.general.shadows}}이 더 있고, StarCraft II와 Heroes에는 타일셋 조명이 더 있습니다. World of Warcraft에는 {{UI:settings.general.wow_place}}에서 게임이 붙인 이름으로 고르는 곳의 조명, 시간대, 그림자가 있습니다. 모두 그 게임의 설정 페이지에 있는 설정이며, 모든 작업 공간에 있습니다. 나머지 게임은 조명이 하나뿐이라 이 행이 없습니다.",
   "m.debugview": "모델 머티리얼의 채널을 한 번에 하나씩 보여 줍니다. 노멀, 러프니스, 메탈니스, 팀 색상 마스크 등이 있고, 텍스처 좌표 세트마다 체커보드도 있습니다. 목록은 모델의 머티리얼에 맞는 것이 나오며, 첫 줄이 어느 목록인지 알려 줍니다. 채널은 표면을 다시 고를 때까지 표면의 자리를 차지합니다.",

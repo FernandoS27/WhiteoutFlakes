@@ -96,10 +96,15 @@ bool PlacesInSpace(edit::ToolId tool) {
     }
 }
 
+/// The view the viewport bar asks for: here, its Edges, Vertices and Backfaces.
+edit::ViewportFrame ViewNow(ViewerApp& app) {
+    return edit::ResolveViewport(app.Edit().ActiveWorkspace(), app.Views(), app.Edit().Session());
+}
+
 /// The viewport's Backfaces row: the cage's far side drawn through the
 /// surface. Select Through says what a pick reaches, not what is drawn.
 bool Backfaces(ViewerApp& app) {
-    return edit::ResolveViewport(app.Edit().ActiveWorkspace(), app.Views(), app.Edit().Session()).backfaces;
+    return ViewNow(app).backfaces;
 }
 
 bool AtLevel(const DocumentState& state, const edit::EditSession* session) {
@@ -987,6 +992,10 @@ edit::ElementScope ElementOverlay::UvScope(edit::EditSession& session) {
     return {session, Views(session), offered_};
 }
 
+bool ElementOverlay::CageShown() const {
+    return ViewNow(ctx_.app).cage;
+}
+
 void ElementOverlay::PublishUv(edit::EditSession& session, edit::MeshLevel level,
                                const std::vector<std::vector<u32>>& selected, const UvMarks& marks, u32 serial,
                                u32 hoverMesh, const std::vector<u32>& hover, edit::MeshLevel hoverLevel,
@@ -1007,16 +1016,22 @@ void ElementOverlay::PublishUv(edit::EditSession& session, edit::MeshLevel level
     if (!handle)
         return;
     const edit::ElementViews& views = Views(session);
+    const edit::ViewportFrame view = ViewNow(app);
+    const bool vertices = level == edit::MeshLevel::Vertex;
     std::vector<core::GeosetElementDisplay> display;
     for (u32 m = 0; m < views.drawn.size(); ++m)
         for (const edit::DrawnMap& map : views.drawn[m])
             display.push_back({.geosetId = static_cast<i32>(map.geoset),
-                               .cage = true,
-                               .dots = level == edit::MeshLevel::Vertex,
+                               .cage = view.cage || shown.keepCage,
+                               .dots = vertices && view.dots,
                                .diagonals = false,
-                               .xray = Backfaces(app),
+                               .xray = view.backfaces,
                                .hardEdges = shown.hardEdges,
-                               .groups = shown.groups});
+                               .groups = shown.groups,
+                               // Two selected vertices mark the edge between
+                               // them, which is an edge all the same.
+                               .markedEdges = !vertices || hoverLevel != edit::MeshLevel::Vertex,
+                               .markedDots = vertices});
     service.SetGeosetElementDisplay(handle, display);
     if (facesFor_ != mapsSerial_) {
         for (u32 m = 0; m < views.drawn.size(); ++m)
@@ -1024,6 +1039,8 @@ void ElementOverlay::PublishUv(edit::EditSession& session, edit::MeshLevel level
                 service.SetGeosetFaceIds(handle, static_cast<i32>(map.geoset), map.faceOf);
         facesFor_ = mapsSerial_;
     }
+    const bool marked = !shown.inWindow || (vertices ? view.dots : view.cage);
+    serial ^= marked ? 0u : 0x9E3779B9u; // the rows send it again, as a change does
     if (flags_.Needs(serial, mapsSerial_, level)) {
         service.ClearMeshElementFlags(handle, core::kMeshElementSelected | core::kMeshElementSeam |
                                                   core::kMeshElementMark | core::kMeshElementFlagged);
@@ -1042,7 +1059,8 @@ void ElementOverlay::PublishUv(edit::EditSession& session, edit::MeshLevel level
                 }
             }
         };
-        send(selected, level, core::kMeshElementSelected);
+        if (marked)
+            send(selected, level, core::kMeshElementSelected);
         send(marks.cuts, edit::MeshLevel::Edge, core::kMeshElementSeam);
         send(marks.marks, edit::MeshLevel::Edge, core::kMeshElementMark);
         send(marks.flagged, edit::MeshLevel::Polygon, core::kMeshElementFlagged);
@@ -1838,21 +1856,30 @@ void ElementOverlay::Publish(edit::EditSession& session) {
         soft_.Publish(service, handle, views, mapsSerial_);
 
     // The cage of every offered geoset, its dots at the Vertex level, and its
-    // far side under the viewport's Backfaces (§6.2). Cheap to repeat.
+    // far side, by the viewport's Edges, Vertices and Backfaces (§6.2). With
+    // either of the first two off, the selection and the hover still draw.
+    // Cheap to repeat.
+    const edit::ViewportFrame asked = ViewNow(app);
+    const bool vertices = level == edit::MeshLevel::Vertex;
+    const edit::MeshLevel picked = HoverLevel(level);
+    // A tool taking its own picks has to be able to see what it is picking,
+    // whatever the level is.
+    const bool toolDots = clickMode_ == ClickMode::EditTriangulation || CutArmed() ||
+                          (!vertices && picked == edit::MeshLevel::Vertex);
+    // Turn picks a diagonal, so it has to see them (§3.4).
+    const bool turning = clickMode_ == ClickMode::Turn;
     std::vector<core::GeosetElementDisplay> display;
     for (u32 m = 0; m < views.drawn.size(); ++m)
         for (const edit::DrawnMap& map : views.drawn[m])
             display.push_back({.geosetId = static_cast<i32>(map.geoset),
-                               .cage = true,
-                               // A tool taking its own picks has to be able to
-                               // see what it is picking, whatever the level is.
-                               .dots = level == edit::MeshLevel::Vertex ||
-                                       clickMode_ == ClickMode::EditTriangulation || CutArmed() ||
-                                       HoverLevel(level) == edit::MeshLevel::Vertex,
-                               // Turn picks a diagonal, so it has to see them (§3.4).
-                               .diagonals = clickMode_ == ClickMode::Turn,
-                               .xray = Backfaces(app),
-                               .soft = soft_.On(m)});
+                               .cage = asked.cage || turning,
+                               .dots = (vertices && asked.dots) || toolDots,
+                               .diagonals = turning,
+                               .xray = asked.backfaces,
+                               .soft = soft_.On(m),
+                               .markedEdges = !vertices || picked != edit::MeshLevel::Vertex ||
+                                              clickMode_ == ClickMode::LoopCut,
+                               .markedDots = vertices});
     service.SetGeosetElementDisplay(handle, display);
 
     // The face of each drawn triangle, so a polygon draws as one; held by

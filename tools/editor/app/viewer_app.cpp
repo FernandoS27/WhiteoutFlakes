@@ -603,6 +603,7 @@ void ViewerApp::Tick(f32 dt) {
 }
 
 void ViewerApp::ApplyViewport() {
+    impl_->viewport.choosingPoints = impl_->edit.ChoosingSoft();
     const edit::ViewportFrame frame =
         edit::ResolveViewport(impl_->edit.ActiveWorkspace(), impl_->viewport, impl_->edit.Session());
     RenderSettings& settings = service_.Settings();

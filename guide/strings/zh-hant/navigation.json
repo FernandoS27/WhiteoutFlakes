@@ -77,7 +77,7 @@
   "m.unshaded": "它的顏色紋理，不加光照。",
   "m.clay": "帶光照的灰色：只看形狀，不含紋理。",
   "m.see_through": "半透明的灰色面，所以內部或後方的東西看得見。",
-  "m.edges": "網格的邊，畫在表面之上。疊在一般表面上時，背面的邊會被遮住；疊在{{UI:viewport.shading.see_through}}上時則什麼都不會被遮住，這個組合就是線框，按 {{KEY:view_wireframe}} 可切換過去，再按一次切回來。",
+  "m.edges": "網格的邊，畫在表面之上。疊在一般表面上時，背面的邊會被遮住；疊在{{UI:viewport.shading.see_through}}上時則什麼都不會被遮住，這個組合就是線框，按 {{KEY:view_wireframe}} 可切換過去，再按一次切回來。在編輯網格的點、邊、面或其 UV 貼圖的工作區中，邊從一開始就會畫出，可以在這裡關掉：在{{UI:ribbon.mode.uv}}中，這樣模型上只剩貼圖，而 UV 在視窗中編輯。",
   "m.exposure": "畫面的明亮程度，從 0 到 3。{{UI:viewport.sensitivity.reset}}將它恢復為 1。魔獸世界、Diablo III 和經典版魔獸爭霸 III 的繪製不使用曝光，所以對它們這一項變灰。",
   "m.lighting": "照亮模型的光，因遊戲而異。魔獸爭霸 III、星海爭霸 II、暴雪英霸和 Diablo III 可選{{UI:lighting.ingame}}、{{UI:lighting.glue}}或{{UI:lighting.dynamic}}。魔獸爭霸 III 還有{{UI:settings.general.time_of_day}}、{{UI:settings.general.dnc_model}}、{{UI:settings.general.ibl}}和{{UI:settings.general.shadows}}；星海爭霸 II 和暴雪英霸還有地形組的光照。魔獸世界有某個地點的光照（在{{UI:settings.general.wow_place}}中依遊戲自己的名稱選擇）、一天中的時間和陰影。這些就是該遊戲自己的設定頁上的設定，每個工作區都有。其他遊戲只有一種光照，所以沒有這一項。",
   "m.debugview": "一次顯示模型材質的一個通道：法線、粗糙度、金屬度、隊伍顏色遮罩等等，以及透過每一組紋理座標顯示的棋盤格。清單是配合模型材質的那一份，第一行會寫明是哪一份。通道會取代表面的位置，直到再次選擇某種表面為止。",

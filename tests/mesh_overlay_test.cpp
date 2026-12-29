@@ -759,6 +759,11 @@ TEST_CASE("An element display says hard edges and groups, and neither by default
     other = display;
     other.soft = true;
     CHECK_FALSE(other == display);
+    CHECK_FALSE(display.markedEdges);
+    CHECK_FALSE(display.markedDots);
+    other = display;
+    other.markedDots = true;
+    CHECK_FALSE(other == display);
 }
 
 TEST_CASE("A hover names its count and its kind in one word", "[mesh_overlay][modelling]") {

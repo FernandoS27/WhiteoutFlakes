@@ -2,6 +2,7 @@
 
 #include "edit/edit_session.h"
 #include "edit/effect_view.h"
+#include "edit/element_selection.h"
 #include "edit/node_view.h"
 #include "edit/normals_state.h"
 #include "edit/physics_edits.h"
@@ -138,14 +139,16 @@ constexpr ViewRow kNodes[] = {WDX_VIEW_ROWS, WDX_SURFACE_ROWS, WDX_LIGHT_ROWS, R
 // whether Select Through picks there or not (2026-10-15).
 constexpr ViewRow kMesh[] = {WDX_VIEW_ROWS, WDX_SURFACE_ROWS, R::Backfaces, WDX_LIGHT_ROWS, R::Lod, R::Grid,
                              R::References, R::Geosets,       R::HiddenMeshes};
-// No Edges: the cage is always up here.
-constexpr ViewRow kUv[] = {WDX_VIEW_ROWS, R::UvChecker,  WDX_FOUR_ROWS, R::Backfaces, WDX_LIGHT_ROWS,
-                           R::Grid,       R::References, R::Geosets,    R::Stretch,   R::StretchOver};
+// Edges and Vertices are the cage's here, up until they are unticked: the model
+// then shows its texture alone while the UV window edits the map.
+constexpr ViewRow kUv[] = {WDX_VIEW_ROWS,  R::UvChecker, WDX_FOUR_ROWS, WDX_WIRE_ROWS, R::Backfaces,
+                           WDX_LIGHT_ROWS, R::Grid,      R::References, R::Geosets,    R::Stretch,
+                           R::StretchOver};
 // Clay first: it is what the workspace opens on.
 constexpr ViewRow kNormals[] = {WDX_VIEW_ROWS, R::Clay,     R::Shaded,    R::Unshaded,  R::SeeThrough,
-                                R::NormalMaps, R::Backfaces, WDX_LIGHT_ROWS, R::Grid,    R::References,
-                                R::Geosets,    R::HardEdges, R::Groups,   R::Lines,      R::LineLength,
-                                R::Tangents};
+                                R::NormalMaps, WDX_WIRE_ROWS, R::Backfaces, WDX_LIGHT_ROWS, R::Grid,
+                                R::References, R::Geosets,  R::HardEdges, R::Groups,     R::Lines,
+                                R::LineLength, R::Tangents};
 // The weight view is laid over whichever surface is up.
 constexpr ViewRow kSkin[] = {WDX_VIEW_ROWS, R::WeightViews, R::WeightOpacity, R::WeightContours, WDX_FOUR_ROWS,
                              WDX_WIRE_ROWS, WDX_LIGHT_ROWS, R::WrittenAs,     R::Grid,           R::References,
@@ -268,6 +271,12 @@ constexpr i32 kHighestLod = 3;
 /// (EDIT_MODE_MODELLING_PLAN.md C17).
 constexpr bool SavesLod(Workspace workspace) {
     return workspace == Workspace::Preview;
+}
+
+/// Whether @p workspace ever draws a level's cage (@ref CageOf).
+constexpr bool HasCage(Workspace workspace) {
+    return workspace == Workspace::Mesh || workspace == Workspace::Uv || workspace == Workspace::Normals ||
+           workspace == Workspace::Physics || workspace == Workspace::Workshop;
 }
 
 std::string SectionKey(Workspace workspace, const char* key) {
@@ -452,6 +461,29 @@ void ViewportStates::SetShown(Workspace workspace, ShowFlag flag, bool on) {
     ticks = on ? ticks | flag : ticks & ~flag;
 }
 
+CageRows CageOf(Workspace workspace, const ViewportStates& states, const EditSession* session) {
+    if (!session)
+        return {};
+    switch (workspace) {
+    case Workspace::Mesh:
+        return {session->Level() != MeshLevel::Mesh, session->Level() == MeshLevel::Vertex};
+    case Workspace::Normals:
+        return {true, session->Level() == MeshLevel::Vertex};
+    case Workspace::Uv: {
+        // The Cut brush works on edges and the Mesh level on meshes, whatever
+        // level waits under them.
+        const UvViewOptions& uv = session->UvView();
+        return {true, !uv.meshLevel && uv.tool != UvTool::CutBrush && uv.level == UvLevel::Vertex};
+    }
+    case Workspace::Physics:
+        return {session->PhysicsView().chooseFaces, false};
+    case Workspace::Workshop:
+        return {states.choosingPoints, false};
+    default:
+        return {};
+    }
+}
+
 ViewportFrame ResolveViewport(Workspace workspace, const ViewportStates& states, const EditSession* session) {
     const ViewportProfile& profile = ProfileOf(workspace);
     const ViewportState& state = states.Of(workspace);
@@ -464,8 +496,13 @@ ViewportFrame ResolveViewport(Workspace workspace, const ViewportStates& states,
 
     ViewportFrame frame;
     frame.view = state.view;
-    frame.edges = state.edges && Offers(workspace, ViewRow::Edges);
-    frame.vertices = state.vertices && Offers(workspace, ViewRow::Vertices);
+    // While a row is the cage's, unticking it takes the whole model's away too:
+    // a mesh the level does not offer has those.
+    const CageRows rows = CageOf(workspace, states, session);
+    frame.edges = state.edges && Offers(workspace, ViewRow::Edges) && (!rows.edges || state.cageEdges);
+    frame.vertices = state.vertices && Offers(workspace, ViewRow::Vertices) && (!rows.vertices || state.cageVertices);
+    frame.cage = rows.edges && state.cageEdges;
+    frame.dots = rows.vertices && state.cageVertices;
     frame.backfaces = state.backfaces && Offers(workspace, ViewRow::Backfaces);
     frame.orthographic = states.orthographic && Offers(workspace, ViewRow::Orthographic);
     frame.grid = overlays && on(kShowGrid);
@@ -529,6 +566,10 @@ void LoadViewport(const ini::IniMap& file, ViewportStates& states) {
             state.view = ViewFromInt(v);
         ReadBool(file, SectionKey(workspace, "Edges"), state.edges);
         ReadBool(file, SectionKey(workspace, "Vertices"), state.vertices);
+        if (HasCage(workspace)) {
+            ReadBool(file, SectionKey(workspace, "CageEdges"), state.cageEdges);
+            ReadBool(file, SectionKey(workspace, "CageVertices"), state.cageVertices);
+        }
         ReadBool(file, SectionKey(workspace, "Backfaces"), state.backfaces);
         if (i32 v = 0; SavesLod(workspace) && ReadInt(file, SectionKey(workspace, "Lod"), v) && v >= -1 &&
                        v <= kHighestLod)
@@ -553,6 +594,10 @@ void SaveViewport(ini::IniMap& file, const ViewportStates& states) {
             file.Set(SectionKey(workspace, "Edges"), state.edges ? "1" : "0");
         if (Offers(workspace, ViewRow::Vertices))
             file.Set(SectionKey(workspace, "Vertices"), state.vertices ? "1" : "0");
+        if (HasCage(workspace)) {
+            file.Set(SectionKey(workspace, "CageEdges"), state.cageEdges ? "1" : "0");
+            file.Set(SectionKey(workspace, "CageVertices"), state.cageVertices ? "1" : "0");
+        }
         if (Offers(workspace, ViewRow::Backfaces))
             file.Set(SectionKey(workspace, "Backfaces"), state.backfaces ? "1" : "0");
         if (SavesLod(workspace))

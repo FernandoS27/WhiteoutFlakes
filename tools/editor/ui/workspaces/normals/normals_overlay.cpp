@@ -724,7 +724,7 @@ void NormalsOverlay::Publish(edit::EditSession& session, const edit::ElementScop
     const u32 serial = (session.SelectionSerial() * 2654435761u) ^ (stamp * 40503u) ^
                        (hardShown ? 0x9E3779B9u : 0u) ^ (previewMade_ ? previewKey_ : 0u) ^ static_cast<u32>(shown);
     elements_.PublishUv(session, shown, selected, marks, serial, hovered_.Hit() ? hovered_.mesh : ~0u, hoverElements_,
-                        hoverLevel_, {.hardEdges = hardShown, .groups = tint});
+                        hoverLevel_, {.hardEdges = hardShown, .groups = tint, .keepCage = previewMade_});
 
     // The tint: a group a triangle, sent when the groups or the drawn maps move.
     const renderer::model::Actor* actor = ctx_.app.Playback().FocusActor();

@@ -77,7 +77,7 @@
   "m.unshaded": "ライティングなしのカラーテクスチャ。",
   "m.clay": "ライティングされたグレー。テクスチャを除いた、形だけを表示します。",
   "m.see_through": "半透明のグレーの面。内側や裏側にあるものが見えます。",
-  "m.edges": "メッシュのエッジを、サーフェスの上に描きます。サーフェスの上では裏側は隠れますが、{{UI:viewport.shading.see_through}}の上では何も隠れません。この組み合わせがワイヤーフレームで、{{KEY:view_wireframe}} でそこへ切り替わり、もう一度押すと戻ります。",
+  "m.edges": "メッシュのエッジを、サーフェスの上に描きます。サーフェスの上では裏側は隠れますが、{{UI:viewport.shading.see_through}}の上では何も隠れません。この組み合わせがワイヤーフレームで、{{KEY:view_wireframe}} でそこへ切り替わり、もう一度押すと戻ります。メッシュの点、エッジ、面、または UV マップを編集するワークスペースでは、エッジは最初から描かれていて、ここで消せます。{{UI:ribbon.mode.uv}}では、ウィンドウでマップを編集する間、モデルにはテクスチャだけが見えます。",
   "m.exposure": "画面の明るさを 0 から 3 の間で決めます。{{UI:viewport.sensitivity.reset}}で 1 に戻ります。World of Warcraft、Diablo III、クラシック版 Warcraft III は露出を使わずに描画されるので、この行はグレー表示になります。",
   "m.lighting": "モデルを照らすものを、ゲームごとに決めます。Warcraft III、StarCraft II、Heroes of the Storm、Diablo III では{{UI:lighting.ingame}}、{{UI:lighting.glue}}、{{UI:lighting.dynamic}}のいずれかです。Warcraft III にはさらに{{UI:settings.general.time_of_day}}、{{UI:settings.general.dnc_model}}、{{UI:settings.general.ibl}}、{{UI:settings.general.shadows}}があり、StarCraft II と Heroes にはタイルセットのライトがあります。World of Warcraft には、{{UI:settings.general.wow_place}}でゲーム自身の名前から選ぶ場所のライト、時刻、影があります。どれもそのゲームの設定ページと同じ設定で、すべてのワークスペースにあります。ほかのゲームはライトが 1 つだけなので、この行はありません。",
   "m.debugview": "モデルのマテリアルのチャンネルを、1 つずつ表示します。法線、ラフネス、メタルネス、チームカラーマスクなどのほか、テクスチャ座標の各セットを通したチェッカーボードもあります。リストはモデルのマテリアルに合ったもので、その最初の行に、どれであるかが示されます。チャンネルは、サーフェスを選び直すまで、サーフェスの代わりに表示されます。",

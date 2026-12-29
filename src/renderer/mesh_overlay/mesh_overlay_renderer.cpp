@@ -551,6 +551,7 @@ void MeshOverlayRenderer::Emit(gfx::IGFXCommandList* cmd, const OverlayDraw& dra
 
     bool weightFaces = false;
     bool weightDots = false;
+    bool markedDots = false;
     u32 tint = 0; // what a faces pass of its own tints by, when it is not the marks
     const bool hardEdges = display != nullptr && display->hardEdges;
     // The display's own passes set these: its occlusion (x-ray draws through)
@@ -597,12 +598,15 @@ void MeshOverlayRenderer::Emit(gfx::IGFXCommandList* cmd, const OverlayDraw& dra
                        (linearColours ? core::kMeshOverlayColorsLinear : 0u) |
                        (pullFaces && faces ? core::kMeshOverlayPullFaces : 0u) |
                        (weightFaces && faces ? core::kMeshOverlayWeightFaces : 0u) |
-                       (weightDots && pass == core::MeshOverlayPass::Vertices
+                       ((weightDots || markedDots) && pass == core::MeshOverlayPass::Vertices
                             ? core::kMeshOverlayWeightDots
                             : 0u) |
                        (pass == core::MeshOverlayPass::Edges ? diagonals : 0u);
             c->mark = mark;
-            c->weightView = (weightFaces && faces) || weightDots
+            // Marked dots are a weight view's under its default Points: the
+            // vertices with a state.
+            c->weightView = markedDots ? core::PackWeightView(core::WeightView{})
+                            : (weightFaces && faces) || weightDots
                                 ? core::PackWeightView(view->model->overlay.weightView)
                                 : 0u;
             c->vertexBase = g.layout.vertexBase;
@@ -678,10 +682,11 @@ void MeshOverlayRenderer::Emit(gfx::IGFXCommandList* cmd, const OverlayDraw& dra
         }
         return;
     }
-    if (display != nullptr && (display->cage || display->dots)) {
+    if (display != nullptr && (display->cage || display->dots || display->markedEdges || display->markedDots)) {
         // The level's display replaces the frame's edges and dots for this
         // geoset: every edge but the diagonals (or with them, in their own
-        // colour), the dots, and x-ray without the depth test.
+        // colour), the dots, and x-ray without the depth test. With either
+        // switched off, its marked ones alone.
         displayed = true;
         displayOccluded = !display->xray;
         if (display->cage) {
@@ -689,15 +694,20 @@ void MeshOverlayRenderer::Emit(gfx::IGFXCommandList* cmd, const OverlayDraw& dra
                                            : core::kMeshOverlayHideDiagonals;
             issue(core::MeshOverlayPass::Edges, false, g.layout.edgeCount * 6);
             diagonals = 0;
-        } else if (style.edges || (markedEdgesOnly && Marked(*view, draw.geoIdx))) {
+        } else if (style.edges || display->markedEdges) {
             diagonals = core::kMeshOverlayHideDiagonals;
-            displayed = false;
+            displayed = !style.edges;
             issue(core::MeshOverlayPass::Edges, !style.edges, g.layout.edgeCount * 6);
             displayed = true;
             diagonals = 0;
         }
-        if (display->dots || dots)
+        if (display->dots || dots) {
             issue(core::MeshOverlayPass::Vertices, false, g.layout.vertexCount * 6);
+        } else if (display->markedDots) {
+            markedDots = true;
+            issue(core::MeshOverlayPass::Vertices, false, g.layout.vertexCount * 6);
+            markedDots = false;
+        }
         displayed = false;
     } else {
         if (style.edges)

@@ -650,12 +650,14 @@ void ViewportMenu::BuildRow(ViewRow row, const Frame& frame) {
         break;
     }
     case ViewRow::Edges:
-        if (ImGui::MenuItem(label, hotkeys::Label(hotkeys::Hotkey::ViewEdges).c_str(), state.edges))
+        if (ImGui::MenuItem(label, hotkeys::Label(hotkeys::Hotkey::ViewEdges).c_str(),
+                            edit::EdgesTick(state, edit::CageOf(frame.workspace, app.Views(), session))))
             ToggleEdges();
-        ItemTip("viewport.shading.edges.tip");
+        ItemTip(frame.workspace == Workspace::Uv ? "viewport.shading.edges.uv_tip" : "viewport.shading.edges.tip");
         break;
     case ViewRow::Vertices:
-        if (ImGui::MenuItem(label, nullptr, &state.vertices))
+        if (ImGui::MenuItem(label, nullptr,
+                            &edit::VerticesTick(state, edit::CageOf(frame.workspace, app.Views(), session))))
             ctx_.MarkSettingsDirty();
         ItemTip("viewport.shading.vertices.tip");
         break;
@@ -830,8 +832,11 @@ void ViewportMenu::BuildRow(ViewRow row, const Frame& frame) {
         bool& field = row == ViewRow::HardEdges ? options.hardEdges
                       : row == ViewRow::Groups  ? options.groups
                                                 : options.lines;
-        ImGui::MenuItem(label, nullptr, &field);
-        ItemTip(row == ViewRow::HardEdges ? "edit.normals.view.hard.tip"
+        // The cage's own edges in bold: nothing to draw them on without it.
+        const bool bare = row == ViewRow::HardEdges && !frame.resolved.cage;
+        ImGui::MenuItem(label, nullptr, &field, !bare);
+        ItemTip(bare                      ? "edit.normals.view.hard.no_edges"
+                : row == ViewRow::HardEdges ? "edit.normals.view.hard.tip"
                 : row == ViewRow::Groups  ? "edit.normals.view.groups.tip"
                                           : "edit.normals.view.lines.tip");
         break;
@@ -1495,8 +1500,9 @@ void ViewportMenu::ToggleEdges() {
     const Workspace workspace = ctx_.app.Edit().ActiveWorkspace();
     if (!edit::Offers(workspace, ViewRow::Edges))
         return;
-    edit::ViewportState& state = ctx_.app.Views().Of(workspace);
-    state.edges = !state.edges;
+    edit::ViewportStates& views = ctx_.app.Views();
+    bool& edges = edit::EdgesTick(views.Of(workspace), edit::CageOf(workspace, views, ctx_.app.Edit().Session()));
+    edges = !edges;
     wired_[static_cast<u32>(workspace)] = false;
     ctx_.MarkSettingsDirty();
 }
@@ -1505,21 +1511,29 @@ void ViewportMenu::ToggleWireframe() {
     const Workspace workspace = ctx_.app.Edit().ActiveWorkspace();
     if (!edit::Offers(workspace, ViewRow::Edges) || !edit::Offers(workspace, ViewRow::SeeThrough))
         return;
-    edit::ViewportState& state = ctx_.app.Views().Of(workspace);
+    edit::ViewportStates& views = ctx_.app.Views();
+    edit::ViewportState& state = views.Of(workspace);
+    const edit::CageRows rows = edit::CageOf(workspace, views, ctx_.app.Edit().Session());
+    bool& edges = edit::EdgesTick(state, rows);
     bool& wired = wired_[static_cast<u32>(workspace)];
     edit::ViewportState& before = beforeWire_[static_cast<u32>(workspace)];
-    const bool up = state.view == DebugView::SeeThrough && state.edges;
-    if (up) {
-        // Back to what was up; set by hand, with nothing to go back to, that
-        // is the shaded model.
-        state.view = wired ? before.view : DebugView::Off;
-        state.edges = wired ? before.edges : false;
+    const bool up = state.view == DebugView::SeeThrough && edges;
+    if (up && wired) {
+        // Back to what was up. Both ticks: the level may have changed since.
+        state.view = before.view;
+        state.edges = before.edges;
+        state.cageEdges = before.cageEdges;
         wired = false;
+    } else if (up) {
+        // Set by hand, with nothing to go back to: the shaded model, under its
+        // cage where it has one.
+        state.view = DebugView::Off;
+        edges = rows.edges;
     } else {
         before = state;
         wired = true;
         state.view = DebugView::SeeThrough;
-        state.edges = true;
+        edges = true;
     }
     ctx_.MarkSettingsDirty();
 }

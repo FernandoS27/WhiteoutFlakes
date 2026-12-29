@@ -188,6 +188,10 @@ struct ViewportState {
     DebugView view = DebugView::Off;
     bool edges = false;
     bool vertices = false;
+    /// The same two rows while they speak of a level's cage (@ref CageOf):
+    /// apart from the two above, because a cage opens with both.
+    bool cageEdges = true;
+    bool cageVertices = true;
     bool backfaces = false;
     /// @ref ShowFlag bits, the shared ones aside (@ref ViewportStates::shared).
     u32 shown = 0;
@@ -210,6 +214,9 @@ struct ViewportStates {
     /// Auto Animate Camera. Never saved: a view that writes keys when it is
     /// moved is turned on in the session that means it.
     bool autoCamera = false;
+    /// The Soft Body's *Choose points* is up, which gives the Workshop a cage.
+    /// The app's to say (`ViewerApp::ApplyViewport`); never saved.
+    bool choosingPoints = false;
 
     ViewportState& Of(Workspace workspace) {
         return of[static_cast<u32>(workspace)];
@@ -222,11 +229,31 @@ struct ViewportStates {
     void SetShown(Workspace workspace, ShowFlag flag, bool on);
 };
 
+/// Which of Edges and Vertices are a level's cage now: its lines wherever a
+/// workspace draws one over the mesh being edited, its dots where the level is
+/// points. The other is the whole model's, as in Preview.
+struct CageRows {
+    bool edges = false;
+    bool vertices = false;
+};
+CageRows CageOf(Workspace workspace, const ViewportStates& states, const EditSession* session);
+/// The tick a row shows and writes, which of the two it is.
+inline bool& EdgesTick(ViewportState& state, CageRows rows) {
+    return rows.edges ? state.cageEdges : state.edges;
+}
+inline bool& VerticesTick(ViewportState& state, CageRows rows) {
+    return rows.vertices ? state.cageVertices : state.vertices;
+}
+
 /// What the renderer is told for one frame of the main view.
 struct ViewportFrame {
     DebugView view = DebugView::Off;
     bool edges = false;
     bool vertices = false;
+    /// Not the renderer's either: a level's cage and its dots, as published
+    /// (`core::GeosetElementDisplay`). False where there is no cage.
+    bool cage = false;
+    bool dots = false;
     /// Not the renderer's: what a level's cage is published with
     /// (`core::GeosetElementDisplay::xray`). Select Through only picks there.
     bool backfaces = false;

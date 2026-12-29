@@ -17,8 +17,10 @@
 
 #include "edit/edit_session.h"
 #include "edit/effect_view.h"
+#include "edit/element_selection.h"
 #include "edit/node_view.h"
 #include "edit/normals_state.h"
+#include "edit/physics_edits.h"
 #include "edit/reference_planes.h"
 #include "edit/skin_state.h"
 #include "edit/uv_state.h"
@@ -148,8 +150,8 @@ TEST_CASE("the rows a user can reach are the design's count, per workspace", "[v
     CHECK(rows(Workspace::Preview) == 47);
     CHECK(rows(Workspace::Nodes) == 36);
     CHECK(rows(Workspace::Mesh) == 29);
-    CHECK(rows(Workspace::Uv) == 24);
-    CHECK(rows(Workspace::Normals) == 29);
+    CHECK(rows(Workspace::Uv) == 26);
+    CHECK(rows(Workspace::Normals) == 31);
     CHECK(rows(Workspace::Skin) == 40);
     CHECK(rows(Workspace::Physics) == 26);
     CHECK(rows(Workspace::Materials) == 38);
@@ -232,7 +234,7 @@ TEST_CASE("Auto Animate Camera is the Animations workspace's alone and is never 
     CHECK(!loaded.autoCamera);
 }
 
-TEST_CASE("the four surfaces are offered wherever the model is drawn, and Vertices wherever Edges are",
+TEST_CASE("the four surfaces, Edges and Vertices are offered wherever the model is drawn",
           "[viewport]") {
     for (const Workspace workspace : kEvery) {
         INFO(WorkspaceKey(workspace));
@@ -241,7 +243,8 @@ TEST_CASE("the four surfaces are offered wherever the model is drawn, and Vertic
         for (const edit::ViewRow row : {edit::ViewRow::Shaded, edit::ViewRow::Unshaded, edit::ViewRow::Clay,
                                         edit::ViewRow::SeeThrough})
             CHECK(edit::Offers(workspace, row) == model);
-        CHECK(edit::Offers(workspace, edit::ViewRow::Vertices) == edit::Offers(workspace, edit::ViewRow::Edges));
+        CHECK(edit::Offers(workspace, edit::ViewRow::Edges) == model);
+        CHECK(edit::Offers(workspace, edit::ViewRow::Vertices) == model);
     }
     // The weights lie over the surface Skin has up, and UV's leaves its checker.
     edit::EditSession session = Session();
@@ -398,17 +401,93 @@ TEST_CASE("the LOD pick is a parsed file's, and Edges and Vertices only where th
     CHECK(edit::ResolveViewport(Workspace::Mesh, states, &session).lod == -1);
 
     states.Of(Workspace::Mesh).edges = true;
-    states.Of(Workspace::Uv).edges = true;
+    states.Of(Workspace::Effects).edges = true;
     CHECK(edit::ResolveViewport(Workspace::Mesh, states, &session).edges);
-    CHECK(!edit::ResolveViewport(Workspace::Uv, states, &session).edges);
+    CHECK(!edit::ResolveViewport(Workspace::Effects, states, &session).edges);
     // Each is its own tick.
     CHECK(!edit::ResolveViewport(Workspace::Mesh, states, &session).vertices);
     states.Of(Workspace::Mesh).vertices = true;
-    states.Of(Workspace::Uv).vertices = true;
+    states.Of(Workspace::Effects).vertices = true;
     states.Of(Workspace::Mesh).edges = false;
     CHECK(edit::ResolveViewport(Workspace::Mesh, states, &session).vertices);
     CHECK(!edit::ResolveViewport(Workspace::Mesh, states, &session).edges);
-    CHECK(!edit::ResolveViewport(Workspace::Uv, states, &session).vertices);
+    CHECK(!edit::ResolveViewport(Workspace::Effects, states, &session).vertices);
+}
+
+TEST_CASE("Edges and Vertices switch a level's cage where there is one, which opens with both", "[viewport]") {
+    edit::EditSession session = Session();
+    edit::ViewportStates states;
+    const auto now = [&](Workspace workspace) { return edit::ResolveViewport(workspace, states, &session); };
+    const auto rows = [&](Workspace workspace) { return edit::CageOf(workspace, states, &session); };
+
+    // The Mesh level has no cage, and its rows are the whole model's.
+    session.SetLevel(edit::MeshLevel::Mesh);
+    CHECK(!rows(Workspace::Mesh).edges);
+    CHECK(!now(Workspace::Mesh).cage);
+    CHECK(!now(Workspace::Mesh).edges);
+    // A level has its lines, and at points its dots.
+    session.SetLevel(edit::MeshLevel::Edge);
+    CHECK(now(Workspace::Mesh).cage);
+    CHECK(!now(Workspace::Mesh).dots);
+    session.SetLevel(edit::MeshLevel::Vertex);
+    CHECK(now(Workspace::Mesh).cage);
+    CHECK(now(Workspace::Mesh).dots);
+    CHECK(now(Workspace::Normals).dots);
+
+    // UV's own level says which, not the Mesh workspace's.
+    session.UvView().level = edit::UvLevel::Face;
+    CHECK(now(Workspace::Uv).cage);
+    CHECK(!now(Workspace::Uv).dots);
+    session.UvView().level = edit::UvLevel::Vertex;
+    CHECK(now(Workspace::Uv).dots);
+    session.UvView().meshLevel = true;
+    CHECK(!now(Workspace::Uv).dots);
+    session.UvView().meshLevel = false;
+
+    // Physics and the Workshop have one while faces, or points, are chosen.
+    CHECK(!now(Workspace::Physics).cage);
+    session.PhysicsView().chooseFaces = true;
+    CHECK(now(Workspace::Physics).cage);
+    CHECK(!now(Workspace::Workshop).cage);
+    states.choosingPoints = true;
+    CHECK(now(Workspace::Workshop).cage);
+    // No document being edited, no cage.
+    CHECK(!edit::ResolveViewport(Workspace::Uv, states, nullptr).cage);
+
+    // Unticked in UV, the model is bare there and nowhere else.
+    edit::EdgesTick(states.Of(Workspace::Uv), rows(Workspace::Uv)) = false;
+    edit::VerticesTick(states.Of(Workspace::Uv), rows(Workspace::Uv)) = false;
+    CHECK(!now(Workspace::Uv).cage);
+    CHECK(!now(Workspace::Uv).dots);
+    CHECK(!now(Workspace::Uv).edges);
+    CHECK(!now(Workspace::Uv).vertices);
+    CHECK(now(Workspace::Mesh).cage);
+
+    // The whole model's edges go with the cage at a level, and are back above it.
+    states.Of(Workspace::Mesh).edges = true;
+    edit::EdgesTick(states.Of(Workspace::Mesh), rows(Workspace::Mesh)) = false;
+    CHECK(!now(Workspace::Mesh).cage);
+    CHECK(!now(Workspace::Mesh).edges);
+    session.SetLevel(edit::MeshLevel::Mesh);
+    CHECK(now(Workspace::Mesh).edges);
+
+    // Saved apart, so a file from before opens with its cages up.
+    ini::IniMap file;
+    edit::SaveViewport(file, states);
+    REQUIRE(file.Get("Viewport.uv.CageEdges"));
+    CHECK(!file.Get("Viewport.preview.CageEdges"));
+    edit::ViewportStates loaded;
+    edit::LoadViewport(file, loaded);
+    CHECK(!loaded.Of(Workspace::Uv).cageEdges);
+    CHECK(!loaded.Of(Workspace::Uv).cageVertices);
+    CHECK(!loaded.Of(Workspace::Mesh).cageEdges);
+    CHECK(loaded.Of(Workspace::Mesh).cageVertices);
+    CHECK(loaded.Of(Workspace::Normals).cageEdges);
+    ini::IniMap old;
+    old.Set("Viewport.mesh.Edges", "0");
+    edit::ViewportStates opened;
+    edit::LoadViewport(old, opened);
+    CHECK(opened.Of(Workspace::Mesh).cageEdges);
 }
 
 TEST_CASE("Backfaces is its own row where a level's cage is drawn, off until ticked, and saved", "[viewport]") {
@@ -621,10 +700,11 @@ TEST_CASE("a workspace opens only on a view its Shading can leave again", "[view
     for (const char* workspace : {"preview", "materials", "profiles", "mesh", "nodes", "uv", "skin"})
         file.Set(std::string("Viewport.") + workspace + ".View", "10");
     // Clay in Normals, where it is the session's option; an Edges and a
-    // Vertices tick where there is no such row.
+    // Vertices tick in Effects, which has no such row, and in UV, which has.
     file.Set("Viewport.normals.View", "6");
-    file.Set("Viewport.uv.Edges", "1");
-    file.Set("Viewport.uv.Vertices", "1");
+    for (const char* workspace : {"effects", "uv"})
+        for (const char* row : {".Edges", ".Vertices"})
+            file.Set(std::string("Viewport.") + workspace + row, "1");
     file.Set("Viewport.physics.View", "6");
     edit::ViewportStates states;
     edit::LoadViewport(file, states);
@@ -636,8 +716,10 @@ TEST_CASE("a workspace opens only on a view its Shading can leave again", "[view
     CHECK(states.Of(Workspace::Uv).view == DebugView::Off);
     CHECK(states.Of(Workspace::Skin).view == DebugView::Off);
     CHECK(states.Of(Workspace::Normals).view == DebugView::Off);
-    CHECK(!states.Of(Workspace::Uv).edges);
-    CHECK(!states.Of(Workspace::Uv).vertices);
+    CHECK(!states.Of(Workspace::Effects).edges);
+    CHECK(!states.Of(Workspace::Effects).vertices);
+    CHECK(states.Of(Workspace::Uv).edges);
+    CHECK(states.Of(Workspace::Uv).vertices);
     // Clay is one of the four where a workspace has the four.
     CHECK(states.Of(Workspace::Physics).view == DebugView::LightingGrey);
 }

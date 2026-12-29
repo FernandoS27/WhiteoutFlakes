@@ -166,6 +166,10 @@ struct GeosetElementDisplay {
     /// selection's colour down to blue, by each vertex's share of the move
     /// (`SetGeosetSoftWeights`), under the selection's own and the hover's.
     bool soft = false;
+    /// What is left of a cage or dots switched off: the edges, or the vertices,
+    /// that are selected or hovered, in every view.
+    bool markedEdges = false;
+    bool markedDots = false;
 
     bool operator==(const GeosetElementDisplay&) const = default;
 };

@@ -170,7 +170,16 @@ public:
     struct PublishViews {
         bool hardEdges = false;
         bool groups = false;
+        /// The cage even with the viewport's Edges off: a value being dragged
+        /// is previewed on its edges.
+        bool keepCage = false;
+        /// The selection is drawn in a window of its own as well, and with the
+        /// viewport's Edges off, or Vertices at their level, there alone: the
+        /// model is then there to be seen under its texture.
+        bool inWindow = false;
     };
+    /// Whether the viewport's Edges have the cage up.
+    bool CageShown() const;
     void PublishUv(edit::EditSession& session, edit::MeshLevel level,
                    const std::vector<std::vector<u32>>& selected, const UvMarks& marks, u32 serial,
                    u32 hoverMesh, const std::vector<u32>& hover, edit::MeshLevel hoverLevel,
