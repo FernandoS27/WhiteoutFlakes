@@ -21,6 +21,7 @@ struct OwHeroEntry {
     std::string name; ///< In the install's language, UTF-8; never empty.
     /// One a player picks. The rest are bosses, and heroes of events and tests.
     bool playable = false;
+    models::ow::Guid emoteEntity = 0; ///< Does its emotes: of D.Va, her mech.
 };
 
 /// @brief Read @p heroes' names, sorted by them and each once: a second hero of

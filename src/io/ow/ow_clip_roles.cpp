@@ -61,7 +61,7 @@ public:
             Begin(movement);
             if (!root)
                 continue;
-            stands[&movement] = Shown(*root);
+            stands[&movement] = Shown(*root).clip;
             Reach(*root, 0);
             for (const auto& [at, node] : reached_)
                 inRoot.insert(at);
@@ -79,6 +79,10 @@ public:
 
 private:
     using At = std::pair<const ow::BlendTreeItem*, u32>; ///< A node of the item's tree.
+    struct Stand {
+        ow::Guid clip = 0; ///< 0 for none.
+        bool stays = false; ///< It goes on and on, so nothing comes after it.
+    };
 
     void Begin(const Movement& movement) {
         movement_ = &movement;
@@ -214,30 +218,29 @@ private:
         return guess ? std::optional(false) : std::nullopt;
     }
 
-    ow::Guid Shown(const ow::BlendTreeItem& item) {
+    Stand Shown(const ow::BlendTreeItem& item) {
         const ow::BlendTree* tree = TreeOf(item);
-        return tree ? Shown(item, *tree, 0) : 0;
+        return tree ? Shown(item, *tree, 0) : Stand{};
     }
 
-    /// The full-body clip that @p index, of an item's tree, has a body at rest play;
-    /// 0 for none.
-    ow::Guid Shown(const ow::BlendTreeItem& item, const ow::BlendTree& tree, u32 index) {
-        // 0 for as long as it is looked for, should it lead back here.
-        const auto [at, fresh] = shown_.try_emplace(At(&item, index), 0);
+    /// The full-body clip that @p index, of an item's tree, has a body at rest play.
+    Stand Shown(const ow::BlendTreeItem& item, const ow::BlendTree& tree, u32 index) {
+        // None for as long as it is looked for, should it lead back here.
+        const auto [at, fresh] = shown_.try_emplace(At(&item, index));
         if (!fresh)
             return at->second;
         const ow::BlendNode& node = tree.nodes[index];
         const std::vector<ow::BlendNode::Child>& children = node.children;
-        ow::Guid clip = 0;
+        Stand stand;
         const auto take = [&](const ow::BlendNode::Child& child) {
-            clip = Shown(item, tree, child.node);
+            stand = Shown(item, tree, child.node);
         };
         switch (node.kind) {
         case Kind::Clip:
         case Kind::Poses:
-            clip = worn_(node.clip.of(item.clips));
-            if (clip != 0 && !fullBody_(clip))
-                clip = 0;
+            stand = {worn_(node.clip.of(item.clips)), node.loops};
+            if (stand.clip != 0 && !fullBody_(stand.clip))
+                stand = {};
             break;
         case Kind::StateMachine: {
             auto child = std::ranges::find_if(children, [&](const auto& c) {
@@ -259,21 +262,30 @@ private:
         }
         case Kind::Alias:
             if (const ow::BlendTreeItem* other = Answers(item, node))
-                clip = Shown(*other);
+                stand = Shown(*other);
+            break;
+        case Kind::Sequence:
+            // The first that is never over, or else the last.
+            for (const ow::BlendNode::Child& child : children) {
+                if (const Stand step = Shown(item, tree, child.node); step.clip != 0)
+                    stand = step;
+                if (stand.stays)
+                    break;
+            }
             break;
         case Kind::Other: {
             std::vector<const ow::BlendNode::Child*> nearest;
             for (const ow::BlendNode::Child& child : children)
                 nearest.push_back(&child);
             std::ranges::stable_sort(nearest, {}, &ow::BlendNode::Child::away);
-            for (usize c = 0; c < nearest.size() && clip == 0; ++c)
+            for (usize c = 0; c < nearest.size() && stand.clip == 0; ++c)
                 take(*nearest[c]);
             break;
         }
         }
-        for (usize l = 0; l < node.layers.size() && clip == 0; ++l)
+        for (usize l = 0; l < node.layers.size() && stand.clip == 0; ++l)
             take(node.layers[l]);
-        return shown_[At(&item, index)] = clip;
+        return shown_[At(&item, index)] = stand;
     }
 
     void Reach(const ow::BlendTreeItem& item, ow::Guid over) {
@@ -290,7 +302,7 @@ private:
         if (const ow::Guid clip = worn_(node.clip.of(item.clips)); clip != 0 && !fullBody_(clip))
             if (OwClipRole& role = out_.clips[clip]; role.over == 0)
                 role.over = over;
-        const ow::Guid own = Shown(item, tree, index);
+        const ow::Guid own = Shown(item, tree, index).clip;
         const ow::Guid below = own != 0 ? own : over;
         // The parts of a blend lie over each other; a switch shows one at a time.
         const ow::Guid beside = node.kind == Kind::Other || over == 0 ? below : over;
@@ -320,7 +332,7 @@ private:
     const OwWorn& worn_;
     OwClipRoles out_;
     const Movement* movement_ = &kMovements[0];
-    std::map<At, ow::Guid> shown_; ///< With this movement, as reached_.
+    std::map<At, Stand> shown_; ///< With this movement, as reached_.
     std::set<At> reached_;
 };
 

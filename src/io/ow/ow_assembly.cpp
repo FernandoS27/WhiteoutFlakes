@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <map>
+#include <set>
 #include <string>
 #include <unordered_map>
 #include <unordered_set>
@@ -125,32 +126,8 @@ std::vector<std::optional<ow::ClothSettings>> ClothSettingsOf(const ow::Model& m
 struct Menus {
     /// How many of its entities there show a child, by its identifier.
     std::unordered_map<ow::Guid, usize> shown;
-    /// The set most of them play. It is small, and has the hero's idle.
-    ow::Guid blendTreeSet = 0;
-    std::vector<ow::Entity> idle; ///< Those that play it.
+    std::vector<ow::Entity> usual; ///< Those with the set that most of them play.
     std::map<ow::Guid, std::vector<ow::Entity>> others; ///< The others, by their set.
-
-    /// The set for a body with @p model. Where the idle is another body's, as
-    /// D.Va's is her mech's, whose own model has her at the controls, it is that of the
-    /// gallery: what else the body plays in the menus.
-    OwAnimation::MenuSet SetFor(ow::Guid model, OwAssetCache& cache) const {
-        const auto drawn = std::ranges::count(idle, model, &ow::Entity::model);
-        if (static_cast<usize>(drawn) * 2 > idle.size())
-            return {blendTreeSet, OwAnimation::Menus::Usual};
-        ow::Parser parser;
-        ow::Guid best = 0;
-        usize most = 0;
-        for (const auto& [set, entities] : others) {
-            if (std::ranges::find(entities, model, &ow::Entity::model) == entities.end())
-                continue;
-            const auto read = parser.parseBlendTreeSet(cache.Read(set));
-            if (read && read->clips.size() > most) {
-                most = read->clips.size();
-                best = set;
-            }
-        }
-        return {best, OwAnimation::Menus::Gallery};
-    }
 };
 
 Menus MenusOf(const ow::Hero& hero, OwAssetCache& cache) {
@@ -173,9 +150,47 @@ Menus MenusOf(const ow::Hero& hero, OwAssetCache& cache) {
     const auto usual = std::ranges::max_element(
         out.others, {}, [](const auto& set) { return set.second.size(); });
     if (usual != out.others.end()) {
-        out.blendTreeSet = usual->first;
-        out.idle = std::move(usual->second);
+        out.usual = std::move(usual->second);
         out.others.erase(usual);
+    }
+    return out;
+}
+
+/// What a body with @p model does in the gallery and by its hero's unlocks. The emotes may
+/// be another body's than the rest: D.Va's are her mech's.
+OwAnimation::HeroClips ClipsOf(ow::Guid model, const OwCatalog& catalog, OwAssetCache& cache) {
+    OwAnimation::HeroClips out;
+    const ow::Guid own = catalog.HeroOf(model), emoter = catalog.EmoterOf(model);
+    ow::Parser parser;
+    for (const ow::Guid guid : std::set{own, emoter}) {
+        if (guid == 0 || !cache.Provider())
+            continue;
+        const auto hero = parser.parseHero(cache.Read(guid));
+        if (!hero || !hero->playable)
+            continue;
+        // Of this body, though some name an older model of it too.
+        if (guid == own)
+            if (const auto gallery = parser.parseEntity(cache.Read(hero->galleryEntity)))
+                out.gallery = gallery->blendTreeSet;
+        const auto unlocks = parser.parseHeroUnlocks(cache.Read(hero->unlocks));
+        if (!unlocks)
+            continue;
+        std::vector<ow::Guid> poses;
+        OwReadFiles(*cache.Provider(), *unlocks, [&](usize, std::vector<u8>&& bytes) {
+            const auto unlock = parser.parseUnlock(bytes);
+            if (!unlock)
+                return;
+            if (guid == emoter && unlock->emote != 0)
+                out.emotes.push_back(unlock->emote);
+            if (guid == own && unlock->intro != 0)
+                out.intros.push_back(unlock->intro);
+            if (guid == own && unlock->pose != 0)
+                poses.push_back(unlock->pose);
+        });
+        OwReadFiles(*cache.Provider(), poses, [&](usize, std::vector<u8>&& bytes) {
+            if (const auto clips = parser.parseHeroPose(bytes))
+                out.poses.insert(out.poses.end(), clips->begin(), clips->end());
+        });
     }
     return out;
 }
@@ -218,7 +233,7 @@ std::vector<ow::ChildEntity> ChildrenOf(const ow::Entity& entity, const Menus& m
                 out.push_back(child);
         }
     };
-    for (const ow::Entity& other : menus.idle)
+    for (const ow::Entity& other : menus.usual)
         add(other, true);
     for (const auto& [set, entities] : menus.others)
         for (const ow::Entity& other : entities)
@@ -414,7 +429,7 @@ std::optional<OwAssembly> OwAssemble(const ContentRef& ref, std::span<const u8> 
     if (catalog)
         body.animation =
             OwAnimation::Load(catalog->UsesOf(model), body.model.skeleton, cache, worn,
-                              menus.SetFor(model, cache));
+                              ClipsOf(model, *catalog, cache));
     if (body.animation) {
         const OwAssetCache::ClipLabels labels = cache.GetClipLabels();
         body.animation->SetGroupLabels(labels.partial, labels.additive);

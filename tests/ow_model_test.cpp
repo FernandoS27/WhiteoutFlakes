@@ -16,6 +16,7 @@
 #endif
 
 #include <catch2/catch_approx.hpp>
+#include <catch2/catch_template_test_macros.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
@@ -36,6 +37,8 @@
 #include "whiteout/flakes/content_ref.h"
 #include "whiteout/flakes/pose_request.h"
 #include "whiteout/flakes/pose_stage.h"
+
+#include <whiteout/models/ow/parser.h>
 
 #include <algorithm>
 #include <bit>
@@ -324,8 +327,8 @@ TEST_CASE("The catalog picks the look a model is drawn with", "[ow]") {
     const OwPlacedLooks placed{{{9, 700}, {3, 0}},  {{9, 800}, {40, 0}}, {{9, 600}, {0, 5}},
                                {{25, 0}, {6, 0}},   {{25, 900}, {2, 0}}, {{12, 800}, {1, 0}},
                                {{99, 0}, {500, 0}}};
-    const OwCatalog catalog(uses, looks, {{1, 40, "Bot", false}, {kTracer, 40, "Tracer", true}},
-                            placed);
+    const OwCatalog catalog(uses, looks,
+                            {{1, 40, "Bot", false, 20}, {kTracer, 40, "Tracer", true, 25}}, placed);
 
     REQUIRE(catalog.UsesOf(7).size() == 3);
     CHECK(catalog.UsesOf(7)[0].entity == 20);
@@ -354,13 +357,15 @@ TEST_CASE("The catalog picks the look a model is drawn with", "[ow]") {
     CHECK(catalog.HeroName(2) == nullptr);
     CHECK(catalog.HeroOf(8) == kTracer);
     CHECK(catalog.HeroOf(7) == 0);
+    CHECK(catalog.EmoterOf(7) == kTracer);
+    CHECK(catalog.EmoterOf(8) == 0);
 }
 
 TEST_CASE("A kept catalog answers as the one that was read", "[ow]") {
     const TempFile file("ow_catalog_test.bin");
     const std::vector<OwCatalog::LookKeys> looks{{500, {1, 2, 3}}, {400, {1, 2}}};
     const OwCatalog catalog({{7, 30, 0, 5, 0}, {7, 20, 200, 6, 9}}, looks,
-                            {{kTracer, 30, "Tracer", true}}, {{{9, 400}, {3, 1}}});
+                            {{kTracer, 30, "Tracer", true, 20}}, {{{9, 400}, {3, 1}}});
     CHECK_FALSE(OwCatalog::Load(file.path, "build 1"));
     REQUIRE(catalog.Save(file.path, "build 1"));
 
@@ -377,6 +382,7 @@ TEST_CASE("A kept catalog answers as the one that was read", "[ow]") {
     REQUIRE(kept->HeroName(kTracer));
     CHECK(*kept->HeroName(kTracer) == "Tracer");
     CHECK(kept->HeroOf(7) == kTracer);
+    CHECK(kept->EmoterOf(7) == kTracer);
 
     CHECK_FALSE(OwCatalog::Load(file.path, "build 2"));
     // A file cut short or with a bit turned is read again from the install.
@@ -1728,6 +1734,25 @@ TEST_CASE("Blend trees say what a clip is layered on, and what a body idles by",
                       OwWorn(skins.Find(20)));
     CHECK(roles.idle == kIdle + 8);
     CHECK(roles.clips[kAim].over == kIdle + 8);
+
+    // As the gallery has a hero come on, turn round and then stand.
+    owm::BlendTree arrives;
+    arrives.nodes.resize(1);
+    arrives.nodes[0].kind = Kind::Sequence;
+    arrives.nodes[0].children = {child(1), child(2), child(3), child(4)};
+    arrives.nodes.push_back(clip(kWave, false));
+    arrives.nodes.push_back(clip(0, false)); // a step that an item leaves out
+    arrives.nodes.push_back(clip(kIdle));
+    arrives.nodes.push_back(clip(kRun));
+    owm::BlendTreeSet looked;
+    looked.root = 5;
+    looked.items.resize(1);
+    looked.items[0].alias = 5;
+    looked.items[0].tree = kTree;
+    const auto any = [](owm::Guid) { return true; };
+    CHECK(OwRolesIn(looked, {{kTree, arrives}}, any).idle == kIdle);
+    arrives.nodes[0].children = {child(1), child(2)};
+    CHECK(OwRolesIn(looked, {{kTree, arrives}}, any).idle == kWave);
 }
 
 TEST_CASE("The cache starts again when its provider comes to another game", "[ow]") {
@@ -2176,6 +2201,8 @@ TEST_CASE("Overwatch heroes hold their weapons, whose clips go with theirs", "[o
             const usize first = static_cast<usize>(adapter->FirstNode(p));
             const usize bones = pieces[p].model.skeleton.bones.size();
             for (usize s = 0; s < sequences.size(); ++s) {
+                if (sequences[s].sets == 0)
+                    continue; // An intro may well have Reinhardt's hammer unfold.
                 const auto& commands = sequences[s].effect.children;
                 const auto command = std::find_if(commands.begin(), commands.end(), [&](auto& c) {
                     return c.child == pieces[p].identifier;
@@ -2247,13 +2274,13 @@ TEST_CASE("Overwatch skins play and carry what their hero does", "[ow][install]"
     CHECK(colors[0] != colors[1]);
 }
 
-TEST_CASE("An Overwatch hero idles as in the menus, with its weapon in hand", "[ow][install]") {
+TEST_CASE("An Overwatch hero idles as in the gallery, with its weapon in hand", "[ow][install]") {
     Install install;
     struct Idle {
         owm::Guid hero;
         u64 clip;
     };
-    for (const Idle& idle : {Idle{kTracer, 0x3A99}, Idle{kReinhardt, 0x3A73}, Idle{kAna, 0x3C3B}}) {
+    for (const Idle& idle : {Idle{kTracer, 0xC088}, Idle{kReinhardt, 0xBCE8}, Idle{kAna, 0xBC6E}}) {
         CAPTURE(idle.hero);
         const auto adapter = install.Open(idle.hero);
         REQUIRE(adapter);
@@ -2272,6 +2299,97 @@ TEST_CASE("An Overwatch hero idles as in the menus, with its weapon in hand", "[
                 highest = std::max(highest,
                                    pose[static_cast<usize>(adapter->FirstNode(p)) - 1].data[3][2]);
         CHECK(highest > 0.5f);
+    }
+}
+
+// A test each for a third of the heroes, to be run beside each other.
+TEMPLATE_TEST_CASE_SIG("Every Overwatch hero idles on and on and has what it can unlock",
+                       "[ow][install][heroes]", ((usize Third), Third), 0, 1, 2) {
+    Install install;
+    install.reader.SetListfilePath(std::string(WDX_LISTFILE_DIR) + "/overwatch.csv");
+    std::vector<owm::Guid> heroes;
+    install.reader.ForEachStoredFile([&](std::string_view path) {
+        if (const owm::Guid guid = OwGuidOfPath(path); owm::assetType(guid) == owm::AssetType::Hero)
+            heroes.push_back(guid);
+    });
+    std::ranges::sort(heroes);
+    heroes.erase(std::unique(heroes.begin(), heroes.end()), heroes.end());
+    owm::Parser parser;
+    usize playable = 0;
+    for (const owm::Guid guid : heroes) {
+        const auto hero = parser.parseHero(*install.reader.ReadFile(OwAssetPath(guid)));
+        if (!hero || !hero->playable)
+            continue;
+        if (playable++ % 3 != Third)
+            continue;
+        CAPTURE(guid);
+        const auto adapter = install.Open(guid);
+        REQUIRE(adapter);
+        REQUIRE(adapter->Animation());
+        const OwAnimation& animation = *adapter->Animation();
+        REQUIRE(animation.Rest() >= 0);
+        const auto& rest = animation.Sequences()[static_cast<usize>(animation.Rest())];
+        const auto unlocked = std::ranges::count(animation.Sequences(), 0u, &OwAnimation::Sequence::sets);
+        std::printf("[ow] idle %llX.075 %llX.006 %.1f s, %zu clips, %zu of unlocks\n",
+                    static_cast<unsigned long long>(owm::assetIndex(guid)),
+                    static_cast<unsigned long long>(owm::assetIndex(rest.guid)), rest.info.duration,
+                    animation.Sequences().size(), static_cast<usize>(unlocked));
+        for (const OwPiece& piece : adapter->Pieces())
+            if (piece.beside)
+                std::printf("[ow]     beside it %s, %llX.003 as %llX.01C, in %zu clips\n", piece.name.c_str(),
+                            static_cast<unsigned long long>(owm::assetIndex(piece.entity)),
+                            static_cast<unsigned long long>(owm::assetIndex(piece.identifier)),
+                            static_cast<usize>(std::ranges::count_if(
+                                animation.Sequences(), [&](const OwAnimation::Sequence& sequence) {
+                                    return std::ranges::find(sequence.effect.children, piece.identifier,
+                                                             &owm::ChildCommand::child) !=
+                                           sequence.effect.children.end();
+                                })));
+        CHECK(rest.idle);
+        CHECK(rest.group == OwAnimation::Group::FullBody);
+        CHECK_FALSE(rest.once);
+        CHECK(rest.info.duration >= 1.9f);
+        CHECK(unlocked > 0);
+    }
+    CHECK(playable > 0);
+}
+
+TEST_CASE("An Overwatch hero has the clips of its unlocks, on the body they are for", "[ow][install]") {
+    Install install;
+    const auto of = [&](owm::Guid guid, u64 clip) -> const OwAnimation::Sequence* {
+        static std::map<owm::Guid, std::shared_ptr<OwModelAdapter>> open;
+        auto& adapter = open[guid];
+        if (!adapter)
+            adapter = install.Open(guid);
+        REQUIRE(adapter);
+        REQUIRE(adapter->Animation());
+        const auto clips = adapter->Animation()->Sequences();
+        const auto it = std::ranges::find_if(clips, [&](const auto& sequence) {
+            return owm::assetIndex(sequence.guid) == clip;
+        });
+        return it == clips.end() ? nullptr : &*it;
+    };
+    // Dance, At Ease and the pose of that name; a skin has them too.
+    constexpr u64 kDance = 0x4309, kIntro = 0xDFA1;
+    for (const owm::Guid guid : {kAna, kCaptainAmari}) {
+        CAPTURE(guid);
+        const auto* dance = of(guid, kDance);
+        REQUIRE(dance);
+        CHECK(dance->sets == 0);
+        CHECK(dance->madeFor);
+        const auto* intro = of(guid, kIntro);
+        REQUIRE(intro);
+        CHECK(intro->once);
+        CHECK(intro->madeFor);
+    }
+    // D.Va's mech does her emotes; the poses and intros are her own.
+    constexpr u64 kBow = 0x40AD, kSelfie = 0x437A, kPeace = 0x39AE;
+    CHECK(of(kMech, kBow));
+    CHECK_FALSE(of(kDVa, kBow));
+    for (const u64 clip : {kSelfie, kPeace}) {
+        CAPTURE(clip);
+        CHECK(of(kDVa, clip));
+        CHECK_FALSE(of(kMech, clip));
     }
 }
 
@@ -2361,13 +2479,27 @@ TEST_CASE("Bastion's bird is only in the clips that place it", "[ow][install]") 
     const auto adapter = install.Open(kBastion);
     REQUIRE(adapter);
     REQUIRE(adapter->Animation());
-    // That of the gallery; the one he has in a match no clip places.
-    const auto bird = std::ranges::find_if(adapter->Pieces(), [](const OwPiece& piece) {
-        return piece.beside && piece.animation;
-    });
+    // That of the gallery; the one he has in a match is placed by emotes and intros alone.
+    const auto birdCalled = [&](u64 identifier) {
+        return std::ranges::find_if(adapter->Pieces(), [&](const OwPiece& piece) {
+            return piece.beside && piece.animation &&
+                   owm::assetIndex(piece.identifier) == identifier;
+        });
+    };
+    const auto bird = birdCalled(0xA74D), other = birdCalled(0x948);
     REQUIRE(bird != adapter->Pieces().end());
+    REQUIRE(other != adapter->Pieces().end());
     CHECK(bird->shown);
-    CHECK(owm::assetIndex(bird->identifier) == 0xA74D);
+    for (const OwAnimation::Sequence& sequence : adapter->Animation()->Sequences()) {
+        const auto places = [&](const OwPiece& piece) {
+            return std::ranges::find(sequence.effect.children, piece.identifier,
+                                     &owm::ChildCommand::child) != sequence.effect.children.end();
+        };
+        CAPTURE(sequence.guid);
+        CHECK_FALSE((places(*bird) && places(*other)));
+        if (places(*other))
+            CHECK(sequence.sets == 0);
+    }
     usize with = 0;
     const usize clips = adapter->Animation()->Sequences().size();
     for (usize s = 0; s < clips; ++s)

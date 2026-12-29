@@ -91,6 +91,8 @@ public:
     /// @brief The hero whose body in a match is @p model, one a player picks before
     ///        the others; 0 for none.
     Guid HeroOf(Guid model) const;
+    /// @brief Likewise the hero whose emotes @p model does: but for D.Va's mech, its own.
+    Guid EmoterOf(Guid model) const;
 
     usize UseCount() const {
         return uses_.size();
@@ -103,6 +105,7 @@ private:
     OwCatalog() = default;
     /// Fills what is not kept.
     void Index();
+    Guid HeroWith(Guid model, Guid OwHeroEntry::*entity) const;
 
     struct KeyEntry {
         u64 key;

@@ -87,7 +87,7 @@ Listing List(IContentProvider& provider) {
 /// It never leaves the machine that wrote it.
 struct FileHead {
     char magic[4] = {'O', 'W', 'C', 'T'};
-    u32 version = 3; ///< Of the tables, and of what is read into them.
+    u32 version = 4; ///< Of the tables, and of what is read into them.
     u32 stamp = 0;   ///< Bytes of it.
     u32 heroes = 0;
     u64 uses = 0;
@@ -101,6 +101,7 @@ struct FileHead {
 struct HeroHead {
     ow::Guid guid = 0;
     ow::Guid entity = 0;
+    ow::Guid emoteEntity = 0;
     u32 playable = 0;
     u32 name = 0;
 };
@@ -209,7 +210,7 @@ bool OwCatalog::Save(const std::filesystem::path& file, std::string_view stamp) 
     append(keys_.data(), keys_.size() * sizeof(KeyEntry));
     append(known_.data(), known_.size() * sizeof(KnownLook));
     for (const OwHeroEntry& hero : heroes_) {
-        const HeroHead row{hero.guid, hero.entity, hero.playable ? 1u : 0u,
+        const HeroHead row{hero.guid, hero.entity, hero.emoteEntity, hero.playable ? 1u : 0u,
                            static_cast<u32>(hero.name.size())};
         append(&row, sizeof(row));
         append(hero.name.data(), hero.name.size());
@@ -289,7 +290,8 @@ std::unique_ptr<OwCatalog> OwCatalog::Load(const std::filesystem::path& file,
         std::string name;
         if (!take(row, 1) || !take(name, row[0].name))
             return nullptr;
-        out->heroes_.push_back({row[0].guid, row[0].entity, std::move(name), row[0].playable != 0});
+        out->heroes_.push_back({row[0].guid, row[0].entity, std::move(name), row[0].playable != 0,
+                                row[0].emoteEntity});
     }
     out->Index();
     return out;
@@ -455,6 +457,14 @@ const std::string* OwCatalog::HeroName(Guid guid) const {
 }
 
 models::ow::Guid OwCatalog::HeroOf(Guid model) const {
+    return HeroWith(model, &OwHeroEntry::entity);
+}
+
+models::ow::Guid OwCatalog::EmoterOf(Guid model) const {
+    return HeroWith(model, &OwHeroEntry::emoteEntity);
+}
+
+models::ow::Guid OwCatalog::HeroWith(Guid model, Guid OwHeroEntry::*entity) const {
     const std::span<const Use> uses = UsesOf(model);
     if (uses.empty())
         return 0;
@@ -462,7 +472,7 @@ models::ow::Guid OwCatalog::HeroOf(Guid model) const {
     for (const OwHeroEntry& hero : heroes_)
         if ((!best || (hero.playable && !best->playable)) &&
             std::any_of(uses.begin(), uses.end(),
-                        [&](const Use& use) { return use.entity == hero.entity; }))
+                        [&](const Use& use) { return use.entity == hero.*entity; }))
             best = &hero;
     return best ? best->guid : 0;
 }

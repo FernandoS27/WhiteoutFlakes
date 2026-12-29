@@ -5,7 +5,8 @@
 //
 // Clips have no names of their own: a model's list is every clip in the sets of the
 // entities that draw it, called as a listfile calls it (ow_names.h), or else by its
-// GUID's index and its length.
+// GUID's index and its length. No entity has a hero's emotes, highlight intros and
+// victory poses: its unlocks do.
 //
 // A clip that leaves out part of the body, or whose tracks are offsets, is no
 // pose by itself. Both play over the clip that the game's blend trees layer them on
@@ -53,23 +54,19 @@ public:
         Partial,
         Additive,
     };
-    /// Whether a clip is in the set a hero's body has in the menus.
-    enum class Menus : u8 {
-        No,
-        Usual,   ///< Where it stands and does its emotes.
-        Gallery, ///< Where it is only looked at.
-    };
-    struct MenuSet {
-        Guid set = 0; ///< 0 for none.
-        Menus kind = Menus::No;
+    /// What a hero has its body do, as the hero's files name it. 0 stands for nothing.
+    struct HeroClips {
+        Guid gallery = 0;          ///< The set it has where it is only looked at.
+        std::vector<Guid> emotes;  ///< A set each.
+        std::vector<Guid> intros;  ///< Clips, as are the poses.
+        std::vector<Guid> poses;
     };
     /// A clip's file. Its keys are read when it first plays: a hero has
     /// hundreds of clips.
     struct File {
         Guid guid = 0;
         std::vector<u8> bytes;
-        u32 sets = 1; ///< How many of the model's sets have it.
-        Menus menus = Menus::No;
+        u32 sets = 1; ///< How many of the entities' sets have it; 0 for an unlock's alone.
         bool idle = false; ///< What the blend trees have a model do by itself.
         bool once = false; ///< Else it is played on and on.
         Guid over = 0;     ///< What it is layered on; 0 for the rest clip.
@@ -88,7 +85,6 @@ public:
         models::ow::ClipInfo info;
         std::vector<u8> bytes;
         u32 sets = 1;
-        Menus menus = Menus::No;
         bool idle = false;
         bool once = false;
         i32 over = -1; ///< A full-body one; -1 for the rest clip.
@@ -101,13 +97,12 @@ public:
         Bind, ///< Nothing: it is at rest.
     };
 
-    /// @brief The clips of @p uses for a model with @p skeleton, as they are in the
-    ///        skin that is @p worn; null for none.
-    /// @param menuSet The blend tree set of a hero in the menus.
+    /// @brief The clips of @p uses and of @p hero for a model with @p skeleton, as they
+    ///        are in the skin that is @p worn; null for none.
     static std::shared_ptr<OwAnimation> Load(std::span<const OwCatalog::Use> uses,
                                              const models::ow::Skeleton& skeleton,
                                              OwAssetCache& cache, const OwWorn& worn = {},
-                                             MenuSet menuSet = {});
+                                             const HeroClips& hero = {});
     /// @brief Those of @p files that can be read, by group and then name, the nameless
     ///        last and by GUID.
     OwAnimation(std::vector<File> files, const models::ow::Skeleton& skeleton,
@@ -146,13 +141,11 @@ private:
         std::vector<i32> bones; ///< Per track; -1 for a bone the model lacks.
     };
 
-    /// The idle. The menus have few clips of a hero: how it hangs in the air, a still
-    /// pose, and the idle, which is the longest that goes on and on. In the gallery that one
-    /// shows it off, and the idle is the calmest. In a match it stands by layers over a pose,
-    /// and what it carries lies where that layering is to bring it. Without menus it is what
-    /// the blend trees say, and where they do not, the calmest of those in most of the sets.
-    /// The calmest moves less than any other clip that ends where it starts, though it does
-    /// move.
+    /// The idle: what the blend trees say, and where they do not, the calmest of the clips
+    /// in most of the sets, which moves less than any other that ends where it starts,
+    /// though it does move. A hero's trees are those of the gallery. There it stands by one
+    /// clip; elsewhere by layers over a pose, and what it carries lies where that layering
+    /// is to bring it.
     i32 PickRest() const;
     /// @brief What a layered @p sequence plays over; -1 for a full-body one, or nothing.
     i32 Under(i32 sequence) const;

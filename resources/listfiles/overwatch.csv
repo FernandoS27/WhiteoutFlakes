@@ -190,6 +190,7 @@
 0A00000000003C02;heroes/ana/animations/idle_end_into_move_right_additive.stu
 0A00000000003B8B;heroes/ana/animations/idle_fidget_1p_variation_1.stu
 0A00000000003C4B;heroes/ana/animations/idle_fidget_additive.stu
+0A0000000000BC6E;heroes/ana/animations/idle_gallery.stu
 0A00000000003C2A;heroes/ana/animations/idle_left_foot_ahead.stu
 0A00000000003C5D;heroes/ana/animations/idle_left_foot_ahead_during_biotic_rifle.stu
 0A00000000003C2B;heroes/ana/animations/idle_right_foot_ahead.stu
@@ -240,7 +241,6 @@
 0A00000000003C1B;heroes/ana/animations/melee_aim_up.stu
 0A0000000000BACC;heroes/ana/animations/menu_step_1.stu
 0A0000000000BC6F;heroes/ana/animations/menu_step_2.stu
-0A0000000000BC6E;heroes/ana/animations/menu_step_3.stu
 0A0000000000BC70;heroes/ana/animations/menu_step_4.stu
 0A0000000000BC6D;heroes/ana/animations/menu_step_5.stu
 0A00000000003B9D;heroes/ana/animations/move_1p.stu
@@ -2152,6 +2152,7 @@
 0A00000000017D9C;heroes/anran/animations/idle_end_into_move_right_additive.stu
 0A000000000199FA;heroes/anran/animations/idle_fidget_1p_variation_1.stu
 0A000000000199D5;heroes/anran/animations/idle_fidget_additive.stu
+0A000000000193DB;heroes/anran/animations/idle_gallery.stu
 0A00000000016F45;heroes/anran/animations/idle_left_foot_ahead.stu
 0A00000000016F44;heroes/anran/animations/idle_right_foot_ahead.stu
 0A00000000017D93;heroes/anran/animations/jump_air.stu
@@ -2212,7 +2213,6 @@
 0A000000000197F5;heroes/anran/animations/melee_aim_up.stu
 0A00000000018101;heroes/anran/animations/melee_aim_up_while_crouch_idle.stu
 0A00000000018939;heroes/anran/animations/menu_step_1.stu
-0A000000000193DB;heroes/anran/animations/menu_step_2.stu
 0A0000000001A01C;heroes/anran/animations/menu_step_3.stu
 0A0000000001A01A;heroes/anran/animations/menu_step_4.stu
 0A0000000001A01B;heroes/anran/animations/menu_step_6.stu
@@ -3010,6 +3010,7 @@
 0A000000000060ED;heroes/ashe/animations/idle_1p_breathing_4.stu
 0A00000000006123;heroes/ashe/animations/idle_during_the_viper_breathing.stu
 0A000000000062FA;heroes/ashe/animations/idle_fidget_additive.stu
+0A0000000000BC6A;heroes/ashe/animations/idle_gallery.stu
 0A00000000005E7C;heroes/ashe/animations/idle_left_foot_ahead.stu
 0A00000000005ED5;heroes/ashe/animations/idle_left_foot_ahead_during_the_viper.stu
 0A00000000005E7B;heroes/ashe/animations/idle_right_foot_ahead.stu
@@ -3071,7 +3072,6 @@
 0A00000000005EFA;heroes/ashe/animations/melee_aim_level.stu
 0A00000000005F25;heroes/ashe/animations/melee_aim_up.stu
 0A0000000000B0BA;heroes/ashe/animations/menu_step_1.stu
-0A0000000000BC6A;heroes/ashe/animations/menu_step_2.stu
 0A0000000000BC6B;heroes/ashe/animations/menu_step_3.stu
 0A00000000005E3E;heroes/ashe/animations/move_1p.stu
 0A00000000005F45;heroes/ashe/animations/move_1p_bob.stu
@@ -5830,6 +5830,7 @@
 0A0000000000678F;heroes/baptiste/animations/idle_breathing.stu
 0A00000000006810;heroes/baptiste/animations/idle_fidget_1p_variation_1.stu
 0A000000000067EC;heroes/baptiste/animations/idle_fidget_additive.stu
+0A0000000000BCDA;heroes/baptiste/animations/idle_gallery.stu
 0A000000000064BA;heroes/baptiste/animations/idle_left_foot_ahead.stu
 0A000000000064B9;heroes/baptiste/animations/idle_right_foot_ahead.stu
 0A00000000006597;heroes/baptiste/animations/jump_air.stu
@@ -5884,7 +5885,6 @@
 0A000000000067E2;heroes/baptiste/animations/menu_sheet_1.stu
 0A000000000067E4;heroes/baptiste/animations/menu_sheet_2.stu
 0A0000000000BC16;heroes/baptiste/animations/menu_step_1.stu
-0A0000000000BCDA;heroes/baptiste/animations/menu_step_2.stu
 0A0000000000BCDB;heroes/baptiste/animations/menu_step_3.stu
 0A0000000000BCDC;heroes/baptiste/animations/menu_step_5.stu
 0A00000000006780;heroes/baptiste/animations/menu_transition_additive_1.stu
@@ -7565,6 +7565,7 @@
 0A00000000001C5A;heroes/bastion/animations/idle_1p_during_reconfigure.stu
 0A00000000001C70;heroes/bastion/animations/idle_1p_during_reconfigure_breathing.stu
 0A00000000000E1F;heroes/bastion/animations/idle_breathing.stu
+0A0000000000BDE3;heroes/bastion/animations/idle_gallery.stu
 0A00000000000E18;heroes/bastion/animations/idle_left_foot_ahead.stu
 0A00000000000E07;heroes/bastion/animations/idle_right_foot_ahead.stu
 0A00000000000EF9;heroes/bastion/animations/jump_air.stu
@@ -7604,7 +7605,6 @@
 0A00000000000BF7;heroes/bastion/animations/melee_1p_end_additive_2.stu
 0A00000000001070;heroes/bastion/animations/melee_aim_pose.stu
 0A0000000000BC67;heroes/bastion/animations/menu_step_1.stu
-0A0000000000BDE3;heroes/bastion/animations/menu_step_2.stu
 0A0000000000BDE4;heroes/bastion/animations/menu_step_3.stu
 0A0000000000BDE5;heroes/bastion/animations/menu_step_5.stu
 0A0000000000AB01;heroes/bastion/animations/move_1p.stu
@@ -9162,6 +9162,7 @@
 0A0000000000506B;heroes/brigitte/animations/idle_during_shield_bash_breathing.stu
 0A000000000051ED;heroes/brigitte/animations/idle_fidget_1p_variation_1.stu
 0A000000000052D0;heroes/brigitte/animations/idle_fidget_additive.stu
+0A0000000000C07D;heroes/brigitte/animations/idle_gallery.stu
 0A00000000004E89;heroes/brigitte/animations/idle_left_foot_ahead.stu
 0A00000000004FE7;heroes/brigitte/animations/idle_left_foot_ahead_during_shield_bash.stu
 0A00000000004E88;heroes/brigitte/animations/idle_right_foot_ahead.stu
@@ -9220,7 +9221,6 @@
 0A000000000051E2;heroes/brigitte/animations/menu_gallery_old_step_1_step_17_additive_1.stu
 0A0000000000C0B9;heroes/brigitte/animations/menu_gallery_old_step_1_step_17_additive_2.stu
 0A000000000051AC;heroes/brigitte/animations/menu_gallery_old_step_2_1.stu
-0A0000000000C07D;heroes/brigitte/animations/menu_gallery_old_step_2_2.stu
 0A0000000000C0B8;heroes/brigitte/animations/menu_gallery_old_step_3.stu
 0A0000000000504C;heroes/brigitte/animations/move_1p_bob.stu
 0A00000000004E7C;heroes/brigitte/animations/move_back.stu
@@ -10857,6 +10857,7 @@
 0A00000000003AE6;heroes/cassidy/animations/idle_fidget_1p_variation_1.stu
 0A00000000003AE7;heroes/cassidy/animations/idle_fidget_1p_variation_2.stu
 0A00000000003863;heroes/cassidy/animations/idle_fidget_additive.stu
+0A0000000000BCF2;heroes/cassidy/animations/idle_gallery.stu
 0A000000000012F4;heroes/cassidy/animations/idle_left_foot_ahead.stu
 0A00000000003A57;heroes/cassidy/animations/idle_left_foot_ahead_during_deadeye.stu
 0A000000000012F2;heroes/cassidy/animations/idle_right_foot_ahead.stu
@@ -10912,7 +10913,6 @@
 0A0000000000147F;heroes/cassidy/animations/melee_aim_level.stu
 0A00000000001483;heroes/cassidy/animations/melee_aim_up.stu
 0A0000000000A23D;heroes/cassidy/animations/menu_step_1.stu
-0A0000000000BCF2;heroes/cassidy/animations/menu_step_2.stu
 0A0000000000BCF3;heroes/cassidy/animations/menu_step_4.stu
 0A0000000000128C;heroes/cassidy/animations/move_1p.stu
 0A00000000001474;heroes/cassidy/animations/move_1p_bob_during_deadeye_1.stu
@@ -12615,6 +12615,7 @@
 0A0000000001ACCE;heroes/d_mon/animations/idle_end_into_move_forward_right_additive_during_power_barrier.stu
 0A0000000001ACD7;heroes/d_mon/animations/idle_end_into_move_left_additive_during_power_barrier.stu
 0A0000000001ACD3;heroes/d_mon/animations/idle_end_into_move_right_additive_during_power_barrier.stu
+0A0000000001B1F2;heroes/d_mon/animations/idle_gallery.stu
 0A0000000001A512;heroes/d_mon/animations/idle_left_foot_ahead.stu
 0A0000000001A4A1;heroes/d_mon/animations/idle_left_foot_ahead_during_fusion_repeater.stu
 0A0000000001A4AC;heroes/d_mon/animations/idle_left_foot_ahead_during_power_barrier.stu
@@ -12675,7 +12676,6 @@
 0A0000000001B0E0;heroes/d_mon/animations/menu_during_knocked_down_loop.stu
 0A0000000001B15E;heroes/d_mon/animations/menu_during_melee_quick.stu
 0A0000000001B069;heroes/d_mon/animations/menu_step_1.stu
-0A0000000001B1F2;heroes/d_mon/animations/menu_step_2.stu
 0A0000000001B1F4;heroes/d_mon/animations/menu_step_3.stu
 0A0000000001B1F8;heroes/d_mon/animations/menu_step_5.stu
 0A0000000001A491;heroes/d_mon/animations/move_1p_cat_283.stu
@@ -13576,6 +13576,7 @@
 0A000000000030A8;heroes/d_va/animations/idle_1p_breathing.stu
 0A000000000030A9;heroes/d_va/animations/idle_1p_breathing_2.stu
 0A0000000000333B;heroes/d_va/animations/idle_breathing.stu
+0A0000000000BD93;heroes/d_va/animations/idle_gallery.stu
 0A0000000000322D;heroes/d_va/animations/idle_left_foot_ahead.stu
 0A0000000000322F;heroes/d_va/animations/idle_right_foot_ahead.stu
 0A00000000003219;heroes/d_va/animations/jump_air.stu
@@ -13598,7 +13599,6 @@
 0A0000000000363B;heroes/d_va/animations/melee_aim_level_while_run.stu
 0A00000000003233;heroes/d_va/animations/melee_aim_up_while_run.stu
 0A0000000000BC5D;heroes/d_va/animations/menu_step_1.stu
-0A0000000000BD93;heroes/d_va/animations/menu_step_2.stu
 0A0000000000BDBF;heroes/d_va/animations/menu_step_3.stu
 0A0000000000BDBD;heroes/d_va/animations/menu_step_4.stu
 0A000000000030C0;heroes/d_va/animations/move_1p.stu
@@ -15996,6 +15996,7 @@
 0A0000000001A940;heroes/doctrine/animations/idle_fidget_1p_variation_1.stu
 0A0000000001B49B;heroes/doctrine/animations/idle_fidget_1p_variation_2.stu
 0A0000000001A957;heroes/doctrine/animations/idle_fidget_additive.stu
+0A0000000001B436;heroes/doctrine/animations/idle_gallery.stu
 0A0000000001AD48;heroes/doctrine/animations/idle_left_foot_ahead.stu
 0A0000000001A923;heroes/doctrine/animations/idle_right_foot_ahead.stu
 0A0000000001AD6C;heroes/doctrine/animations/jump_air.stu
@@ -16019,7 +16020,6 @@
 0A0000000001B353;heroes/doctrine/animations/melee_end_into_aim_level_additive.stu
 0A0000000001B354;heroes/doctrine/animations/melee_end_into_aim_up_additive.stu
 0A0000000001B32B;heroes/doctrine/animations/menu_step_1.stu
-0A0000000001B436;heroes/doctrine/animations/menu_step_2.stu
 0A0000000001B654;heroes/doctrine/animations/menu_step_3.stu
 0A0000000001B669;heroes/doctrine/animations/menu_step_4.stu
 0A0000000001A93C;heroes/doctrine/animations/move_1p.stu
@@ -16361,6 +16361,7 @@
 0A000000000187FC;heroes/domina/animations/idle_end_into_fly_left_additive.stu
 0A000000000187FD;heroes/domina/animations/idle_end_into_fly_right_additive.stu
 0A00000000015CF6;heroes/domina/animations/idle_fidget_1p_variation_1.stu
+0A00000000019319;heroes/domina/animations/idle_gallery.stu
 0A0000000001505D;heroes/domina/animations/jump_air.stu
 0A00000000015009;heroes/domina/animations/jump_air_1p.stu
 0A00000000018304;heroes/domina/animations/jump_air_back.stu
@@ -16413,7 +16414,6 @@
 0A000000000183B9;heroes/domina/animations/melee_end_into_aim_level_additive.stu
 0A000000000183BB;heroes/domina/animations/melee_end_into_aim_up_additive.stu
 0A00000000018387;heroes/domina/animations/menu_step_1.stu
-0A00000000019319;heroes/domina/animations/menu_step_2.stu
 0A0000000001931A;heroes/domina/animations/menu_step_3.stu
 0A0000000001931B;heroes/domina/animations/menu_step_4.stu
 0A0000000001A02B;heroes/domina/animations/menu_step_5.stu
@@ -17080,6 +17080,7 @@
 0A0000000000471F;heroes/doomfist/animations/idle_fidget_gauntlet_1p_additive.stu
 0A0000000000471E;heroes/doomfist/animations/idle_fidget_left_fingers_1p_additive.stu
 0A0000000000467B;heroes/doomfist/animations/idle_fidget_left_hand_1p_additive.stu
+0A0000000000BE02;heroes/doomfist/animations/idle_gallery.stu
 0A00000000004262;heroes/doomfist/animations/idle_left_foot_ahead.stu
 0A00000000004261;heroes/doomfist/animations/idle_right_foot_ahead.stu
 0A0000000000426F;heroes/doomfist/animations/jump_air.stu
@@ -17120,7 +17121,6 @@
 0A00000000004791;heroes/doomfist/animations/menu_1p_during_rocket_punch.stu
 0A0000000000AEAB;heroes/doomfist/animations/menu_step_1.stu
 0A0000000000B27D;heroes/doomfist/animations/menu_step_2.stu
-0A0000000000BE02;heroes/doomfist/animations/menu_step_3.stu
 0A0000000000B27E;heroes/doomfist/animations/menu_step_4.stu
 0A00000000018954;heroes/doomfist/animations/menu_step_fist_raise.stu
 0A0000000001938D;heroes/doomfist/animations/menu_step_idle.stu
@@ -18563,6 +18563,7 @@
 0A00000000007DF8;heroes/echo/animations/idle_1p_breathing.stu
 0A00000000008269;heroes/echo/animations/idle_fidget_1p_variation_1.stu
 0A0000000000823D;heroes/echo/animations/idle_fidget_additive.stu
+0A0000000000BD9C;heroes/echo/animations/idle_gallery.stu
 0A00000000007F1E;heroes/echo/animations/idle_menu_1p_breathing_1.stu
 0A00000000007F73;heroes/echo/animations/idle_menu_1p_breathing_2.stu
 0A00000000007FE1;heroes/echo/animations/idle_menu_1p_breathing_3.stu
@@ -18642,7 +18643,6 @@
 0A0000000000BC22;heroes/echo/animations/menu_step_1.stu
 0A0000000000BD9A;heroes/echo/animations/menu_step_2.stu
 0A0000000000BD9D;heroes/echo/animations/menu_step_3.stu
-0A0000000000BD9C;heroes/echo/animations/menu_step_4.stu
 0A0000000000BD9E;heroes/echo/animations/menu_step_5.stu
 0A00000000007F5C;heroes/echo/animations/move_1p.stu
 0A00000000007D4A;heroes/echo/animations/move_back.stu
@@ -19753,6 +19753,7 @@
 0A00000000016071;heroes/emre/animations/idle_fidget_1p_variation_1.stu
 0A00000000017B0E;heroes/emre/animations/idle_fidget_1p_variation_2.stu
 0A00000000014D9B;heroes/emre/animations/idle_fidget_additive.stu
+0A00000000019381;heroes/emre/animations/idle_gallery.stu
 0A00000000014D4E;heroes/emre/animations/idle_left_foot_ahead_1.stu
 0A0000000001502D;heroes/emre/animations/idle_left_foot_ahead_2.stu
 0A00000000015046;heroes/emre/animations/idle_left_foot_ahead_3.stu
@@ -19884,7 +19885,6 @@
 0A00000000014D9F;heroes/emre/animations/melee_aim_up.stu
 0A00000000015C1D;heroes/emre/animations/melee_aim_up_during_siphon_blaster.stu
 0A00000000014D52;heroes/emre/animations/menu_step_1.stu
-0A00000000019381;heroes/emre/animations/menu_step_2.stu
 0A0000000001A06F;heroes/emre/animations/menu_step_3.stu
 0A0000000001A029;heroes/emre/animations/menu_step_4.stu
 0A00000000015A4A;heroes/emre/animations/move_1p.stu
@@ -20698,6 +20698,7 @@
 0A00000000011FE4;heroes/freja/animations/idle_fidget_1p_variation_1.stu
 0A000000000120F8;heroes/freja/animations/idle_fidget_1p_variation_2.stu
 0A0000000001227A;heroes/freja/animations/idle_fidget_additive.stu
+0A0000000001285E;heroes/freja/animations/idle_gallery.stu
 0A0000000000F1CC;heroes/freja/animations/idle_left_foot_ahead.stu
 0A0000000000F1AC;heroes/freja/animations/idle_right_foot_ahead.stu
 0A0000000000F1D0;heroes/freja/animations/idle_scoped_left_foot_ahead.stu
@@ -20810,7 +20811,6 @@
 0A00000000012355;heroes/freja/animations/melee_right_additive_1.stu
 0A000000000123F8;heroes/freja/animations/melee_right_additive_2.stu
 0A0000000000F92A;heroes/freja/animations/menu_step_1.stu
-0A0000000001285E;heroes/freja/animations/menu_step_2.stu
 0A0000000000F16E;heroes/freja/animations/move_1p.stu
 0A00000000011A03;heroes/freja/animations/move_1p_crouched.stu
 0A0000000000F198;heroes/freja/animations/move_1p_scoped.stu
@@ -21828,6 +21828,7 @@
 0A0000000000359C;heroes/genji/animations/idle_during_dragonblade_breathing.stu
 0A00000000003ACB;heroes/genji/animations/idle_fidget_1p_variation_1.stu
 0A00000000003814;heroes/genji/animations/idle_fidget_additive.stu
+0A0000000000BD69;heroes/genji/animations/idle_gallery.stu
 0A000000000012CF;heroes/genji/animations/idle_left_foot_ahead.stu
 0A000000000012D1;heroes/genji/animations/idle_left_foot_ahead_during_dragonblade.stu
 0A000000000012CE;heroes/genji/animations/idle_right_foot_ahead.stu
@@ -21919,7 +21920,6 @@
 0A000000000035EB;heroes/genji/animations/melee_aim_up.stu
 0A0000000000C4B6;heroes/genji/animations/menu_clip.stu
 0A0000000000BC0A;heroes/genji/animations/menu_step_1.stu
-0A0000000000BD69;heroes/genji/animations/menu_step_2.stu
 0A0000000000BD6F;heroes/genji/animations/menu_step_3.stu
 0A0000000000BD75;heroes/genji/animations/menu_step_5.stu
 0A0000000000C4B7;heroes/genji/animations/menu_transition_1.stu
@@ -24665,6 +24665,7 @@
 0A00000000000CE8;heroes/hanzo/animations/idle_1p_breathing_additive.stu
 0A00000000003AB2;heroes/hanzo/animations/idle_fidget_1p_variation_1.stu
 0A000000000037F6;heroes/hanzo/animations/idle_fidget_additive.stu
+0A0000000000BD5B;heroes/hanzo/animations/idle_gallery.stu
 0A00000000000ACD;heroes/hanzo/animations/idle_left_foot_ahead_1.stu
 0A00000000000B4E;heroes/hanzo/animations/idle_left_foot_ahead_2.stu
 0A00000000000ACB;heroes/hanzo/animations/idle_right_foot_ahead_1.stu
@@ -24780,7 +24781,6 @@
 0A00000000000BD1;heroes/hanzo/animations/melee_1p_end_additive_2.stu
 0A00000000000D06;heroes/hanzo/animations/melee_aim_pose.stu
 0A0000000000BACE;heroes/hanzo/animations/menu_gallery_old_step_1.stu
-0A0000000000BD5B;heroes/hanzo/animations/menu_gallery_old_step_2.stu
 0A0000000000BD5D;heroes/hanzo/animations/menu_gallery_old_step_3.stu
 0A0000000000BD5E;heroes/hanzo/animations/menu_gallery_old_step_4.stu
 0A0000000000BD5F;heroes/hanzo/animations/menu_gallery_old_step_5.stu
@@ -26370,6 +26370,7 @@
 0A0000000000F80A;heroes/hazard/animations/idle_fidget_1p_variation_1.stu
 0A0000000000F820;heroes/hazard/animations/idle_fidget_1p_variation_2.stu
 0A0000000000F9B2;heroes/hazard/animations/idle_fidget_additive.stu
+0A0000000000F8B3;heroes/hazard/animations/idle_gallery.stu
 0A0000000000E6FB;heroes/hazard/animations/idle_guarding_breathing.stu
 0A0000000000EC62;heroes/hazard/animations/idle_guarding_left_foot_ahead.stu
 0A0000000000EC61;heroes/hazard/animations/idle_guarding_right_foot_ahead.stu
@@ -26440,7 +26441,6 @@
 0A0000000000F5FB;heroes/hazard/animations/melee_end_additive.stu
 0A0000000000F8B2;heroes/hazard/animations/menu_step_1.stu
 0A00000000011C9C;heroes/hazard/animations/menu_step_2.stu
-0A0000000000F8B3;heroes/hazard/animations/menu_step_3.stu
 0A000000000119FE;heroes/hazard/animations/menu_step_4.stu
 0A0000000000E754;heroes/hazard/animations/move_1p_1.stu
 0A0000000000F40A;heroes/hazard/animations/move_1p_2.stu
@@ -26952,6 +26952,7 @@
 0A0000000000DF79;heroes/illari/animations/idle_end_into_move_left_additive.stu
 0A0000000000DF75;heroes/illari/animations/idle_end_into_move_right_additive.stu
 0A0000000000DD43;heroes/illari/animations/idle_fidget.stu
+0A0000000000DED5;heroes/illari/animations/idle_gallery.stu
 0A0000000000D01F;heroes/illari/animations/idle_left_foot_ahead.stu
 0A0000000000D01E;heroes/illari/animations/idle_right_foot_ahead.stu
 0A0000000000D5AF;heroes/illari/animations/illari_healing_pylon/ability_healing_pylon_alias_13c.stu
@@ -27007,7 +27008,6 @@
 0A0000000000D089;heroes/illari/animations/melee_aim_level.stu
 0A0000000000D091;heroes/illari/animations/melee_aim_up.stu
 0A0000000000D2D8;heroes/illari/animations/menu_step_1.stu
-0A0000000000DED5;heroes/illari/animations/menu_step_2.stu
 0A0000000000DED6;heroes/illari/animations/menu_step_3.stu
 0A0000000000DEAF;heroes/illari/animations/menu_step_4.stu
 0A0000000000D04E;heroes/illari/animations/move_1p.stu
@@ -28323,6 +28323,7 @@
 0A000000000193D2;heroes/jetpack_cat/animations/idle_end_into_move_forward_right_additive.stu
 0A0000000001940B;heroes/jetpack_cat/animations/idle_end_into_move_left_additive.stu
 0A00000000019402;heroes/jetpack_cat/animations/idle_end_into_move_right_additive.stu
+0A0000000001A0E8;heroes/jetpack_cat/animations/idle_gallery.stu
 0A00000000018C2D;heroes/jetpack_cat/animations/idle_sheet.stu
 0A000000000197BA;heroes/jetpack_cat/animations/idle_transition_additive_1.stu
 0A000000000197BC;heroes/jetpack_cat/animations/idle_transition_additive_2.stu
@@ -28361,7 +28362,6 @@
 0A00000000019C8F;heroes/jetpack_cat/animations/menu_step_3.stu
 0A0000000001A016;heroes/jetpack_cat/animations/menu_step_4.stu
 0A0000000001A017;heroes/jetpack_cat/animations/menu_step_5.stu
-0A0000000001A0E8;heroes/jetpack_cat/animations/menu_step_7.stu
 0A00000000018EE5;heroes/jetpack_cat/animations/menu_transition_additive_1.stu
 0A00000000018EE6;heroes/jetpack_cat/animations/menu_transition_additive_2.stu
 0A00000000018859;heroes/jetpack_cat/animations/move_back.stu
@@ -28859,6 +28859,7 @@
 0A00000000008FF1;heroes/junker_queen/animations/idle_fidget_1p_variation_3.stu
 0A000000000091E9;heroes/junker_queen/animations/idle_fidget_1p_variation_4.stu
 0A000000000091E1;heroes/junker_queen/animations/idle_fidget_additive.stu
+0A000000000090A4;heroes/junker_queen/animations/idle_gallery.stu
 0A000000000087DA;heroes/junker_queen/animations/idle_left_foot_ahead.stu
 0A000000000087A7;heroes/junker_queen/animations/idle_right_foot_ahead.stu
 0A00000000008966;heroes/junker_queen/animations/jump_air.stu
@@ -28927,7 +28928,6 @@
 0A00000000009710;heroes/junker_queen/animations/menu_gallery_old_step_17_variation_2.stu
 0A00000000009840;heroes/junker_queen/animations/menu_gallery_old_step_1_step_17_additive.stu
 0A000000000095AF;heroes/junker_queen/animations/menu_gallery_old_step_2.stu
-0A000000000090A4;heroes/junker_queen/animations/menu_gallery_old_step_3.stu
 0A000000000091BD;heroes/junker_queen/animations/menu_gallery_old_step_5.stu
 0A0000000000970F;heroes/junker_queen/animations/menu_gallery_old_step_7.stu
 0A00000000008903;heroes/junker_queen/animations/move_back.stu
@@ -30248,6 +30248,7 @@
 0A00000000001C6C;heroes/junkrat/animations/idle_1p_breathing_additive.stu
 0A00000000002CB4;heroes/junkrat/animations/idle_breathing.stu
 0A00000000003AEF;heroes/junkrat/animations/idle_fidget_1p_variation_1.stu
+0A0000000000BEA8;heroes/junkrat/animations/idle_gallery.stu
 0A00000000002C48;heroes/junkrat/animations/idle_left_foot_ahead.stu
 0A00000000002C47;heroes/junkrat/animations/idle_right_foot_ahead.stu
 0A00000000002CE9;heroes/junkrat/animations/jump_air.stu
@@ -30340,7 +30341,6 @@
 0A000000000032A5;heroes/junkrat/animations/menu_step_3_1.stu
 0A0000000000BEA7;heroes/junkrat/animations/menu_step_3_2.stu
 0A000000000032A4;heroes/junkrat/animations/menu_step_4_1.stu
-0A0000000000BEA8;heroes/junkrat/animations/menu_step_4_2.stu
 0A000000000034D8;heroes/junkrat/animations/menu_step_5_1.stu
 0A0000000000BEA9;heroes/junkrat/animations/menu_step_5_2.stu
 0A00000000001684;heroes/junkrat/animations/move_1p_1.stu
@@ -32313,6 +32313,7 @@
 0A0000000000F424;heroes/juno/animations/idle_fidget_1p_step_1_variation_5_additive.stu
 0A0000000000F428;heroes/juno/animations/idle_fidget_1p_step_1_variation_6_additive.stu
 0A0000000000F429;heroes/juno/animations/idle_fidget_1p_step_1_variation_7_additive.stu
+0A0000000000F3F1;heroes/juno/animations/idle_gallery.stu
 0A0000000000EF09;heroes/juno/animations/idle_sheet.stu
 0A0000000000ECDB;heroes/juno/animations/jump_air.stu
 0A0000000000E9A9;heroes/juno/animations/jump_air_1p_1.stu
@@ -32413,7 +32414,6 @@
 0A0000000000F0AF;heroes/juno/animations/menu_cat_6e_additive.stu
 0A0000000000F0B1;heroes/juno/animations/menu_cat_82_additive.stu
 0A0000000000E97D;heroes/juno/animations/menu_step_1.stu
-0A0000000000F3F1;heroes/juno/animations/menu_step_2.stu
 0A0000000000F589;heroes/juno/animations/menu_step_3.stu
 0A0000000000F3F3;heroes/juno/animations/menu_step_5.stu
 0A0000000000E9A6;heroes/juno/animations/move_1p.stu
@@ -34080,6 +34080,7 @@
 0A0000000000B2CD;heroes/kiriko/animations/idle_end_into_move_right_additive.stu
 0A0000000000B0F0;heroes/kiriko/animations/idle_fidget_1p_variation_1.stu
 0A0000000000AFD9;heroes/kiriko/animations/idle_fidget_additive.stu
+0A0000000000B9E2;heroes/kiriko/animations/idle_gallery.stu
 0A0000000000A804;heroes/kiriko/animations/idle_left_foot_ahead.stu
 0A0000000000A6F0;heroes/kiriko/animations/idle_right_foot_ahead.stu
 0A0000000000AA38;heroes/kiriko/animations/jump_air.stu
@@ -34136,7 +34137,6 @@
 0A0000000000AB9C;heroes/kiriko/animations/menu_additive_1.stu
 0A0000000000AB9D;heroes/kiriko/animations/menu_additive_2.stu
 0A0000000000B5DE;heroes/kiriko/animations/menu_step_1.stu
-0A0000000000B9E2;heroes/kiriko/animations/menu_step_2.stu
 0A0000000000BCF6;heroes/kiriko/animations/menu_step_3.stu
 0A0000000000B9E4;heroes/kiriko/animations/menu_step_4.stu
 0A0000000000B9E3;heroes/kiriko/animations/menu_step_8.stu
@@ -36138,6 +36138,7 @@
 0A0000000000CB1D;heroes/lifeweaver/animations/idle_end_into_move_right_additive.stu
 0A0000000000D58A;heroes/lifeweaver/animations/idle_fidget_1p_variation_1.stu
 0A0000000000D4E0;heroes/lifeweaver/animations/idle_fidget_additive.stu
+0A0000000000D341;heroes/lifeweaver/animations/idle_gallery.stu
 0A0000000000CBE4;heroes/lifeweaver/animations/idle_left_foot_ahead.stu
 0A0000000000CBEA;heroes/lifeweaver/animations/idle_right_foot_ahead.stu
 0A0000000000CBE7;heroes/lifeweaver/animations/jump_air.stu
@@ -36249,7 +36250,6 @@
 0A0000000000D804;heroes/lifeweaver/animations/menu_additive_2.stu
 0A0000000000D7F5;heroes/lifeweaver/animations/menu_cat_7d.stu
 0A0000000000CAC8;heroes/lifeweaver/animations/menu_step_1.stu
-0A0000000000D341;heroes/lifeweaver/animations/menu_step_2.stu
 0A0000000000D3A1;heroes/lifeweaver/animations/menu_step_3.stu
 0A0000000000D343;heroes/lifeweaver/animations/menu_step_4.stu
 0A0000000000CA28;heroes/lifeweaver/animations/move_1p_1.stu
@@ -38218,6 +38218,7 @@
 0A000000000021A7;heroes/lucio/animations/idle_1p_breathing.stu
 0A000000000021A6;heroes/lucio/animations/idle_1p_breathing_1.stu
 0A00000000003ADC;heroes/lucio/animations/idle_fidget_1p_variation_1.stu
+0A0000000000BC40;heroes/lucio/animations/idle_gallery.stu
 0A000000000026BB;heroes/lucio/animations/idle_left_foot_ahead.stu
 0A0000000000261D;heroes/lucio/animations/idle_right_foot_ahead.stu
 0A00000000002CC1;heroes/lucio/animations/idle_transition_additive.stu
@@ -38265,7 +38266,6 @@
 0A00000000002963;heroes/lucio/animations/melee_end_additive.stu
 0A0000000000C1EB;heroes/lucio/animations/menu_gallery_step_1.stu
 0A0000000000BC3F;heroes/lucio/animations/menu_gallery_step_2.stu
-0A0000000000BC40;heroes/lucio/animations/menu_gallery_step_3.stu
 0A00000000002797;heroes/lucio/animations/move_back.stu
 0A0000000000240A;heroes/lucio/animations/move_back_1p.stu
 0A00000000002851;heroes/lucio/animations/move_back_left.stu
@@ -39865,6 +39865,7 @@
 0A0000000000E363;heroes/mauga/animations/idle_fidget_1p_variation_2.stu
 0A0000000000E365;heroes/mauga/animations/idle_fidget_1p_variation_3.stu
 0A0000000000E294;heroes/mauga/animations/idle_fidget_additive.stu
+0A0000000000E22A;heroes/mauga/animations/idle_gallery.stu
 0A0000000000BFCA;heroes/mauga/animations/idle_left_foot_ahead.stu
 0A0000000000C2F6;heroes/mauga/animations/idle_other_to_any_additive.stu
 0A0000000000BFC9;heroes/mauga/animations/idle_right_foot_ahead.stu
@@ -39950,7 +39951,6 @@
 0A0000000000C4D5;heroes/mauga/animations/melee_aim_up_while_idle.stu
 0A0000000000E1DB;heroes/mauga/animations/melee_while_idle_end_into_idle_additive.stu
 0A0000000000C187;heroes/mauga/animations/menu_step_1.stu
-0A0000000000E22A;heroes/mauga/animations/menu_step_2.stu
 0A0000000000E225;heroes/mauga/animations/menu_step_3.stu
 0A0000000000E2A5;heroes/mauga/animations/menu_step_5.stu
 0A0000000000C008;heroes/mauga/animations/move_1p.stu
@@ -40833,6 +40833,7 @@
 0A000000000033BF;heroes/mei/animations/idle_breathing.stu
 0A0000000000349E;heroes/mei/animations/idle_end_into_move_back_additive.stu
 0A00000000003AF4;heroes/mei/animations/idle_fidget_1p_variation_1.stu
+0A0000000000AB6A;heroes/mei/animations/idle_gallery.stu
 0A000000000033E6;heroes/mei/animations/idle_happy.stu
 0A00000000003142;heroes/mei/animations/idle_left_foot_ahead.stu
 0A000000000035EA;heroes/mei/animations/idle_neutral.stu
@@ -40910,7 +40911,6 @@
 0A00000000007CFE;heroes/mei/animations/melee_left_palm_1p.stu
 0A00000000007CFF;heroes/mei/animations/melee_left_palm_1p_2.stu
 0A0000000000A3C6;heroes/mei/animations/menu_gallery_step_1.stu
-0A0000000000AB6A;heroes/mei/animations/menu_gallery_step_2.stu
 0A0000000000AB6B;heroes/mei/animations/menu_gallery_step_3.stu
 0A0000000000302C;heroes/mei/animations/move_1p.stu
 0A000000000030F7;heroes/mei/animations/move_back.stu
@@ -42744,6 +42744,7 @@
 0A00000000003AC8;heroes/mercy/animations/idle_fidget_1p_variation_3.stu
 0A00000000003AC9;heroes/mercy/animations/idle_fidget_1p_variation_4.stu
 0A0000000000383F;heroes/mercy/animations/idle_fidget_additive.stu
+0A0000000000AE32;heroes/mercy/animations/idle_gallery.stu
 0A000000000009F0;heroes/mercy/animations/idle_left_foot_ahead.stu
 0A00000000014CD1;heroes/mercy/animations/idle_pose.stu
 0A00000000000985;heroes/mercy/animations/idle_right_foot_ahead.stu
@@ -42784,7 +42785,6 @@
 0A00000000000DF3;heroes/mercy/animations/melee_cat_7d_aim_up.stu
 0A00000000000B29;heroes/mercy/animations/melee_during_fly.stu
 0A0000000000ACA3;heroes/mercy/animations/menu_step_1.stu
-0A0000000000AE32;heroes/mercy/animations/menu_step_2.stu
 0A0000000000AE30;heroes/mercy/animations/menu_step_3.stu
 0A0000000000AE34;heroes/mercy/animations/menu_step_4.stu
 0A000000000095A2;heroes/mercy/animations/mercy_caduceus_blaster/weapon_caduceus_blaster_alias_5e7_additive_1.stu
@@ -46143,6 +46143,7 @@
 0A00000000019300;heroes/mizuki/animations/idle_end_into_move_right_additive.stu
 0A00000000019527;heroes/mizuki/animations/idle_fidget_1p_variation_1.stu
 0A00000000018B3C;heroes/mizuki/animations/idle_fidget_additive.stu
+0A000000000197CF;heroes/mizuki/animations/idle_gallery.stu
 0A00000000018572;heroes/mizuki/animations/idle_left_foot_ahead.stu
 0A00000000019989;heroes/mizuki/animations/idle_left_foot_ahead_during_kekkai_sanctuary.stu
 0A00000000018571;heroes/mizuki/animations/idle_right_foot_ahead.stu
@@ -46213,7 +46214,6 @@
 0A00000000019D91;heroes/mizuki/animations/melee_right_aim_level_while_run.stu
 0A00000000019E43;heroes/mizuki/animations/melee_right_aim_up_while_run.stu
 0A000000000197A7;heroes/mizuki/animations/menu_step_1.stu
-0A000000000197CF;heroes/mizuki/animations/menu_step_2.stu
 0A00000000019E8F;heroes/mizuki/animations/menu_step_3.stu
 0A00000000019E91;heroes/mizuki/animations/menu_step_4.stu
 0A00000000019E92;heroes/mizuki/animations/menu_step_6.stu
@@ -47042,6 +47042,7 @@
 0A00000000004B51;heroes/moira/animations/idle_breathing.stu
 0A00000000004CE0;heroes/moira/animations/idle_fidget_1p_variation_1.stu
 0A00000000004CE1;heroes/moira/animations/idle_fidget_additive.stu
+0A0000000000BCAD;heroes/moira/animations/idle_gallery.stu
 0A000000000047D9;heroes/moira/animations/idle_left_foot_ahead.stu
 0A000000000047D8;heroes/moira/animations/idle_right_foot_ahead.stu
 0A000000000047C4;heroes/moira/animations/jump_air.stu
@@ -47112,7 +47113,6 @@
 0A00000000004A98;heroes/moira/animations/melee_aim_up.stu
 0A00000000004A9A;heroes/moira/animations/melee_end_additive.stu
 0A0000000000B6CB;heroes/moira/animations/menu_step_1.stu
-0A0000000000BCAD;heroes/moira/animations/menu_step_2.stu
 0A0000000000BCAE;heroes/moira/animations/menu_step_3.stu
 0A0000000000BCAF;heroes/moira/animations/menu_step_5.stu
 0A00000000004830;heroes/moira/animations/move_1p.stu
@@ -50444,6 +50444,7 @@
 0A0000000000427E;heroes/orisa/animations/idle_fidget_1p_variation_2.stu
 0A000000000040E3;heroes/orisa/animations/idle_fidget_1p_variation_3.stu
 0A000000000041D5;heroes/orisa/animations/idle_fidget_additive.stu
+0A00000000004220;heroes/orisa/animations/idle_gallery.stu
 0A0000000000413B;heroes/orisa/animations/idle_left_foot_ahead.stu
 0A000000000040B7;heroes/orisa/animations/idle_right_foot_ahead.stu
 0A000000000040BE;heroes/orisa/animations/jump_air.stu
@@ -50505,7 +50506,6 @@
 0A00000000004327;heroes/orisa/animations/menu_additive_2.stu
 0A00000000004286;heroes/orisa/animations/menu_guarding_additive.stu
 0A0000000000C064;heroes/orisa/animations/menu_step_1.stu
-0A00000000004220;heroes/orisa/animations/menu_step_2.stu
 0A00000000004242;heroes/orisa/animations/menu_step_3.stu
 0A00000000004290;heroes/orisa/animations/menu_step_6.stu
 0A00000000004267;heroes/orisa/animations/menu_step_7.stu
@@ -52085,6 +52085,7 @@
 0A00000000003B4E;heroes/pharah/animations/idle_breathing.stu
 0A00000000003AB6;heroes/pharah/animations/idle_fidget_1p_variation_1.stu
 0A0000000000386F;heroes/pharah/animations/idle_fidget_additive.stu
+0A0000000000BE1B;heroes/pharah/animations/idle_gallery.stu
 0A0000000000051A;heroes/pharah/animations/idle_left_foot_ahead.stu
 0A00000000000433;heroes/pharah/animations/idle_right_foot_ahead.stu
 0A000000000004D1;heroes/pharah/animations/jump_air.stu
@@ -52118,7 +52119,6 @@
 0A000000000003E6;heroes/pharah/animations/melee_1p_end_additive_1.stu
 0A00000000000895;heroes/pharah/animations/melee_1p_end_additive_2.stu
 0A0000000000C0CD;heroes/pharah/animations/menu_step_1.stu
-0A0000000000BE1B;heroes/pharah/animations/menu_step_2.stu
 0A0000000000BF1D;heroes/pharah/animations/menu_step_3.stu
 0A0000000000BE1C;heroes/pharah/animations/menu_step_4.stu
 0A0000000000BE1D;heroes/pharah/animations/menu_step_6.stu
@@ -53590,6 +53590,7 @@
 0A000000000092C9;heroes/ramattra/animations/idle_cat_1a5_left_foot_ahead.stu
 0A000000000092CA;heroes/ramattra/animations/idle_cat_1a5_right_foot_ahead.stu
 0A0000000000A4A7;heroes/ramattra/animations/idle_fidget_1p_additive.stu
+0A0000000000A9D7;heroes/ramattra/animations/idle_gallery.stu
 0A000000000091CD;heroes/ramattra/animations/idle_left_foot_ahead_1.stu
 0A000000000096AA;heroes/ramattra/animations/idle_left_foot_ahead_2.stu
 0A00000000008FB0;heroes/ramattra/animations/idle_right_foot_ahead_1.stu
@@ -53697,7 +53698,6 @@
 0A0000000000CB55;heroes/ramattra/animations/menu_clip.stu
 0A0000000000A850;heroes/ramattra/animations/menu_step_1.stu
 0A0000000000A8C5;heroes/ramattra/animations/menu_step_2.stu
-0A0000000000A9D7;heroes/ramattra/animations/menu_step_3.stu
 0A0000000000AA3B;heroes/ramattra/animations/menu_step_5.stu
 0A00000000008DB8;heroes/ramattra/animations/move_1p.stu
 0A0000000001A23C;heroes/ramattra/animations/move_additive_during_void_barrier_omnic_form.stu
@@ -55006,6 +55006,7 @@
 0A000000000006A5;heroes/reaper/animations/idle_1p_breathing_2.stu
 0A00000000003AC1;heroes/reaper/animations/idle_fidget_1p_variation_1.stu
 0A000000000037E7;heroes/reaper/animations/idle_fidget_additive.stu
+0A0000000000BCF7;heroes/reaper/animations/idle_gallery.stu
 0A00000000003A59;heroes/reaper/animations/idle_left_foot_ahead.stu
 0A000000000030FD;heroes/reaper/animations/idle_right_foot_ahead.stu
 0A0000000000CF4A;heroes/reaper/animations/idle_shotgun_raised.stu
@@ -55061,7 +55062,6 @@
 0A00000000003BC6;heroes/reaper/animations/melee_aim_up.stu
 0A00000000002157;heroes/reaper/animations/menu_1p_additive.stu
 0A0000000000BD5C;heroes/reaper/animations/menu_step_1.stu
-0A0000000000BCF7;heroes/reaper/animations/menu_step_2.stu
 0A0000000000BCFC;heroes/reaper/animations/menu_step_3.stu
 0A00000000012B32;heroes/reaper/animations/move.stu
 0A00000000000096;heroes/reaper/animations/move_1p.stu
@@ -56794,6 +56794,7 @@
 0A000000000038A2;heroes/reinhardt/animations/idle_breathing.stu
 0A00000000003AAC;heroes/reinhardt/animations/idle_fidget_1p_variation_1.stu
 0A00000000003885;heroes/reinhardt/animations/idle_fidget_additive.stu
+0A0000000000BCE8;heroes/reinhardt/animations/idle_gallery.stu
 0A00000000000951;heroes/reinhardt/animations/idle_left_foot_ahead.stu
 0A00000000000875;heroes/reinhardt/animations/idle_right_foot_ahead.stu
 0A000000000008CA;heroes/reinhardt/animations/jump_air.stu
@@ -56842,7 +56843,6 @@
 0A00000000003DC5;heroes/reinhardt/animations/knockdown_start.stu
 0A000000000013AF;heroes/reinhardt/animations/knockdown_start_1p_additive.stu
 0A0000000000ACBE;heroes/reinhardt/animations/menu_gallery_step_1.stu
-0A0000000000BCE8;heroes/reinhardt/animations/menu_gallery_step_2.stu
 0A0000000000BCE9;heroes/reinhardt/animations/menu_gallery_step_3.stu
 0A0000000000BDEF;heroes/reinhardt/animations/menu_gallery_step_5.stu
 0A00000000000BA3;heroes/reinhardt/animations/move_1p_bob.stu
@@ -58843,6 +58843,7 @@
 0A00000000001810;heroes/roadhog/animations/idle_end_into_move_back_additive.stu
 0A000000000037C0;heroes/roadhog/animations/idle_fidget_1p_variation_1.stu
 0A0000000000389A;heroes/roadhog/animations/idle_fidget_additive.stu
+0A0000000000BF2B;heroes/roadhog/animations/idle_gallery.stu
 0A0000000000130A;heroes/roadhog/animations/idle_left_foot_ahead.stu
 0A00000000001A3F;heroes/roadhog/animations/idle_left_foot_ahead_during_whole_hog.stu
 0A00000000001207;heroes/roadhog/animations/idle_right_foot_ahead.stu
@@ -58894,7 +58895,6 @@
 0A0000000000BF28;heroes/roadhog/animations/menu_step_2.stu
 0A0000000000BF29;heroes/roadhog/animations/menu_step_3.stu
 0A0000000000BF2A;heroes/roadhog/animations/menu_step_5.stu
-0A0000000000BF2B;heroes/roadhog/animations/menu_step_7.stu
 0A000000000012B3;heroes/roadhog/animations/move_1p_crouched.stu
 0A00000000003B56;heroes/roadhog/animations/move_1p_crouched_bob.stu
 0A0000000000C609;heroes/roadhog/animations/move_1p_during_whole_hog.stu
@@ -60971,6 +60971,7 @@
 0A0000000001799F;heroes/shared/animations/emote_mic_drop_step_2_additive_2.stu
 0A0000000001AB62;heroes/shared/animations/emote_sledding_additive.stu
 0A000000000186C3;heroes/shared/animations/emote_sledding_end_additive.stu
+0A00000000012625;heroes/shared/animations/emote_step_2_additive.stu
 0A0000000000380B;heroes/shared/animations/face_variation_2.stu
 0A0000000000380F;heroes/shared/animations/face_variation_3.stu
 0A000000000027AD;heroes/shared/animations/fall_lean.stu
@@ -63789,6 +63790,7 @@
 0A0000000001A893;heroes/shion/animations/idle_fidget_cat_11c_aim_down.stu
 0A0000000001A820;heroes/shion/animations/idle_fidget_cat_11c_aim_level.stu
 0A0000000001A891;heroes/shion/animations/idle_fidget_cat_11c_aim_up.stu
+0A0000000001AB08;heroes/shion/animations/idle_gallery.stu
 0A00000000019DC8;heroes/shion/animations/jump_air.stu
 0A00000000019E20;heroes/shion/animations/jump_air_1p_1.stu
 0A0000000001A6D9;heroes/shion/animations/jump_air_1p_2.stu
@@ -63883,7 +63885,6 @@
 0A0000000001AB02;heroes/shion/animations/melee_left_aim_up_while_run.stu
 0A0000000001A9B2;heroes/shion/animations/menu_step_1.stu
 0A0000000001ACA7;heroes/shion/animations/menu_step_10.stu
-0A0000000001AB08;heroes/shion/animations/menu_step_2.stu
 0A0000000001AD1B;heroes/shion/animations/menu_step_3.stu
 0A0000000001AB54;heroes/shion/animations/menu_step_4.stu
 0A0000000001AB55;heroes/shion/animations/menu_step_7.stu
@@ -64304,6 +64305,7 @@
 0A00000000012A26;heroes/sierra/animations/idle_fidget_1p_variation_1.stu
 0A000000000194F1;heroes/sierra/animations/idle_fidget_1p_variation_2.stu
 0A000000000191A6;heroes/sierra/animations/idle_fidget_additive.stu
+0A0000000001A54F;heroes/sierra/animations/idle_gallery.stu
 0A00000000013236;heroes/sierra/animations/idle_left_foot_ahead.stu
 0A00000000013235;heroes/sierra/animations/idle_right_foot_ahead.stu
 0A00000000013262;heroes/sierra/animations/jump_air.stu
@@ -64334,7 +64336,6 @@
 0A0000000001A15B;heroes/sierra/animations/melee_right_aim_level_while_run.stu
 0A0000000001A39D;heroes/sierra/animations/menu_step_1.stu
 0A0000000001A54E;heroes/sierra/animations/menu_step_11.stu
-0A0000000001A54F;heroes/sierra/animations/menu_step_2.stu
 0A0000000001A54D;heroes/sierra/animations/menu_step_4.stu
 0A0000000001A550;heroes/sierra/animations/menu_step_6.stu
 0A00000000012A36;heroes/sierra/animations/move_1p.stu
@@ -65027,6 +65028,7 @@
 0A000000000072DF;heroes/sigma/animations/idle_1p_during_kinetic_grasp_breathing.stu
 0A00000000007002;heroes/sigma/animations/idle_breathing_1.stu
 0A000000000072AA;heroes/sigma/animations/idle_breathing_2.stu
+0A0000000000BE25;heroes/sigma/animations/idle_gallery.stu
 0A000000000074B8;heroes/sigma/animations/idle_spheres_spin.stu
 0A0000000000700E;heroes/sigma/animations/jump_air.stu
 0A00000000007095;heroes/sigma/animations/jump_air_1p.stu
@@ -65081,7 +65083,6 @@
 0A000000000073E9;heroes/sigma/animations/melee_end_additive.stu
 0A0000000000BAC9;heroes/sigma/animations/menu_step_1.stu
 0A0000000000BE99;heroes/sigma/animations/menu_step_10.stu
-0A0000000000BE25;heroes/sigma/animations/menu_step_2.stu
 0A0000000000BF4F;heroes/sigma/animations/menu_step_4.stu
 0A0000000000BF2C;heroes/sigma/animations/menu_step_6.stu
 0A000000000070DB;heroes/sigma/animations/move.stu
@@ -66577,6 +66578,7 @@
 0A0000000000834A;heroes/sojourn/animations/idle_additive.stu
 0A00000000006EE3;heroes/sojourn/animations/idle_breathing.stu
 0A000000000084A9;heroes/sojourn/animations/idle_fidget_1p_variation_1.stu
+0A0000000000ABEF;heroes/sojourn/animations/idle_gallery.stu
 0A00000000006EE2;heroes/sojourn/animations/idle_left_foot_ahead.stu
 0A00000000006EE1;heroes/sojourn/animations/idle_right_foot_ahead.stu
 0A00000000006D00;heroes/sojourn/animations/jump_air.stu
@@ -66636,7 +66638,6 @@
 0A00000000008094;heroes/sojourn/animations/menu_step_2_blend_bf_0_4722_additive_1.stu
 0A00000000008095;heroes/sojourn/animations/menu_step_2_blend_bf_0_4722_additive_2.stu
 0A000000000084A6;heroes/sojourn/animations/menu_step_2_blend_bf_0_7778.stu
-0A0000000000ABEF;heroes/sojourn/animations/menu_step_3.stu
 0A0000000000BAB8;heroes/sojourn/animations/menu_step_4.stu
 0A00000000006C40;heroes/sojourn/animations/move_1p.stu
 0A00000000007F47;heroes/sojourn/animations/move_back.stu
@@ -68490,6 +68491,7 @@
 0A00000000002545;heroes/soldier_76/animations/idle_breathing.stu
 0A00000000003AE3;heroes/soldier_76/animations/idle_fidget_1p_variation_1.stu
 0A0000000000F9E2;heroes/soldier_76/animations/idle_fidget_additive.stu
+0A0000000000BA8B;heroes/soldier_76/animations/idle_gallery.stu
 0A00000000001E22;heroes/soldier_76/animations/idle_left_foot_ahead.stu
 0A00000000001E27;heroes/soldier_76/animations/idle_right_foot_ahead.stu
 0A00000000002094;heroes/soldier_76/animations/jump_air.stu
@@ -68550,7 +68552,6 @@
 0A00000000002554;heroes/soldier_76/animations/melee_aim_up.stu
 0A00000000002387;heroes/soldier_76/animations/melee_aim_up_while_idle.stu
 0A0000000000B09B;heroes/soldier_76/animations/menu_step_1.stu
-0A0000000000BA8B;heroes/soldier_76/animations/menu_step_17.stu
 0A0000000000BA8F;heroes/soldier_76/animations/menu_step_2.stu
 0A0000000000BA8D;heroes/soldier_76/animations/menu_step_3.stu
 0A0000000000BA91;heroes/soldier_76/animations/menu_step_5.stu
@@ -70473,6 +70474,7 @@
 0A00000000003F41;heroes/sombra/animations/idle_cat_1ee_right_foot_ahead.stu
 0A00000000003D39;heroes/sombra/animations/idle_fidget_1p_variation_1.stu
 0A00000000003E39;heroes/sombra/animations/idle_fidget_additive.stu
+0A0000000000BF95;heroes/sombra/animations/idle_gallery.stu
 0A00000000003CD4;heroes/sombra/animations/idle_left_foot_ahead.stu
 0A00000000003CD3;heroes/sombra/animations/idle_right_foot_ahead.stu
 0A00000000003CBB;heroes/sombra/animations/jump_air.stu
@@ -70506,7 +70508,6 @@
 0A00000000003CDA;heroes/sombra/animations/melee_aim_level.stu
 0A00000000003CD9;heroes/sombra/animations/melee_aim_up.stu
 0A0000000000BBFE;heroes/sombra/animations/menu_step_1.stu
-0A0000000000BF95;heroes/sombra/animations/menu_step_2.stu
 0A0000000000BF94;heroes/sombra/animations/menu_step_3.stu
 0A0000000000BF96;heroes/sombra/animations/menu_step_4.stu
 0A00000000003D51;heroes/sombra/animations/move_1p_1.stu
@@ -72100,6 +72101,7 @@
 0A00000000000A49;heroes/symmetra/animations/idle_1p_breathing_1.stu
 0A00000000003AC5;heroes/symmetra/animations/idle_fidget_1p_variation_1.stu
 0A00000000003ACA;heroes/symmetra/animations/idle_fidget_additive.stu
+0A0000000000BD84;heroes/symmetra/animations/idle_gallery.stu
 0A00000000000B12;heroes/symmetra/animations/idle_left_foot_ahead.stu
 0A00000000000B13;heroes/symmetra/animations/idle_right_foot_ahead.stu
 0A00000000000B90;heroes/symmetra/animations/jump_air.stu
@@ -72140,7 +72142,6 @@
 0A00000000000DA1;heroes/symmetra/animations/melee_aim_up.stu
 0A00000000000FC8;heroes/symmetra/animations/melee_aim_up_2.stu
 0A0000000000BCEB;heroes/symmetra/animations/menu_step_1.stu
-0A0000000000BD84;heroes/symmetra/animations/menu_step_2.stu
 0A0000000000BDB5;heroes/symmetra/animations/menu_step_4.stu
 0A00000000000A2F;heroes/symmetra/animations/move_1p.stu
 0A00000000000B27;heroes/symmetra/animations/move_back.stu
@@ -73801,6 +73802,7 @@
 0A00000000003858;heroes/torbjorn/animations/idle_during_molten_core_breathing.stu
 0A00000000003AF3;heroes/torbjorn/animations/idle_fidget_1p_variation_1.stu
 0A00000000003866;heroes/torbjorn/animations/idle_fidget_additive.stu
+0A0000000000BDFC;heroes/torbjorn/animations/idle_gallery.stu
 0A000000000007F8;heroes/torbjorn/animations/idle_left_foot_ahead.stu
 0A00000000005FFF;heroes/torbjorn/animations/idle_left_foot_ahead_during_molten_core.stu
 0A000000000007F5;heroes/torbjorn/animations/idle_right_foot_ahead.stu
@@ -73840,7 +73842,6 @@
 0A0000000000109E;heroes/torbjorn/animations/melee_while_idle.stu
 0A00000000003AF1;heroes/torbjorn/animations/menu_additive.stu
 0A0000000000ACB5;heroes/torbjorn/animations/menu_step_1.stu
-0A0000000000BDFC;heroes/torbjorn/animations/menu_step_2.stu
 0A0000000000BDFD;heroes/torbjorn/animations/menu_step_4.stu
 0A0000000000BDFE;heroes/torbjorn/animations/menu_step_5.stu
 0A000000000060D6;heroes/torbjorn/animations/molten_core_subtle_1p_additive.stu
@@ -75672,6 +75673,7 @@
 0A000000000021AD;heroes/tracer/animations/idle_end_into_move_right_additive.stu
 0A00000000003AC0;heroes/tracer/animations/idle_fidget_1p_variation_1.stu
 0A00000000003AC2;heroes/tracer/animations/idle_fidget_1p_variation_2.stu
+0A0000000000C088;heroes/tracer/animations/idle_gallery.stu
 0A000000000000BB;heroes/tracer/animations/idle_left_foot_ahead.stu
 0A000000000000A9;heroes/tracer/animations/idle_right_foot_ahead.stu
 0A000000000000BF;heroes/tracer/animations/jump_air.stu
@@ -75715,7 +75717,6 @@
 0A0000000000C084;heroes/tracer/animations/menu_gallery_step_1.stu
 0A0000000000C08A;heroes/tracer/animations/menu_gallery_step_2.stu
 0A0000000000C089;heroes/tracer/animations/menu_gallery_step_3.stu
-0A0000000000C088;heroes/tracer/animations/menu_gallery_step_4.stu
 0A00000000000071;heroes/tracer/animations/move_1p.stu
 0A000000000000D8;heroes/tracer/animations/move_back.stu
 0A000000000000DA;heroes/tracer/animations/move_back_left.stu
@@ -77779,6 +77780,7 @@
 0A0000000001696B;heroes/vendetta/animations/idle_end_into_move_left_additive.stu
 0A0000000001696A;heroes/vendetta/animations/idle_end_into_move_right_additive.stu
 0A00000000012695;heroes/vendetta/animations/idle_fidget_1p_variation_1.stu
+0A00000000018704;heroes/vendetta/animations/idle_gallery.stu
 0A000000000128DB;heroes/vendetta/animations/idle_left_foot_ahead.stu
 0A00000000012606;heroes/vendetta/animations/idle_left_foot_ahead_during_projected_edge.stu
 0A000000000128DA;heroes/vendetta/animations/idle_right_foot_ahead.stu
@@ -77846,7 +77848,6 @@
 0A000000000174BE;heroes/vendetta/animations/melee_end_into_idle_additive.stu
 0A000000000188F3;heroes/vendetta/animations/menu_additive_during_projected_edge.stu
 0A000000000126ED;heroes/vendetta/animations/menu_step_1.stu
-0A00000000018704;heroes/vendetta/animations/menu_step_2.stu
 0A0000000001A018;heroes/vendetta/animations/menu_step_3.stu
 0A0000000001A019;heroes/vendetta/animations/menu_step_5.stu
 0A00000000012617;heroes/vendetta/animations/move_1p.stu
@@ -78693,6 +78694,7 @@
 0A0000000000E4A2;heroes/venture/animations/idle_end_into_move_right_additive.stu
 0A0000000000E230;heroes/venture/animations/idle_fidget_1p_variation_3.stu
 0A0000000000DF9F;heroes/venture/animations/idle_fidget_additive.stu
+0A0000000000EF03;heroes/venture/animations/idle_gallery.stu
 0A0000000000E13A;heroes/venture/animations/idle_left_foot_ahead.stu
 0A0000000000E139;heroes/venture/animations/idle_right_foot_ahead.stu
 0A0000000000E444;heroes/venture/animations/jump_air.stu
@@ -78752,7 +78754,6 @@
 0A0000000000E0C8;heroes/venture/animations/melee_end_additive.stu
 0A0000000000EF15;heroes/venture/animations/menu_additive.stu
 0A0000000000E8C2;heroes/venture/animations/menu_step_1.stu
-0A0000000000EF03;heroes/venture/animations/menu_step_2.stu
 0A0000000000EF85;heroes/venture/animations/menu_step_3.stu
 0A0000000000EF13;heroes/venture/animations/menu_step_4.stu
 0A0000000000EF01;heroes/venture/animations/menu_step_5.stu
@@ -79504,6 +79505,7 @@
 0A00000000001876;heroes/widowmaker/animations/idle_during_widows_kiss_breathing.stu
 0A00000000003AE9;heroes/widowmaker/animations/idle_fidget_1p_variation_1.stu
 0A000000000037C9;heroes/widowmaker/animations/idle_fidget_additive.stu
+0A0000000000BCF8;heroes/widowmaker/animations/idle_gallery.stu
 0A000000000002A6;heroes/widowmaker/animations/idle_left_foot_ahead.stu
 0A00000000003A54;heroes/widowmaker/animations/idle_left_foot_ahead_during_widows_kiss.stu
 0A00000000000239;heroes/widowmaker/animations/idle_right_foot_ahead.stu
@@ -79529,7 +79531,6 @@
 0A0000000000045E;heroes/widowmaker/animations/melee_aim_level.stu
 0A0000000000113B;heroes/widowmaker/animations/melee_aim_up.stu
 0A0000000000B6EE;heroes/widowmaker/animations/menu_step_1.stu
-0A0000000000BCF8;heroes/widowmaker/animations/menu_step_2.stu
 0A0000000000BD62;heroes/widowmaker/animations/menu_step_3.stu
 0A0000000000BCFA;heroes/widowmaker/animations/menu_step_4.stu
 0A0000000000BCFB;heroes/widowmaker/animations/menu_step_7.stu
@@ -81948,6 +81949,7 @@
 0A00000000003AEA;heroes/winston/animations/idle_fidget_1p_variation_1.stu
 0A00000000003AEB;heroes/winston/animations/idle_fidget_1p_variation_2.stu
 0A00000000003AB9;heroes/winston/animations/idle_fidget_additive.stu
+0A0000000000BE00;heroes/winston/animations/idle_gallery.stu
 0A00000000000DA2;heroes/winston/animations/idle_left_foot_ahead_1.stu
 0A0000000000108C;heroes/winston/animations/idle_left_foot_ahead_2.stu
 0A00000000000D99;heroes/winston/animations/idle_right_foot_ahead_1.stu
@@ -81990,7 +81992,6 @@
 0A0000000000105F;heroes/winston/animations/melee_aim_up_while_idle.stu
 0A00000000001090;heroes/winston/animations/melee_while_idle_aim_pose.stu
 0A0000000000BBD7;heroes/winston/animations/menu_step_1.stu
-0A0000000000BE00;heroes/winston/animations/menu_step_2.stu
 0A0000000000BEEF;heroes/winston/animations/menu_step_3.stu
 0A0000000000BE01;heroes/winston/animations/menu_step_4.stu
 0A00000000016BEC;heroes/winston/animations/move_additive.stu
@@ -83235,6 +83236,7 @@
 0A000000000054AE;heroes/wrecking_ball/animations/idle_1p.stu
 0A000000000054A7;heroes/wrecking_ball/animations/idle_1p_breathing.stu
 0A00000000005557;heroes/wrecking_ball/animations/idle_breathing.stu
+0A00000000005942;heroes/wrecking_ball/animations/idle_gallery.stu
 0A00000000005446;heroes/wrecking_ball/animations/idle_left_foot_ahead.stu
 0A0000000000543D;heroes/wrecking_ball/animations/idle_right_foot_ahead.stu
 0A00000000005769;heroes/wrecking_ball/animations/idle_variation_1.stu
@@ -83277,7 +83279,6 @@
 0A0000000000564D;heroes/wrecking_ball/animations/menu_1p_additive_2.stu
 0A000000000056A5;heroes/wrecking_ball/animations/menu_1p_additive_during_reload.stu
 0A0000000000BC66;heroes/wrecking_ball/animations/menu_step_1.stu
-0A00000000005942;heroes/wrecking_ball/animations/menu_step_2.stu
 0A00000000005922;heroes/wrecking_ball/animations/menu_step_3.stu
 0A000000000056B9;heroes/wrecking_ball/animations/menu_step_5.stu
 0A00000000005924;heroes/wrecking_ball/animations/menu_step_7.stu
@@ -84528,6 +84529,7 @@
 0A0000000001280C;heroes/wuyang/animations/idle_end_into_move_right_additive.stu
 0A00000000014CAA;heroes/wuyang/animations/idle_fidget_1p_additive.stu
 0A0000000001230C;heroes/wuyang/animations/idle_fidget_additive.stu
+0A00000000011FCB;heroes/wuyang/animations/idle_gallery.stu
 0A000000000110E9;heroes/wuyang/animations/idle_left_foot_ahead.stu
 0A000000000110EA;heroes/wuyang/animations/idle_right_foot_ahead.stu
 0A00000000011115;heroes/wuyang/animations/jump_air.stu
@@ -84573,7 +84575,6 @@
 0A00000000012E60;heroes/wuyang/animations/melee_aim_up_while_idle.stu
 0A00000000012968;heroes/wuyang/animations/melee_end_additive.stu
 0A00000000012E18;heroes/wuyang/animations/menu_step_1.stu
-0A00000000011FCB;heroes/wuyang/animations/menu_step_2.stu
 0A0000000001106C;heroes/wuyang/animations/move_1p.stu
 0A00000000012664;heroes/wuyang/animations/move_1p_during_rushing_torrent.stu
 0A000000000188D0;heroes/wuyang/animations/move_additive.stu
@@ -85412,6 +85413,7 @@
 0A00000000001487;heroes/zarya/animations/idle_breathing.stu
 0A0000000000388B;heroes/zarya/animations/idle_fidget_1p_variation_1.stu
 0A00000000003880;heroes/zarya/animations/idle_fidget_additive.stu
+0A0000000000B27F;heroes/zarya/animations/idle_gallery.stu
 0A0000000000144C;heroes/zarya/animations/idle_left_foot_ahead.stu
 0A000000000013DE;heroes/zarya/animations/idle_right_foot_ahead.stu
 0A000000000015B2;heroes/zarya/animations/jump_air.stu
@@ -85435,7 +85437,6 @@
 0A00000000001C6A;heroes/zarya/animations/melee_aim_up.stu
 0A00000000001790;heroes/zarya/animations/melee_aim_up_while_idle.stu
 0A0000000000AF6B;heroes/zarya/animations/menu_step_1.stu
-0A0000000000B27F;heroes/zarya/animations/menu_step_2.stu
 0A0000000000BD0E;heroes/zarya/animations/menu_step_3.stu
 0A0000000000B280;heroes/zarya/animations/menu_step_4.stu
 0A0000000000BD0D;heroes/zarya/animations/menu_step_6.stu
@@ -86764,6 +86765,7 @@
 0A00000000000C25;heroes/zenyatta/animations/idle_1p.stu
 0A00000000000C24;heroes/zenyatta/animations/idle_1p_breathing.stu
 0A00000000000C88;heroes/zenyatta/animations/idle_breathing_mode_643.stu
+0A0000000000BCC5;heroes/zenyatta/animations/idle_gallery.stu
 0A00000000000C6E;heroes/zenyatta/animations/jump_air.stu
 0A00000000000C2A;heroes/zenyatta/animations/jump_air_1p.stu
 0A00000000000D17;heroes/zenyatta/animations/jump_air_1p_additive.stu
@@ -86790,7 +86792,6 @@
 0A00000000000F81;heroes/zenyatta/animations/melee_aim_up.stu
 0A0000000000111F;heroes/zenyatta/animations/menu_additive.stu
 0A0000000000AF15;heroes/zenyatta/animations/menu_step_1.stu
-0A0000000000BCC5;heroes/zenyatta/animations/menu_step_2.stu
 0A0000000000BCC4;heroes/zenyatta/animations/menu_step_3.stu
 0A0000000000BCC3;heroes/zenyatta/animations/menu_step_4.stu
 0A00000000000D7C;heroes/zenyatta/animations/move.stu
