@@ -20,10 +20,8 @@ namespace wem = ::whiteout::models::wem;
 using namespace sc2sheet;
 
 constexpr u32 kNone = 0xFFFFFFFFu;
-/// How far before a step or a lap's end its last value is keyed, and the laps
-/// of a short track a clip keeps.
+/// How far before a step its last value is keyed.
 constexpr f32 kStepPair = 0.001f;
-constexpr u32 kMaxLaps = 64;
 /// Points put between two keys where the weight is not a straight line.
 constexpr u32 kBetween = 3;
 /// What a curve may part from another, or from a straight line, and be it.
@@ -1166,21 +1164,11 @@ void Sc2ChannelTimes(const wem::Clip& clip, const wem::AnimChannel& channel, std
     const wem::SubTrack* track = wem::FindSubTrack(clip, channel.id);
     if (track == nullptr || track->times.empty())
         return;
-    const f32 lap = track->times.back();
-    const bool laps = clip.looping && lap > 10.0f * kStepPair && lap < clip.duration - kStepPair;
     const bool step = track->interp == wem::Interpolation::Step || channel.valueType == wem::geom::AttrType::U32;
-    for (u32 n = 0; n < (laps ? kMaxLaps : 1u); ++n) {
-        const f32 at = lap * static_cast<f32>(n);
-        if (n != 0 && at >= clip.duration)
-            break;
-        // The end of a lap still holds the last key; the next one starts after.
-        if (n != 0)
-            times.push_back(at + kStepPair);
-        for (const f32 t : track->times) {
-            if (step)
-                times.push_back(at + std::max(t - kStepPair, 0.0f));
-            times.push_back(at + t);
-        }
+    for (const f32 t : track->times) {
+        if (step)
+            times.push_back(std::max(t - kStepPair, 0.0f));
+        times.push_back(t);
     }
 }
 

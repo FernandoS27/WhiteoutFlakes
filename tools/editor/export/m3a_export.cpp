@@ -220,7 +220,7 @@ std::vector<std::size_t> Thin(std::span<const i32> times, Within within, SpanOk 
 /// What a written track plays at @p time, inside its keys.
 template <class T, class Lerp>
 T Play(const wm3::AnimBlock<T>& block, i32 time, Lerp lerp) {
-    const wem::M3KeySpan at = wem::M3LocateKey(block.timestamps, time, false, true);
+    const wem::M3KeySpan at = wem::M3LocateKey(block.timestamps, time, true);
     if (!at.valid)
         return T{};
     return at.i0 == at.i1 ? block.keys[at.i0] : lerp(block.keys[at.i0], block.keys[at.i1], at.frac);

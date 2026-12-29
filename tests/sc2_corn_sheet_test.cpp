@@ -1112,8 +1112,8 @@ TEST_CASE("SC2 gains: layers that brighten apart take a second sheet", "[corn][s
                       [](const std::string& n) { return n.find("curve of their sum") != std::string::npos; }));
 }
 
-// A looping clip runs a track shorter than it again from its first key.
-TEST_CASE("SC2 gains: a short track laps", "[corn][sc2corn][sheet]") {
+// A looping clip holds a track shorter than it at its last key to the clip's end.
+TEST_CASE("SC2 gains: a short track holds its end", "[corn][sc2corn][sheet]") {
     Images images;
     images.Flat("glow", {255, 255, 255, 255});
     Keyed keyed;
@@ -1123,7 +1123,7 @@ TEST_CASE("SC2 gains: a short track laps", "[corn][sc2corn][sheet]") {
     const Sc2MaterialPlan plan = keyed.Plan(m, images);
     REQUIRE(plan.gains.colour.size() == 1);
     for (const f32 t : {0.1f, 0.5f, 0.79f, 0.82f, 1.2f, 1.59f, 1.65f, 1.9f})
-        CHECK_THAT(GainAt(plan, plan.gains.colour, t), WithinAbs(std::pow(std::fmod(t, 0.8f) / 0.8f, 2.0f), 0.02));
+        CHECK_THAT(GainAt(plan, plan.gains.colour, t), WithinAbs(std::pow(std::min(t, 0.8f) / 0.8f, 2.0f), 0.02));
 }
 
 // The file's rest may be what no clip shows.
@@ -1243,9 +1243,9 @@ TEST_CASE("SC2 gains: a moving texture is baked at its phases", "[corn][sc2corn]
                     Keyed::kLoop);
         CHECK(plan.made.back().timeline == Keyed::kLoop);
     }
-    SECTION("a track shorter than its clip runs again") {
+    SECTION("a track shorter than its clip holds its end") {
         m.alphaLayer1->uvOffset.animId = keyed.Key(Keyed::kSequence, {0.0f, 0.8f}, {{0.0f, 0.0f}, {0.5f, 0.0f}});
-        follows([](f32 t) { return std::array<f32, 3>{std::fmod(t, 0.8f) * 0.625f, 0.0f, 0.0f}; }, 13, 0, 0.02);
+        follows([](f32 t) { return std::array<f32, 3>{std::min(t, 0.8f) * 0.625f, 0.0f, 0.0f}; }, 13, 0, 0.02);
     }
     SECTION("a clamped texture never comes round") {
         m.alphaLayer1->flags = static_cast<nat::M3TextureLayerFlag>(0);
@@ -1255,9 +1255,8 @@ TEST_CASE("SC2 gains: a moving texture is baked at its phases", "[corn][sc2corn]
     SECTION("steps are cells of their own") {
         m.alphaLayer1->uvOffset.animId = keyed.Key(
             Keyed::kSequence, {0.0f, 0.5f, 1.0f, 1.5f}, {{0.0f, 0.0f}, {0.5f, 0.0f}, {0.0f, 0.5f}, {0.5f, 0.5f}}, true);
-        // The last key ends the lap, and the first is back.
         follows([](f32 t) {
-            const int k = static_cast<int>(t / 0.5f) % 3;
+            const int k = static_cast<int>(t / 0.5f);
             return std::array<f32, 3>{k % 2 * 0.5f, k / 2 * 0.5f, 0.0f};
         }, 4, 0, 0.02);
     }
@@ -1629,18 +1628,18 @@ TEST_CASE("SC2 gains: a lit sheet's glow is drawn unlit over it", "[corn][sc2cor
     CHECK_FALSE(keyed.Plan(m, images, true).sheets.split());
 }
 
-// A looping clip plays each track round its own last key, not the clip's end.
-TEST_CASE("SC2 gains: a short track goes round in a long clip", "[corn][sc2corn][sheet]") {
+// A looping clip plays each track once round the clip, not round its last key.
+TEST_CASE("SC2 gains: a short track holds to the end of a long clip", "[corn][sc2corn][sheet]") {
     Keyed keyed;
     const u32 id = keyed.Key(Keyed::kSequence, {0.0f, 0.5f}, {{0.0f}, {1.0f}});
     const wem::Clip& clip = keyed.doc.clips[Keyed::kSequence];
     const wem::AnimChannel& channel = *keyed.doc.models[0].animChannels.find(id);
-    for (const f32 t : {0.25f, 0.75f, 1.25f, 1.75f})
-        CHECK_THAT(Sc2ChannelAt(clip, channel, t)[0], WithinAbs(0.5, 0.01));
-    CHECK_THAT(Sc2ChannelAt(clip, channel, 0.6f)[0], WithinAbs(0.2, 0.01));
+    CHECK_THAT(Sc2ChannelAt(clip, channel, 0.25f)[0], WithinAbs(0.5, 0.01));
+    for (const f32 t : {0.5f, 0.75f, 1.25f, 1.75f})
+        CHECK_THAT(Sc2ChannelAt(clip, channel, t)[0], WithinAbs(1.0, 0.01));
     std::vector<f32> times;
     Sc2ChannelTimes(clip, channel, times);
-    CHECK(std::count_if(times.begin(), times.end(), [](f32 t) { return std::fabs(t - 1.5f) < 0.01f; }) >= 2);
+    CHECK(times == std::vector<f32>{0.0f, 0.5f});
 }
 
 // Where the lanes run out a gain holds its average and the log says so; the

@@ -7,8 +7,8 @@
 //
 // The synthetic half matters more than usual here. Several of these
 // behaviours are ones a from-first-principles implementation gets wrong in a
-// way that looks fine — a slerp instead of a componentwise lerp, wrapping on
-// the sequence length instead of the track's, a normalised weighted mean
+// way that looks fine — a slerp instead of a componentwise lerp, wrapping on a
+// track's last key instead of its block's end, a normalised weighted mean
 // instead of the smoothstep chain. Each has a case below naming the binary it
 // was read out of.
 // ============================================================================
@@ -50,33 +50,33 @@ TEST_CASE("M3LocateKey brackets and clamps", "[m3anim]") {
     const auto times = Times({0, 100, 300});
 
     SECTION("empty track is not sampleable") {
-        REQUIRE_FALSE(M3LocateKey({}, 50, false, true).valid);
+        REQUIRE_FALSE(M3LocateKey({}, 50, true).valid);
     }
     SECTION("single key pins regardless of time") {
         const auto one = Times({250});
-        const auto s = M3LocateKey(one, 9999, false, true);
+        const auto s = M3LocateKey(one, 9999, true);
         REQUIRE(s.valid);
         REQUIRE(s.i0 == 0);
         REQUIRE(s.i1 == 0);
     }
     SECTION("before the first key holds it") {
-        const auto s = M3LocateKey(times, -50, false, true);
+        const auto s = M3LocateKey(times, -50, true);
         REQUIRE(s.i0 == 0);
         REQUIRE(s.i1 == 0);
     }
     SECTION("after the last key holds it") {
-        const auto s = M3LocateKey(times, 5000, false, true);
+        const auto s = M3LocateKey(times, 5000, true);
         REQUIRE(s.i0 == 2);
         REQUIRE(s.i1 == 2);
     }
     SECTION("interior brackets with a fraction") {
-        const auto s = M3LocateKey(times, 200, false, true);
+        const auto s = M3LocateKey(times, 200, true);
         REQUIRE(s.i0 == 1);
         REQUIRE(s.i1 == 2);
         REQUIRE(s.frac == Approx(0.5f));
     }
     SECTION("a step track holds the left key") {
-        const auto s = M3LocateKey(times, 200, false, /*interpolate*/ false);
+        const auto s = M3LocateKey(times, 200, /*interpolate*/ false);
         REQUIRE(s.i0 == 1);
         REQUIRE(s.i1 == 1);
     }
@@ -84,7 +84,7 @@ TEST_CASE("M3LocateKey brackets and clamps", "[m3anim]") {
         // Asserted as a resolved value rather than as indices: landing on a
         // key is representable either as (0,1,frac=1) or (1,2,frac=0), and
         // both name keys[1]. Only the value is contractual.
-        const auto s = M3LocateKey(times, 100, false, true);
+        const auto s = M3LocateKey(times, 100, true);
         REQUIRE(s.valid);
         const std::vector<f32> keys = {10.0f, 20.0f, 30.0f};
         const f32 v = keys[s.i0] + (keys[s.i1] - keys[s.i0]) * s.frac;
@@ -92,31 +92,52 @@ TEST_CASE("M3LocateKey brackets and clamps", "[m3anim]") {
     }
 }
 
-TEST_CASE("A looping track wraps on its own duration, not the sequence's", "[m3anim]") {
-    // The behaviour ClipRef::elapsedMs exists to make expressible. This track
-    // is 300 ms long; at 700 ms elapsed it must read 100 ms, whatever the
-    // sequence around it is doing.
-    const auto times = Times({0, 100, 300});
-    const std::vector<f32> keys = {10.0f, 20.0f, 30.0f};
-    const auto s = M3LocateKey(times, 700, /*loop*/ true, true);
-    REQUIRE(s.valid);
-    REQUIRE(keys[s.i0] + (keys[s.i1] - keys[s.i0]) * s.frac == Approx(20.0f));
-
-    const auto s2 = M3LocateKey(times, 500, true, true);
-    REQUIRE(s2.i0 == 1);
-    REQUIRE(s2.i1 == 2);
-    REQUIRE(s2.frac == Approx(0.5f)); // 500 % 300 = 200
-
-    SECTION("not looping clamps instead") {
-        const auto c = M3LocateKey(times, 700, false, true);
-        REQUIRE(c.i0 == 2);
-        REQUIRE(c.i1 == 2);
+TEST_CASE("M3LocateKey answers as the game's own reader", "[m3anim]") {
+    // Each key is worth its own index, so 1.5 is half way from key 1 to key 2.
+    // The answers are SC2 4.8's float reader's (0x102928260), run in an emulator.
+    struct Read {
+        i32 ms;
+        f32 lerped;
+        f32 stepped;
+    };
+    struct Track {
+        std::vector<i32> times;
+        std::vector<Read> reads;
+    };
+    const std::vector<Track> tracks = {
+        {{250}, {{249, 0.0f, 0}, {250, 0.0f, 0}, {251, 0.0f, 0}}},
+        // A step holds the key before through the last stamp itself.
+        {{0, 100}, {{-1, 0.0f, 0}, {0, 0.0f, 0}, {50, 0.5f, 0}, {99, 0.99f, 0}, {100, 1.0f, 0}, {101, 1.0f, 1}}},
+        // Two keys on the first stamp: never the first of them, once begun.
+        {{0, 0}, {{-1, 0.0f, 0}, {0, 1.0f, 1}, {1, 1.0f, 1}}},
+        {{0, 0, 33}, {{-1, 0.0f, 0}, {0, 1.0f, 1}, {1, 1.030303f, 1}, {32, 1.969697f, 1}, {33, 2.0f, 1}, {34, 2.0f, 2}}},
+        // Two on a later stamp: the first or the second, as the bisection lands.
+        {{0, 10, 10, 20}, {{9, 0.9f, 0}, {10, 1.0f, 1}, {11, 2.1f, 2}, {20, 3.0f, 2}, {21, 3.0f, 3}}},
+        {{0, 10, 10, 20, 30}, {{9, 0.9f, 0}, {10, 2.0f, 2}, {11, 2.1f, 2}, {20, 3.0f, 3}, {30, 4.0f, 3}, {31, 4.0f, 4}}},
+        {{0, 20, 33, 33}, {{20, 1.0f, 1}, {32, 1.9230769f, 1}, {33, 2.0f, 2}, {34, 3.0f, 3}}},
+    };
+    const auto read = [](const M3KeySpan& s) {
+        REQUIRE(s.valid);
+        return static_cast<f32>(s.i0) + static_cast<f32>(s.i1 - s.i0) * s.frac;
+    };
+    for (const Track& track : tracks) {
+        for (const Read& r : track.reads) {
+            INFO(track.times.size() << " keys, " << r.ms << " ms");
+            CHECK(read(M3LocateKey(track.times, r.ms, true)) == Approx(r.lerped));
+            CHECK(read(M3LocateKey(track.times, r.ms, false)) == r.stepped);
+        }
     }
-    SECTION("negative time wraps forward") {
-        const auto n = M3LocateKey(times, -100, true, true);
-        REQUIRE(n.valid);
-        REQUIRE(n.i0 == 1); // -100 % 300 -> 200
-    }
+}
+
+TEST_CASE("A looping track wraps on its block's end frame, not on its last key", "[m3anim]") {
+    // The engine's `idiv` by the block's own end (0x10292A7EB).
+    CHECK(M3WrapTime(999, 1000) == 999);
+    CHECK(M3WrapTime(1000, 1000) == 0);
+    CHECK(M3WrapTime(2300, 1000) == 300);
+    // Before the play began it stays before the first key, which then holds.
+    CHECK(M3WrapTime(-100, 1000) == -100);
+    // A block that states no end never wraps.
+    CHECK(M3WrapTime(2300, 0) == 2300);
 }
 
 // ---------------------------------------------------------------------------
@@ -234,23 +255,6 @@ TEST_CASE("M3AnimTables resolves the STC indirection", "[m3anim]") {
     SECTION("a sequence with no group has no layers") {
         REQUIRE(t.LayersFor(7).empty());
     }
-}
-
-TEST_CASE("M3AnimTables reports a track's own duration", "[m3anim]") {
-    m3fix::ModelBuilder mb;
-    mb.StaticBone("root", -1);
-    m3fix::StcBuilder s("s", 0, false);
-    s.Vec3(50, m3fix::Block<Vector3f>({0, 250, 800}, {{0, 0, 0}, {1, 0, 0}, {2, 0, 0}}));
-    const u32 idx = mb.AddStc(s.Build());
-    mb.Sequence("Stand", 0, 1000, {idx});
-    const m3::Model model = mb.Build();
-
-    M3AnimTables t;
-    t.Build(model);
-    const i32 row = t.RowOf(50);
-    REQUIRE(row >= 0);
-    // 800, not the sequence's 1000 — the distinction the wrap depends on.
-    REQUIRE(t.DurationOf(0, t.At(row, 0)) == 800);
 }
 
 TEST_CASE("A malformed animRef word resolves to no track rather than reading out of range",
@@ -507,9 +511,6 @@ TEST_CASE("An attached animation file appends to both global index spaces", "[m3
         REQUIRE(row >= 0);
         REQUIRE(t.At(row, 0).Valid()); // the model's own container
         REQUIRE(t.At(row, 1).Valid()); // and the attached one
-        // Each keeps its own duration — the wrap modulus is per track.
-        REQUIRE(t.DurationOf(0, t.At(row, 0)) == 100);
-        REQUIRE(t.DurationOf(1, t.At(row, 1)) == 200);
     }
 }
 

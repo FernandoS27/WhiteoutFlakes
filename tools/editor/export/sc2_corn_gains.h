@@ -94,9 +94,8 @@ std::vector<Sc2MaterialPlan> PlanSc2Materials(std::span<const Sc2MaterialSection
                                               const Sc2CornTextureFetch& fetch,
                                               const Sc2MaterialTimelines* timelines = nullptr, bool tube = false);
 
-/// @p channel at @p t of its own clip @p clip as StarCraft II plays it: a
-/// looping clip wraps each track at its own last key. Its rest where the clip
-/// keys nothing.
+/// @p channel at @p t of its own clip @p clip as StarCraft II plays it. Its rest
+/// where the clip keys nothing.
 std::array<f32, 4> Sc2ChannelAt(const ::whiteout::models::wem::Clip& clip,
                                 const ::whiteout::models::wem::AnimChannel& channel, f32 t);
 
@@ -107,8 +106,7 @@ std::array<f32, 4> Sc2ChannelAt(const ::whiteout::models::wem::Clip& clip,
 bool HoldSc2RibbonLayers(const ::whiteout::models::wem::Document& source, u32 model,
                          ::whiteout::models::wem::native::M3Standard& material);
 
-/// The times in @p clip @p channel is keyed at, every lap of its track, and
-/// the instants before a step and after a lap ends.
+/// The times in @p clip @p channel is keyed at, and the instants before a step.
 void Sc2ChannelTimes(const ::whiteout::models::wem::Clip& clip,
                      const ::whiteout::models::wem::AnimChannel& channel, std::vector<f32>& times);
 

@@ -2449,7 +2449,7 @@ TEST_CASE("an explicit rig's key lands where the gizmo put it, on a channel its 
     walk.model = 0;
     walk.duration = 1.0f;
     // Read as the game reads it, as the `.m3` import states every clip, and
-    // looping: a StarCraft II track wraps at its own last key.
+    // looping.
     walk.readRule = wem::ReadRule::Sc2;
     walk.looping = true;
     wem::SubTrack track;
@@ -2486,8 +2486,7 @@ TEST_CASE("an explicit rig's key lands where the gizmo put it, on a channel its 
         edit::WriteKey(keyed, 0, 0, thigh, edit::KindOf(tool), ms, value, shown);
         const edit::NodePose moved = edit::PoseNodes(keyed, 0, at);
         CHECK(Close(moved.frame[thigh], frame * delta, 1e-4f));
-        // The track's first key keys the clip's end too, or the track would
-        // wrap at the playhead and play what it held before.
+        // The track's first key keys the clip's end too, and holds there.
         const wem::AnimChannel* channel = edit::TrsChannel(keyed.models[0], thigh, edit::KindOf(tool));
         REQUIRE(channel != nullptr);
         const wem::SubTrack* written = edit::FindSubTrack(keyed.clips[0], channel->id);
@@ -2498,9 +2497,9 @@ TEST_CASE("an explicit rig's key lands where the gizmo put it, on a channel its 
 
 TEST_CASE("a still playhead on a StarCraft II track's last key shows it and a drag there", "[anim][a4][sc2]") {
     // A user's looping Pose 01 (3 s) with its end keys deleted: the arm keyed
-    // at 0 and 1.7 s. A looping StarCraft II track wraps at its own last key,
-    // so the paused playhead on 1.7 s read the key at 0 and a rotate there
-    // changed a key the view never showed.
+    // at 0 and 1.7 s. The track holds past its last key and wraps at the clip's
+    // end, where a paused playhead shows the end and not the start: a rotate
+    // there would change a key the view never showed.
     wem::Document document;
     document.declare(wem::ProfileId::Sc2);
     document.defaultProfile = wem::ProfileId::Sc2;
@@ -2546,26 +2545,28 @@ TEST_CASE("a still playhead on a StarCraft II track's last key shows it and a dr
     };
     // A play keeps the game's wrap; only a still playhead holds, and only on
     // the wrap itself.
-    CHECK(Close(edit::PoseNodes(document, 0, edit::PoseTime{0, 1700, 1700}).r[arm], first, 1e-5f));
+    CHECK(Close(edit::PoseNodes(document, 0, edit::PoseTime{0, 1700, 1700}).r[arm], last, 1e-5f));
     CHECK(Close(edit::PoseNodes(document, 0, still(1700)).r[arm], last, 1e-5f));
+    CHECK(Close(edit::PoseNodes(document, 0, edit::PoseTime{0, 3000, 3000}).r[arm], first, 1e-5f));
+    CHECK(Close(edit::PoseNodes(document, 0, still(3000)).r[arm], last, 1e-5f));
     CHECK(Close(edit::PoseNodes(document, 0, still(2050)).r[arm],
                 edit::PoseNodes(document, 0, edit::PoseTime{0, 2050, 2050}).r[arm], 1e-5f));
     // The timeline's mix carries it too.
     wem::Mix mix;
-    mix.plays.push_back(wem::Play{0, 1.7f, 1.0f, true});
-    mix.worldSeconds = 1.7f;
-    edit::PoseTime mixed = still(1700);
+    mix.plays.push_back(wem::Play{0, 3.0f, 1.0f, true});
+    mix.worldSeconds = 3.0f;
+    edit::PoseTime mixed = still(3000);
     mixed.mix = &mix;
     CHECK(Close(edit::PoseNodes(document, 0, mixed).r[arm], last, 1e-5f));
     // The panel's field reads the same key.
-    std::vector<u8> field = edit::SampleChannel(document, 0, turn, still(1700));
+    std::vector<u8> field = edit::SampleChannel(document, 0, turn, still(3000));
     REQUIRE(field.size() == sizeof(Quaternion));
     Quaternion read{};
     std::memcpy(&read, field.data(), sizeof(Quaternion));
     CHECK(Close(read, last, 1e-5f));
 
     // On the last key, and past it, where the drag's key becomes the last.
-    for (const u32 ms : {1700u, 2050u}) {
+    for (const u32 ms : {1700u, 2050u, 3000u}) {
         INFO("ms " << ms);
         wem::Document keyed = document;
         const edit::NodePose pose = edit::PoseNodes(keyed, 0, still(ms));
@@ -2582,10 +2583,8 @@ TEST_CASE("a still playhead on a StarCraft II track's last key shows it and a dr
         Quaternion key{};
         std::memcpy(&key, written->values.data() + written->values.size() - sizeof(Quaternion), sizeof(Quaternion));
         CHECK(Close(moved.r[arm], key, 1e-5f));
-        // From a key it lands where the gizmo put it. Between keys it starts
-        // from the raw lerp, which is no rotation (as G-S3b's case above says).
-        if (ms == 1700)
-            CHECK(Close(moved.frame[arm], frame * delta, 1e-4f));
+        // From a held key it lands where the gizmo put it.
+        CHECK(Close(moved.frame[arm], frame * delta, 1e-4f));
     }
 }
 

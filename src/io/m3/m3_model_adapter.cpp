@@ -247,6 +247,12 @@ std::vector<f32> PeaksPerContainer(const M3AnimTables& tables,
     });
 }
 
+/// A play's clock on @p block, which it wraps on when it loops.
+template <typename T>
+i32 BlockTime(const ::whiteout::m3::AnimBlock<T>& block, const M3Layer& l) {
+    return l.loop ? M3WrapTime(l.timeMs, static_cast<i32>(block.endFrame)) : l.timeMs;
+}
+
 } // namespace
 
 template <typename T>
@@ -330,7 +336,7 @@ T M3ModelAdapter::SampleRef(const ::whiteout::m3::AnimRef<T>& ref,
         T value;
         if (blk && !blk->keys.empty()) {
             const bool interpolate = !stepBit && !(rowSteps && l.sequence < ownSequences);
-            const M3KeySpan sp = M3LocateKey(blk->timestamps, l.timeMs, l.loop, interpolate);
+            const M3KeySpan sp = M3LocateKey(blk->timestamps, BlockTime(*blk, l), interpolate);
             if (!sp.valid) {
                 // A bound but unusable track spends its weight and contributes
                 // nothing — reproduced, not repaired.
@@ -422,9 +428,10 @@ T M3ModelAdapter::SampleRef(const ::whiteout::m3::AnimRef<T>& ref,
             return ref.initValue;
 
         // Discrete: never interpolated, whatever the ref's interp type says.
-        const std::vector<::whiteout::i32>& stamps =
-            isFlag ? coll.sdfg[h.block].timestamps : coll.sdu3[h.block].timestamps;
-        const M3KeySpan sp = M3LocateKey(stamps, l.timeMs, l.loop, /*interpolate*/ false);
+        const auto locate = [&l](const auto& block) {
+            return M3LocateKey(block.timestamps, BlockTime(block, l), /*interpolate*/ false);
+        };
+        const M3KeySpan sp = isFlag ? locate(coll.sdfg[h.block]) : locate(coll.sdu3[h.block]);
         if (!sp.valid)
             return ref.initValue;
         if (isFlag) {

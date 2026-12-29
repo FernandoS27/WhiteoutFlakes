@@ -22,6 +22,7 @@
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include <vector>
 
@@ -192,8 +193,31 @@ TEST_CASE("The weight budget stops the walk", "[m3blend]") {
     REQUIRE(Translation(fs, 0).x == Approx(100.0f));
 }
 
-TEST_CASE("A track shorter than its sequence wraps on its own duration", "[m3blend]") {
-    // The behaviour ClipRef::elapsedMs exists for. The track is 400 ms inside a
+TEST_CASE("A looping track plays alike every loop, wherever its last key is", "[m3blend]") {
+    // The Marine's: Attack is 1000 ms with tracks keyed on to 26666, Walk 667 ms
+    // with tracks that stop at 666. Each block ends with its sequence, and the
+    // game wraps on that.
+    const i32 last = GENERATE(400, 999, 3000);
+    m3fix::ModelBuilder mb;
+    mb.Bone("root", -1, m3fix::Ref<Vector3f>(900, {0, 0, 0}),
+            m3fix::ConstRef(Quaternion{0, 0, 0, 1}), m3fix::ConstRef(Vector3f{1, 1, 1}));
+    m3fix::StcBuilder s("s", 1, false);
+    auto block = m3fix::Block<Vector3f>({0, 200, last}, {{0, 0, 0}, {40, 0, 0}, {60, 0, 0}});
+    block.endFrame = 1000;
+    s.Vec3(900, std::move(block));
+    mb.Sequence("Loop", 0, 1000, {mb.AddStc(s.Build())});
+
+    M3ModelAdapter a(mb.Build());
+    for (const i32 t : {0, 100, 200, 390, 700, 998}) {
+        INFO("last key " << last << ", " << t << " ms");
+        const f32 first = Translation(EvalAt(a, {Clip(0, t, 1.0f, true)}), 0).x;
+        CHECK(Translation(EvalAt(a, {Clip(0, t + 1000, 1.0f, true)}), 0).x == Approx(first));
+        CHECK(Translation(EvalAt(a, {Clip(0, t + 60000, 1.0f, true)}), 0).x == Approx(first));
+    }
+}
+
+TEST_CASE("A block shorter than its sequence wraps on its own end", "[m3blend]") {
+    // The behaviour ClipRef::elapsedMs exists for. The block is 400 ms inside a
     // 1000 ms sequence; at 500 ms elapsed it must have wrapped to 100 ms, which
     // is a quarter of the way up the ramp.
     m3fix::ModelBuilder mb;
@@ -236,7 +260,9 @@ TEST_CASE("A step track holds its left key", "[m3blend]") {
 
     M3ModelAdapter a(mb.Build());
     REQUIRE(Translation(EvalAt(a, {Clip(0, 500)}), 0).x == Approx(0.0f));
-    REQUIRE(Translation(EvalAt(a, {Clip(0, 1000)}), 0).x == Approx(50.0f));
+    // Through the last stamp itself, as the game's search answers.
+    REQUIRE(Translation(EvalAt(a, {Clip(0, 1000)}), 0).x == Approx(0.0f));
+    REQUIRE(Translation(EvalAt(a, {Clip(0, 1001)}), 0).x == Approx(50.0f));
 }
 
 TEST_CASE("interpType 0 still interpolates - it is not an interp type", "[m3blend]") {

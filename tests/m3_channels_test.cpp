@@ -142,10 +142,11 @@ TEST_CASE("Bone visibility is discrete - it holds, it does not fade", "[m3chan]"
 
     // Keys are visible@0 and hidden@500. A blended channel would read as a
     // partial alpha in between; an override-sampled discrete one holds the
-    // left key right up to the switch.
+    // left key right up to the switch. The game steps onto a track's last key
+    // a millisecond after its stamp.
     REQUIRE(EvalAt(a, {Clip(0, 250)}).geosetAlphas[0] == Approx(1.0f));
-    REQUIRE(EvalAt(a, {Clip(0, 499)}).geosetAlphas[0] == Approx(1.0f));
-    REQUIRE(EvalAt(a, {Clip(0, 500)}).geosetAlphas[0] == Approx(0.0f));
+    REQUIRE(EvalAt(a, {Clip(0, 500)}).geosetAlphas[0] == Approx(1.0f));
+    REQUIRE(EvalAt(a, {Clip(0, 501)}).geosetAlphas[0] == Approx(0.0f));
 }
 
 TEST_CASE("Visibility keyed in SDFG samples like visibility keyed in SDU3", "[m3chan]") {
@@ -158,8 +159,8 @@ TEST_CASE("Visibility keyed in SDFG samples like visibility keyed in SDU3", "[m3
     M3ModelAdapter a(std::move(model));
 
     REQUIRE(EvalAt(a, {Clip(0, 250)}).geosetAlphas[0] == Approx(1.0f));
-    REQUIRE(EvalAt(a, {Clip(0, 499)}).geosetAlphas[0] == Approx(1.0f));
-    REQUIRE(EvalAt(a, {Clip(0, 500)}).geosetAlphas[0] == Approx(0.0f));
+    REQUIRE(EvalAt(a, {Clip(0, 500)}).geosetAlphas[0] == Approx(1.0f));
+    REQUIRE(EvalAt(a, {Clip(0, 501)}).geosetAlphas[0] == Approx(0.0f));
     REQUIRE(EvalAt(a, {Clip(0, 600)}).geosetAlphas[0] == Approx(0.0f));
 }
 

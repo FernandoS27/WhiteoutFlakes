@@ -21,7 +21,8 @@
 ///    container's `runsConcurrent` flag. The asymmetry *is* the feature.
 ///  - Blending spends a weight budget from 1.0, highest priority first, and
 ///    combines with a smoothstep rather than a plain weighted mean.
-///  - A looping track wraps on **its own** duration, not the sequence's.
+///  - A looping track wraps on **its own** end frame, the sequence's in
+///    shipped files, and not on its last key.
 ///  - Track-level quaternion interpolation is a raw componentwise lerp: no
 ///    normalisation, no shortest-arc sign fix. Verified against
 ///    `M3Anim_EvalTrackQuat`; see SC2_ANIM_RE.md §6.
@@ -82,7 +83,7 @@ struct M3Layer {
     ///        property abstains; an opaque one forces the property's default.
     bool transparent = false;
     /// @brief Unwrapped ms since the play began — the value a looping track
-    ///        takes modulo its own duration.
+    ///        takes modulo its block's end frame.
     ::whiteout::i32 timeMs = 0;
     ::whiteout::f32 weight = 1.0f;
     bool loop = true;
@@ -173,11 +174,6 @@ public:
     ///        1.. are attached files in attach order. `-1` when out of range.
     ::whiteout::i32 AssetOfSequence(::whiteout::i32 sequence) const;
 
-    /// @brief Largest timestamp in a block, the modulus a looping track wraps
-    ///        on. Zero for an empty or single-key block.
-    /// @param stc a *global* container index.
-    ::whiteout::i32 DurationOf(::whiteout::u16 stc, M3TrackHandle h) const;
-
 private:
     /// @brief One loaded file's slice of the two global index spaces.
     struct Asset {
@@ -208,6 +204,7 @@ using ::whiteout::models::wem::M3LerpQuatRaw;
 using ::whiteout::models::wem::M3LocateKey;
 using ::whiteout::models::wem::M3SlerpQuat;
 using ::whiteout::models::wem::M3SmoothstepFactor;
+using ::whiteout::models::wem::M3WrapTime;
 
 /// @brief Which of @p layers, given in clip order, show nothing whatever they
 ///        key: the sampler's walk stops above them. A 1 each, in their order.

@@ -62,39 +62,6 @@ bool HandleValidFor(const ::whiteout::m3::SubTrackContainer& stc, M3TrackHandle 
     }
 }
 
-std::span<const i32> TimesOf(const ::whiteout::m3::SubTrackContainer& stc, M3TrackHandle h) {
-    switch (h.slot) {
-    case M3SdSlot::Vec2:
-        return stc.sd2v[h.block].timestamps;
-    case M3SdSlot::Vec3:
-        return stc.sd3v[h.block].timestamps;
-    case M3SdSlot::Quat:
-        return stc.sd4q[h.block].timestamps;
-    case M3SdSlot::Color:
-        return stc.sdcc[h.block].timestamps;
-    case M3SdSlot::Float:
-        return stc.sdr3[h.block].timestamps;
-    case M3SdSlot::U8:
-        return stc.sdu8[h.block].timestamps;
-    case M3SdSlot::S16:
-        return stc.sds6[h.block].timestamps;
-    case M3SdSlot::U16:
-        return stc.sdu6[h.block].timestamps;
-    case M3SdSlot::S32:
-        return stc.sds3[h.block].timestamps;
-    case M3SdSlot::U32:
-        return stc.sdu3[h.block].timestamps;
-    case M3SdSlot::Flag:
-        return stc.sdfg[h.block].timestamps;
-    case M3SdSlot::Bounds:
-        return stc.sdmb[h.block].timestamps;
-    case M3SdSlot::Event:
-        return stc.sdev[h.block].timestamps;
-    default:
-        return {};
-    }
-}
-
 } // namespace
 
 void M3AnimTables::Build(const ::whiteout::m3::Model& model,
@@ -206,14 +173,6 @@ i32 M3AnimTables::AssetOfSequence(i32 sequence) const {
         if (q >= assets_[i].seqBase)
             return static_cast<i32>(i);
     return -1;
-}
-
-i32 M3AnimTables::DurationOf(u16 stc, M3TrackHandle h) const {
-    const ::whiteout::m3::SubTrackContainer* coll = StcAt(stc);
-    if (!h.Valid() || !coll)
-        return 0;
-    const std::span<const i32> times = TimesOf(*coll, h);
-    return times.empty() ? 0 : times.back();
 }
 
 std::vector<::whiteout::u8> CoveredLayers(std::span<const M3Layer> layers) {

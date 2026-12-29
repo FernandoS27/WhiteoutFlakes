@@ -1489,10 +1489,12 @@ TEST_CASE("an .m3 clip in a Warcraft III document previews as StarCraft II plays
     clip.containers.emplace_back().subTracks.push_back(track);
     document.clips.push_back(clip);
 
-    // StarCraft II wraps the track at its own last key: at 0.75 s it is a
-    // quarter of the way round again. Read as Warcraft III, the clip held.
+    // Either rule holds the track past its last key. On the clip's end
+    // StarCraft II is back at the start; read as Warcraft III, the clip held.
     document.clips[0].readRule = wem::ReadRule::Sc2;
-    CHECK(edit::PoseNodes(document, 0, edit::PoseTime{0, 750, 750}).t[0].x == Catch::Approx(5.0f));
+    CHECK(edit::PoseNodes(document, 0, edit::PoseTime{0, 750, 750}).t[0].x == Catch::Approx(10.0f));
+    CHECK(edit::PoseNodes(document, 0, edit::PoseTime{0, 1000, 1000}).t[0].x == Catch::Approx(0.0f).margin(1e-6));
     document.clips[0].readRule = wem::ReadRule::Wc3;
     CHECK(edit::PoseNodes(document, 0, edit::PoseTime{0, 750, 750}).t[0].x == Catch::Approx(10.0f));
+    CHECK(edit::PoseNodes(document, 0, edit::PoseTime{0, 1000, 1000}).t[0].x == Catch::Approx(10.0f));
 }

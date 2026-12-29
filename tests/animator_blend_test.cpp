@@ -123,12 +123,14 @@ m3fix::ModelBuilder TwoBones() {
     return mb;
 }
 
-/// A container keying all three with its own values, scaled by @p k.
+/// A container keying all three with its own values, scaled by @p k. Turns stay
+/// under `kM3MaxSpanDegrees`: past it the Animator plays the arc an export
+/// writes, where the adapter lerps the file's own two keys.
 m3::SubTrackContainer Keyed(const char* name, u16 priority, bool concurrent, f32 k) {
     m3fix::StcBuilder stc(name, priority, concurrent);
     stc.Vec3(100, m3fix::Block<Vector3f>({0, 1000}, {{0, 0, 0}, {10 * k, 0, 0}}));
     stc.Vec3(101, m3fix::Block<Vector3f>({0, 1000}, {{0, 0, 4}, {0, 5 * k, 4}}));
-    stc.Quat(102, m3fix::Block<Quaternion>({0, 1000}, {AboutZ(0), AboutZ(40 * k)}));
+    stc.Quat(102, m3fix::Block<Quaternion>({0, 1000}, {AboutZ(0), AboutZ(8 * k)}));
     return stc.Build();
 }
 
@@ -173,7 +175,7 @@ TEST_CASE("Animator: opaque layers fill with rest and transparent ones abstain",
     m3fix::ModelBuilder mb = TwoBones();
     const u32 body = mb.AddStc(Keyed("body", 1, false, 1.0f));
     m3fix::StcBuilder upper("upper", 5, true);
-    upper.Quat(102, m3fix::Block<Quaternion>({0, 1000}, {AboutZ(90), AboutZ(-30)}));
+    upper.Quat(102, m3fix::Block<Quaternion>({0, 1000}, {AboutZ(25), AboutZ(-4)}));
     m3fix::StcBuilder cover("cover", 5, false);
     cover.Vec3(101, m3fix::Block<Vector3f>({0, 1000}, {{0, 0, 1}, {0, 0, 2}}));
     // An empty block: bound, with nothing in it — rest, even transparent,
@@ -221,15 +223,20 @@ TEST_CASE("Animator: 16 contributions are kept and 64 plays are read", "[animato
     CHECK(PaletteDelta(model, many) < kTolerance);
 }
 
-TEST_CASE("Animator: an M3 track wraps at its own last key", "[animator][ga]") {
+TEST_CASE("Animator: an M3 track wraps at its block's end", "[animator][ga]") {
     m3fix::ModelBuilder mb = TwoBones();
     m3fix::StcBuilder stc("short", 1, false);
-    stc.Vec3(100, m3fix::Block<Vector3f>({0, 400}, {{0, 0, 0}, {40, 0, 0}}));
-    stc.Quat(102, m3fix::Block<Quaternion>({0, 300, 700}, {AboutZ(0), AboutZ(170), AboutZ(-120)}));
-    mb.Sequence("Short", 1000, 2000, {mb.AddStc(stc.Build())});
+    // One track short of the end and one keyed past it, each ending where the
+    // sequence does, as every shipped block does.
+    auto slide = m3fix::Block<Vector3f>({0, 400}, {{0, 0, 0}, {40, 0, 0}});
+    auto turn = m3fix::Block<Quaternion>({0, 300, 1700}, {AboutZ(0), AboutZ(25), AboutZ(-4)});
+    slide.endFrame = turn.endFrame = 1000;
+    stc.Vec3(100, std::move(slide));
+    stc.Quat(102, std::move(turn));
+    mb.Sequence("Short", 0, 1000, {mb.AddStc(stc.Build())});
     mb.IdentityIref();
     const m3::Model model = mb.Build();
-    for (const i32 t : {0, 150, 399, 400, 650, 900, 1000})
+    for (const i32 t : {0, 150, 399, 400, 650, 900, 1000, 1150, 1900, 2300})
         CHECK(PaletteDelta(model, {{0, t, 1.0f, true}}) < kTolerance);
     CHECK(PaletteDelta(model, {{0, 900, 1.0f, false}}) < kTolerance);
 }
