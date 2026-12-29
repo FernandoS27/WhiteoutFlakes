@@ -332,20 +332,46 @@ void CutCharts(const Cards& cards, const std::vector<u32>& triangles, u32 set,
     }
 }
 
-/// Texel area the most detailed sampled set spends on @p card.
-f32 DetailTexels(const Cards& cards, const Card& card, const Options& options) {
-    f32 best = 0.0f;
+/// Texels the most detailed sampled set runs through across @p card's box, along
+/// each of its axes: the mean over the chart of how fast the set's own UVs move
+/// there. Each axis on its own, as a set can cross in one what the chart's set
+/// barely moves in: an azerite shell is a sliver 0.05 wide of its first texture
+/// and a whole tile of its second.
+Vector2f DetailTexels(const Cards& cards, const Card& card, const Options& options) {
+    Vector2f best{0.0f, 0.0f};
     for (u32 set = 0; set < cards.uvSets.size() && set < options.texelsPerSet.size(); ++set) {
         const auto [w, h] = options.texelsPerSet[set];
         if (w == 0 || h == 0) {
             continue;
         }
+        Vector2f along{0.0f, 0.0f};
         f32 area = 0.0f;
         for (u32 t : card.triangles) {
-            area += std::abs(SignedArea(Corner(cards, set, t, 0), Corner(cards, set, t, 1),
-                                        Corner(cards, set, t, 2)));
+            const Vector2f& a = Corner(cards, card.set, t, 0);
+            const Vector2f& b = Corner(cards, card.set, t, 1);
+            const Vector2f& c = Corner(cards, card.set, t, 2);
+            const f32 twice = 2.0f * SignedArea(a, b, c);
+            if (Winding(cards, card.set, t) == 0) {
+                continue;
+            }
+            const Vector2f& p = Corner(cards, set, t, 0);
+            const Vector2f& q = Corner(cards, set, t, 1);
+            const Vector2f& r = Corner(cards, set, t, 2);
+            const Vector2f d1{(q.x - p.x) * static_cast<f32>(w), (q.y - p.y) * static_cast<f32>(h)};
+            const Vector2f d2{(r.x - p.x) * static_cast<f32>(w), (r.y - p.y) * static_cast<f32>(h)};
+            // The texel gradient along each chart axis, times twice the area.
+            const Vector2f alongX{d1.x * (c.y - a.y) - d2.x * (b.y - a.y),
+                                  d1.y * (c.y - a.y) - d2.y * (b.y - a.y)};
+            const Vector2f alongY{d2.x * (b.x - a.x) - d1.x * (c.x - a.x),
+                                  d2.y * (b.x - a.x) - d1.y * (c.x - a.x)};
+            along.x += std::hypot(alongX.x, alongX.y);
+            along.y += std::hypot(alongY.x, alongY.y);
+            area += std::abs(twice);
         }
-        best = std::max(best, area * static_cast<f32>(w) * static_cast<f32>(h));
+        if (area > 0.0f) {
+            best.x = std::max(best.x, along.x / area * card.box.w());
+            best.y = std::max(best.y, along.y / area * card.box.h());
+        }
     }
     return best;
 }
@@ -441,27 +467,13 @@ std::optional<Layout> Build(const Cards& cards, const Options& options, std::str
             continue;
         }
 
-        f32 chartArea = 0.0f;
-        for (u32 t : card.triangles) {
-            chartArea += std::abs(SignedArea(Corner(cards, card.set, t, 0),
-                                             Corner(cards, card.set, t, 1),
-                                             Corner(cards, card.set, t, 2)));
-        }
-        const f32 fill = std::max(chartArea / (card.box.w() * card.box.h()), 0.05f);
-        const f32 detail = std::max(DetailTexels(cards, card, options), 64.0f) * options.scale *
-                           options.scale;
-        f32 aspect = card.box.w() / card.box.h();
-        if (card.set < options.texelsPerSet.size() && options.texelsPerSet[card.set].first > 0) {
-            aspect *= static_cast<f32>(options.texelsPerSet[card.set].first) /
-                      static_cast<f32>(options.texelsPerSet[card.set].second);
-        }
-        const f32 boxTexels = detail / fill;
+        const Vector2f detail = DetailTexels(cards, card, options);
         const f32 side = static_cast<f32>(options.maxCellSide - 2 * kGutter);
         const f32 across = static_cast<f32>(
             std::min(options.maxCellSide, std::max(options.maxWidth, 4 * kGutter)) - 2 * kGutter);
         const f32 floor = static_cast<f32>(options.minCellSide);
-        f32 w = std::clamp(std::sqrt(boxTexels * aspect), floor, side);
-        f32 h = std::clamp(boxTexels / std::max(w, 1.0f), floor, side);
+        f32 w = std::clamp(detail.x * options.scale, floor, side);
+        f32 h = std::clamp(detail.y * options.scale, floor, side);
         card.rotated = w > h;
         if (card.rotated) {
             std::swap(w, h);
@@ -561,28 +573,45 @@ std::optional<Layout> Build(const Cards& cards, const Options& options, std::str
         const Card& card = list[i];
         const Vector2f inner{static_cast<f32>(card.cellW - 2 * kGutter),
                              static_cast<f32>(card.cellH - 2 * kGutter)};
-        for (u32 ty = 0; ty < card.cellH; ++ty) {
-            for (u32 tx = 0; tx < card.cellW; ++tx) {
-                if (card.collapsed) {
-                    // One point, held across the cell.
-                    const std::size_t at =
-                        static_cast<std::size_t>(card.cellY + ty) * width + card.cellX + tx;
+        const auto texelAt = [&](u32 tx, u32 ty) {
+            return static_cast<std::size_t>(card.cellY + ty) * width + card.cellX + tx;
+        };
+        if (card.collapsed) {
+            // One point, held across the cell.
+            for (u32 ty = 0; ty < card.cellH; ++ty) {
+                for (u32 tx = 0; tx < card.cellW; ++tx) {
+                    const std::size_t at = texelAt(tx, ty);
                     layout.covered[at] = 1;
                     for (u32 set = 0; set < cards.uvSets.size(); ++set) {
                         layout.texelUv[set][at] = Corner(cards, set, card.triangles.front(), 0);
                     }
-                    continue;
                 }
-                const Vector2f p = ChartPoint(card, {tx + 0.5f - kGutter, ty + 0.5f - kGutter}, inner);
-                for (u32 t : card.triangles) {
+            }
+            continue;
+        }
+        // Each triangle over the texels its box takes in, a texel two of them
+        // touch staying the first's.
+        for (u32 t : card.triangles) {
+            Box texels;
+            for (u32 c = 0; c < 3; ++c) {
+                texels.add(CellPoint(card, Corner(cards, card.set, t, c), inner));
+            }
+            const auto clampTo = [](f32 v, u32 side) {
+                return static_cast<u32>(std::clamp(v + kGutter, 0.0f, static_cast<f32>(side)));
+            };
+            const u32 x1 = clampTo(texels.hi.x + 2.0f, card.cellW);
+            const u32 y1 = clampTo(texels.hi.y + 2.0f, card.cellH);
+            for (u32 ty = clampTo(texels.lo.y - 1.0f, card.cellH); ty < y1; ++ty) {
+                for (u32 tx = clampTo(texels.lo.x - 1.0f, card.cellW); tx < x1; ++tx) {
+                    const std::size_t at = texelAt(tx, ty);
                     std::array<f32, 3> l;
-                    if (!Barycentric(Corner(cards, card.set, t, 0), Corner(cards, card.set, t, 1),
-                                     Corner(cards, card.set, t, 2), p, l) ||
+                    if (layout.covered[at] ||
+                        !Barycentric(Corner(cards, card.set, t, 0), Corner(cards, card.set, t, 1),
+                                     Corner(cards, card.set, t, 2),
+                                     ChartPoint(card, {tx + 0.5f - kGutter, ty + 0.5f - kGutter}, inner), l) ||
                         l[0] < -1e-4f || l[1] < -1e-4f || l[2] < -1e-4f) {
                         continue;
                     }
-                    const std::size_t at =
-                        static_cast<std::size_t>(card.cellY + ty) * width + card.cellX + tx;
                     layout.covered[at] = 1;
                     for (u32 set = 0; set < cards.uvSets.size(); ++set) {
                         const Vector2f& a = Corner(cards, set, t, 0);
@@ -591,7 +620,6 @@ std::optional<Layout> Build(const Cards& cards, const Options& options, std::str
                         layout.texelUv[set][at] = {l[0] * a.x + l[1] * b.x + l[2] * c.x,
                                                    l[0] * a.y + l[1] * b.y + l[2] * c.y};
                     }
-                    break;
                 }
             }
         }
@@ -611,7 +639,7 @@ void Dilate(std::vector<f32>& rgba, const Layout& layout, u32 texels) {
                 if (filled[at]) {
                     continue;
                 }
-                f32 sum[3] = {0, 0, 0};
+                f32 sum[4] = {0, 0, 0, 0};
                 int n = 0;
                 for (int dy = -1; dy <= 1; ++dy) {
                     for (int dx = -1; dx <= 1; ++dx) {
@@ -623,14 +651,14 @@ void Dilate(std::vector<f32>& rgba, const Layout& layout, u32 texels) {
                         if (!filled[from]) {
                             continue;
                         }
-                        for (int c = 0; c < 3; ++c) {
+                        for (int c = 0; c < 4; ++c) {
                             sum[c] += rgba[from * 4 + c];
                         }
                         ++n;
                     }
                 }
                 if (n > 0) {
-                    for (int c = 0; c < 3; ++c) {
+                    for (int c = 0; c < 4; ++c) {
                         rgba[at * 4 + c] = sum[c] / static_cast<f32>(n);
                     }
                     next[at] = 1;

@@ -49,7 +49,8 @@ struct Cards {
 
 struct Options {
     /// Size of the texture each set is sampled through; {0,0} for a set nothing
-    /// samples. A cell is sized so the most detailed input keeps its texels.
+    /// samples. Each side of a cell is sized so the most detailed input
+    /// along it keeps its texels.
     std::vector<std::pair<u32, u32>> texelsPerSet;
     /// Uniform resolution scale, for a caller fitting a budget.
     f32 scale = 1.0f;
@@ -77,8 +78,9 @@ struct Layout {
 /// The unwrap, or nothing with @p whyNot saying the atlas outgrew `maxAtlasSide`.
 std::optional<Layout> Build(const Cards& cards, const Options& options, std::string& whyNot);
 
-/// Grows each card's colour @p texels past its rim into uncovered texels, alpha
-/// left at zero, so filtering and mips at the edge read the card, not black.
+/// Grows each card's colour and alpha @p texels past its rim into uncovered
+/// texels, so filtering and mips at the edge read the card, not black: a rim
+/// that fades there draws a dark line where two cards meet on the model.
 /// @p rgba is `width * height` RGBA values in [0, 1].
 void Dilate(std::vector<f32>& rgba, const Layout& layout, u32 texels);
 

@@ -241,7 +241,7 @@ This update opens Diablo II: Resurrected models, adds export for 3D printing, an
 - **Windows, panels and panes remember their sizes.** *Preferences* ▸ *Interface* ▸ *Restore All* puts them back.
 - **Discord.** *Help* ▸ *Join the Whiteout Discord* opens the new invitation.
 
-# After 3.0.0
+# 3.1.0
 
 Changes made between 13 October and 29 November 2026, since version 3.0.0.
 

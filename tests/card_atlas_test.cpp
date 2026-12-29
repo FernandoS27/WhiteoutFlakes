@@ -8,9 +8,11 @@
 
 #include "export/card_atlas.h"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <string>
+#include <vector>
 
 using namespace whiteout::flakes;
 using ::whiteout::Vector2f;
@@ -106,4 +108,47 @@ TEST_CASE("card atlas: a width limit narrows the atlas, not the mapping", "[card
         CHECK(uv.y <= 1.0f);
     }
     CHECK(CheckTexels(cards, *layout) > 100);
+}
+
+TEST_CASE("card atlas: a cell is as wide as the set with the most detail along that side", "[card_atlas]") {
+    // The azerite shell: a sliver of its first texture, a whole tile of its second.
+    card_atlas::Cards cards;
+    cards.uvSets.resize(2);
+    AddQuad(cards, {0.49375f, 0.0f}, {0.55f, 1.0f});
+    cards.uvSets[1] = {{0.0f, 0.0f}, {1.0f, 0.0f}, {1.0f, 1.0f}, {0.0f, 1.0f}};
+    card_atlas::Options options;
+    options.texelsPerSet = {{256, 256}, {256, 256}};
+    std::string whyNot;
+    const std::optional<card_atlas::Layout> layout = card_atlas::Build(cards, options, whyNot);
+    REQUIRE(layout);
+    Vector2f lo{1.0f, 1.0f};
+    Vector2f hi{0.0f, 0.0f};
+    for (const Vector2f& uv : layout->cornerUv) {
+        lo = {std::min(lo.x, uv.x), std::min(lo.y, uv.y)};
+        hi = {std::max(hi.x, uv.x), std::max(hi.y, uv.y)};
+    }
+    CHECK((hi.x - lo.x) * layout->width >= 250.0f);
+    CHECK((hi.y - lo.y) * layout->height >= 250.0f);
+    CHECK(CheckTexels(cards, *layout) > 10000);
+}
+
+TEST_CASE("card atlas: a card grows past its rim with its alpha", "[card_atlas]") {
+    card_atlas::Cards cards;
+    cards.uvSets.resize(1);
+    AddQuad(cards, {0.0f, 0.0f}, {1.0f, 1.0f});
+    card_atlas::Options options;
+    options.texelsPerSet = {{32, 32}};
+    std::string whyNot;
+    const std::optional<card_atlas::Layout> layout = card_atlas::Build(cards, options, whyNot);
+    REQUIRE(layout);
+    std::vector<f32> rgba(layout->covered.size() * 4, 0.0f);
+    for (std::size_t at = 0; at < layout->covered.size(); ++at) {
+        for (int c = 0; layout->covered[at] && c < 4; ++c) {
+            rgba[at * 4 + c] = 0.5f;
+        }
+    }
+    REQUIRE(!layout->covered[0]);
+    card_atlas::Dilate(rgba, *layout, 4);
+    CHECK(rgba[0] == 0.5f);
+    CHECK(rgba[3] == 0.5f);
 }
