@@ -9,7 +9,7 @@
 #include "capture/export_window.h"
 #include "harness/shots/shot_host.h"
 #include "ui/about_window.h"
-#include "ui/animation_window.h"
+#include "ui/anim_track_strip.h"
 #include "ui/backend_notice.h"
 #include "ui/face_lines_window.h"
 #include "ui/export_dialogs.h"
@@ -256,7 +256,8 @@ private:
     WhatsNewWindow whatsNewWindow_;
     /// The Language menu's pack commands and their prompts.
     LanguagePacks languagePacks_{ctx_};
-    AnimationWindow animationWindow_;
+    /// The Advanced strip, which the ribbon's transport turns on.
+    AnimTrackStrip trackStrip_{ctx_};
     /// Face Lines, which the ribbon's Face group opens.
     FaceLinesWindow faceLinesWindow_{ctx_};
     /// Sequences (EDIT_MODE_ANIMATIONS_DESIGN.md §7), which the menu

@@ -1600,7 +1600,7 @@ M3ExportOptions ExportDialogs::M3OptionsOf(const M3Choices& o) {
 }
 
 // The merge has nothing to fold in until a file is attached, and the
-// Animation window is where that happens — so the row says how many wait.
+// Advanced strip is where that happens — so the row says how many wait.
 usize ExportDialogs::AttachedAnimationFiles() const {
     const Sc2AnimationFiles* sc2 = ctx_.app.Features().Sc2();
     return sc2 ? sc2->AttachedFiles().size() : usize{0};

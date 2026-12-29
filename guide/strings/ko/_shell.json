@@ -48,7 +48,7 @@
   "game.h.parts": "부위",
   "game.h.anim": "애니메이션",
   "game.anim.p1": "애니메이션이 있는 모델은 서 있는 애니메이션을 재생하면서 열립니다. 리본의 {{UI:toolbar.animation}} 목록에 모든 애니메이션이 나오며, 하나를 고르면 재생됩니다.",
-  "game.anim.m3a": "리본의 {{UI:ribbon.group.scene}} 그룹에 있는 {{UI:toolbar.animfiles}} 버튼은 모델의 전역 루프, 겹쳐서 재생하는 트랙, 그리고 더 많은 애니메이션이 담긴 <code>.m3a</code> 파일을 다루는 창을 엽니다. 게임이 모델에 딸려 주는 파일은 모델이 열릴 때 연결되며, {{UI:toolbar.animfiles.add}}로 하나 더 연결할 수 있습니다.",
+  "game.anim.m3a": "리본의 {{UI:ribbon.group.scene}} 그룹에 있는 {{UI:toolbar.advanced}} 버튼은 뷰 아래에 패널을 열고, 모델이 재생하는 트랙 세트마다 막대를 하나씩 보여 줍니다. 메인 애니메이션, 전역 루프, 그리고 {{UI:anim.tracks.add}} 버튼으로 추가한 트랙의 트랙 세트입니다. 아무것도 보이지 않는 막대는 그 이유를 알려 주고, 막대를 끌면 해당 애니메이션의 재생 위치가 움직입니다. <code>.m3a</code> 파일에는 더 많은 애니메이션이 담겨 있습니다. 게임이 모델에 딸려 주는 파일은 모델이 열릴 때 연결되며, {{UI:anim.files.add}} 버튼으로 다른 파일을 연결할 수 있습니다. {{UI:dialog.m3a.from_file}} 항목은 폴더에서, {{UI:dialog.m3a.from_storage}} 항목은 게임 자체의 파일에서 가져옵니다.",
   "game.anim.face": "모델의 얼굴이 말을 할 수 있으면 리본에 {{UI:ribbon.group.face}} 그룹도 나옵니다. {{UI:toolbar.play}}는 게임의 대사를 음성과 함께 그 얼굴에서 재생합니다.",
   "game.h.effects": "효과",
   "game.h.edit": "편집",

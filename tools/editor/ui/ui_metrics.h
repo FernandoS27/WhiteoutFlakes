@@ -228,15 +228,15 @@ inline constexpr f32 kFaceSetNameWeight = 0.42f;
 inline constexpr f32 kFaceSetPlaceWeight = 0.34f;
 inline constexpr f32 kFaceSetRigWeight = 0.24f;
 
-// ---- Animation window ----
-inline constexpr Dp kAnimationWindowWidth{560.0f};
-inline constexpr Dp kAnimationWindowHeight{420.0f};
-/// Stretch weights of the track table's sequence, sub-track and weight columns.
-inline constexpr f32 kTrackSequenceWeight = 0.40f;
-inline constexpr f32 kTrackSubtrackWeight = 0.30f;
-inline constexpr f32 kTrackWeightWeight = 0.18f;
-/// Wide enough for the "Loop" header, not just the checkbox under it.
-inline constexpr Dp kTrackLoopColumnWidth{42.0f};
-inline constexpr Dp kTrackRemoveColumnWidth{24.0f};
+// ---- The Advanced strip (ui/anim_track_strip.h) ----
+/// The rows it opens with; its top edge is dragged for more or fewer.
+inline constexpr u32 kTrackStripRows = 5;
+/// The room of its fields, before the bars: the animation's, the track set's
+/// and the weight's. They give way together where the bars would get less than
+/// `kTrackBarsMinShare` of the strip.
+inline constexpr Dp kTrackSequenceWidth{200.0f};
+inline constexpr Dp kTrackSetWidth{180.0f};
+inline constexpr Dp kTrackWeightWidth{64.0f};
+inline constexpr f32 kTrackBarsMinShare = 0.4f;
 
 } // namespace whiteout::flakes::ui

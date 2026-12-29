@@ -22,11 +22,7 @@ namespace cross = ::whiteout::models::cross;
 
 namespace {
 
-ClipKind WowKind(const wem::Clip& clip) {
-    const wem::NativeBag::Entry* id = clip.native.find("animationId");
-    if (id == nullptr || id->value < 0 || id->value > 0xFFFF)
-        return ClipKind::Other;
-    const std::optional<cross::M2Wc3Sequence> named = cross::M2Wc3SequenceFor(static_cast<u16>(id->value));
+ClipKind WowKind(const std::optional<cross::M2Wc3Sequence>& named) {
     if (!named)
         return ClipKind::Other;
     return named->name.starts_with("Cinematic") ? ClipKind::Cinematic : ClipKind::Basic;
@@ -36,8 +32,8 @@ ClipKind WowKind(const wem::Clip& clip) {
 
 std::vector<ClipKind> ClipKindsOf(const wem::Document& document) {
     std::vector<ClipKind> out;
-    for (const wem::Clip& clip : document.clips)
-        out.push_back(WowKind(clip));
+    for (const std::optional<cross::M2Wc3Sequence>& named : cross::M2Wc3SequencesOf(document))
+        out.push_back(WowKind(named));
     if (io::HasDiabloClips(document)) {
         const std::vector<io::DiabloClipIntent> intents = io::DiabloClipIntents(document);
         for (usize c = 0; c < out.size() && c < intents.size(); ++c)

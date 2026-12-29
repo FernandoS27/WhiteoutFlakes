@@ -292,7 +292,10 @@ void StorageExplorer::BuildCell(std::size_t index, const GridShape& shape) {
         // one — say so rather than leaving a placeholder that reads as "still
         // loading" forever.
         const bool failed = image && !image->error.empty();
-        const char* word = failed ? "?" : kind == StorageFileKind::FaceFx ? "FaceFX" : "";
+        const char* word = failed                            ? "?"
+                           : kind == StorageFileKind::FaceFx ? "FaceFX"
+                           : kind == StorageFileKind::M3a    ? "M3A"
+                                                             : "";
         const ImVec2 size = ImGui::CalcTextSize(word);
         dl->AddText(ImVec2(p0.x + (cell - size.x) * 0.5f, p0.y + (cell - size.y) * 0.5f),
                     failed ? ImGui::GetColorU32(ImVec4(0.75f, 0.45f, 0.45f, shape.alpha))

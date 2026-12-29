@@ -48,7 +48,7 @@
   "game.h.parts": "Partes",
   "game.h.anim": "Animações",
   "game.anim.p1": "Um modelo que tem animações abre reproduzindo a que ele usa para ficar em pé. {{UI:toolbar.animation}}, na faixa de opções, lista todas, e escolher uma a reproduz.",
-  "game.anim.m3a": "{{UI:toolbar.animfiles}}, no grupo {{UI:ribbon.group.scene}} da faixa de opções, abre uma janela para os ciclos globais do modelo, as trilhas em camadas e os arquivos <code>.m3a</code> dele, que contêm mais animações. Os arquivos que o jogo dá a um modelo são anexados quando ele abre, e {{UI:toolbar.animfiles.add}} anexa outro.",
+  "game.anim.m3a": "{{UI:toolbar.advanced}}, no grupo {{UI:ribbon.group.scene}} da faixa de opções, abre abaixo da vista um painel com uma barra para cada conjunto de trilhas que o modelo reproduz: os da animação principal, os dos ciclos globais e os das faixas que você adiciona com {{UI:anim.tracks.add}}. Uma barra que não mostra nada diz por quê, e arrastar uma percorre a animação dela. Os arquivos <code>.m3a</code> contêm mais animações. Os que o jogo dá a um modelo são anexados quando ele abre, e {{UI:anim.files.add}} anexa outros: {{UI:dialog.m3a.from_file}} os pega de uma pasta, {{UI:dialog.m3a.from_storage}}, dos arquivos do jogo.",
   "game.anim.face": "Quando o rosto de um modelo pode falar, a faixa de opções também tem um grupo {{UI:ribbon.group.face}}. {{UI:toolbar.play}} reproduz nele uma fala do jogo, com a voz.",
   "game.h.effects": "Efeitos",
   "game.h.edit": "Editar",

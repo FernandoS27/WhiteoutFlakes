@@ -10,6 +10,8 @@
 #include "edit/physics_edits.h"
 #include "edit/soft_edits.h"
 #include "edit/timeline_state.h"
+#include "features/game_features.h"
+#include "features/sc2_animation_files.h"
 #include "imgui_ribbon.h"
 #include "imgui_window_chrome.h"
 #include "renderer/camera.h"
@@ -127,6 +129,42 @@ SoftStripRows SoftStripHeights(const ViewerApp& app) {
     return rows;
 }
 
+bool TrackStripOffered(const ViewerApp& app) {
+    const Sc2AnimationFiles* sc2 = app.Features().Sc2();
+    if (!sc2 || !sc2->CanAttach())
+        return false;
+    const DocumentState& state = app.Documents().ActiveState();
+    if (state.mode != ViewerMode::Edit)
+        return true;
+    switch (state.workspace) {
+    case Workspace::Preview:
+    case Workspace::Materials:
+    case Workspace::Profiles:
+        return true;
+    case Workspace::Workshop:
+        return state.workshop->tool != WorkshopState::Tool::AnimLayers && !SoftStripUp(app);
+    default:
+        return false;
+    }
+}
+
+bool TrackStripUp(const ViewerApp& app) {
+    return app.Playback().Advanced().on && TrackStripOffered(app);
+}
+
+LayerStripRows TrackStripHeights(const ViewerApp& app) {
+    const f32 frame = ImGui::GetFrameHeight();
+    LayerStripRows rows;
+    rows.controls = std::floor(frame * kTimelineControlsRows);
+    rows.ruler = std::floor(frame * kTimelineRulerRows);
+    rows.row = std::floor(frame * kLayerStripRowRows);
+    const u32 wanted = app.Playback().Advanced().rows;
+    const f32 room = ImGui::GetMainViewport()->WorkSize.y / 3.0f - rows.controls - rows.ruler;
+    const u32 fit = static_cast<u32>(std::max(room / std::max(rows.row, 1.0f), 2.0f));
+    rows.rows = std::clamp(wanted != 0 ? wanted : kTrackStripRows, 2u, fit);
+    return rows;
+}
+
 PhysicsStripRows PhysicsStripHeights(const ViewerApp& app) {
     const f32 frame = ImGui::GetFrameHeight();
     PhysicsStripRows rows;
@@ -152,6 +190,8 @@ f32 ChromeBottom(const ViewerApp& app) {
     // The Animations timeline, or the Skin workspace's pose strip in its slot
     // (EDIT_MODE_SKIN_DESIGN.md §11.1).
     const DocumentState& s = state;
+    if (TrackStripUp(app))
+        return TrackStripHeights(app).total();
     if (s.mode != ViewerMode::Edit)
         return 0.0f;
     if (s.workspace == Workspace::Animations)

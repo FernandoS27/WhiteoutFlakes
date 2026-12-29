@@ -65,7 +65,6 @@ ViewerUI::ViewerUI(ViewerApp& app)
       newModelDialog_(ctx_),
       exportDialogs_(ctx_),
       settings_(ctx_),
-      animationWindow_(ctx_),
       animationManager_(ctx_),
       keyProperties_(ctx_),
       curveEditor_(ctx_, keyProperties_),
@@ -83,7 +82,7 @@ ViewerUI::ViewerUI(ViewerApp& app)
       createKey_(ctx_, nodeOverlay_),
       nodePaste_(ctx_, elementOverlay_),
       transformBar_(ctx_, elementOverlay_),
-      ribbon_(ctx_, menuBar_, animationWindow_, openDialog_, exportDialogs_, exportWindow_, settings_,
+      ribbon_(ctx_, menuBar_, openDialog_, exportDialogs_, exportWindow_, settings_,
               animationManager_, curveEditor_, faceLinesWindow_) {
     // NFD's init / quit can be reference-counted; once, at first UI
     // construction, matches its single-process expectations.

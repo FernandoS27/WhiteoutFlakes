@@ -2,6 +2,7 @@
 // every shot passes through, the menus, dialogs and settings windows, the
 // layout, and the second hook after the model has settled.
 
+#include "ui/ui_layout.h"
 #include "ui/viewer_ui.h"
 #include "harness/shots/shot_host.h"
 #include "harness/shots/shot_table.h"
@@ -15,7 +16,6 @@
 #include "edit/node_edits.h"
 #include "edit/timeline_state.h"
 #include "features/game_features.h"
-#include "features/sc2_animation_files.h"
 #include "imgui_window_chrome.h"
 #include "renderer/render_service.h"
 #include "ui/hotkeys.h"
@@ -326,9 +326,8 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         }
     }
     if (panel == "animation") {
-        animationWindow_.SetOpen(true);
-        const Sc2AnimationFiles* sc2 = app.Features().Sc2();
-        return sc2 && sc2->CanAttach();
+        app.Playback().Advanced().on = true;
+        return ui::TrackStripUp(app);
     }
     // `-every`: every face's sets, searched for one unit's.
     if (panel == "face-lines" || panel == "face-lines-every") {
@@ -537,7 +536,7 @@ constexpr ShotInstance kRows[] = {
     {.name = "icons"},
     {.name = "icons-2"},
 
-    // The Animation window attaches files to a StarCraft II model alone.
+    // The Advanced strip is a StarCraft II model's alone.
     {.name = "animation", .model = "$SC2/marinetychus.m3"},
 
     // A Diablo II Resurrected model is drawn and exported, not edited: Save As

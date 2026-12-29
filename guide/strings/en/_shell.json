@@ -47,7 +47,7 @@
   "game.h.parts": "Parts",
   "game.h.anim": "Animations",
   "game.anim.p1": "A model that has animations opens playing the one it stands in. {{UI:toolbar.animation}}, on the ribbon, lists them all, and picking one plays it.",
-  "game.anim.m3a": "{{UI:toolbar.animfiles}}, in the ribbon's {{UI:ribbon.group.scene}} group, opens a window for the model's global loops, its layered tracks and its <code>.m3a</code> files, which hold more animations. The files the game gives a model are attached when it opens, and {{UI:toolbar.animfiles.add}} attaches another.",
+  "game.anim.m3a": "{{UI:toolbar.advanced}}, in the ribbon's {{UI:ribbon.group.scene}} group, opens a panel under the view with a bar for each track set the model plays: the main animation's, the global loops' and those of the tracks you add with {{UI:anim.tracks.add}}. A bar that shows nothing says why, and dragging one moves through its animation. The <code>.m3a</code> files hold more animations. The ones the game gives a model are attached when it opens, and {{UI:anim.files.add}} attaches others: {{UI:dialog.m3a.from_file}} takes them from a folder, {{UI:dialog.m3a.from_storage}} from the game's own files.",
   "game.anim.face": "When a model's face can speak, the ribbon also has a {{UI:ribbon.group.face}} group. {{UI:toolbar.play}} plays a line of the game on it, with its voice.",
   "game.h.effects": "Effects",
   "game.h.edit": "Editing",

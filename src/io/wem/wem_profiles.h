@@ -72,6 +72,11 @@ const char* WemProfileUnsupportedReason(wem::ProfileId profile);
 /// Returns `ProfileId::Count` for a name no profile carries.
 wem::ProfileId WemProfileFromName(const std::string& name);
 
+/// @brief The game a `.m3` of @p modelVersion is of, for a file whose storage
+///        does not say: Heroes of the Storm reads newer versions than
+///        StarCraft II does.
+wem::ProfileId WemProfileForM3Version(i32 modelVersion);
+
 /// @brief Whether this WEM profile is Warcraft III's HD generation, which the
 ///        host applies as `RenderMode::HD` before the spawn: Reforged, and
 ///        Definitive, which is Reforged read from another art tier.

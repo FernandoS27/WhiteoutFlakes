@@ -66,7 +66,7 @@ TEST_CASE("Each game declares what it is worth browsing for", "[browser]") {
     // its textures are the whole list.
     CHECK(BrowseTypesFor(ProductId::Wow) ==
           (BrowseType::M2 | BrowseType::Wmo | BrowseType::Textures));
-    CHECK(BrowseTypesFor(ProductId::Sc2) == (BrowseType::M3 | BrowseType::Textures));
+    CHECK(BrowseTypesFor(ProductId::Sc2) == (BrowseType::M3 | BrowseType::Textures | BrowseType::M3Anims));
     CHECK(BrowseTypesFor(ProductId::D3) == (BrowseType::Actor | BrowseType::Textures));
     CHECK(BrowseTypesFor(ProductId::D2r) ==
           (BrowseType::D2rModel | BrowseType::D2rUnit | BrowseType::D2rEffect | BrowseType::Textures));
@@ -79,24 +79,26 @@ TEST_CASE("Each game declares what it is worth browsing for", "[browser]") {
           (BrowseType::Models | BrowseType::Effects | BrowseType::M2 | BrowseType::Wmo |
            BrowseType::M3 | BrowseType::Actor | BrowseType::Textures | BrowseType::FaceFx |
            BrowseType::D2rModel | BrowseType::D2rUnit | BrowseType::D2rEffect |
-           BrowseType::OwHero | BrowseType::OwModel));
+           BrowseType::OwHero | BrowseType::OwModel | BrowseType::M3Anims));
 
     // Every game is walked for its images and lists none of them: there are
     // far more images than models everywhere, so they are what you go looking
-    // for rather than what you browse through. A FaceFX actor is not listed
-    // either: there is nothing of one to open.
+    // for rather than what you browse through. A FaceFX actor and an `.m3a`
+    // are not listed either: there is nothing of one to open.
     for (ProductId game : {ProductId::Wc3, ProductId::Wow, ProductId::Sc2, ProductId::D3,
                            ProductId::D2r, ProductId::D4, ProductId::Overwatch,
                            ProductId::Neutral}) {
         const BrowseType all = BrowseTypesFor(game);
         INFO(static_cast<unsigned>(all));
         CHECK(Any(all & BrowseType::Textures));
-        CHECK(DefaultEnabledTypes(all) == (all & ~(BrowseType::Textures | BrowseType::FaceFx)));
+        CHECK(DefaultEnabledTypes(all) ==
+              (all & ~(BrowseType::Textures | BrowseType::FaceFx | BrowseType::M3Anims)));
     }
     // Unless those are all a host walked for (SetOpenTypes): hiding a
     // picker's only type would leave an empty grid, not a narrower one.
     CHECK(DefaultEnabledTypes(BrowseType::Textures) == BrowseType::Textures);
     CHECK(DefaultEnabledTypes(BrowseType::FaceFx) == BrowseType::FaceFx);
+    CHECK(DefaultEnabledTypes(BrowseType::M3Anims) == BrowseType::M3Anims);
 
     // Extensions group by what a user would check, not by dialect: two model
     // dialects are one checkbox, two effect dialects are another.
@@ -110,6 +112,7 @@ TEST_CASE("Each game declares what it is worth browsing for", "[browser]") {
     CHECK(BrowseTypeOfFile("data:data/hd/vfx/particles/x.PARTICLES") == BrowseType::D2rEffect);
     CHECK(BrowseTypeOfFile("creature/cow/cow.m2") == BrowseType::M2);
     CHECK(BrowseTypeOfFile("x.m3") == BrowseType::M3);
+    CHECK(BrowseTypeOfFile("mods/a.sc2mod/base.sc2assets/assets/units/x_RequiredAnims.M3A") == BrowseType::M3Anims);
     // Both Diablo III entry points are one checkbox: an `.acr` is the actor a
     // user names and an `.app` is the model it resolves to, and browsing for
     // one without the other would hide half the corpus.
@@ -166,7 +169,7 @@ TEST_CASE("Each game declares what it is worth browsing for", "[browser]") {
     for (BrowseType t : {BrowseType::Models, BrowseType::Effects, BrowseType::M2, BrowseType::Wmo,
                          BrowseType::M3, BrowseType::Actor, BrowseType::Textures,
                          BrowseType::FaceFx, BrowseType::D2rModel, BrowseType::D2rUnit,
-                         BrowseType::D2rEffect})
+                         BrowseType::D2rEffect, BrowseType::M3Anims})
         CHECK(std::string(BrowseTypeLabel(t)).size() > 0);
     CHECK(std::string(BrowseTypeLabel(BrowseType::None)).empty());
 }
@@ -426,7 +429,7 @@ TEST_CASE("A StarCraft II browse is .m3 and nothing else", "[browser][casc]") {
     std::string error;
     REQUIRE(br.Open(root, StorageKind::Casc, &error));
     CHECK(br.Product() == ProductId::Sc2);
-    CHECK(br.AvailableTypes() == (BrowseType::M3 | BrowseType::Textures));
+    CHECK(br.AvailableTypes() == (BrowseType::M3 | BrowseType::M3Anims | BrowseType::Textures));
     CHECK(br.EnabledTypes() == BrowseType::M3);
 
     // No fixed entry point, unlike WoW's `creature/`: SC2 buries its assets

@@ -42,7 +42,7 @@ The ribbon's *Look* group says how the model is drawn:
 
 A model that has animations opens playing the one it stands in. *Animation*, on the ribbon, lists them all, and picking one plays it.
 
-*Anims*, in the ribbon's *Scene* group, opens a window for the model's global loops, its layered tracks and its `.m3a` files, which hold more animations. The files the game gives a model are attached when it opens, and *Add .m3a* attaches another.
+*Advanced*, in the ribbon's *Scene* group, opens a panel under the view with a bar for each track set the model plays: the main animation's, the global loops' and those of the tracks you add with *Add track*. A bar that shows nothing says why, and dragging one moves through its animation. The `.m3a` files hold more animations. The ones the game gives a model are attached when it opens, and *Add .m3a* attaches others: *From Disk* takes them from a folder, *From Storage* from the game's own files.
 
 When a model's face can speak, the ribbon also has a *Face* group. *Play* plays a line of the game on it, with its voice.
 

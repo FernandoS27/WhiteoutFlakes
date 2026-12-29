@@ -16,7 +16,6 @@ namespace whiteout::flakes {
 
 class AnimationManager;
 class CurveEditor;
-class AnimationWindow;
 class FaceLinesWindow;
 class ExportDialogs;
 class ExportWindow;
@@ -28,9 +27,9 @@ struct UiFrame;
 
 class Ribbon {
 public:
-    Ribbon(UiContext& ctx, MenuBar& menus, AnimationWindow& animationWindow, OpenDialog& openDialog,
-           ExportDialogs& exportDialogs, ExportWindow& exportWindow, SettingsWindow& settings,
-           AnimationManager& animationManager, CurveEditor& curveEditor, FaceLinesWindow& faceLines);
+    Ribbon(UiContext& ctx, MenuBar& menus, OpenDialog& openDialog, ExportDialogs& exportDialogs,
+           ExportWindow& exportWindow, SettingsWindow& settings, AnimationManager& animationManager,
+           CurveEditor& curveEditor, FaceLinesWindow& faceLines);
 
     /// The rail, then the groups: the shell's, and the shown workspace's from
     /// its module.
@@ -55,7 +54,7 @@ private:
     /// Enter Edit Mode in Preview, and Apply / Undo / Redo once in it.
     void BuildEditGroup(UiFrame& frame);
     void BuildPlaybackGroup();
-    /// Play or Pause, Restart, and a StarCraft II model's animation files: large
+    /// Play or Pause, Restart, and a StarCraft II model's Advanced strip: large
     /// buttons, or @p compact, one row of small ones inside the caller's rows.
     void BuildTransport(bool compact);
     /// Preview's: the animation, with the transport under it.
@@ -74,7 +73,6 @@ private:
 
     UiContext& ctx_;
     MenuBar& menus_;
-    AnimationWindow& animationWindow_;
     OpenDialog& openDialog_;
     ExportDialogs& exportDialogs_;
     ExportWindow& exportWindow_;

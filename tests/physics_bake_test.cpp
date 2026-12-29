@@ -1340,6 +1340,15 @@ TEST_CASE("an export writes the clips its Animations tab keeps, under the names 
     CHECK(kinds[kStand] == flakes::ClipKind::Basic);
     CHECK(kinds[kAttack] == flakes::ClipKind::Cinematic);
     CHECK(kinds[kDecayFlesh] == flakes::ClipKind::Other);
+    // A spell effect's Hold and Decay are its Stand and Death, so the games play them.
+    Document effect;
+    for (const char* word : {"Stand", "Hold", "Decay"})
+        effect.clips.emplace_back().native.set("animationId", i64{AnimationIdNamed(word)});
+    CHECK(flakes::ClipKindsOf(effect) == std::vector<flakes::ClipKind>(3, flakes::ClipKind::Basic));
+    CHECK(flakes::ExportedClipNames(effect, {}, flakes::ClipNaming::Mdx) ==
+          std::vector<std::string>{"Birth", "Stand", "Death"});
+    CHECK(flakes::ExportedClipNames(effect, {true, false, true}, flakes::ClipNaming::Mdx) ==
+          std::vector<std::string>{"Stand", "", "Death"});
 
     // The tab's names: a variant is numbered among the clips kept.
     const Document clips = flakes::ClipsOf(document);

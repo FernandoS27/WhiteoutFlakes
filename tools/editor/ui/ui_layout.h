@@ -49,8 +49,9 @@ f32 LeftPanelWidth(const ViewerApp& app);
 
 /// The strip under the 3D view: the Animations workspace's timeline, the Skin
 /// workspace's pose strip, the Nodes and Mesh transform bar, the Workshop's
-/// layer strip while Anim Layers is up, Physics ▸ Simulate's strip, and zero
-/// in every other workspace (EDIT_MODE_ANIMATIONS_DESIGN.md §6.1).
+/// layer strip while Anim Layers is up, Physics ▸ Simulate's strip, the Advanced
+/// strip while it is on, and zero in every other workspace
+/// (EDIT_MODE_ANIMATIONS_DESIGN.md §6.1).
 f32 ChromeBottom(const ViewerApp& app);
 
 /// The timeline's three rows, each derived from the frame height so they follow
@@ -91,6 +92,16 @@ struct LayerStripRows {
     }
 };
 LayerStripRows LayerStripHeights(const ViewerApp& app);
+
+/// The Advanced strip (ui/anim_track_strip.h), a mode of the animation the
+/// ribbon plays: its controls, its columns' names (`ruler`), and as many rows as
+/// its top edge was dragged to, two to a third of the window. Offered where the
+/// ribbon has a transport, the model is an `.m3` and no strip of the
+/// workspace's own is up; its height is not the rows' to change, so another
+/// animation never moves the view.
+bool TrackStripOffered(const ViewerApp& app);
+bool TrackStripUp(const ViewerApp& app);
+LayerStripRows TrackStripHeights(const ViewerApp& app);
 
 /// The Soft Body tool's strip (ui/workspaces/workshop/soft_body/soft_strip.h), up while its panel is on a
 /// body: its transport, its ruler, and a row an effect, from two rows to as

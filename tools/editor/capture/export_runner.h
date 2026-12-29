@@ -76,7 +76,7 @@ struct ExportHost {
     ///        @p cover hides the picture, which a transparent export draws over
     ///        black and white in turn. Empty where nobody looks.
     std::function<void(i32 frame, i32 total, bool cover)> buildProgressFrame;
-    /// @brief Re-apply the Animation window's layered plays after the run.
+    /// @brief Re-apply the Advanced strip's layered plays after the run.
     std::function<void()> reassertAnimTracks;
     /// @brief Progress, for the window title and the log.
     std::function<void(i32 frame, i32 total)> onProgress;

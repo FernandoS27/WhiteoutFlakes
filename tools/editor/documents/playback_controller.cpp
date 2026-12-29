@@ -2,10 +2,7 @@
 
 #include "app/viewer_tuning.h"
 #include "documents/document_manager.h"
-#if WDX_ENABLE_M2
 #include "documents/repose_state.h"
-#include "io/m2/m2_model_adapter.h"
-#endif
 #include "renderer/animation/clip_playlist.h"
 #include "renderer/camera.h"
 #include "renderer/effects/splat_service.h"
@@ -89,6 +86,9 @@ void PlaybackController::RestartPlayback() {
         cam.SetTarget(t.x - state.walkDrift.accumulated, t.y, t.z);
         state.walkDrift.accumulated = 0.0f;
     }
+    // One that ran out while its loop was off starts over with the rest.
+    for (usize i = 0; i < state.tracks.size(); ++i)
+        SetTrack(i, AnimTrackInfo(state.tracks[i].info));
 }
 
 // ---- Sequences ------------------------------------------------------------------
@@ -189,8 +189,7 @@ void PlaybackController::SetTrack(usize index, const AnimTrackInfo& info) {
     const AnimTrackInfo prev = track.info;
     track.info = info;
 
-    const bool restart = prev.sequence != info.sequence || prev.subtrack != info.subtrack ||
-                         prev.rootNode != info.rootNode || track.handle == 0;
+    const bool restart = prev.sequence != info.sequence || prev.subtrack != info.subtrack || track.handle == 0;
     if (!restart && playlist.Retune(track.handle, info.weight, info.speed, info.loop))
         return;
 
@@ -201,7 +200,6 @@ void PlaybackController::SetTrack(usize index, const AnimTrackInfo& info) {
     renderer::animation::PlayDesc d;
     d.sequence = info.sequence;
     d.subtrack = info.subtrack.value_or(-1);
-    d.rootNode = info.rootNode.value_or(-1);
     d.weight = info.weight;
     d.speed = info.speed;
     d.loop = info.loop;
@@ -222,20 +220,78 @@ void PlaybackController::RemoveTrack(usize index) {
     state.tracks.erase(state.tracks.begin() + static_cast<std::ptrdiff_t>(index));
 }
 
-std::vector<PlaybackController::KeyBone> PlaybackController::KeyBones() const {
-    std::vector<KeyBone> out;
-#if WDX_ENABLE_M2
+std::vector<PlaybackController::LivePlay> PlaybackController::LivePlays() const {
+    std::vector<LivePlay> out;
     const model::Actor* hero = FocusActor();
-    const auto* m2 = hero ? dynamic_cast<const io::M2ModelAdapter*>(hero->animation.Source().get())
-                          : nullptr;
-    if (!m2)
+    const DocumentState& state = State();
+    if (!hero || !hero->animation.HasSource() || state.sequences.empty())
         return out;
-    const auto& bones = m2->SourceModel().bones;
-    for (usize i = 0; i < bones.size(); ++i)
-        if (bones[i].keyBoneId >= 0)
-            out.push_back({static_cast<i32>(i), bones[i].keyBoneId});
-#endif
+    const i32 count = static_cast<i32>(state.sequences.size());
+    for (const auto& p : hero->animation.Playlist().LivePlays()) {
+        LivePlay play;
+        play.sequence = ((p.sequence % count) + count) % count;
+        if (p.subtrack >= 0)
+            play.subtrack = p.subtrack;
+        play.timeMs = p.frameMs - state.sequences[static_cast<usize>(play.sequence)].startMs;
+        play.weight = p.weight;
+        const auto track = std::find_if(state.tracks.begin(), state.tracks.end(),
+                                        [&](const AnimTrack& t) { return t.handle == p.handle; });
+        if (track != state.tracks.end()) {
+            play.owner = LivePlay::Owner::Track;
+            play.index = static_cast<usize>(track - state.tracks.begin());
+        } else if (p.global) {
+            play.owner = LivePlay::Owner::GlobalLoop;
+            play.index = static_cast<usize>(play.sequence);
+        } else if (!p.primary) {
+            play.owner = LivePlay::Owner::Leaving;
+        }
+        out.push_back(play);
+    }
     return out;
+}
+
+void PlaybackController::SeekPlay(LivePlay::Owner owner, usize index, i32 timeMs) {
+    model::Actor* hero = FocusActor();
+    const DocumentState& state = State();
+    if (!hero || !hero->animation.HasSource() || state.sequences.empty())
+        return;
+    auto& playlist = hero->animation.Playlist();
+    const i32 count = static_cast<i32>(state.sequences.size());
+    const auto live = [&]() -> std::optional<renderer::animation::ClipPlaylist::LivePlay> {
+        for (const auto& p : playlist.LivePlays()) {
+            const bool same = owner == LivePlay::Owner::Main ? p.primary
+                              : owner == LivePlay::Owner::Track
+                                  ? index < state.tracks.size() && p.handle == state.tracks[index].handle
+                                  : p.global && p.sequence == static_cast<i32>(index);
+            if (same)
+                return p;
+        }
+        return std::nullopt;
+    };
+    auto play = live();
+    if (!play) {
+        if (owner == LivePlay::Owner::Track)
+            ReplayTrack(index);
+        else if (owner == LivePlay::Owner::Main)
+            RestartPlayback(); // the playlist brings it back on its next step
+        play = live();
+        if (!play)
+            return;
+    }
+    const SequenceInfo& seq = state.sequences[static_cast<usize>(((play->sequence % count) + count) % count)];
+    playlist.Seek(play->handle, std::clamp(seq.startMs + timeMs, seq.startMs, std::max(seq.startMs, seq.endMs)),
+                  hero->cursor.actorTimeMs, state.sequences);
+}
+
+void PlaybackController::ReplayTrack(usize index) {
+    DocumentState& state = State();
+    if (index >= state.tracks.size())
+        return;
+    AnimTrack& track = state.tracks[index];
+    if (model::Actor* hero = FocusActor(); hero && hero->animation.HasSource())
+        hero->animation.Playlist().Stop(track.handle, 0, hero->cursor.actorTimeMs);
+    track.handle = 0;
+    SetTrack(index, AnimTrackInfo(track.info));
 }
 
 void PlaybackController::ReassertTracks() {

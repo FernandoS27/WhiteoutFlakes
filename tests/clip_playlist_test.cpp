@@ -683,6 +683,85 @@ TEST_CASE("Scrubbing re-bases so the next advance recomputes the same frame",
     REQUIRE(pl.PrimaryTimeMs() == 1700);
 }
 
+TEST_CASE("A layered play is scrubbed on its own", "[clip_playlist]") {
+    const std::vector<SequenceInfo> seqs = {Seq("Walk", 1000, 2000), Seq("Cover", 0, 500)};
+    ClipPlaylist pl;
+    pl.SetActiveSequence(0);
+    pl.Advance(0, seqs, false);
+    PlayDesc d;
+    d.sequence = 1;
+    d.persistent = true;
+    d.speed = 2.0f;
+    d.subtrack = 1;
+    const PlayHandle h = pl.Play(d, 0);
+    pl.Advance(100, seqs, false);
+
+    const auto playOf = [&](bool primary) {
+        for (const ClipPlaylist::LivePlay& p : pl.LivePlays())
+            if (p.primary == primary)
+                return p;
+        FAIL("the play is gone");
+        return ClipPlaylist::LivePlay{};
+    };
+    CHECK(playOf(false).handle == h);
+    CHECK(playOf(false).subtrack == 1);
+    CHECK(playOf(false).frameMs == 200);
+
+    // The clock moves twice as fast in it, and the primary stays where it was.
+    REQUIRE(pl.Seek(h, 300, 100, seqs));
+    pl.Advance(100, seqs, false);
+    CHECK(playOf(false).frameMs == 300);
+    CHECK(playOf(true).frameMs == 1100);
+    pl.Advance(150, seqs, false);
+    CHECK(playOf(false).frameMs == 400);
+
+    CHECK_FALSE(pl.Seek(h + 99, 0, 150, seqs));
+}
+
+TEST_CASE("A play asked for once ends even where the host loops what the file does not", "[clip_playlist]") {
+    const std::vector<SequenceInfo> seqs = {Seq("Stand", 0, 1000), Seq("Attack", 0, 500)};
+    ClipPlaylist pl;
+    pl.SetTransitionPolicy({.crossFade = true});
+    pl.SetActiveSequence(0);
+    pl.Advance(0, seqs, true);
+    PlayDesc d;
+    d.sequence = 1;
+    d.persistent = true;
+    d.loop = false;
+    d.blendOutMs = 0;
+    pl.Play(d, 0);
+    pl.Advance(400, seqs, true);
+    CHECK(pl.LivePlays().size() == 2);
+    pl.Advance(600, seqs, true);
+    CHECK(pl.LivePlays().size() == 1);
+}
+
+TEST_CASE("A play the host holds down leaves the sequence under it to come back to", "[clip_playlist]") {
+    const std::vector<SequenceInfo> seqs = {Seq("Stand", 0, 1000), Seq("Walk", 0, 1000), Seq("Attack", 0, 500)};
+    ClipPlaylist pl;
+    pl.SetActiveSequence(0);
+    pl.Advance(0, seqs, false);
+    PlayDesc d;
+    d.sequence = 2;
+    d.persistent = true;
+    const PlayHandle h = pl.Play(d, 0);
+    pl.Advance(100, seqs, false);
+    CHECK(pl.PlayCount() == 2);
+
+    // The sequence under it is still the host's to change ...
+    pl.SetActiveSequence(1);
+    pl.Advance(200, seqs, false);
+    const auto plays = pl.LivePlays();
+    CHECK(std::any_of(plays.begin(), plays.end(),
+                      [](const ClipPlaylist::LivePlay& p) { return p.primary && p.sequence == 1; }));
+
+    // ... and shows once the play over it is taken away.
+    pl.Stop(h, 0, 200);
+    pl.Advance(300, seqs, false);
+    REQUIRE(pl.PlayCount() == 1);
+    CHECK(pl.Clips()[0].sequence == 1);
+}
+
 TEST_CASE("Newest play is reported first", "[clip_playlist]") {
     const std::vector<SequenceInfo> seqs = {Seq("A", 0, 1000), Seq("B", 0, 1000),
                                             Seq("C", 0, 1000)};

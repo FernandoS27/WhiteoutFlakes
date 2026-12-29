@@ -48,7 +48,7 @@
   "game.h.parts": "Parties",
   "game.h.anim": "Animations",
   "game.anim.p1": "Un modèle qui a des animations s'ouvre en jouant celle où il se tient debout. {{UI:toolbar.animation}}, dans le ruban, les liste toutes, et en choisir une la joue.",
-  "game.anim.m3a": "{{UI:toolbar.animfiles}}, dans le groupe {{UI:ribbon.group.scene}} du ruban, ouvre une fenêtre pour les boucles globales du modèle, ses pistes superposées et ses fichiers <code>.m3a</code>, qui contiennent d'autres animations. Les fichiers que le jeu donne à un modèle s'attachent à l'ouverture, et {{UI:toolbar.animfiles.add}} en attache un autre.",
+  "game.anim.m3a": "{{UI:toolbar.advanced}}, dans le groupe {{UI:ribbon.group.scene}} du ruban, ouvre sous la vue un panneau avec une barre pour chaque jeu de pistes que joue le modèle : ceux de l'animation principale, des boucles globales et des pistes que vous ajoutez avec {{UI:anim.tracks.add}}. Une barre dont rien n'est visible dit pourquoi, et en faire glisser une parcourt son animation. Les fichiers <code>.m3a</code> contiennent d'autres animations. Ceux que le jeu donne à un modèle s'attachent à l'ouverture, et {{UI:anim.files.add}} en attache d'autres : {{UI:dialog.m3a.from_file}} les prend dans un dossier, {{UI:dialog.m3a.from_storage}} dans les fichiers du jeu.",
   "game.anim.face": "Quand le visage d'un modèle peut parler, le ruban a aussi un groupe {{UI:ribbon.group.face}}. {{UI:toolbar.play}} joue dessus une réplique du jeu, avec sa voix.",
   "game.h.effects": "Effets",
   "game.h.edit": "Modifier",

@@ -49,6 +49,9 @@ enum class BrowseType : u32 {
     // GUID, not the extension.
     OwHero = 1u << 11,
     OwModel = 1u << 12,
+    // .m3a, StarCraft II's animations for a model that names none of them. A
+    // host lists them only to attach one, as it does a FaceFX actor.
+    M3Anims = 1u << 13,
 };
 
 constexpr BrowseType operator|(BrowseType a, BrowseType b) {
@@ -70,11 +73,11 @@ constexpr bool Any(BrowseType t) {
 BrowseType BrowseTypesFor(ProductId game);
 
 // Which of @p available a freshly opened storage LISTS: everything but
-// Textures and FaceFx. Every game ships far more images than models - a World
+// Textures, FaceFx and M3Anims. Every game ships far more images than models - a World
 // of Warcraft install is mostly `.blp` - so listing them by default buries what
 // the browse was opened for. A checkbox turns them on, and a host that persists
-// its mask keeps that choice. An actor file is no more a thing to open than an
-// image is.
+// its mask keeps that choice. An actor or an animation file is no more a thing
+// to open than an image is.
 //
 // Unless those are ALL that was walked for (SetOpenTypes(Textures), i.e. a
 // texture picker): hiding the only type there is would show an empty grid

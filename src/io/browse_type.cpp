@@ -125,6 +125,8 @@ BrowseType BrowseTypeOfFile(std::string_view fileName) {
         return IsWmoGroupName(fileName.substr(0, dot)) ? BrowseType::None : BrowseType::Wmo;
     if (ext == "m3")
         return BrowseType::M3;
+    if (ext == "m3a")
+        return BrowseType::M3Anims;
     // Both halves of a Diablo III drawable: the `.acr` is what a host names,
     // the `.app` is what actually holds geometry and is worth opening alone.
     // Diablo IV's are the same, in the meta tier: the other tiers hold the same
@@ -174,7 +176,7 @@ BrowseType BrowseTypesFor(ProductId game) {
         // filter for them would be offering an empty grid.
         return BrowseType::M2 | BrowseType::Wmo | BrowseType::Textures;
     case ProductId::Sc2:
-        return BrowseType::M3 | BrowseType::Textures;
+        return BrowseType::M3 | BrowseType::Textures | BrowseType::M3Anims;
     case ProductId::D3:
         return BrowseType::Actor | BrowseType::Textures;
     case ProductId::D2r:
@@ -189,12 +191,12 @@ BrowseType BrowseTypesFor(ProductId game) {
         return BrowseType::Models | BrowseType::Effects | BrowseType::M2 | BrowseType::Wmo |
                BrowseType::M3 | BrowseType::Actor | BrowseType::Textures | BrowseType::FaceFx |
                BrowseType::D2rModel | BrowseType::D2rUnit | BrowseType::D2rEffect | BrowseType::OwHero |
-               BrowseType::OwModel;
+               BrowseType::OwModel | BrowseType::M3Anims;
     }
 }
 
 BrowseType DefaultEnabledTypes(BrowseType available) {
-    const BrowseType drawables = available & ~(BrowseType::Textures | BrowseType::FaceFx);
+    const BrowseType drawables = available & ~(BrowseType::Textures | BrowseType::FaceFx | BrowseType::M3Anims);
     // A browse walked for images alone is a texture picker; there, hiding them
     // leaves nothing to pick.
     return Any(drawables) ? drawables : available;
@@ -218,6 +220,8 @@ const char* BrowseTypeLabel(BrowseType one) {
         return "Textures"; // one checkbox for every game's image container
     case BrowseType::FaceFx:
         return "FaceFX actors (.facefx)";
+    case BrowseType::M3Anims:
+        return "Animations (.m3a)";
     case BrowseType::D2rModel:
         return "Models (.model)";
     case BrowseType::D2rUnit:

@@ -167,6 +167,7 @@ void ViewerUI::BuildPanels(UiFrame& frame) {
     PanelsOf(Workspace::Uv, frame);
     PanelsOf(Workspace::Normals, frame);
     transformBar_.Build();
+    trackStrip_.Build();
     PanelsOf(Workspace::Profiles, frame);
     // Asked whether or not Physics is up, as UV's window is: Simulate's strip
     // puts back a drag left in flight where it is built.
@@ -215,7 +216,6 @@ void ViewerUI::BuildWindows(UiFrame& frame) {
     aboutWindow_.Build();
     backendNotice_.Build();
     updateWindow_.Build();
-    animationWindow_.Build();
     faceLinesWindow_.Build();
     animationManager_.Build();
     // Asked whether or not the Workshop is up: the Scene Merger's options

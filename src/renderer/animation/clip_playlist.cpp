@@ -227,21 +227,52 @@ const ClipPlaylist::PlayState* ClipPlaylist::Primary() const {
     return const_cast<ClipPlaylist*>(this)->Primary();
 }
 
+void ClipPlaylist::Rebase(PlayState& p, i32 frameMs, i32 nowMs, std::span<const SequenceInfo> seqs) {
+    const i32 n = (i32)seqs.size();
+    const i32 idx = ((p.desc.sequence % n) + n) % n;
+    // Re-base rather than write the time directly: the next Advance recomputes
+    // from the start stamp, so a scrub that only set the output would be
+    // overwritten one frame later.
+    i32 elapsed = frameMs - seqs[idx].startMs;
+    if (p.desc.speed != 1.0f && p.desc.speed > 0.0f)
+        elapsed = (i32)std::ceil((f32)elapsed / p.desc.speed);
+    const i32 newStart = nowMs - elapsed;
+    p.originTimeMs += newStart - p.startTimeMs;
+    p.startTimeMs = newStart;
+    p.holdEndAtMs =
+        frameMs == seqs[idx].endMs && seqs[idx].endMs > seqs[idx].startMs ? nowMs : kNoHold;
+}
+
 void ClipPlaylist::SetPrimaryTimeMs(i32 frameMs, i32 nowMs, std::span<const SequenceInfo> seqs) {
     PlayState* p = Primary();
     if (!p || seqs.empty())
         return;
-    const i32 n = (i32)seqs.size();
-    const i32 idx = ((p->desc.sequence % n) + n) % n;
-    // Re-base rather than write the time directly: the next Advance recomputes
-    // from the start stamp, so a scrub that only set the output would be
-    // overwritten one frame later.
-    const i32 newStart = nowMs - (frameMs - seqs[idx].startMs);
-    p->originTimeMs += newStart - p->startTimeMs;
-    p->startTimeMs = newStart;
-    p->holdEndAtMs =
-        frameMs == seqs[idx].endMs && seqs[idx].endMs > seqs[idx].startMs ? nowMs : kNoHold;
+    Rebase(*p, frameMs, nowMs, seqs);
     primaryTimeMs_ = frameMs;
+}
+
+bool ClipPlaylist::Seek(PlayHandle h, i32 frameMs, i32 nowMs, std::span<const SequenceInfo> seqs) {
+    if (seqs.empty())
+        return false;
+    for (auto& p : plays_) {
+        if (p.handle != h)
+            continue;
+        Rebase(p, frameMs, nowMs, seqs);
+        if (p.primary)
+            primaryTimeMs_ = frameMs;
+        return true;
+    }
+    return false;
+}
+
+std::vector<ClipPlaylist::LivePlay> ClipPlaylist::LivePlays() const {
+    std::vector<LivePlay> out;
+    out.reserve(plays_.size());
+    for (const auto& p : plays_)
+        out.push_back({p.handle, p.desc.sequence, p.desc.subtrack, p.frameMs,
+                       p.desc.weight * BlendCurveWeight(p.desc.blendCurve, p.envelope), p.primary, p.global,
+                       p.phase == Phase::BlendOut || p.phase == Phase::Hold});
+    return out;
 }
 
 void ClipPlaylist::Restart(i32 nowMs) {
@@ -276,6 +307,10 @@ void ClipPlaylist::RetireCovered(std::span<const SequenceInfo> seqs) {
     // A play keeps living while any of its sub-tracks outranks it — Walk's
     // legs over Attack's body. A replay of the covering sequence itself is
     // buried whole, and each covering play culls what is under it.
+    //
+    // Not the primary under a play the host holds down: that one comes off
+    // again, and with the primary gone the model would have nothing to go back
+    // to and no sequence request would be noticed.
     const i32 n = (i32)seqs.size();
     const auto seqOf = [&](const PlayState& p) -> const SequenceInfo* {
         return n > 0 ? &seqs[((p.desc.sequence % n) + n) % n] : nullptr;
@@ -292,7 +327,7 @@ void ClipPlaylist::RetireCovered(std::span<const SequenceInfo> seqs) {
         plays_.erase(std::remove_if(plays_.begin() + (std::ptrdiff_t)i + 1, plays_.end(),
                                     [&](const PlayState& q) {
                                         const SequenceInfo* below = seqOf(q);
-                                        return !q.desc.persistent &&
+                                        return !q.desc.persistent && !(q.primary && p.desc.persistent) &&
                                                (q.desc.sequence == p.desc.sequence || !below ||
                                                 below->topPriority <= cover);
                                     }),
@@ -479,7 +514,9 @@ void ClipPlaylist::Advance(i32 nowMs, std::span<const SequenceInfo> seqs, bool f
             unwrapped = (i32)((f32)unwrapped * p.desc.speed);
         }
 
-        SequenceWindow w = WindowSequence(seq.startMs, seq.endMs, nonLooping, elapsed, forceLoop);
+        // The force is over the file's flag, not over a host that asked for one run.
+        SequenceWindow w =
+            WindowSequence(seq.startMs, seq.endMs, nonLooping, elapsed, forceLoop && p.desc.loop);
         // A scrub to the end holds it while the clock stands still; the first
         // step past it wraps from the unshifted start, as a play would have.
         if (p.holdEndAtMs != kNoHold) {

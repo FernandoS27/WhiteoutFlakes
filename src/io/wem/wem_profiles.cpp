@@ -99,6 +99,10 @@ wem::ProfileId WemProfileFromName(const std::string& name) {
     return wem::ProfileFromName(name);
 }
 
+wem::ProfileId WemProfileForM3Version(i32 modelVersion) {
+    return wem::M3Converter::ProfileForVersion(static_cast<u32>(std::max(modelVersion, 0)));
+}
+
 bool WemProfileIsHd(wem::ProfileId profile) {
     return wem::IsWc3Hd(profile);
 }

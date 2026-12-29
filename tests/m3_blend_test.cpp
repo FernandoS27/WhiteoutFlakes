@@ -509,3 +509,27 @@ TEST_CASE("M3 blend modes 6 and 7 are Mod with alpha and premultiplied alpha", "
     // Past the table: opaque.
     CHECK_FALSE(M3BlendDesc(8).enable);
 }
+
+TEST_CASE("What a stack of track sets covers", "[m3blend]") {
+    const auto layer = [](u16 play, u16 priority, bool transparent, f32 weight = 1.0f) {
+        M3Layer l;
+        l.play = play;
+        l.priority = priority;
+        l.transparent = transparent;
+        l.weight = weight;
+        return l;
+    };
+    const auto covered = [](std::vector<M3Layer> layers) { return CoveredLayers(layers); };
+    using Flags = std::vector<u8>;
+
+    // The Marine's shield over a stand: neither hides the other.
+    CHECK(covered({layer(0, 10, true), layer(1, 5, false)}) == Flags{0, 0});
+    // Opaque at full weight: everything below it, whatever order it was played in.
+    CHECK(covered({layer(0, 5, true), layer(1, 10, false)}) == Flags{1, 0});
+    // Level, the newer one, which comes first, wins.
+    CHECK(covered({layer(0, 5, false), layer(1, 5, false)}) == Flags{0, 1});
+    // At part weight the one below shows through, and the one below that does not.
+    CHECK(covered({layer(0, 9, false, 0.4f), layer(1, 5, false), layer(2, 1, false)}) == Flags{0, 0, 1});
+    // One play gives each property once: its own lower set is covered at any weight.
+    CHECK(covered({layer(0, 9, false, 0.4f), layer(0, 5, false, 0.4f), layer(1, 1, false)}) == Flags{0, 1, 0});
+}

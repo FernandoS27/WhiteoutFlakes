@@ -9,7 +9,7 @@ namespace whiteout::flakes::io {
 
 namespace {
 
-constexpr BrowseType kNotDrawn = BrowseType::Textures | BrowseType::FaceFx;
+constexpr BrowseType kNotDrawn = BrowseType::Textures | BrowseType::FaceFx | BrowseType::M3Anims;
 
 u64 NameKey(u32 parent, std::string_view name) {
     u64 hash = (0xCBF29CE484222325ull ^ parent) * 0x9E3779B97F4A7C15ull;

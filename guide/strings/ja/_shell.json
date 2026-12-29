@@ -48,7 +48,7 @@
   "game.h.parts": "パーツ",
   "game.h.anim": "アニメーション",
   "game.anim.p1": "アニメーションを持つモデルは、立っているアニメーションを再生しながら開きます。リボンの{{UI:toolbar.animation}}にすべてが並び、選ぶと再生されます。",
-  "game.anim.m3a": "リボンの{{UI:ribbon.group.scene}}グループにある{{UI:toolbar.animfiles}}は、モデルのグローバルループ、重ねて再生するトラック、そしてほかのアニメーションを収めた <code>.m3a</code> ファイルのウィンドウを開きます。ゲームがモデルに用意しているファイルは、モデルを開いたときに添付されます。{{UI:toolbar.animfiles.add}}で、さらに添付できます。",
+  "game.anim.m3a": "リボンの{{UI:ribbon.group.scene}}グループにある{{UI:toolbar.advanced}}は、ビューの下にパネルを開き、モデルが再生しているトラックセットをそれぞれ1本のバーで表示します。メインのアニメーション、グローバルループ、そして{{UI:anim.tracks.add}}で加えたトラックのトラックセットです。何も表示されていないバーはその理由を示し、バーをドラッグするとそのアニメーションの再生位置が動きます。<code>.m3a</code> ファイルには、ほかのアニメーションが収められています。ゲームがモデルに用意しているファイルは、モデルを開いたときに添付されます。{{UI:anim.files.add}}でさらに添付でき、{{UI:dialog.m3a.from_file}}はフォルダーから、{{UI:dialog.m3a.from_storage}}はゲーム自身のファイルから選びます。",
   "game.anim.face": "モデルの顔が話せるときは、リボンに{{UI:ribbon.group.face}}グループも表示されます。{{UI:toolbar.play}}は、ゲームのセリフを音声付きでその顔に再生します。",
   "game.h.effects": "エフェクト",
   "game.h.edit": "編集",

@@ -16,7 +16,7 @@
 //     animation files — StarCraft II reads them off the model's catalog entry
 //     and merges each into one global sequence and container space, binding
 //     tracks by `animId` alone. The host has done that naming already (the
-//     Animation window's attach list), so the merge here is the same
+//     Advanced strip's attach list), so the merge here is the same
 //     concatenation `M3AnimTables::Build` lays out for playback, made
 //     structural: the merged file plays the attached sequences with no catalog
 //     entry and no sibling files.

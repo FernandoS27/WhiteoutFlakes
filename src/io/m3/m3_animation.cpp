@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numeric>
 
 namespace whiteout::flakes::io {
 
@@ -213,6 +214,29 @@ i32 M3AnimTables::DurationOf(u16 stc, M3TrackHandle h) const {
         return 0;
     const std::span<const i32> times = TimesOf(*coll, h);
     return times.empty() ? 0 : times.back();
+}
+
+std::vector<::whiteout::u8> CoveredLayers(std::span<const M3Layer> layers) {
+    // The order BuildLayers walks them in.
+    std::vector<std::size_t> order(layers.size());
+    std::iota(order.begin(), order.end(), std::size_t{0});
+    std::stable_sort(order.begin(), order.end(),
+                     [&](std::size_t a, std::size_t b) { return layers[a].priority > layers[b].priority; });
+    std::vector<::whiteout::u8> covered(layers.size(), 0);
+    std::vector<u16> claimed;
+    ::whiteout::f32 budget = kM3StartBudget;
+    for (const std::size_t i : order) {
+        const M3Layer& l = layers[i];
+        if (budget <= kM3BudgetEpsilon || std::find(claimed.begin(), claimed.end(), l.play) != claimed.end()) {
+            covered[i] = 1;
+            continue;
+        }
+        if (l.transparent)
+            continue;
+        budget -= l.weight;
+        claimed.push_back(l.play);
+    }
+    return covered;
 }
 
 } // namespace whiteout::flakes::io

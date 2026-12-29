@@ -206,6 +206,23 @@ public:
     /// holds that frame, and consumes no loop, until the clock moves on from
     /// @p nowMs. The wrap alone would show the first frame there.
     void SetPrimaryTimeMs(i32 frameMs, i32 nowMs, std::span<const SequenceInfo> seqs);
+    /// @brief The same for any live play. False when the handle is gone.
+    bool Seek(PlayHandle h, i32 frameMs, i32 nowMs, std::span<const SequenceInfo> seqs);
+
+    /// @brief A live play as the last @ref Advance left it, for a host that
+    ///        shows the stack.
+    struct LivePlay {
+        PlayHandle handle = kInvalidPlay;
+        i32 sequence = 0; ///< As asked for: raw, unbounded.
+        i32 subtrack = -1;
+        i32 frameMs = 0;
+        f32 weight = 1.0f; ///< Its blend envelope multiplied in.
+        bool primary = false;
+        bool global = false;
+        bool blendingOut = false;
+    };
+    /// @brief The plays in the order @ref Clips reports them.
+    std::vector<LivePlay> LivePlays() const;
 
     /// @brief Wrap counter of the primary play. Corn-fx single-shot emitters
     ///        re-fire on each increment.
@@ -272,6 +289,8 @@ private:
         bool overlay = false;
     };
 
+    /// @brief Move @p p's start so that it shows @p frameMs at @p nowMs.
+    static void Rebase(PlayState& p, i32 frameMs, i32 nowMs, std::span<const SequenceInfo> seqs);
     void RetireCovered(std::span<const SequenceInfo> seqs);
     /// @brief The requested sequence replaces the primary play by the policy's
     ///        style. Only called with a primary play live.

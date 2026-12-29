@@ -209,4 +209,11 @@ using ::whiteout::models::wem::M3LocateKey;
 using ::whiteout::models::wem::M3SlerpQuat;
 using ::whiteout::models::wem::M3SmoothstepFactor;
 
+/// @brief Which of @p layers, given in clip order, show nothing whatever they
+///        key: the sampler's walk stops above them. A 1 each, in their order.
+///
+/// An opaque layer spends its weight on every property and claims all of them
+/// for its play; a transparent one only on what it keys, so it buries nothing.
+std::vector<::whiteout::u8> CoveredLayers(std::span<const M3Layer> layers);
+
 } // namespace whiteout::flakes::io

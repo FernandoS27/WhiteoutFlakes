@@ -9,8 +9,8 @@
 // The rows are put in order, each among its kind, by dragging them or with the
 // arrows, which is the order every export writes them in (§7.10).
 //
-// It is not the StarCraft II Animation window of the Playback group
-// (ui/animation_window.h), which layers plays and is unchanged.
+// It is not the StarCraft II Advanced strip of the Playback group
+// (ui/anim_track_strip.h), which layers plays and is unchanged.
 // ============================================================================
 
 #include "edit/anim_clips.h"

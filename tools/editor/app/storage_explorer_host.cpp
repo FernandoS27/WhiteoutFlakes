@@ -35,6 +35,8 @@ io::BrowseType ListedFor(PickKind kind) {
         return io::BrowseType::Models;
     case PickKind::FaceFx:
         return io::BrowseType::FaceFx;
+    case PickKind::Animation:
+        return io::BrowseType::M3Anims;
     case PickKind::Texture:
         break;
     }
@@ -49,6 +51,8 @@ const char* TitleKeyOf(PickKind kind, bool many) {
         return "storage.picker.model";
     case PickKind::FaceFx:
         return "storage.picker.facefx";
+    case PickKind::Animation:
+        return "storage.picker.animation";
     case PickKind::Texture:
         break;
     }
@@ -184,7 +188,7 @@ void StorageExplorerHost::MakePicker() {
     picker_->SetTypesLocked(true);
     // Every kind a field may ask for; what it asks for is the box that is ticked.
     picker_->SetOpenTypes(io::BrowseType::Textures | io::BrowseType::Effects | io::BrowseType::Models |
-                          io::BrowseType::FaceFx);
+                          io::BrowseType::FaceFx | io::BrowseType::M3Anims);
     // The tree: a pick is a search for one file, and its preview is big enough
     // to tell two textures apart.
     picker_->SetView(tools::ExplorerView::Tree);
@@ -199,6 +203,18 @@ void StorageExplorerHost::BeginPick(std::function<void(const std::string& listin
 
 void StorageExplorerHost::BeginPickMany(std::function<void(const std::vector<std::string>& listingPaths)> onPick,
                                         PickKind kind, models::wem::ProfileId profile) {
+    BeginPickFiles(
+        [onPick = std::move(onPick)](const std::vector<tools::ActivatedFile>& files) {
+            std::vector<std::string> paths;
+            for (const tools::ActivatedFile& file : files)
+                paths.push_back(io::ToListingPath(file.path));
+            onPick(paths);
+        },
+        kind, profile);
+}
+
+void StorageExplorerHost::BeginPickFiles(std::function<void(const std::vector<tools::ActivatedFile>& files)> onPick,
+                                         PickKind kind, models::wem::ProfileId profile) {
     pickMany_ = std::move(onPick);
     pick_ = nullptr;
     ShowPicker(kind, profile, true);
@@ -277,6 +293,8 @@ bool StorageExplorerHost::Wanted(const tools::ActivatedFile& file) const {
                file.kind == tools::StorageFileKind::M3;
     case PickKind::FaceFx:
         return file.kind == tools::StorageFileKind::FaceFx;
+    case PickKind::Animation:
+        return file.kind == tools::StorageFileKind::M3a;
     case PickKind::Texture:
         break;
     }
@@ -300,16 +318,16 @@ void StorageExplorerHost::RoutePick(const tools::ActivatedFile& file) {
 }
 
 void StorageExplorerHost::RoutePickMany(const std::vector<tools::ActivatedFile>& files) {
-    std::vector<std::string> paths;
+    std::vector<tools::ActivatedFile> wanted;
     for (const tools::ActivatedFile& file : files)
         if (Wanted(file))
-            paths.push_back(io::ToListingPath(file.path));
-    if (!pickMany_ || paths.empty())
+            wanted.push_back(file);
+    if (!pickMany_ || wanted.empty())
         return;
     auto pick = std::move(pickMany_);
     pickMany_ = nullptr;
     pickerOpen_ = false;
-    pick(paths);
+    pick(wanted);
 }
 
 void StorageExplorerHost::NewFrame(f32 dt) {

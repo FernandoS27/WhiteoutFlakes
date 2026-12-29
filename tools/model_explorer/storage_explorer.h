@@ -48,10 +48,11 @@ namespace whiteout::flakes::tools {
 // Concrete type of an activated file (a model dialect, an effect dialect, or
 // an image). Texture is the one kind that is not drawn as a scene: it has no
 // actor, no camera and no animation — the file is already the picture. A
-// FaceFX actor has no picture at all: its preview is the bones it binds.
+// FaceFX actor has no picture at all: its preview is the bones it binds. Nor has
+// an M3a, which is animations for a model it does not name.
 // A D2rUnit is drawn as the whole character, as the viewer opens it. A
 // D2rEffect is a `.particles`, the PopcornFX bake a `.pkb` is.
-enum class StorageFileKind { Mdx, Mdl, Pkb, Pkfx, M2, M3, Texture, Wmo, FaceFx, D2rModel, D2rUnit, D2rEffect };
+enum class StorageFileKind { Mdx, Mdl, Pkb, Pkfx, M2, M3, Texture, Wmo, FaceFx, D2rModel, D2rUnit, D2rEffect, M3a };
 
 // Handed to the activate callback when a file is double-clicked. `path` (the
 // CASC-native archive path) and `provider` (the storage it lives in, the

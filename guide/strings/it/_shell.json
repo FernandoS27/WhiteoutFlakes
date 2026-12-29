@@ -48,7 +48,7 @@
   "game.h.parts": "Parti",
   "game.h.anim": "Animazioni",
   "game.anim.p1": "Un modello che ha animazioni si apre riproducendo quella in cui sta in piedi. {{UI:toolbar.animation}}, nella barra multifunzione, le elenca tutte, e sceglierne una la riproduce.",
-  "game.anim.m3a": "{{UI:toolbar.animfiles}}, nel gruppo {{UI:ribbon.group.scene}} della barra multifunzione, apre una finestra per i cicli globali del modello, le sue tracce a livelli e i suoi file <code>.m3a</code>, che contengono altre animazioni. I file che il gioco dà a un modello si allegano quando si apre, e {{UI:toolbar.animfiles.add}} ne allega un altro.",
+  "game.anim.m3a": "{{UI:toolbar.advanced}}, nel gruppo {{UI:ribbon.group.scene}} della barra multifunzione, apre sotto la vista un pannello con una barra per ogni set di tracce che il modello riproduce: quelli dell'animazione principale, dei cicli globali e delle tracce che aggiungi con {{UI:anim.tracks.add}}. Una barra di cui non si vede nulla dice perché, e trascinandone una si scorre la sua animazione. I file <code>.m3a</code> contengono altre animazioni. Quelli che il gioco dà a un modello si allegano quando si apre, e {{UI:anim.files.add}} ne allega altri: {{UI:dialog.m3a.from_file}} li prende da una cartella, {{UI:dialog.m3a.from_storage}} dai file del gioco.",
   "game.anim.face": "Quando il volto di un modello può parlare, la barra multifunzione ha anche un gruppo {{UI:ribbon.group.face}}. {{UI:toolbar.play}} vi riproduce una battuta del gioco, con la sua voce.",
   "game.h.effects": "Effetti",
   "game.h.edit": "Modificare",

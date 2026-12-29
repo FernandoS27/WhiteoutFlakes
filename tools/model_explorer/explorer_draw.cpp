@@ -28,6 +28,8 @@ StorageFileKind KindOf(io::BrowseType type, std::string_view name) {
         return StorageFileKind::Wmo;
     if (ext == "m3")
         return StorageFileKind::M3;
+    if (ext == "m3a")
+        return StorageFileKind::M3a;
     if (ext == "facefx" || ext == "facefx_ingame")
         return StorageFileKind::FaceFx;
     // The browser lists a `.json` only when it is a unit file.
@@ -43,7 +45,7 @@ bool IsEffectKind(StorageFileKind kind) {
 }
 
 bool IsPlateKind(StorageFileKind kind) {
-    return kind == StorageFileKind::FaceFx;
+    return kind == StorageFileKind::FaceFx || kind == StorageFileKind::M3a;
 }
 
 const char* GameLabel(const BrowseTarget& target) {

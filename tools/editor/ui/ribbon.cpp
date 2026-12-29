@@ -12,7 +12,6 @@
 #include "features/d3_wardrobe.h"
 #include "features/d4_actor.h"
 #include "features/game_features.h"
-#include "features/sc2_animation_files.h"
 #include "ui/pick_lists.h"
 #if WDX_HAVE_MCP
 #include "ui/mcp_approval.h"
@@ -30,7 +29,6 @@
 #include "renderer/model/model_instance.h"
 #include "renderer/render_service.h"
 #include "string_util.h"
-#include "ui/animation_window.h"
 #include "ui/export_dialogs.h"
 #include "ui/face_lines_window.h"
 #include "ui/file_dialogs.h"
@@ -45,6 +43,7 @@
 #include "ui/settings_window.h"
 #include "ui/ui_context.h"
 #include "ui/ui_frame.h"
+#include "ui/ui_layout.h"
 #include "ui/ui_metrics.h"
 #include "ui/widgets.h"
 #include "ui/workspace_layout.h"
@@ -213,10 +212,10 @@ void BuildSimulationButtons(UiContext& ctx, const Simulations& sims) {
 
 } // namespace
 
-Ribbon::Ribbon(UiContext& ctx, MenuBar& menus, AnimationWindow& animationWindow, OpenDialog& openDialog,
-               ExportDialogs& exportDialogs, ExportWindow& exportWindow, SettingsWindow& settings,
-               AnimationManager& animationManager, CurveEditor& curveEditor, FaceLinesWindow& faceLines)
-    : ctx_(ctx), menus_(menus), animationWindow_(animationWindow), openDialog_(openDialog),
+Ribbon::Ribbon(UiContext& ctx, MenuBar& menus, OpenDialog& openDialog, ExportDialogs& exportDialogs,
+               ExportWindow& exportWindow, SettingsWindow& settings, AnimationManager& animationManager,
+               CurveEditor& curveEditor, FaceLinesWindow& faceLines)
+    : ctx_(ctx), menus_(menus), openDialog_(openDialog),
       exportDialogs_(exportDialogs), exportWindow_(exportWindow), settings_(settings),
       animationManager_(animationManager), curveEditor_(curveEditor), faceLines_(faceLines) {}
 
@@ -661,11 +660,11 @@ void Ribbon::BuildTransport(bool compact) {
 
     // Beside the transport because it is the rest of that control: an `.m3`
     // needs several plays at once plus the global loops it starts itself.
-    if (const Sc2AnimationFiles* sc2 = ctx_.app.Features().Sc2(); sc2 && sc2->CanAttach()) {
+    if (ui::TrackStripOffered(ctx_.app)) {
         beside();
-        if (button("##animfiles", ui::Icon::Tracks, "toolbar.animfiles", animationWindow_.IsOpen(), 0.0f))
-            animationWindow_.SetOpen(!animationWindow_.IsOpen());
-        Tip("toolbar.animfiles.tip");
+        if (button("##advanced", ui::Icon::Tracks, "toolbar.advanced", playback.Advanced().on, 0.0f))
+            playback.Advanced().on = !playback.Advanced().on;
+        Tip("toolbar.advanced.tip");
     }
 }
 

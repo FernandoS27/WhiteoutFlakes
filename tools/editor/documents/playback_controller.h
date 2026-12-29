@@ -67,16 +67,27 @@ public:
     /// restarts it.
     void SetTrack(usize index, const AnimTrackInfo& info);
     void RemoveTrack(usize index);
+    /// What the playlist runs now, topmost first: the sequence the dropdown
+    /// shows, the tracks, the model's own loops, and what a switch is fading.
+    struct LivePlay {
+        enum class Owner : u8 { Main, Track, GlobalLoop, Leaving };
+        Owner owner = Owner::Main;
+        /// The track's index, or the global loop's sequence.
+        usize index = 0;
+        i32 sequence = 0;
+        std::optional<i32> subtrack;
+        i32 timeMs = 0; ///< From the start of the sequence.
+        f32 weight = 1.0f;
+    };
+    std::vector<LivePlay> LivePlays() const;
+    /// Put one play at @p timeMs from its sequence's start, alone: every play
+    /// has its own clock. One that ended plays again from there.
+    void SeekPlay(LivePlay::Owner owner, usize index, i32 timeMs);
+    /// Play a track again from its start, as the newest play there is.
+    void ReplayTrack(usize index);
     /// Re-play every track after something rebuilt the playlist, which leaves
     /// each handle naming nothing.
     void ReassertTracks();
-    /// A key bone a track can play on: a `.m2` bone with a key-bone id.
-    struct KeyBone {
-        i32 bone = 0;
-        i32 keyId = 0;
-    };
-    /// The focus model's key bones; empty for every format without them.
-    std::vector<KeyBone> KeyBones() const;
 
     // ---- Global loops ----
     struct GlobalLoop {
@@ -133,6 +144,19 @@ public:
     /// Freshly loaded actors play non-looping sequences on repeat when on.
     void SetLoopNonLooping(bool on);
 
+    /// The Advanced strip (ui/anim_track_strip.h): on for every model that has
+    /// one, and how many rows it shows, 0 for its default.
+    struct AdvancedMode {
+        bool on = false;
+        u32 rows = 0;
+    };
+    AdvancedMode& Advanced() {
+        return advanced_;
+    }
+    const AdvancedMode& Advanced() const {
+        return advanced_;
+    }
+
     // ---- Load ----
     /// Sequences, framing, presets, walk drift and hidden geosets for a model
     /// just spawned into @p state's scene.
@@ -172,6 +196,7 @@ private:
     renderer::RenderService& service_;
     DocumentManager& documents_;
     bool loopNonLooping_ = true;
+    AdvancedMode advanced_;
     bool cameraPoseHeld_ = false;
 };
 

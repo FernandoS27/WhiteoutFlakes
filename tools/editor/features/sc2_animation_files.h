@@ -15,11 +15,18 @@
 
 #include "whiteout/flakes/types.h"
 
+#include <whiteout/models/wem/profile.h>
+
 #include <filesystem>
 #include <memory>
+#include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
+namespace whiteout::flakes::io {
+class IContentProvider;
+}
 namespace whiteout::flakes::renderer {
 class RenderService;
 }
@@ -54,9 +61,28 @@ public:
     /// it, and refreshes the sequence list. False on a parse failure, a file
     /// with no sequences, or one already attached.
     virtual bool Attach(const std::filesystem::path& path) = 0;
+    /// The same for the file @p provider has at @p archivePath: one picked out
+    /// of a storage the scene may not be reading.
+    virtual bool AttachFrom(io::IContentProvider& provider, const std::string& archivePath) = 0;
     virtual bool Detach(usize index) = 0;
     /// Empty for anything but an `.m3`.
     virtual std::vector<Subtrack> SubtracksOf(i32 sequence) const = 0;
+    /// One play as the stack has it, and one track set of one.
+    struct Play {
+        i32 sequence = 0;
+        std::optional<i32> subtrack;
+        f32 weight = 1.0f;
+    };
+    struct PlayedSet {
+        usize play = 0;
+        i32 subtrack = 0;
+        /// Something above it leaves nothing of the model to it.
+        bool covered = false;
+    };
+    /// The track sets @p plays run, topmost play first, in their order.
+    virtual std::vector<PlayedSet> SetsOf(std::span<const Play> plays) const = 0;
+    /// The game whose storage has the focus model's animations.
+    virtual ::whiteout::models::wem::ProfileId Game() const = 0;
     /// The face rig (`.fxa`) the model catalog names as the focus actor's
     /// `FacialController`, storage-relative. Empty for none, for anything but
     /// an `.m3`, and while the catalog is unread.

@@ -103,7 +103,7 @@ public:
                                                     hero_.animation.Sequences());
         hero_.animation.SetTimeMs(savedTime_);
         // The frame-0 Restart re-bases every play, the layered ones included,
-        // so the Animation window's tracks have to be re-asserted even though
+        // so the Advanced strip's tracks have to be re-asserted even though
         // a clip switch on its own leaves them alone.
         if (host_.reassertAnimTracks)
             host_.reassertAnimTracks();
@@ -250,7 +250,7 @@ public:
             if (bounded != acked_) {
                 // The ordinary in-range switch, which is noticed by the next
                 // Advance and whose hard cut erases only the play marked
-                // primary — global loops and the Animation window's layered
+                // primary — global loops and the Advanced strip's layered
                 // plays survive it untouched. Restart would not: it re-bases
                 // EVERY play, so an `.m3`'s always-playing overlay would
                 // visibly restart at each clip boundary.

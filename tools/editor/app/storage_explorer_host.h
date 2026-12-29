@@ -5,7 +5,7 @@
 // created on first show, fed each product's install keys, persisted to the
 // `[StorageExplorer]` ini section once its state settles. Beside it, the
 // Storage Picker: a second panel that texture, effect, model and FaceFX actor
-// fields browse with.
+// fields browse with, and `.m3a` files are attached from.
 // ============================================================================
 
 #include "whiteout/flakes/enums.h"
@@ -77,8 +77,8 @@ public:
 
     /// What a pick takes: a texture, a PopcornFX effect, a model (a `PREM`'s,
     /// or a StarCraft II model particle's), or a FaceFX actor (an `FAFX`
-    /// entry's).
-    enum class PickKind : u8 { Texture, Effect, Model, FaceFx };
+    /// entry's), or a StarCraft II animation file.
+    enum class PickKind : u8 { Texture, Effect, Model, FaceFx, Animation };
 
     /// Arm a pick and show the picker on @p profile's game. A second pick
     /// replaces the first.
@@ -89,6 +89,10 @@ public:
     /// hands @p onPick every one of them, in the order they were selected.
     void BeginPickMany(std::function<void(const std::vector<std::string>& listingPaths)> onPick, PickKind kind,
                        ::whiteout::models::wem::ProfileId profile);
+    /// The same, its files whole: the archive path and the storage each lives in,
+    /// for a pick that is read there and then rather than named in a field.
+    void BeginPickFiles(std::function<void(const std::vector<tools::ActivatedFile>& files)> onPick, PickKind kind,
+                        ::whiteout::models::wem::ProfileId profile);
     void CancelPick();
     bool Picking() const {
         return pick_ || pickMany_;
@@ -137,7 +141,7 @@ private:
     StorageSession& session_;
     OnActivate onActivate_;
     std::function<void(const std::string&)> pick_;
-    std::function<void(const std::vector<std::string>&)> pickMany_;
+    std::function<void(const std::vector<tools::ActivatedFile>&)> pickMany_;
     std::function<void(const tools::ActivatedFile&)> modelPick_;
     PickKind pickKind_ = PickKind::Texture;
     std::unique_ptr<tools::StorageExplorer> explorer_;
