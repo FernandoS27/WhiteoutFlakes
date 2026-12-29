@@ -55,9 +55,14 @@ private:
     /// Enter Edit Mode in Preview, and Apply / Undo / Redo once in it.
     void BuildEditGroup(UiFrame& frame);
     void BuildPlaybackGroup();
+    /// Play or Pause, Restart, and a StarCraft II model's animation files: large
+    /// buttons, or @p compact, one row of small ones inside the caller's rows.
+    void BuildTransport(bool compact);
+    /// Preview's: the animation, with the transport under it.
     void BuildSceneGroup();
-    /// The Scene group's rows: the animation the model plays.
+    /// The animation alone, for the Scene group that is paired with Tools.
     void BuildSceneRows();
+    void BuildAnimationCombo();
     /// A line for the focus actor's face, its voice and where it comes from.
     void BuildFaceGroup();
     void BuildToolsGroup();

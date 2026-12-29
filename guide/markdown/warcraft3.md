@@ -57,7 +57,7 @@ Reforged and Definitive Edition models have four more settings. The first is und
 
 A model that has animations opens playing the one it stands in. *Animation*, on the ribbon, lists them all, and picking one plays it.
 
-When a model's face can speak, the ribbon also has a *Face* group. *Play line* plays a line of the game on it, with its voice.
+When a model's face can speak, the ribbon also has a *Face* group. *Play* plays a line of the game on it, with its voice.
 
 <a id="editing"></a>
 ## Editing

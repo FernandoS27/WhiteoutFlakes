@@ -34,6 +34,8 @@ inline constexpr Rgba kCautionText = {1.0f, 0.75f, 0.35f, 1.0f};
 
 // ---- The ribbon's controls ----
 inline constexpr Dp kSequenceComboWidth{220.0f};
+/// The Face group's set and line.
+inline constexpr Dp kFaceComboWidth{180.0f};
 inline constexpr Dp kCameraComboWidth{140.0f};
 inline constexpr Dp kSkinComboWidth{160.0f};
 inline constexpr Dp kLightingComboWidth{120.0f};

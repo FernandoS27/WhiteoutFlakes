@@ -155,6 +155,62 @@ void StepTip(const char* plainKey, const char* labelledKey, const std::string& l
     ui::Tooltip(TipText(text.c_str(), hotkey).c_str());
 }
 
+/// What runs beside the clock: the cloth's simulated shape, and Diablo III's and
+/// IV's ragdolls, which a gameplay event starts and no model file carries.
+/// `cloth` and `ragdoll` are whether each has a button.
+struct Simulations {
+    bool cloth = false;
+    bool ragdoll = false;
+    D3Wardrobe* d3 = nullptr; ///< Whose the ragdoll is: one of the two at most.
+    D4Actor* d4 = nullptr;
+
+    i32 Count() const {
+        return (cloth ? 1 : 0) + (ragdoll ? 1 : 0);
+    }
+};
+
+Simulations SimulationsOf(ViewerApp& app) {
+    Simulations sims;
+    const renderer::model::Actor* focus = app.Playback().FocusActor();
+    // A document's soft body is drawn by the same deform and is no cloth:
+    // while it is on, the button is for a model that has one.
+    const edit::EditSession* edited = app.Edit().Session();
+    const bool softOnly = edited != nullptr && edited->ModelIndex() < edited->Document().models.size() &&
+                          edited->Document().models[edited->ModelIndex()].physics.cloths.empty();
+    // Off, it is there whatever the model, so it can always be put back.
+    sims.cloth = !app.Service().Settings().ClothDeform() ||
+                 (focus && !focus->render.deformStaging.empty() && !softOnly);
+    if (D3Wardrobe* d3 = app.Features().D3(); d3 && d3->HasRagdoll())
+        sims.d3 = d3;
+    else if (D4Actor* d4 = app.Features().D4(); d4 && d4->HasRagdoll())
+        sims.d4 = d4;
+    sims.ragdoll = sims.d3 || sims.d4;
+    return sims;
+}
+
+/// Their buttons, one under the other.
+void BuildSimulationButtons(UiContext& ctx, const Simulations& sims) {
+    static constexpr std::array<const char*, 2> kKeys = {"menu.debug.physics.deform", "menu.debug.physics.ragdoll"};
+    const f32 w = ColumnWidth(kKeys.data(), static_cast<i32>(kKeys.size()));
+    if (sims.cloth) {
+        auto& settings = ctx.app.Service().Settings();
+        const bool on = settings.ClothDeform();
+        if (ui::RibbonSmallButton("##clothdeform", ui::Icon::Cloth, i18n::tr(kKeys[0]), true, on, w)) {
+            settings.SetClothDeform(!on);
+            ctx.MarkSettingsDirty();
+        }
+    }
+    if (sims.ragdoll) {
+        const bool on = sims.d3 ? sims.d3->Ragdoll() : sims.d4->Ragdoll();
+        if (ui::RibbonSmallButton("##ragdoll", ui::Icon::Ragdoll, i18n::tr(kKeys[1]), true, on, w)) {
+            if (sims.d3)
+                sims.d3->SetRagdoll(!on);
+            else
+                sims.d4->SetRagdoll(!on);
+        }
+    }
+}
+
 } // namespace
 
 Ribbon::Ribbon(UiContext& ctx, MenuBar& menus, AnimationWindow& animationWindow, OpenDialog& openDialog,
@@ -257,7 +313,6 @@ void Ribbon::Build(UiFrame& frame) {
             frame.Module(workspace).Ribbon(frame);
             BuildPlaybackGroup();
         } else {
-            BuildPlaybackGroup();
             BuildSceneGroup();
             BuildFaceGroup();
             frame.Module(workspace).Ribbon(frame);
@@ -556,95 +611,103 @@ void Ribbon::BuildEditGroup(UiFrame& frame) {
     });
 }
 
-// The scene clock is what every profile advances on — animation, particles,
-// ribbons and corn-fx alike — so one pair of buttons covers every format,
-// including one with no sequence list at all.
+// The transport with no animation beside it: Materials, Profiles and the
+// Workshop, where the animation is paired with Tools (BuildToolsGroup).
 void Ribbon::BuildPlaybackGroup() {
-    PlaybackController& playback = ctx_.app.Playback();
     ui::RibbonGroup(i18n::tr("ribbon.group.playback"), ui::Icon::Play, [&] {
-        const bool paused = playback.IsPaused();
-        if (ui::RibbonButton("##transport.toggle", paused ? ui::Icon::Play : ui::Icon::Pause,
-                             i18n::tr(paused ? "toolbar.play" : "toolbar.pause"))) {
-            // A posed model must come from the current buffer (§10).
-            if (paused)
-                ctx_.app.Edit().SyncIfStale();
-            playback.SetPaused(!paused);
-        }
-        Tip(paused ? "toolbar.play.tip" : "toolbar.pause.tip");
-
-        if (ui::RibbonButton("##transport.restart", ui::Icon::Restart, i18n::tr("toolbar.restart"))) {
-            ctx_.app.Edit().SyncIfStale();
-            playback.RestartPlayback();
-        }
-        Tip("toolbar.restart.tip");
-
-        // Beside the transport because it is the rest of that control: an `.m3`
-        // needs several plays at once plus the global loops it starts itself.
-        if (const Sc2AnimationFiles* sc2 = ctx_.app.Features().Sc2(); sc2 && sc2->CanAttach()) {
-            if (ui::RibbonButton("##animfiles", ui::Icon::Tracks, i18n::tr("toolbar.animfiles"), true,
-                                 animationWindow_.IsOpen()))
-                animationWindow_.SetOpen(!animationWindow_.IsOpen());
-            Tip("toolbar.animfiles.tip");
-        }
-
-        // What runs beside the clock: the cloth's simulated shape, and Diablo
-        // III's and IV's ragdolls, which a gameplay event starts and no model
-        // file carries. Each where the model has one, and the cloth's while it is
-        // off whatever the model, so it can always be put back.
-        auto& settings = ctx_.app.Service().Settings();
-        const renderer::model::Actor* focus = playback.FocusActor();
-        const bool cloth = settings.ClothDeform();
-        // A document's soft body is drawn by the same deform and is no cloth:
-        // while it is on, the button is for a model that has one.
-        const edit::EditSession* edited = ctx_.app.Edit().Session();
-        const bool softOnly = edited != nullptr && edited->ModelIndex() < edited->Document().models.size() &&
-                              edited->Document().models[edited->ModelIndex()].physics.cloths.empty();
-        const bool showCloth = !cloth || (focus && !focus->render.deformStaging.empty() && !softOnly);
-        D3Wardrobe* d3 = ctx_.app.Features().D3();
-        D4Actor* d4 = ctx_.app.Features().D4();
-        const bool d3Ragdoll = d3 && d3->HasRagdoll();
-        const bool d4Ragdoll = !d3Ragdoll && d4 && d4->HasRagdoll();
-        const bool showRagdoll = d3Ragdoll || d4Ragdoll;
-        if (showCloth || showRagdoll) {
-            static constexpr std::array<const char*, 2> kSimKeys = {"menu.debug.physics.deform",
-                                                                    "menu.debug.physics.ragdoll"};
-            const f32 w = ColumnWidth(kSimKeys.data(), static_cast<i32>(kSimKeys.size()));
+        BuildTransport(/*compact=*/false);
+        if (const Simulations sims = SimulationsOf(ctx_.app); sims.Count() > 0) {
             ui::BeginRibbonRows(3, 0.0f);
-            if (showCloth && ui::RibbonSmallButton("##clothdeform", ui::Icon::Cloth,
-                                                   i18n::tr("menu.debug.physics.deform"), true, cloth, w)) {
-                settings.SetClothDeform(!cloth);
-                ctx_.MarkSettingsDirty();
-            }
-            const bool ragdoll = d3Ragdoll ? d3->Ragdoll() : d4Ragdoll && d4->Ragdoll();
-            if (showRagdoll && ui::RibbonSmallButton("##ragdoll", ui::Icon::Ragdoll,
-                                                     i18n::tr("menu.debug.physics.ragdoll"), true, ragdoll, w)) {
-                if (d3Ragdoll)
-                    d3->SetRagdoll(!ragdoll);
-                else
-                    d4->SetRagdoll(!ragdoll);
-            }
+            BuildSimulationButtons(ctx_, sims);
             ui::EndRibbonRows();
         }
     });
 }
 
-// The camera is chosen in the viewport menu (View), so a model with no
-// sequences has nothing to show here.
+// The scene clock is what every profile advances on — animation, particles,
+// ribbons and corn-fx alike — so one pair of buttons covers every format,
+// including one with no sequence list at all.
+void Ribbon::BuildTransport(bool compact) {
+    const auto button = [compact](const char* id, ui::Icon icon, const char* key, bool active, f32 width) {
+        return compact ? ui::RibbonSmallButton(id, icon, i18n::tr(key), true, active, width)
+                       : ui::RibbonButton(id, icon, i18n::tr(key), true, active);
+    };
+    // A large button leaves the cursor beside it, a small one under it.
+    const auto beside = [compact] {
+        if (compact)
+            ImGui::SameLine(0.0f, ui::RibbonIconGap());
+    };
+    // One width for both its words, so the buttons after it stay put.
+    static constexpr std::array<const char*, 2> kToggleKeys = {"toolbar.play", "toolbar.pause"};
+    const f32 toggleW = ColumnWidth(kToggleKeys.data(), static_cast<i32>(kToggleKeys.size()));
+
+    PlaybackController& playback = ctx_.app.Playback();
+    const bool paused = playback.IsPaused();
+    if (button("##transport.toggle", paused ? ui::Icon::Play : ui::Icon::Pause, kToggleKeys[paused ? 0 : 1], false,
+               toggleW)) {
+        // A posed model must come from the current buffer (§10).
+        if (paused)
+            ctx_.app.Edit().SyncIfStale();
+        playback.SetPaused(!paused);
+    }
+    Tip(paused ? "toolbar.play.tip" : "toolbar.pause.tip");
+
+    beside();
+    if (button("##transport.restart", ui::Icon::Restart, "toolbar.restart", false, 0.0f)) {
+        ctx_.app.Edit().SyncIfStale();
+        playback.RestartPlayback();
+    }
+    Tip("toolbar.restart.tip");
+
+    // Beside the transport because it is the rest of that control: an `.m3`
+    // needs several plays at once plus the global loops it starts itself.
+    if (const Sc2AnimationFiles* sc2 = ctx_.app.Features().Sc2(); sc2 && sc2->CanAttach()) {
+        beside();
+        if (button("##animfiles", ui::Icon::Tracks, "toolbar.animfiles", animationWindow_.IsOpen(), 0.0f))
+            animationWindow_.SetOpen(!animationWindow_.IsOpen());
+        Tip("toolbar.animfiles.tip");
+    }
+}
+
+// Preview's: the animation, its caption over its list, and the transport under
+// it, which costs the row no width. The camera is chosen in the viewport menu
+// (View).
 void Ribbon::BuildSceneGroup() {
-    if (ctx_.app.Playback().SequenceNames().empty())
-        return;
-    ui::RibbonGroup(i18n::tr("ribbon.group.scene"), ui::Icon::Cube, [this] { BuildSceneRows(); });
+    ui::RibbonGroup(i18n::tr("ribbon.group.scene"), ui::Icon::Cube, [this] {
+        const bool animated = !ctx_.app.Playback().SequenceNames().empty();
+        ui::BeginRibbonRows(animated ? 3 : 1, 0.0f);
+        if (animated) {
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextUnformatted(i18n::tr("toolbar.animation"));
+            // The text alone is shorter than the row BeginRibbonRows counted.
+            ImGui::SameLine(0.0f, 0.0f);
+            ImGui::Dummy(ImVec2(0.0f, ImGui::GetFrameHeight()));
+            BuildAnimationCombo();
+        }
+        BuildTransport(/*compact=*/true);
+        ui::EndRibbonRows();
+        if (const Simulations sims = SimulationsOf(ctx_.app); sims.Count() > 0) {
+            ui::BeginRibbonRows(sims.Count(), 0.0f);
+            BuildSimulationButtons(ctx_, sims);
+            ui::EndRibbonRows();
+        }
+    });
 }
 
 void Ribbon::BuildSceneRows() {
-    PlaybackController& playback = ctx_.app.Playback();
-    const auto& seqs = playback.SequenceNames();
-    if (seqs.empty())
+    if (ctx_.app.Playback().SequenceNames().empty())
         return;
     static constexpr std::array<const char*, 1> kRowKeys = {"toolbar.animation"};
     ui::BeginRibbonRows(1, RowLabelWidth(kRowKeys.data(), static_cast<i32>(kRowKeys.size())));
-    const i32 sel = playback.ActiveSequence();
     ui::RibbonRow(i18n::tr("toolbar.animation"));
+    BuildAnimationCombo();
+    ui::EndRibbonRows();
+}
+
+void Ribbon::BuildAnimationCombo() {
+    PlaybackController& playback = ctx_.app.Playback();
+    const auto& seqs = playback.SequenceNames();
+    const i32 sel = playback.ActiveSequence();
     ImGui::SetNextItemWidth(ui::kSequenceComboWidth);
     if (ui::SearchCombo combo("##animation", seqs[std::clamp(sel, 0, static_cast<i32>(seqs.size()) - 1)].c_str(),
                               seqs.size());
@@ -664,7 +727,6 @@ void Ribbon::BuildSceneRows() {
     }
     if (ActiveWorkspace() == Workspace::Workshop && ImGui::IsItemHovered())
         ui::Tooltip(hotkeys::Expand(i18n::tr("workshop.animation.tip")).c_str());
-    ui::EndRibbonRows();
 }
 
 // The focus actor's face, where its model names one: a line made for it,
@@ -678,18 +740,17 @@ void Ribbon::BuildFaceGroup() {
     if (status.stage == FacePreview::Stage::None && !face->CanOpenWfd())
         return;
     ui::RibbonGroup(i18n::tr("ribbon.group.face"), ui::Icon::Person, [&] {
-        const auto openWfd = [&](f32 width) {
-            if (ui::RibbonSmallButton("##face.wfd", ui::Icon::Open, i18n::tr("face.open_wfd"), true, false, width)) {
-                const std::filesystem::path folder = ctx_.app.Documents().ActiveState().modelPath.parent_path();
-                if (const auto path = PickWfdFile(folder))
-                    face->OpenWfd(*path);
-            }
-            Tip("face.open_wfd.tip");
+        const auto openWfd = [&] {
+            const std::filesystem::path folder = ctx_.app.Documents().ActiveState().modelPath.parent_path();
+            if (const auto path = PickWfdFile(folder))
+                face->OpenWfd(*path);
         };
         if (status.stage == FacePreview::Stage::None) {
             const bool failed = !face->LastError().empty();
             ui::BeginRibbonRows(failed ? 2 : 1, 0.0f);
-            openWfd(0.0f);
+            if (ui::RibbonSmallButton("##face.wfd", ui::Icon::Open, i18n::tr("face.open_wfd")))
+                openWfd();
+            Tip("face.open_wfd.tip");
             if (failed) {
                 ImGui::AlignTextToFramePadding();
                 ImGui::TextDisabled("%s", i18n::tr("face.error"));
@@ -702,32 +763,34 @@ void Ribbon::BuildFaceGroup() {
         const std::vector<std::string>& labels = face->LineLabels();
         const bool playing = face->Playing();
         const bool canPlay = status.stage == FacePreview::Stage::Ready && !labels.empty();
-        if (ui::RibbonButton("##face.play", playing ? ui::Icon::Stop : ui::Icon::Play,
-                             i18n::tr(playing ? "face.stop" : "face.play"), playing || canPlay)) {
-            if (playing)
-                face->Stop();
-            else
-                face->Play();
-        }
-        Tip(playing ? "face.stop.tip" : "face.play.tip");
-
         static constexpr std::array<const char*, 2> kRowKeys = {"face.set", "face.line"};
-        ui::BeginRibbonRows(3, RowLabelWidth(kRowKeys.data(), static_cast<i32>(kRowKeys.size())));
+        const f32 labelW = RowLabelWidth(kRowKeys.data(), static_cast<i32>(kRowKeys.size()));
+        ui::BeginRibbonRows(3, labelW);
         // The set the lines below are of, which the browser changes.
         ui::RibbonRow(i18n::tr("face.set"));
         const i32 set = face->CurrentSet();
         const std::string setName = set >= 0 ? face->Sets()[static_cast<usize>(set)]->name : i18n::tr("face.set.none");
         ImGui::BeginDisabled(status.stage != FacePreview::Stage::Ready);
         ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign, ImVec2(0.0f, 0.5f));
-        if (ImGui::Button((setName + "###face.set").c_str(), ImVec2(ui::kSequenceComboWidth, 0.0f)))
+        const std::string setShown =
+            ui::FitName(setName, ui::kFaceComboWidth - 2.0f * ImGui::GetStyle().FramePadding.x);
+        if (ImGui::Button((setShown + "###face.set").c_str(), ImVec2(ui::kFaceComboWidth, 0.0f)))
             faceLines_.SetOpen(!faceLines_.IsOpen());
         ImGui::PopStyleVar();
         ImGui::EndDisabled();
-        Tip("face.set.tip");
+        if (ImGui::IsItemHovered()) {
+            // With the rig's file name; storage paths may use either slash.
+            const usize slash = status.rig.find_last_of("/\\");
+            const std::string rig = slash == std::string::npos ? status.rig : status.rig.substr(slash + 1);
+            const std::string tip = i18n::tr("face.set.tip");
+            ui::Tooltip((rig.empty() ? tip : tip + "\n" + rig).c_str());
+        }
         ui::RibbonRow(i18n::tr("face.line"));
-        ImGui::SetNextItemWidth(ui::kSequenceComboWidth);
+        ImGui::SetNextItemWidth(ui::kFaceComboWidth);
         const i32 sel = std::clamp(face->Selected(), 0, (std::max)(static_cast<i32>(labels.size()) - 1, 0));
         ImGui::BeginDisabled(labels.empty());
+        // The list is wider than the field: a line's name is longer than its room there.
+        ImGui::SetNextWindowSizeConstraints(ImVec2(ui::kSequenceComboWidth, 0.0f), ImVec2(FLT_MAX, FLT_MAX));
         if (ImGui::BeginCombo("##face.line", labels.empty() ? "" : labels[static_cast<usize>(sel)].c_str())) {
             if (ImGui::IsWindowAppearing()) {
                 faceFilter_.clear();
@@ -782,33 +845,55 @@ void Ribbon::BuildFaceGroup() {
         } else if (!status.detail.empty()) {
             note = i18n::tr("face.bones_missing");
             why = status.detail;
-        } else {
-            // The rig's file name; storage paths may use either slash.
-            const usize slash = status.rig.find_last_of("/\\");
-            note = slash == std::string::npos ? status.rig : status.rig.substr(slash + 1);
         }
-        ImGui::AlignTextToFramePadding();
-        ImGui::TextDisabled("%s", note.c_str());
-        if (!why.empty() && ImGui::IsItemHovered())
-            ImGui::SetTooltip("%s", why.c_str());
-        ui::EndRibbonRows();
-
-        static constexpr std::array<const char*, 3> kSmallKeys = {"face.mute", "face.sync.authored",
-                                                                  "face.open_wfd"};
-        const f32 w = ColumnWidth(kSmallKeys.data(), static_cast<i32>(kSmallKeys.size()));
-        ui::BeginRibbonRows(3, 0.0f);
+        // Play under the line it plays, and the voice, its timing and the file at
+        // the row's right end, as glyphs. The note has what they leave, and Play's
+        // room too while there is nothing to play.
+        static constexpr ribbon_kit::LevelCommand kMute = {
+            .id = "##face.mute", .icon = ui::Icon::Voice, .nameKey = "face.mute", .tipKey = "face.mute.tip"};
+        static constexpr ribbon_kit::LevelCommand kSync = {.id = "##face.sync",
+                                                           .icon = ui::Icon::Tracks,
+                                                           .nameKey = "face.sync.authored",
+                                                           .tipKey = "face.sync.authored.tip"};
+        static constexpr ribbon_kit::LevelCommand kOpenWfd = {
+            .id = "##face.wfd", .icon = ui::Icon::Open, .nameKey = "face.open_wfd", .tipKey = "face.open_wfd.tip"};
+        const bool sync = face->HasAuthoredSync();
+        const f32 glyphs = sync ? 3.0f : 2.0f;
+        const f32 glyphsX = labelW + ui::kFaceComboWidth - glyphs * ImGui::GetFrameHeight() -
+                            (glyphs - 1.0f) * ui::RibbonIconGap();
+        f32 noteX = 0.0f;
+        if (playing || canPlay || note.empty()) {
+            static constexpr std::array<const char*, 2> kPlayKeys = {"toolbar.play", "face.stop"};
+            const f32 playW = ColumnWidth(kPlayKeys.data(), static_cast<i32>(kPlayKeys.size()));
+            if (ui::RibbonSmallButton("##face.play", playing ? ui::Icon::Stop : ui::Icon::Play,
+                                      i18n::tr(kPlayKeys[playing ? 1 : 0]), playing || canPlay, false, playW)) {
+                if (playing)
+                    face->Stop();
+                else
+                    face->Play();
+            }
+            Tip(playing ? "face.stop.tip" : "face.play.tip");
+            noteX = playW + ImGui::GetStyle().ItemSpacing.x;
+            ImGui::SameLine(noteX);
+        }
+        if (!note.empty()) {
+            const std::string shown = ui::FitName(note, glyphsX - noteX - ImGui::GetStyle().ItemSpacing.x);
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextDisabled("%s", shown.c_str());
+            if (ImGui::IsItemHovered() && (!why.empty() || shown != note))
+                ImGui::SetTooltip("%s", (shown == note ? why : why.empty() ? note : note + "\n" + why).c_str());
+        }
+        ImGui::SameLine(glyphsX);
         const bool muted = face->Muted();
-        if (ui::RibbonSmallButton("##face.mute", ui::Icon::Voice, i18n::tr("face.mute"), true, muted, w))
+        if (ribbon_kit::Live(true, kMute, true, muted) == ui::RibbonPress::Main)
             face->SetMuted(!muted);
-        Tip("face.mute.tip");
-        if (face->HasAuthoredSync()) {
+        if (sync) {
             const bool authored = face->AuthoredSync();
-            if (ui::RibbonSmallButton("##face.sync", ui::Icon::Tracks, i18n::tr("face.sync.authored"), true,
-                                      authored, w))
+            if (ribbon_kit::Live(false, kSync, true, authored) == ui::RibbonPress::Main)
                 face->SetAuthoredSync(!authored);
-            Tip("face.sync.authored.tip");
         }
-        openWfd(w);
+        if (ribbon_kit::Live(false, kOpenWfd, true, false) == ui::RibbonPress::Main)
+            openWfd();
         ui::EndRibbonRows();
     });
 }

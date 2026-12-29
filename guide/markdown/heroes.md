@@ -42,7 +42,7 @@ The ribbon's *Look* group says how the model is drawn:
 
 A model that has animations opens playing the one it stands in. *Animation*, on the ribbon, lists them all, and picking one plays it.
 
-*Anims*, in the ribbon's *Playback* group, opens a window for the model's global loops, its layered tracks and its `.m3a` files, which hold more animations. The files the game gives a model are attached when it opens, and *Add .m3a* attaches another.
+*Anims*, in the ribbon's *Scene* group, opens a window for the model's global loops, its layered tracks and its `.m3a` files, which hold more animations. The files the game gives a model are attached when it opens, and *Add .m3a* attaches another.
 
 Most of a hero's animations are in such files.
 

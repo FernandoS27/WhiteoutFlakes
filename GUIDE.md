@@ -93,8 +93,7 @@ The ribbon in Preview mode.
 |---|---|
 | *Document* | *New*, *Open*, *Save As*, *Export* and *Frames*: the File menu's rows. While a model is being edited, *Save* takes the place of *New*. |
 | *Edit* | *Edit Model*, which enters Edit Mode. In Edit Mode: *Apply*, *Undo* and *Redo*. |
-| *Playback* | *Play* or *Pause*, and *Restart*. |
-| *Scene* | *Animation*: which of the model's animations plays. The group is absent for a model with none. |
+| *Scene* | *Play* or *Pause*, *Restart*, and *Animation*: which of the model's animations plays, for a model that has any. |
 | *Look* | *Team*, the colour the model's team-coloured parts wear, and *Lighting*. A Warcraft III, World of Warcraft or Diablo III model adds its own controls here. |
 | *Tools* | *Storage* opens the Storage Explorer and *Settings* the settings. |
 

@@ -5,7 +5,7 @@
     "callouts": [
       {"n": 1, "box": [0, 0, 92, 72], "at": [0.86, 0.88]},
       {"n": 2, "box": [96, 2, 222, 20], "at": [1.0, 0.5], "dx": 18, "dy": 3},
-      {"n": 3, "box": [1424, 22, 60, 96], "at": [0.5, 0.5]},
+      {"n": 3, "box": [1198, 22, 60, 96], "at": [0.5, 0.5]},
       {"n": 4, "window": "##tabbar", "at": [0.0, 0.5], "dx": 262},
       {"n": 5, "window": "##viewportlabelwindow", "at": [1.0, 0.5], "dx": 20},
       {"n": 6, "window": "##viewcube", "at": [0.0, 0.55], "dx": -12},
@@ -13,7 +13,7 @@
       {"n": 8, "box": [1296, 2, 296, 20], "at": [0.0, 0.5], "dx": -24, "dy": 3}
     ]
   },
-  "ribbon-preview": {"from": "window-preview", "crop": {"box": [92, 0, 1322, 121]}},
+  "ribbon-preview": {"from": "window-preview", "crop": {"box": [92, 0, 1096, 121]}},
   "view-cube": {"from": "window-preview", "crop": {"window": "##viewcube", "pad": 4}},
 
   "window-edit": {
