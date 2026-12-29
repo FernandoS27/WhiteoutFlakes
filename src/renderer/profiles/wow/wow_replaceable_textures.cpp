@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <iterator>
 #include <optional>
 #include <set>
 #include <span>
@@ -308,7 +309,8 @@ void WowReplaceableTextures::Adopt(Prepared&& prepared) {
 
 std::vector<SkinVariation> WowReplaceableTextures::FindVariations(const ContentRef& modelRef,
                                                                   const std::vector<u32>& slots,
-                                                                  bool recolourable, bool pieces) {
+                                                                  bool recolourable,
+                                                                  const std::vector<u16>& pieces) {
     std::vector<SkinVariation> variations;
 
     // The client's own answer, when the storage can name the model. Ordered by
@@ -326,7 +328,7 @@ std::vector<SkinVariation> WowReplaceableTextures::FindVariations(const ContentR
         // their whole skin is the colour of what they are breathing.
         // So do geosets, but on an item, whose wearer picks them.
         const bool item = std::any_of(slots.begin(), slots.end(), IsItemSkin);
-        const bool creature = recolourable || (pieces && !item) ||
+        const bool creature = recolourable || (!pieces.empty() && !item) ||
                               std::any_of(slots.begin(), slots.end(), IsMonsterSkin);
         if (creature && table_.Load(*provider_))
             variations = DistinctLooks<io::wow::MonsterSkin>(table_.ForModel(modelFile));
@@ -336,11 +338,21 @@ std::vector<SkinVariation> WowReplaceableTextures::FindVariations(const ContentR
         // of a white patch: a row may leave a slot the model *declares* empty
         // while a later row fills it. `necromancer2` is the case — 106 displays,
         // the lowest-id 85 of them naming only a body, the other 21 naming the
-        // cloak the model's type-12 texture is for. Stable, so among rows that
-        // fill the same number of the model's slots the lowest id still wins.
+        // cloak the model's type-12 texture is for. Nor at the cost of a missing
+        // body: the lowest display of `firehawk` picks none of its geosets, which
+        // leaves the armour alone, so of the rows that fill as many slots those
+        // go last. Stable, so between equals the lowest id still wins.
+        const auto bare = [&](const SkinVariation& v) {
+            return !pieces.empty() && v.geosets &&
+                   std::none_of(pieces.begin(), pieces.end(), [&](u16 id) {
+                       return std::find(v.geosets->begin(), v.geosets->end(), id) !=
+                              v.geosets->end();
+                   });
+        };
         std::stable_sort(variations.begin(), variations.end(),
                          [&](const SkinVariation& a, const SkinVariation& b) {
-                             return Filled(a, slots) > Filled(b, slots);
+                             const auto fa = Filled(a, slots), fb = Filled(b, slots);
+                             return fa != fb ? fa > fb : !bare(a) && bare(b);
                          });
         if (!variations.empty())
             return variations;
@@ -426,11 +438,11 @@ usize WowReplaceableTextures::Apply(io::M2ModelAdapter& adapter, const ContentRe
     // And the geosets, of which a creature's display picks some. A character's
     // are its choices' (WowCharacterAppearance).
     const std::vector<u16> declared = io::wow::DeclaredGeosets(model, adapter.ProfileIndex());
-    const bool pieces =
-        !io::wow::IsCharacterModel(model) &&
-        std::any_of(declared.begin(), declared.end(),
-                    [](u16 id) { return id != 0 && id <= io::wow::kCreatureGeosetLimit; });
-    if (!provider_ || (slots.empty() && !recolourable && !pieces))
+    std::vector<u16> pieces;
+    if (!io::wow::IsCharacterModel(model))
+        std::copy_if(declared.begin(), declared.end(), std::back_inserter(pieces),
+                     [](u16 id) { return id != 0 && id <= io::wow::kCreatureGeosetLimit; });
+    if (!provider_ || (slots.empty() && !recolourable && pieces.empty()))
         return 0;
     std::sort(slots.begin(), slots.end());
 

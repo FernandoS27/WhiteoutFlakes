@@ -23,6 +23,7 @@
 
 #include "io/file_content_provider.h"
 #include "io/m2/m2_model_adapter.h"
+#include "io/wow/character_geosets.h"
 #include "io/wow/creature_skin_table.h"
 #include "renderer/profiles/wow/wow_replaceable_textures.h"
 #include "whiteout/flakes/content_ref.h"
@@ -634,6 +635,44 @@ TEST_CASE("a creature's displays pick their geosets", "[m2][wow][db2]") {
     REQUIRE_FALSE(table.ForModel(kBear).empty());
     for (const io::wow::MonsterSkin& skin : table.ForModel(kBear))
         CHECK_FALSE(skin.geosets);
+}
+
+TEST_CASE("a creature's default look picks geosets when one of its looks does", "[m2][wow][db2]") {
+    io::FileContentProvider provider;
+    provider.SetGame(whiteout::flakes::ProductId::Wow);
+    if (provider.GamePath(whiteout::flakes::ProductId::Wow).empty() || !provider.HasCasc())
+        SKIP("no World of Warcraft CASC install found");
+
+    wow::WowReplaceableTextures replaceables;
+    replaceables.SetContentProvider(&provider);
+
+    // The lowest display of each picks none, and what is left is the armour of
+    // the one and the head of the other.
+    constexpr whiteout::u32 kFirehawk = 512303, kYaunka = 577035;
+    for (const whiteout::u32 file : {kFirehawk, kYaunka}) {
+        INFO("model " << file);
+        const ContentRef ref = ContentRef::FromFileId(file);
+        const auto bytes = provider.ReadFile(ref);
+        REQUIRE((bytes && !bytes->empty()));
+        const auto adapter = io::M2ModelAdapter::Load(
+            ref, std::span<const whiteout::u8>(bytes->data(), bytes->size()), &provider);
+        REQUIRE(adapter);
+        replaceables.Apply(*adapter, ref);
+
+        const io::wow::MonsterSkin& lowest = replaceables.Table().ForModel(file).front();
+        REQUIRE((lowest.geosets && lowest.geosets->empty())); // the premise
+
+        const auto declared =
+            io::wow::DeclaredGeosets(adapter->SourceModel(), adapter->ProfileIndex());
+        const auto& offered = replaceables.Variations(ref);
+        REQUIRE_FALSE(offered.empty());
+        REQUIRE(offered.front().geosets);
+        CHECK(io::wow::CreatureGeosets(declared, *offered.front().geosets).size() >
+              io::wow::CreatureGeosets(declared, {}).size());
+        // Still on offer, only not the default.
+        CHECK(std::any_of(offered.begin(), offered.end(),
+                          [](const auto& v) { return v.geosets && v.geosets->empty(); }));
+    }
 }
 
 TEST_CASE("a creature skins itself from a bare CASC root", "[m2][wow][db2]") {

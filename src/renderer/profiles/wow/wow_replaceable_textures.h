@@ -197,11 +197,11 @@ private:
     /// @p recolourable says the model carries an emitter the skin can tint even
     /// if it declares no replaceable texture at all — 139 of the 464 shipped
     /// carriers are exactly that, and without it they would never reach the
-    /// creature tables. @p pieces says it carries geosets a display may pick
-    /// from: 78 of the 452 models that leave it that name all their textures.
+    /// creature tables. @p pieces are the geosets a display may pick from: 78 of
+    /// the 452 models that leave it that name all their textures.
     std::vector<SkinVariation> FindVariations(const ContentRef& modelRef,
                                               const std::vector<u32>& slots, bool recolourable,
-                                              bool pieces);
+                                              const std::vector<u16>& pieces);
 
     io::IContentProvider* provider_ = nullptr;
     io::InstallRef install_; ///< What the tables were read from.
