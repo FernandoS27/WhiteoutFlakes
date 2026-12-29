@@ -3262,6 +3262,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     # The app: the composition root and frame loop, the window and camera input,
     # and the embedded Storage Explorer.
     tools/editor/app/viewer_app.cpp
+    tools/editor/app/frame_pace.cpp
     tools/editor/app/reference_images.cpp
     tools/editor/app/platform_window.cpp
     tools/editor/app/orbit_camera_input.cpp
@@ -3978,7 +3979,7 @@ set(WHITEOUTFLAKES_VIEWER_SOURCES
     # ImGui's GLFW platform backend lives with the viewer rather than the
     # imgui core lib because it pulls in <GLFW/glfw3.h> — the engine library
     # itself only links the renderer-agnostic ImGui core.
-    externals/imgui/backends/imgui_impl_glfw.cpp
+    tools/common/imgui_glfw_backend.cpp
     # InputText over std::string, for the path rows and the item filters.
     externals/imgui/misc/cpp/imgui_stdlib.cpp
 )
@@ -4194,7 +4195,7 @@ if(WDX_VIEWER_PCH)
     target_precompile_headers(WhiteoutFlakesStandalone PRIVATE ${WDX_PCH_STD_HEADERS} <imgui.h>)
     # Third-party code keeps the include order its authors wrote.
     set_source_files_properties(
-        externals/imgui/backends/imgui_impl_glfw.cpp
+        tools/common/imgui_glfw_backend.cpp
         externals/imgui/misc/cpp/imgui_stdlib.cpp
         tools/common/audio_decode.cpp
         PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
@@ -4574,7 +4575,7 @@ set(WHITEOUTFLAKES_EXPLORER_SOURCES
     tools/common/cubeb_sound_emitter.cpp
     tools/common/audio_decode.cpp
     tools/common/imgui_theme.cpp
-    externals/imgui/backends/imgui_impl_glfw.cpp
+    tools/common/imgui_glfw_backend.cpp
 )
 if(APPLE)
     list(APPEND WHITEOUTFLAKES_EXPLORER_SOURCES

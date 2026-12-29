@@ -310,7 +310,7 @@ bool ViewerUI::OpenPanelForShot(std::string_view panel) {
         }
     }
     if (panel == "settings-general") {
-        settings_.ShowGeneralForShot();
+        settings_.OpenGeneral();
         return true;
     }
     if (panel == "hotkeys" || panel == "hotkeys-conflict") {

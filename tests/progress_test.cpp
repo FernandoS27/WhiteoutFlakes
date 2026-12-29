@@ -19,6 +19,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstdlib>
+#include <functional>
 #include <string>
 #include <thread>
 #include <vector>
@@ -197,6 +198,21 @@ TEST_CASE("Task outcomes are delivered once, on the pumping thread", "[progress]
     REQUIRE(ranOnPumpThread.load());
     REQUIRE(bodyRanElsewhere.load());
     REQUIRE_FALSE(runner.Busy());
+}
+
+TEST_CASE("The runner is idle only once an outcome is delivered", "[progress][task]") {
+    io::LoadTaskRunner runner;
+    CHECK(runner.Idle());
+    i32 links = 0;
+    std::function<void(const io::TaskOutcome&)> next = [&](const io::TaskOutcome&) {
+        if (++links < 200)
+            runner.Run("unit", [](io::ProgressMonitor&) { return io::TaskResult::Ok(); }, next);
+    };
+    runner.Run("unit", [](io::ProgressMonitor&) { return io::TaskResult::Ok(); }, next);
+    // A loop that sleeps while the runner is idle still sees every task through.
+    while (!runner.Idle())
+        runner.Pump();
+    CHECK(links == 200);
 }
 
 TEST_CASE("A modal task behind one that is not is named while it waits", "[progress][task]") {

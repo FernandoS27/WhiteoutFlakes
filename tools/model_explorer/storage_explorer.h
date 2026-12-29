@@ -179,6 +179,8 @@ public:
     // More is to come of it: the storage behind a kept list, the folders of
     // Smart Explore, or a thumbnail on screen.
     bool Loading() const;
+    // A model or an effect plays in a cell on screen.
+    bool CellsPlay() const;
 
     // Smart Explore's words, in the user's language, and the language to read
     // the games' own names in. New ones while a storage is open sort it again.

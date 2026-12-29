@@ -10,6 +10,7 @@
 #include <imgui.h>
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdio>
 #include <cstring>
 #include <functional>
@@ -27,12 +28,31 @@ namespace {
 //   ATTR1 float3 _unused1    ← present in the OSGN, ignored by the shader
 //   ATTR2 float4 vertColor
 //   ATTR3 float2 uv
-// ImDrawVert is only 20 bytes (pos2 / uv2 / col_u32), so we transcode each
-// frame into this 48-byte engine vertex. The alternative — authoring a
-// custom ImGui-specific BLS that matches ImDrawVert directly — was
-// rejected: we want to keep the shipped Blizzard ImGui shader as the
-// reference so the engine and the game render through bit-identical
-// bytecode.
+// ImDrawVert is only 20 bytes (pos2 / uv2 / col_u32), and the input assembler
+// widens it: a missing z reads 0, a UNORM byte reads its share of one, and the
+// unused attribute reads whatever lies at 0. So a frame's vertices are copied
+// as they are, and the shader stays the shipped Blizzard one.
+constexpr gfx::InputElement kNativeInput[] = {
+    {"ATTR", 0, gfx::Format::R32G32_FLOAT, 0},
+    {"ATTR", 1, gfx::Format::R32G32B32_FLOAT, 0},
+    {"ATTR", 2, gfx::Format::R8G8B8A8_UNORM, 16},
+    {"ATTR", 3, gfx::Format::R32G32_FLOAT, 8},
+};
+constexpr gfx::InputElement kNativeConvertInput[] = {
+    {"POSITION", 0, gfx::Format::R32G32_FLOAT, 0},
+    {"COLOR", 0, gfx::Format::R8G8B8A8_UNORM, 16},
+    {"TEXCOORD", 0, gfx::Format::R32G32_FLOAT, 8},
+};
+static_assert(sizeof(ImDrawVert) == 20 && offsetof(ImDrawVert, uv) == 8 && offsetof(ImDrawVert, col) == 16,
+              "the native layouts read Dear ImGui's vertex as it is");
+
+/// Where the layouts above have been seen to draw. Metal and WebGPU still get
+/// the 48-byte vertex below: neither has been run with them.
+bool ReadsNativeVertices(gfx::GfxApi api) {
+    return api == gfx::GfxApi::D3D11 || api == gfx::GfxApi::D3D12 || api == gfx::GfxApi::Vulkan;
+}
+
+/// The shader's own vertex, written out from Dear ImGui's a frame.
 struct EngineImGuiVert {
     f32 position[3];  // ATTR0
     f32 _unused[3];   // ATTR1
@@ -114,6 +134,12 @@ struct ImGuiRenderer::Impl {
     /// Draws the hosts' flat layers (flat_layer.h).
     std::unique_ptr<FlatLayerPass> flat;
 
+    /// The buffer holds Dear ImGui's own vertices (ReadsNativeVertices).
+    bool nativeVertices = false;
+    u32 VertexStride() const {
+        return nativeVertices ? sizeof(ImDrawVert) : sizeof(EngineImGuiVert);
+    }
+
     // GPU state (PSO + CB + sampler + VB/IB) ready to bind. Set in the
     // ctor; doesn't depend on whether the host has created an ImGui
     // context yet.
@@ -191,6 +217,7 @@ ImGuiRenderer::ImGuiRenderer(gfx::IGFXDevice& device, bls::BlsShaderCache& shade
                              gfx::Format rtvFormat, gfx::Format dsvFormat)
     : impl_(std::make_unique<Impl>()) {
     impl_->device = &device;
+    impl_->nativeVertices = ReadsNativeVertices(device.GetApi());
     impl_->shaderCache = &shaderCache;
     impl_->flat = std::make_unique<FlatLayerPass>(device);
 
@@ -398,7 +425,10 @@ void ImGuiRenderer::SetRtvFormat(gfx::Format rtvFormat) {
     gfx::GraphicsPipelineDesc pd;
     pd.vs = impl_->vs->Handle(0);
     pd.ps = impl_->ps->Handle(psPerm);
-    pd.inputLayout = kImGuiInput;
+    if (impl_->nativeVertices)
+        pd.inputLayout = kNativeInput;
+    else
+        pd.inputLayout = kImGuiInput;
     pd.topology = gfx::PrimitiveTopology::TriangleList;
     pd.blend.enable = true;
     pd.blend.srcColor = gfx::BlendFactor::SrcAlpha;
@@ -446,7 +476,10 @@ void ImGuiRenderer::SetRtvFormat(gfx::Format rtvFormat) {
         if (convPs != gfx::ShaderHandle::Invalid) {
             pd.vs = impl_->convVs;
             pd.ps = convPs;
-            pd.inputLayout = kImGuiConvertInput;
+            if (impl_->nativeVertices)
+                pd.inputLayout = kNativeConvertInput;
+            else
+                pd.inputLayout = kImGuiConvertInput;
             impl_->psoConvert = impl_->device->CreateGraphicsPipeline(pd);
             if (impl_->psoConvert == gfx::PipelineHandle::Invalid)
                 std::fprintf(stderr, "[imgui] convert PSO creation FAILED (rtvFormat=%d)\n",
@@ -486,18 +519,18 @@ void ImGuiRenderer::Render(gfx::IGFXCommandList& cmd, i32 viewportW, i32 viewpor
         viewportH <= 0)
         return;
 
-    if (!EnsureStream(im, im.vb, static_cast<u32>(draw->TotalVtxCount), kVbMinFloor, sizeof(EngineImGuiVert),
+    if (!EnsureStream(im, im.vb, static_cast<u32>(draw->TotalVtxCount), kVbMinFloor, im.VertexStride(),
                       gfx::BufferUsage::Vertex) ||
         !EnsureStream(im, im.ib, static_cast<u32>(draw->TotalIdxCount), kIbMinFloor, sizeof(ImDrawIdx),
                       gfx::BufferUsage::Index))
         return;
 
-    // Transcode ImDrawVert (20 B) → EngineImGuiVert (48 B) per the format
-    // mismatch documented at the top of this file, into the mapped buffer.
+    // The vertices into the mapped buffer, as they are or, where the layout at
+    // the top of this file does not draw, written out as EngineImGuiVert.
     // Indices come through as ImDrawIdx with a per-drawlist vertex offset
     // folded in so the merged VB+IB can issue one BindVertexBuffer /
     // BindIndexBuffer for the whole frame.
-    auto* vDst = static_cast<EngineImGuiVert*>(im.device->MapBuffer(im.vb.buffer));
+    auto* vDst = static_cast<u8*>(im.device->MapBuffer(im.vb.buffer));
     auto* iDst = static_cast<ImDrawIdx*>(im.device->MapBuffer(im.ib.buffer));
     if (!vDst || !iDst) {
         if (vDst)
@@ -520,16 +553,19 @@ void ImGuiRenderer::Render(gfx::IGFXCommandList& cmd, i32 viewportW, i32 viewpor
         const ImDrawList* list = draw->CmdLists[n];
         const ImDrawVert* vSrc = list->VtxBuffer.Data;
         const i32 vCount = list->VtxBuffer.Size;
-        for (i32 i = 0; i < vCount; ++i) {
+        if (im.nativeVertices)
+            std::memcpy(vDst, vSrc, sizeof(ImDrawVert) * static_cast<usize>(vCount));
+        auto* engine = reinterpret_cast<EngineImGuiVert*>(vDst);
+        for (i32 i = 0; i < vCount && !im.nativeVertices; ++i) {
             const ImDrawVert& s = vSrc[i];
             const u32 c = s.col;
             // ImU32 is RGBA8 packed (R in low byte) per imconfig.h default.
             // Every field, in order: the memory is write-combined.
-            vDst[i] = {{s.pos.x, s.pos.y, 0.0f},
-                       {0.0f, 0.0f, 0.0f},
-                       {((c >> 0) & 0xFFu) / 255.0f, ((c >> 8) & 0xFFu) / 255.0f, ((c >> 16) & 0xFFu) / 255.0f,
-                        ((c >> 24) & 0xFFu) / 255.0f},
-                       {s.uv.x, s.uv.y}};
+            engine[i] = {{s.pos.x, s.pos.y, 0.0f},
+                         {0.0f, 0.0f, 0.0f},
+                         {((c >> 0) & 0xFFu) / 255.0f, ((c >> 8) & 0xFFu) / 255.0f, ((c >> 16) & 0xFFu) / 255.0f,
+                          ((c >> 24) & 0xFFu) / 255.0f},
+                         {s.uv.x, s.uv.y}};
         }
 
         const ImDrawIdx* iSrc = list->IdxBuffer.Data;
@@ -537,7 +573,7 @@ void ImGuiRenderer::Render(gfx::IGFXCommandList& cmd, i32 viewportW, i32 viewpor
         std::memcpy(iDst, iSrc, sizeof(ImDrawIdx) * static_cast<usize>(iCount));
 
         ranges.push_back({vtxOffset, idxOffset, list});
-        vDst += vCount;
+        vDst += static_cast<usize>(im.VertexStride()) * static_cast<usize>(vCount);
         iDst += iCount;
         vtxOffset += static_cast<u32>(vCount);
         idxOffset += static_cast<u32>(iCount);
@@ -591,7 +627,7 @@ void ImGuiRenderer::Render(gfx::IGFXCommandList& cmd, i32 viewportW, i32 viewpor
     gfx::PipelineHandle opaquePso = im.pso; // the same for a draw with no see-through tint
     const auto bindState = [&] {
         cmd.BindPipeline(im.pso);
-        cmd.BindVertexBuffer(0, im.vb.buffer, sizeof(EngineImGuiVert));
+        cmd.BindVertexBuffer(0, im.vb.buffer, im.VertexStride());
         cmd.BindIndexBuffer(im.ib.buffer,
                             sizeof(ImDrawIdx) == 2 ? gfx::Format::R16_UINT : gfx::Format::R32_UINT);
         // The retail VS reads the projection at b2; the convert VS (an engine

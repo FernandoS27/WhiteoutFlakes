@@ -321,6 +321,10 @@ bool ThumbnailPool::Loading() const {
     return std::any_of(cells_.begin(), cells_.end(), [](const auto& c) { return c->visible && !c->loaded; });
 }
 
+bool ThumbnailPool::AnyShown() const {
+    return std::any_of(cells_.begin(), cells_.end(), [](const auto& c) { return c->visible; });
+}
+
 void ThumbnailPool::RenderVisible(float dt) {
     using Clock = std::chrono::steady_clock;
     constexpr std::chrono::milliseconds kLoadBudget{30};

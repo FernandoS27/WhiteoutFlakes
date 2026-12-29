@@ -1,12 +1,17 @@
 // DrawIcon: a row an Icon, its name for the `icons` capture, its role and what
-// draws it.
+// draws it. A shape is worked out once a size and copied from then on.
 
 #include "drawings.h"
 #include "icon_paint.h"
 #include "imgui_ribbon.h"
 #include "pen.h"
 
+#include <imgui_internal.h> // ImDrawListSharedData: the white pixel, the flags a list starts with
+
 #include <cmath>
+#include <unordered_map>
+#include <utility>
+#include <vector>
 
 namespace whiteout::flakes::ui {
 
@@ -326,6 +331,68 @@ constexpr bool InIconOrder() {
 }
 static_assert(InIconOrder(), "kIcons is in the order of Icon");
 
+// ---- The shapes kept ----
+
+/// An icon's triangles about its middle. A vertex has a tone and no colour, so
+/// one shape serves every state of a button and every step of a fade.
+struct KeptShape {
+    struct Vertex {
+        ImVec2 at;
+        icons::Tone tone;
+        bool clear; ///< The outer side of a smoothed edge.
+    };
+    std::vector<Vertex> vertices;
+    std::vector<ImDrawIdx> indices;
+};
+
+/// Past this many vertices, about 4 MB, the store starts again: nothing says
+/// when a size is no longer drawn.
+constexpr usize kMostKeptVertices = 200'000;
+
+struct ShapeStore {
+    std::unordered_map<u64, KeptShape> shapes;
+    usize vertices = 0;
+};
+ShapeStore s_store;
+
+KeptShape WorkOut(const ImDrawList& like, const IconRow& row, f32 box) {
+    // A colour a tone, to read each vertex's back from.
+    constexpr auto kToneInk = [](icons::Tone tone) { return IM_COL32(static_cast<i32>(tone), 0, 0, 255); };
+    IconPaint tones;
+    tones.ink = kToneInk(icons::Tone::Ink);
+    tones.quiet = kToneInk(icons::Tone::Quiet);
+    for (ImU32& mark : tones.mark)
+        mark = kToneInk(icons::Tone::Mark);
+
+    ImDrawList own(like._Data);
+    own._ResetForNewFrame();
+    own.Flags = like.Flags & ~ImDrawListFlags_AllowVtxOffset;
+    own.PushClipRect(ImVec2(-box, -box), ImVec2(box, box));
+    own.PushTexture(ImTextureRef());
+    icons::Pen pen(&own, ImVec2(0.0f, 0.0f), box, tones, row.role);
+    row.draw(pen);
+
+    KeptShape shape;
+    shape.vertices.reserve(static_cast<usize>(own.VtxBuffer.Size));
+    for (const ImDrawVert& v : own.VtxBuffer)
+        shape.vertices.push_back({v.pos, static_cast<icons::Tone>((v.col >> IM_COL32_R_SHIFT) & 0xFFu),
+                                  (v.col & IM_COL32_A_MASK) == 0});
+    shape.indices.assign(own.IdxBuffer.begin(), own.IdxBuffer.end());
+    return shape;
+}
+
+const KeptShape& ShapeOf(const ImDrawList& like, usize icon, f32 box) {
+    const u64 key = static_cast<u64>(icon) | static_cast<u64>(box) << 16 |
+                    static_cast<u64>(static_cast<u32>(like.Flags & ~ImDrawListFlags_AllowVtxOffset)) << 32;
+    if (const auto kept = s_store.shapes.find(key); kept != s_store.shapes.end())
+        return kept->second;
+    KeptShape shape = WorkOut(like, kIcons[icon], box);
+    if (s_store.vertices + shape.vertices.size() > kMostKeptVertices)
+        s_store = {};
+    s_store.vertices += shape.vertices.size();
+    return s_store.shapes.emplace(key, std::move(shape)).first->second;
+}
+
 } // namespace
 
 void DrawIcon(ImDrawList* dl, Icon icon, ImVec2 centre, f32 size, const IconPaint& paint) {
@@ -339,8 +406,35 @@ void DrawIcon(ImDrawList* dl, Icon icon, ImVec2 centre, f32 size, const IconPain
     // goes down, to the words beside it, whose ink sits low in their line. The
     // hair is for a centre a rounding error short of whole.
     centre = ImVec2(std::floor(centre.x + 0.01f), std::floor(centre.y + 0.51f));
-    icons::Pen pen(dl, centre, 2.0f * std::floor(size * 0.5f + 0.5f), paint, row.role);
-    row.draw(pen);
+    const f32 box = 2.0f * std::floor(size * 0.5f + 0.5f);
+    // A list drawn at another density than its context's smooths its edges
+    // by its own measure.
+    if (dl->_FringeScale != dl->_Data->InitialFringeScale) {
+        icons::Pen pen(dl, centre, box, paint, row.role);
+        row.draw(pen);
+        return;
+    }
+    const KeptShape& shape = ShapeOf(*dl, i, box);
+    if (shape.indices.empty())
+        return;
+    const ImU32 colours[] = {paint.ink, paint.quiet, paint.mark[static_cast<usize>(row.role)]};
+    // Read at each draw: an atlas baked again moves it.
+    const ImVec2 white = dl->_Data->TexUvWhitePixel;
+    dl->PrimReserve(static_cast<i32>(shape.indices.size()), static_cast<i32>(shape.vertices.size()));
+    // After the reserve, which starts a new range of vertices where one is full.
+    const u32 first = dl->_VtxCurrentIdx;
+    for (const KeptShape::Vertex& v : shape.vertices) {
+        const ImU32 colour = colours[static_cast<usize>(v.tone)];
+        *dl->_VtxWritePtr++ = {ImVec2(centre.x + v.at.x, centre.y + v.at.y), white,
+                               v.clear ? colour & ~IM_COL32_A_MASK : colour};
+    }
+    for (const ImDrawIdx index : shape.indices)
+        *dl->_IdxWritePtr++ = static_cast<ImDrawIdx>(first + index);
+    dl->_VtxCurrentIdx += static_cast<u32>(shape.vertices.size());
+}
+
+usize icons::KeptShapes() {
+    return s_store.shapes.size();
 }
 
 icons::Drawing icons::DrawingOf(Icon icon) {

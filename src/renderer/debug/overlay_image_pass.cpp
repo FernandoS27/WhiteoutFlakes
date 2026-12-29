@@ -36,6 +36,8 @@ struct ImageCb {
 static_assert(sizeof(ImageCb) == 64 * 2 + 16 * 2 + 4096);
 
 constexpr f32 kGridLinePx = 1.0f;
+/// The vertex buffer's smallest size: four sheets of two triangles.
+constexpr i32 kVertexFloor = 24;
 /// Anisotropic taps: a sheet seen at a slant in a perspective view.
 constexpr u32 kAnisotropy = 8;
 
@@ -78,6 +80,13 @@ bool OverlayImagePass::Init() {
     return vs_ != gfx::ShaderHandle::Invalid && ps_ != gfx::ShaderHandle::Invalid && cb_ != gfx::BufferHandle::Invalid;
 }
 
+void OverlayImagePass::EndFrame() {
+    if (gfx::IGFXDevice* dev = rs_.Pipeline().Gfx()) {
+        scene_.EndFrame(*dev);
+        over_.EndFrame(*dev);
+    }
+}
+
 void OverlayImagePass::Release() {
     gfx::IGFXDevice* dev = rs_.Pipeline().Gfx();
     if (dev) {
@@ -86,6 +95,8 @@ void OverlayImagePass::Release() {
         dev->Destroy(vs_);
         dev->Destroy(ps_);
         dev->Destroy(cb_);
+        scene_.Release(*dev);
+        over_.Release(*dev);
     }
     psos_.clear();
     vs_ = gfx::ShaderHandle::Invalid;
@@ -204,56 +215,50 @@ void OverlayImagePass::Render(OverlayDepth depth) {
     };
     UpdateTable();
 
-    gfx::BufferDesc vbDesc;
-    vbDesc.size = static_cast<u32>(sizeof(ImageVertex) * vertices.size());
-    vbDesc.usage = gfx::BufferUsage::Vertex | gfx::BufferUsage::CpuWritable;
-    vbDesc.ringSlotsHint = 4;
-    const gfx::BufferHandle vb = dev->CreateBuffer(vbDesc);
-    if (vb == gfx::BufferHandle::Invalid)
+    StreamVertexBuffer& buffer = depth == OverlayDepth::Always ? over_ : scene_;
+    const auto copy = [&](ImageVertex* to) {
+        std::memcpy(to, vertices.data(), sizeof(ImageVertex) * vertices.size());
+    };
+    if (!buffer.Upload<ImageVertex>(*dev, static_cast<i32>(vertices.size()), kVertexFloor, copy))
         return;
-    if (void* mapped = dev->MapBuffer(vb)) {
-        std::memcpy(mapped, vertices.data(), vbDesc.size);
-        dev->UnmapBuffer(vb);
 
-        const f32 aspect =
-            pipeline.Height() > 0 ? static_cast<f32>(pipeline.Width()) / static_cast<f32>(pipeline.Height()) : 1.0f;
-        const Matrix44f view = pipeline.FrameCamera().GetViewMatrix().transpose();
-        const Matrix44f projection = pipeline.FrameCamera().ProjectionRH(aspect).transpose();
-        const gfx::SamplerHandle sampler = rs_.Samplers().WrapVariant(static_cast<u32>(assets::WrapMode::ClampClamp), kAnisotropy);
-        cmd->BindVertexBuffer(0, vb, sizeof(ImageVertex));
-        std::optional<OverlayDepth> bound;
-        for (usize i = 0; i < drawn.size(); ++i) {
-            const OverlayImage& image = *drawn[i];
-            if (bound != image.depth) {
-                const gfx::PipelineHandle pso = psoOf(image.depth);
-                if (pso == gfx::PipelineHandle::Invalid)
-                    break;
-                cmd->BindPipeline(pso);
-                bound = image.depth;
-            }
-            auto* cb = static_cast<ImageCb*>(dev->MapBuffer(cb_));
-            if (!cb)
+    const f32 aspect =
+        pipeline.Height() > 0 ? static_cast<f32>(pipeline.Width()) / static_cast<f32>(pipeline.Height()) : 1.0f;
+    const Matrix44f view = pipeline.FrameCamera().GetViewMatrix().transpose();
+    const Matrix44f projection = pipeline.FrameCamera().ProjectionRH(aspect).transpose();
+    const gfx::SamplerHandle sampler = rs_.Samplers().WrapVariant(static_cast<u32>(assets::WrapMode::ClampClamp), kAnisotropy);
+    cmd->BindVertexBuffer(0, buffer.Handle(), sizeof(ImageVertex));
+    std::optional<OverlayDepth> bound;
+    for (usize i = 0; i < drawn.size(); ++i) {
+        const OverlayImage& image = *drawn[i];
+        if (bound != image.depth) {
+            const gfx::PipelineHandle pso = psoOf(image.depth);
+            if (pso == gfx::PipelineHandle::Invalid)
                 break;
-            cb->view = view;
-            cb->projection = projection;
-            cb->params[0] = std::clamp(image.opacity, 0.0f, 1.0f);
-            cb->params[1] = static_cast<f32>(image.gridMajor);
-            cb->params[2] = kGridLinePx;
-            cb->params[3] = 0.0f;
-            cb->gridColor[0] = image.gridColor.x;
-            cb->gridColor[1] = image.gridColor.y;
-            cb->gridColor[2] = image.gridColor.z;
-            cb->gridColor[3] = image.gridColor.w;
-            std::memcpy(cb->lut, lut_, sizeof(lut_));
-            dev->UnmapBuffer(cb_);
-            cmd->BindConstantBuffer(gfx::ShaderStage::Vertex, 0, cb_);
-            cmd->BindConstantBuffer(gfx::ShaderStage::Pixel, 0, cb_);
-            cmd->BindShaderResource(gfx::ShaderStage::Pixel, 0, image.texture);
-            cmd->BindSampler(gfx::ShaderStage::Pixel, 0, sampler);
-            cmd->Draw(6, static_cast<u32>(i * 6));
+            cmd->BindPipeline(pso);
+            bound = image.depth;
         }
+        auto* cb = static_cast<ImageCb*>(dev->MapBuffer(cb_));
+        if (!cb)
+            break;
+        cb->view = view;
+        cb->projection = projection;
+        cb->params[0] = std::clamp(image.opacity, 0.0f, 1.0f);
+        cb->params[1] = static_cast<f32>(image.gridMajor);
+        cb->params[2] = kGridLinePx;
+        cb->params[3] = 0.0f;
+        cb->gridColor[0] = image.gridColor.x;
+        cb->gridColor[1] = image.gridColor.y;
+        cb->gridColor[2] = image.gridColor.z;
+        cb->gridColor[3] = image.gridColor.w;
+        std::memcpy(cb->lut, lut_, sizeof(lut_));
+        dev->UnmapBuffer(cb_);
+        cmd->BindConstantBuffer(gfx::ShaderStage::Vertex, 0, cb_);
+        cmd->BindConstantBuffer(gfx::ShaderStage::Pixel, 0, cb_);
+        cmd->BindShaderResource(gfx::ShaderStage::Pixel, 0, image.texture);
+        cmd->BindSampler(gfx::ShaderStage::Pixel, 0, sampler);
+        cmd->Draw(6, static_cast<u32>(i * 6));
     }
-    dev->Destroy(vb);
 }
 
 } // namespace whiteout::flakes::renderer::debug

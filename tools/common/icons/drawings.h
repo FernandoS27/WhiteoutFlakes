@@ -4,6 +4,7 @@
 // draw_icon.cpp's table says which role each one's mark has.
 
 #include "icon.h"
+#include "whiteout/flakes/types.h"
 
 namespace whiteout::flakes::ui::icons {
 
@@ -12,6 +13,9 @@ class Pen;
 /// What draws @p icon, or null where it is still as it was before the pen.
 using Drawing = void (*)(Pen&);
 Drawing DrawingOf(Icon icon);
+
+/// How many shapes DrawIcon has worked out and keeps: one an icon and size.
+usize KeptShapes();
 
 // document.cpp: files, undo and the tools every workspace has.
 void Open(Pen& p);

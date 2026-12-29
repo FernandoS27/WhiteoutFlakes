@@ -849,7 +849,15 @@ void D3D11Device::DestroySwapChain(SwapChainHandle h) {
 void D3D11Device::Present(SwapChainHandle h) {
     auto* sc = swapChains_.Get(static_cast<u64>(h));
     if (sc && sc->swapChain)
-        sc->swapChain->Present(1, 0);
+        sc->occluded = sc->swapChain->Present(1, 0) == DXGI_STATUS_OCCLUDED;
+}
+
+bool D3D11Device::IsShown(SwapChainHandle h) {
+    auto* sc = swapChains_.Get(static_cast<u64>(h));
+    if (!sc || !sc->swapChain || !sc->occluded)
+        return true;
+    sc->occluded = sc->swapChain->Present(0, DXGI_PRESENT_TEST) == DXGI_STATUS_OCCLUDED;
+    return !sc->occluded;
 }
 
 void D3D11Device::WaitIdle() {

@@ -40,6 +40,7 @@ i32 RunSettingsRoundTrip(ViewerApp& app, const std::filesystem::path& out) {
     const bool trackpad = LoadTrackpadNavigation();
     const CameraSpeeds speeds = LoadCameraSpeeds();
     const bool orbitSelection = LoadOrbitSelection();
+    const std::string frameRate = LoadFrameRateKey();
     const Vector3f noMaterial = LoadNoMaterialColor();
     const ConversionOptimize optimize = LoadConversionOptimize();
     const Sc2EntryChoices entry = LoadSc2EntryChoices();
@@ -76,6 +77,7 @@ i32 RunSettingsRoundTrip(ViewerApp& app, const std::filesystem::path& out) {
     SaveTrackpadNavigation(trackpad);
     SaveCameraSpeeds(speeds);
     SaveOrbitSelection(orbitSelection);
+    SaveFrameRateKey(frameRate);
     SaveNoMaterialColor(noMaterial);
     SaveConversionOptimize(optimize);
     SaveSc2EntryChoices(entry);

@@ -5652,6 +5652,7 @@ void RenderPipeline::Present(RenderTargetId targetId) {
     auto it = impl_->targets_.find(targetId);
     if (it == impl_->targets_.end() || !impl_->gfx_)
         return;
+    rs_.Debug().EndFrame();
     if (it->second.swap != gfx::SwapChainHandle::Invalid) {
         impl_->gfx_->Present(it->second.swap);
     } else {
@@ -5661,6 +5662,12 @@ void RenderPipeline::Present(RenderTargetId targetId) {
         // viewport's work never executes and a capture readback sees nothing.
         impl_->gfx_->SubmitFrame();
     }
+}
+
+bool RenderPipeline::IsShown(RenderTargetId targetId) const {
+    const auto it = impl_->targets_.find(targetId);
+    return it == impl_->targets_.end() || !impl_->gfx_ || it->second.swap == gfx::SwapChainHandle::Invalid ||
+           impl_->gfx_->IsShown(it->second.swap);
 }
 
 // ---- Frame capture ---------------------------------------------------------

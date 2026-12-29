@@ -24,6 +24,8 @@ void McpQueue::Push(std::shared_ptr<CallSlot> slot) {
         queued_.push_back(std::move(slot));
     }
     changed_.notify_all();
+    if (onQueued_)
+        onQueued_();
 }
 
 bool McpQueue::Wait(CallSlot& slot, std::vector<json::Value>& events, std::chrono::milliseconds timeout) {
@@ -107,6 +109,8 @@ Approval McpQueue::Ask(const std::string& client, std::chrono::milliseconds time
     asking_.push_back(client);
     lock.unlock();
     changed_.notify_all();
+    if (onQueued_)
+        onQueued_();
     lock.lock();
     const auto deadline = Clock::now() + timeout;
     Approval answer = Approval::Unknown;

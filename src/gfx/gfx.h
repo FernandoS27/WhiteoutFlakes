@@ -237,6 +237,13 @@ public:
     virtual void ResizeSwapChain(SwapChainHandle, i32 width, i32 height) = 0;
     virtual void DestroySwapChain(SwapChainHandle) = 0;
     virtual void Present(SwapChainHandle) = 0;
+    /// False while the last Present said nothing of the window can be seen
+    /// (another covers it, the screen is off or locked), asked again at each
+    /// call. A backend that is not told says true. Drawing on is allowed; a host
+    /// that does so is not held to the screen's rate by Present.
+    virtual bool IsShown(SwapChainHandle) {
+        return true;
+    }
 
     // Read a render target back to the CPU as tightly-packed RGBA8 (row pitch
     // = width*4). Synchronous and slow (submits + WaitIdle internally) — for

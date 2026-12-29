@@ -3,6 +3,7 @@
 #if defined(__APPLE__)
 #include "app/mac_app.h"
 #endif
+#include "app/frame_pace.h"
 #include "app/orbit_camera_input.h"
 #include "app/platform_window.h"
 #include "app/reference_images.h"
@@ -17,6 +18,7 @@
 #include "edit/viewport_profile.h"
 #include "export/model_export_service.h"
 #include "features/face_files.h"
+#include "features/face_preview.h"
 #include "features/game_features.h"
 #include "imgui_theme.h"
 #include "io/load_task.h"
@@ -49,6 +51,7 @@
 #include <imgui.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cstdio>
 #include <filesystem>
 #include <functional>
@@ -109,6 +112,15 @@ struct ViewerApp::Impl {
     // Tabs CloseDocument queued, by scene: indices shift as each one closes.
     std::vector<SceneId> closing;
 
+    FramePacer pacer{ProcessCores()};
+    /// The wait found nothing of the window to be seen: Tick draws no frame.
+    bool unseen = false;
+    /// RenderService::AssetArrivalCounter as the last frame began. One that
+    /// brought an asset may have asked for those it names, which the next fetches.
+    u64 arrivals = 0;
+    /// The last frame drew thumbnails or a workspace's own previews, which play.
+    bool previewsPlay = false;
+
     // The title bar's frame counter.
     f64 fpsAccum = 0.0;
     i32 fpsFrames = 0;
@@ -163,7 +175,10 @@ bool ViewerApp::Open(i32 width, i32 height, const tools::BackendChoice& backend,
     WindowEvents events;
     // dt 0 — the modal sizing loop owns wall-clock time; advancing animation per
     // repaint would fast-forward the scene while the user drags.
-    events.redraw = [this] { Tick(0.0f); };
+    events.redraw = [this] {
+        impl_->unseen = false;
+        Tick(0.0f);
+    };
     events.mouseButton = [this](i32 button, i32 action, f64 x, f64 y) {
         impl_->cameraInput.OnMouseButton(button, action, x, y);
     };
@@ -192,6 +207,7 @@ bool ViewerApp::Open(i32 width, i32 height, const tools::BackendChoice& backend,
 #endif
     impl_->cameraInput.SetSpeeds(LoadCameraSpeeds());
     impl_->cameraInput.SetOrbitSelection(LoadOrbitSelection());
+    impl_->pacer.SetRate(FrameRateFromKey(LoadFrameRateKey()).value_or(FrameRate::Automatic));
     if (!impl_->window.Open(width, height, backend, visible, dpiScaleOverride_, std::move(events)))
         return false;
     // What Preferences keeps beside the layout: the interface's colours, and
@@ -262,6 +278,10 @@ void ViewerApp::StopMcpHttp() {
 
 PlatformWindow& ViewerApp::Window() {
     return impl_->window;
+}
+
+FramePacer& ViewerApp::Pacer() {
+    return impl_->pacer;
 }
 
 OrbitCameraInput& ViewerApp::CameraInput() {
@@ -381,6 +401,72 @@ void ViewerApp::CloseQueuedDocuments() {
 
 // ---- Frame -----------------------------------------------------------------------
 
+namespace {
+
+/// Whether @p scene holds a model with physics or cloth: the stages that take
+/// nothing from the host are the ones that simulate (IPoseStage).
+bool Simulates(const SceneManager& scene) {
+    for (const auto& [id, actor] : scene.Actors().All())
+        for (const auto& stage : actor->animation.PoseStages())
+            if (!stage->NeedsHostInputs())
+                return true;
+    return false;
+}
+
+} // namespace
+
+FrameSituation ViewerApp::Situation() const {
+    const PlatformWindow& window = impl_->window;
+    const EditService& edit = impl_->edit;
+    FrameSituation now;
+    now.software = window.Backend().software;
+    now.shown = window.Shown();
+    now.focused = window.Focused();
+    now.sinceInput = window.SinceInput();
+
+    // A task's reads and completions go through this loop, and so do a call's
+    // steps.
+    now.busy = !impl_->tasks.Idle();
+#if WDX_HAVE_MCP
+    now.busy = now.busy || (impl_->mcp && impl_->mcp->Busy());
+#endif
+    // These wait out a minimised window, whose frames end before them.
+    if (!now.busy && window.Restored())
+        now.busy = impl_->explorer.Loading() || impl_->ui->DialogWorking() || edit.SimulateRunning() ||
+                   edit.FractureRecording() || service_.AssetArrivalCounter() != impl_->arrivals;
+
+    const SceneManager& scene = service_.SceneAt(ViewScene());
+    const FacePreview* face = impl_->features.Face();
+    // Cloth keeps moving in a paused scene.
+    now.simulating = edit.PhysicsPreviewPlaying() || Simulates(scene);
+    now.playing = now.simulating || (!scene.IsPaused() && !scene.Actors().All().empty()) || impl_->previewsPlay ||
+                  (face && face->Playing()) || impl_->ui->Export().Previewing();
+    return now;
+}
+
+void ViewerApp::WaitForNextFrame() {
+    const auto seconds = [] {
+        return std::chrono::duration<f64>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    };
+    PlatformWindow& window = impl_->window;
+    FrameSituation now;
+    while (true) {
+        // As in Tick: the callbacks steer the active scene's camera.
+        service_.SetActiveScene(impl_->documents.ActiveScene());
+        window.PollEvents();
+        if (window.ShouldClose())
+            return;
+        now = Situation();
+        const f64 left = impl_->pacer.Left(seconds(), now);
+        if (window.TakeWake() || left <= 0.0)
+            break;
+        window.WaitForEvents(left);
+    }
+    impl_->arrivals = service_.AssetArrivalCounter();
+    impl_->unseen = !now.shown && !now.busy;
+    impl_->pacer.Begin(seconds(), ProcessCpuSeconds(), now);
+}
+
 void ViewerApp::Tick(f32 dt) {
     // The active document's scene BEFORE polling: input callbacks fire inside
     // the poll and steer the active scene's camera, and every Scene() read below
@@ -422,9 +508,10 @@ void ViewerApp::Tick(f32 dt) {
     // Before the UI frame, so the modal opens in the frame the task is submitted.
     impl_->loader.OpenNextQueued(impl_->tasks.Busy());
 
-    // The rest of the frame waits out a minimised window -- but an agent's
-    // calls do not: an offscreen pass needs no ImGui frame (MCP_SERVER_PLAN.md F7).
-    if (!impl_->window.SyncFramebufferSize()) {
+    // The rest of the frame waits out a window that is minimised or cannot be
+    // seen -- but an agent's calls do not: an offscreen pass needs no ImGui
+    // frame (MCP_SERVER_PLAN.md F7).
+    if (!impl_->window.SyncFramebufferSize() || impl_->unseen) {
 #if WDX_HAVE_MCP
         if (impl_->mcp && !impl_->mcp->Idle()) {
             static bool told = false;
@@ -502,8 +589,10 @@ void ViewerApp::Tick(f32 dt) {
     // per cell, so the document's is re-published after.
     if (impl_->explorer.RenderThumbnails(dt))
         service_.SetActiveScene(impl_->documents.ActiveScene());
-    if (impl_->ui->RenderOffscreen(dt))
+    impl_->previewsPlay = impl_->ui->RenderOffscreen(dt);
+    if (impl_->previewsPlay)
         service_.SetActiveScene(impl_->documents.ActiveScene());
+    impl_->previewsPlay = impl_->previewsPlay || impl_->explorer.CellsPlay();
 #if WDX_HAVE_MCP
     if (impl_->mcp && impl_->mcp->RenderParked())
         service_.SetActiveScene(impl_->documents.ActiveScene());
@@ -602,7 +691,11 @@ void ViewerApp::UpdateTitle(f32 dt) {
     if (impl_->fpsAccum < 1.0)
         return;
     i32 nGeo = 0, nTex = 0, nNodes = 0, nParts = 0, nSegs = 0;
+    // Of the scene on screen: the render has put the default one back.
+    const SceneId active = service_.ActiveSceneId();
+    service_.SetActiveScene(ViewScene());
     service_.Pipeline().GetFrameStats(nGeo, nTex, nNodes, nParts, nSegs);
+    service_.SetActiveScene(active);
     char title[300];
     std::snprintf(title, sizeof(title), "%s — %d FPS | %d geo, %d tex, %d nodes, %d parts, %d segs",
                   ui::kWindowTitle, impl_->fpsFrames, nGeo, nTex, nNodes, nParts, nSegs);

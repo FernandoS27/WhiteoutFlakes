@@ -7,7 +7,7 @@
 namespace whiteout::flakes::tests {
 
 /// Makes textures and buffers by number; nothing is drawn.
-class NumberingDevice final : public gfx::IGFXDevice {
+class NumberingDevice : public gfx::IGFXDevice {
 public:
     u64 made = 0;
 

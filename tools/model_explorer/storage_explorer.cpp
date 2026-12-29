@@ -830,6 +830,10 @@ bool StorageExplorer::Loading() const {
     return loader_.Busy() || (pool_ && pool_->Loading());
 }
 
+bool StorageExplorer::CellsPlay() const {
+    return pool_ && pool_->AnyShown();
+}
+
 renderer::SceneId StorageExplorer::DebugFirstCellScene() const {
     return pool_ ? pool_->DebugFirstCellScene() : 0;
 }

@@ -34,11 +34,12 @@ public:
     void Open() {
         open_ = true;
     }
+    /// The General page, whatever the window last showed.
+    void OpenGeneral();
     void Build();
 
-    /// The `--ui-shot` harness: the General page, or @p game's page with its IO
-    /// tab selected when @p io. Nothing is persisted.
-    void ShowGeneralForShot();
+    /// The `--ui-shot` harness: @p game's page, with its IO tab selected when
+    /// @p io. Nothing is persisted.
     void ShowProfileForShot(ProductId game, bool io);
 
 private:
@@ -60,6 +61,7 @@ private:
     void BuildOverwatchPage();
     /// Whether @p game is drawn by its own programs, which @p row says.
     void BuildGameProgramsRow(const settings::BoolSetting& row, ProductId game);
+    void BuildFrameRateRow();
     void BuildBackendChoice();
     void BuildDeviceChoice();
     /// What a conversion to WEM does to the document it makes

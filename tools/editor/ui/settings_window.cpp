@@ -17,7 +17,7 @@ namespace whiteout::flakes {
 
 SettingsWindow::SettingsWindow(UiContext& ctx) : ctx_(ctx) {}
 
-void SettingsWindow::ShowGeneralForShot() {
+void SettingsWindow::OpenGeneral() {
     open_ = true;
     generalPage_ = true;
 }

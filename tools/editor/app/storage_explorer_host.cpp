@@ -136,6 +136,10 @@ bool StorageExplorerHost::Loading() const {
     return (open_ && explorer_ && explorer_->Loading()) || (pickerOpen_ && picker_ && picker_->Loading());
 }
 
+bool StorageExplorerHost::CellsPlay() const {
+    return (open_ && explorer_ && explorer_->CellsPlay()) || (pickerOpen_ && picker_ && picker_->CellsPlay());
+}
+
 // A product's install path and (for World of Warcraft, the difference between
 // a browse and an empty grid) its listfile, answered per product on demand. The
 // live provider is authoritative for the game it serves — Settings ▸ IO edits

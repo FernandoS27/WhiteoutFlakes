@@ -65,6 +65,7 @@ void SetCocoaWindowChrome(void* nsWindow, float r, float g, float b, bool dark);
 #endif
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 #include <string>
@@ -238,6 +239,10 @@ bool PlatformWindow::Open(i32 width, i32 height, const tools::BackendChoice& cho
     glfwSetMouseButtonCallback(window_, &PlatformWindow::MouseButtonCallback);
     glfwSetCursorPosCallback(window_, &PlatformWindow::CursorPosCallback);
     glfwSetScrollCallback(window_, &PlatformWindow::ScrollCallback);
+    // Before InitImGui, whose own hand on to these three.
+    glfwSetKeyCallback(window_, &PlatformWindow::KeyCallback);
+    glfwSetCharCallback(window_, &PlatformWindow::CharCallback);
+    glfwSetWindowFocusCallback(window_, &PlatformWindow::WindowFocusCallback);
     glfwSetWindowCloseCallback(window_, &PlatformWindow::WindowCloseCallback);
     glfwSetDropCallback(window_, &PlatformWindow::DropCallback);
 #if defined(__APPLE__)
@@ -273,6 +278,7 @@ bool PlatformWindow::Open(i32 width, i32 height, const tools::BackendChoice& cho
         glfwShowWindow(window_);
         inCallbackRedraw_ = false;
     }
+    NoteInput();
     return true;
 }
 
@@ -374,6 +380,12 @@ void PlatformWindow::Close() {
         window_ = nullptr;
         glfwTerminate();
     }
+#if defined(_WIN32)
+    if (waitTimer_) {
+        ::CloseHandle(waitTimer_);
+        waitTimer_ = nullptr;
+    }
+#endif
     target_ = 0;
 }
 
@@ -391,8 +403,11 @@ void PlatformWindow::PollEvents() {
         return;
     glfwPollEvents();
 #if defined(__APPLE__)
-    if (const f64 pinch = mac::TakeMagnify(); pinch != 0.0 && events_.magnify)
-        events_.magnify(pinch);
+    if (const f64 pinch = mac::TakeMagnify(); pinch != 0.0) {
+        NoteInput();
+        if (events_.magnify)
+            events_.magnify(pinch);
+    }
     if (std::vector<std::string> paths = mac::TakeOpenedPaths(); !paths.empty() && events_.openPaths)
         events_.openPaths(std::move(paths));
 #endif
@@ -474,6 +489,75 @@ bool PlatformWindow::Visible() const {
     return window_ && glfwGetWindowAttrib(window_, GLFW_VISIBLE) == GLFW_TRUE;
 }
 
+bool PlatformWindow::Restored() const {
+    i32 w = 0;
+    i32 h = 0;
+    if (window_)
+        glfwGetFramebufferSize(window_, &w, &h);
+    return w > 0 && h > 0;
+}
+
+bool PlatformWindow::Shown() const {
+    return Restored() && service_.Pipeline().IsShown(target_);
+}
+
+bool PlatformWindow::Focused() const {
+    return window_ && glfwGetWindowAttrib(window_, GLFW_FOCUSED) == GLFW_TRUE;
+}
+
+void PlatformWindow::NoteInput() {
+    lastInput_ = glfwGetTime();
+}
+
+f64 PlatformWindow::SinceInput() const {
+    if (!window_)
+        return 0.0;
+    for (int button = GLFW_MOUSE_BUTTON_1; button <= GLFW_MOUSE_BUTTON_LAST; ++button)
+        if (glfwGetMouseButton(window_, button) == GLFW_PRESS)
+            return 0.0;
+    for (int key = GLFW_KEY_SPACE; key <= GLFW_KEY_LAST; ++key)
+        if (glfwGetKey(window_, key) == GLFW_PRESS)
+            return 0.0;
+    return glfwGetTime() - lastInput_;
+}
+
+void PlatformWindow::WaitForEvents(f64 seconds) {
+    if (!window_ || seconds <= 0.0)
+        return;
+#if defined(_WIN32)
+    // glfwWaitEventsTimeout counts in the system timer's 15.6 ms steps, which
+    // makes 30 frames a second uneven.
+#ifndef CREATE_WAITABLE_TIMER_HIGH_RESOLUTION // Windows 10 1803
+#define CREATE_WAITABLE_TIMER_HIGH_RESOLUTION 0x00000002
+#endif
+    if (!waitTimer_)
+        waitTimer_ = ::CreateWaitableTimerExW(nullptr, nullptr, CREATE_WAITABLE_TIMER_HIGH_RESOLUTION,
+                                              TIMER_ALL_ACCESS);
+    if (!waitTimer_)
+        waitTimer_ = ::CreateWaitableTimerExW(nullptr, nullptr, 0, TIMER_ALL_ACCESS);
+    LARGE_INTEGER due;
+    due.QuadPart = -static_cast<LONGLONG>(seconds * 1.0e7); // from now, in 100 ns
+    if (waitTimer_ && ::SetWaitableTimer(waitTimer_, &due, 0, nullptr, nullptr, FALSE)) {
+        const HANDLE timer = waitTimer_;
+        ::MsgWaitForMultipleObjectsEx(1, &timer, INFINITE, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+        return;
+    }
+    ::MsgWaitForMultipleObjectsEx(0, nullptr, static_cast<DWORD>(std::ceil(seconds * 1000.0)), QS_ALLINPUT,
+                                  MWMO_INPUTAVAILABLE);
+#else
+    glfwWaitEventsTimeout(seconds);
+#endif
+}
+
+void PlatformWindow::Wake() {
+    woken_ = true;
+    glfwPostEmptyEvent();
+}
+
+bool PlatformWindow::TakeWake() {
+    return woken_.exchange(false);
+}
+
 void PlatformWindow::SetTitle(const char* title) {
     if (window_)
         glfwSetWindowTitle(window_, i18n::Unshape(title).c_str());
@@ -523,6 +607,7 @@ void PlatformWindow::HandedMouseButtonCallback(GLFWwindow* w, int button, int ac
     auto* self = static_cast<PlatformWindow*>(glfwGetWindowUserPointer(w));
     if (!self || !self->imguiMouseButton_)
         return;
+    self->NoteInput();
     // Where Dear ImGui wants the mouse (a panel, a menu, any popup) a press
     // reads the panels' buttons, and elsewhere the viewport's: the line the
     // camera already stands down at, with the same frame of lag.
@@ -561,12 +646,32 @@ void PlatformWindow::MouseButtonCallback(GLFWwindow* w, int button, int action, 
 
 void PlatformWindow::CursorPosCallback(GLFWwindow* w, double x, double y) {
     auto* self = static_cast<PlatformWindow*>(glfwGetWindowUserPointer(w));
-    if (self && self->events_.cursorPos)
+    if (!self)
+        return;
+    self->NoteInput();
+    if (self->events_.cursorPos)
         self->events_.cursorPos(x, y);
+}
+
+void PlatformWindow::KeyCallback(GLFWwindow* w, int, int, int, int) {
+    if (auto* self = static_cast<PlatformWindow*>(glfwGetWindowUserPointer(w)))
+        self->NoteInput();
+}
+
+void PlatformWindow::CharCallback(GLFWwindow* w, unsigned int) {
+    if (auto* self = static_cast<PlatformWindow*>(glfwGetWindowUserPointer(w)))
+        self->NoteInput();
+}
+
+void PlatformWindow::WindowFocusCallback(GLFWwindow* w, int focused) {
+    if (auto* self = static_cast<PlatformWindow*>(glfwGetWindowUserPointer(w)); self && focused)
+        self->NoteInput();
 }
 
 void PlatformWindow::ScrollCallback(GLFWwindow* w, [[maybe_unused]] double xoff, double yoff) {
     auto* self = static_cast<PlatformWindow*>(glfwGetWindowUserPointer(w));
+    if (self)
+        self->NoteInput();
 #if defined(__APPLE__)
     // A trackpad's two fingers are offered as that first; a wheel never is.
     // The coasting after they lift moves nothing: a view that kept turning
@@ -583,6 +688,8 @@ void PlatformWindow::ScrollCallback(GLFWwindow* w, [[maybe_unused]] double xoff,
 
 void PlatformWindow::DropCallback(GLFWwindow* w, int count, const char** paths) {
     auto* self = static_cast<PlatformWindow*>(glfwGetWindowUserPointer(w));
+    if (self)
+        self->NoteInput();
     if (self && self->events_.openPaths && count > 0)
         self->events_.openPaths(std::vector<std::string>(paths, paths + count));
 }

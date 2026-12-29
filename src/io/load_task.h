@@ -91,6 +91,9 @@ public:
 
     /// A task is running or queued.
     bool Busy() const noexcept;
+    /// Not that, and no OnDone waits for @ref Pump either: a host's loop may
+    /// sleep.
+    bool Idle() const noexcept;
     /// Tasks waiting behind the running one.
     usize Queued() const noexcept;
     /// The title of the first modal task that waits behind one that is not: the

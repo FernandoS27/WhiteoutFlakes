@@ -161,6 +161,8 @@ public:
     void RenderViewport(const Viewport& vp);
     void RenderFrame(RenderTargetId targetId);
     void Present(RenderTargetId targetId);
+    /// gfx::IGFXDevice::IsShown of a windowed target; true for any other.
+    bool IsShown(RenderTargetId targetId) const;
 
     // ---- Optional frame capture (for PNG / GIF export) ----
     // Off by default and zero-cost on the normal render path. When enabled,

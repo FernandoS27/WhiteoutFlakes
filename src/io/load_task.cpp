@@ -146,6 +146,14 @@ bool LoadTaskRunner::Busy() const noexcept {
     return impl_->running || !impl_->queue.empty();
 }
 
+bool LoadTaskRunner::Idle() const noexcept {
+    // In this order: a task's outcome is stored before it stops running.
+    if (Busy())
+        return false;
+    std::lock_guard lk(impl_->doneMu);
+    return impl_->completed.empty();
+}
+
 usize LoadTaskRunner::Queued() const noexcept {
     std::lock_guard lk(impl_->mu);
     return impl_->queue.size();

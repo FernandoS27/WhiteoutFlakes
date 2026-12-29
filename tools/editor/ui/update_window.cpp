@@ -245,10 +245,11 @@ void UpdateWindow::BuildIndicator() {
     const bool ready = status.phase == update::Phase::Ready;
     const ImU32 colour = ui::ChromeInk(ready ? IM_COL32(89, 204, 115, 255) : IM_COL32(242, 191, 64, 255));
     const f32 line = ImGui::GetTextLineHeight();
-    const ImVec2 at = ImGui::GetCursorScreenPos();
+    ImVec2 at = ImGui::GetCursorScreenPos();
     // Where nothing is installed here, the notice leads to the release's page.
     const bool installs = update::kInstalls;
-    if (ImGui::InvisibleButton("##update.indicator", ImVec2(line + ImGui::CalcTextSize(label).x, line))) {
+    const ImVec2 size(line + ImGui::CalcTextSize(label).x, ImGui::GetFrameHeight());
+    if (ImGui::InvisibleButton("##update.indicator", size)) {
         if (installs)
             open_ = true;
         else
@@ -257,6 +258,7 @@ void UpdateWindow::BuildIndicator() {
     ImGui::SetItemTooltip("%s",
                           WithVersion(installs ? "update.indicator.tip" : "update.indicator.tip.page", status.version)
                               .c_str());
+    at.y += ImGui::GetStyle().FramePadding.y; // the menus' own line
     ImDrawList* draw = ImGui::GetWindowDrawList();
     draw->AddCircleFilled(ImVec2(at.x + line * 0.4f, at.y + line * 0.5f), line * 0.26f, colour);
     draw->AddText(ImVec2(at.x + line, at.y), ImGui::GetColorU32(ImGuiCol_Text), label);

@@ -52,6 +52,7 @@ class CaptureController;   // capture/capture_controller.h
 class DocumentLoader;      // documents/document_loader.h
 class DocumentManager;     // documents/document_manager.h
 class EditService;         // edit/edit_document.h
+class FramePacer;          // app/frame_pace.h
 class GameFeatures;        // features/game_features.h
 class ModelExportService;  // export/model_export_service.h
 class OrbitCameraInput;    // app/orbit_camera_input.h
@@ -61,6 +62,7 @@ class ReferenceImages;     // app/reference_images.h
 class StorageExplorerHost; // app/storage_explorer_host.h
 class StorageSession;      // session/storage_session.h
 class ViewerUI;            // ui/viewer_ui.h
+struct FrameSituation;     // app/frame_pace.h
 
 class ViewerApp {
 public:
@@ -91,6 +93,10 @@ public:
     }
 
     bool ShouldClose() const;
+    /// Sleep until the next frame is due (app/frame_pace.h). The user's own
+    /// loop alone asks: a capture, a conversion or an agent's hidden instance
+    /// ticks as fast as it can.
+    void WaitForNextFrame();
     void Tick(f32 dt);
 
     // ---- Subsystems ----
@@ -101,6 +107,8 @@ public:
         return service_;
     }
     PlatformWindow& Window();
+    /// The frame rate, as Settings ▸ General ▸ Frame rate has it.
+    FramePacer& Pacer();
     OrbitCameraInput& CameraInput();
     /// Where every load long enough to freeze the window goes. One thread, tasks
     /// in submission order; the UI polls it once a frame and draws the modal.
@@ -176,6 +184,8 @@ public:
 private:
     /// What CloseDocument queued, before the edit tick.
     void CloseQueuedDocuments();
+    /// What the time of the next frame depends on, as things stand.
+    FrameSituation Situation() const;
     // Tick's stages after the UI frame.
     void UpdateEngine();
     void RenderViewport();

@@ -11,6 +11,7 @@
 #include "edit/edit_session.h"
 #include "edit/tvanim.h"
 #include "export/model_export_service.h"
+#include "imgui_palette.h"
 #include "imgui_ribbon.h"
 #include "localization.h"
 #include "renderer/model/model_instance.h"
@@ -27,6 +28,7 @@
 #include "ui/services/animation_manager.h"
 #include "ui/services/curve_editor.h"
 #include "ui/settings_window.h"
+#include "ui/text_layout.h"
 #include "ui/themes_window.h"
 #include "ui/ui_context.h"
 #include "ui/update_window.h"
@@ -182,6 +184,32 @@ void MenuBar::BuildStrip() {
         ImGui::EndMenu();
     }
     update_.BuildIndicator();
+    BuildSoftwareSign();
+}
+
+// The notice at launch shows once (ui/backend_notice.h) and is soon forgotten;
+// this stays for as long as the processor draws. A click opens the backend's
+// setting.
+void MenuBar::BuildSoftwareSign() {
+    if (!ctx_.app.Window().Backend().software)
+        return;
+    ImGui::SameLine();
+    // A dot and a word, as the update's sign has them.
+    const char* label = i18n::tr("backend.software");
+    const f32 line = ImGui::GetTextLineHeight();
+    ImVec2 at = ImGui::GetCursorScreenPos();
+    const ImVec2 size(line + ImGui::CalcTextSize(label).x, ImGui::GetFrameHeight());
+    if (ImGui::InvisibleButton("##backend.software", size))
+        settings_.OpenGeneral();
+    if (ImGui::BeginItemTooltip()) {
+        ui::WrappedText(i18n::tr("backend.notice.software"), ImGui::GetFontSize() * 26.0f);
+        ImGui::EndTooltip();
+    }
+    at.y += ImGui::GetStyle().FramePadding.y; // the menus' own line
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    draw->AddCircleFilled(ImVec2(at.x + line * 0.4f, at.y + line * 0.5f), line * 0.26f,
+                          ui::ChromeInk(IM_COL32(242, 191, 64, 255)));
+    draw->AddText(ImVec2(at.x + line, at.y), ImGui::GetColorU32(ImGuiCol_Text), label);
 }
 
 void MenuBar::BuildFileItems() {

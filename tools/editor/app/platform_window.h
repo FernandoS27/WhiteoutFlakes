@@ -15,6 +15,7 @@
 #include "whiteout/flakes/gfx_types.h"
 #include "whiteout/flakes/types.h"
 
+#include <atomic>
 #include <functional>
 #include <optional>
 #include <string>
@@ -92,6 +93,25 @@ public:
     /// False for the hidden window of a scripted run (Open's `visible`).
     bool Visible() const;
 
+    // ---- What the wait between two frames asks (app/frame_pace.h) ----
+    /// Not minimised: there is a frame to draw into.
+    bool Restored() const;
+    /// Restored, and the graphics backend has not said that nothing of the
+    /// window can be seen (gfx::IGFXDevice::IsShown).
+    bool Shown() const;
+    /// The window the user is working in.
+    bool Focused() const;
+    /// Seconds since the user last did anything to this window: 0 while a key
+    /// or a button is held.
+    f64 SinceInput() const;
+    /// Sleep until something comes in, `Wake` is called or @p seconds pass.
+    void WaitForEvents(f64 seconds);
+    /// End the wait under way, or the next one. From any thread, while the
+    /// window is open.
+    void Wake();
+    /// Whether `Wake` was called since this last asked.
+    bool TakeWake();
+
     /// The interface's colours (imgui_theme.h), and the title bar tinted to
     /// the menu strip they give. The window comes up in the dark one.
     void SetInterfaceTheme(InterfaceTheme theme);
@@ -119,6 +139,7 @@ private:
     void KeepFontsCurrent();
     void OnFramebufferResize(i32 w, i32 h);
     void RedrawFromCallback();
+    void NoteInput();
 
     static void FramebufferSizeCallback(GLFWwindow* w, int width, int height);
     static void WindowRefreshCallback(GLFWwindow* w);
@@ -129,6 +150,9 @@ private:
     static void HandedMouseButtonCallback(GLFWwindow* w, int button, int action, int mods);
     static void CursorPosCallback(GLFWwindow* w, double x, double y);
     static void ScrollCallback(GLFWwindow* w, double xoff, double yoff);
+    static void KeyCallback(GLFWwindow* w, int key, int scancode, int action, int mods);
+    static void CharCallback(GLFWwindow* w, unsigned int codepoint);
+    static void WindowFocusCallback(GLFWwindow* w, int focused);
     static void WindowCloseCallback(GLFWwindow* w);
     static void DropCallback(GLFWwindow* w, int count, const char** paths);
 #if defined(__APPLE__)
@@ -146,6 +170,11 @@ private:
     i32 lastFbW_ = 0;
     i32 lastFbH_ = 0;
     bool inCallbackRedraw_ = false;
+    f64 lastInput_ = 0.0; ///< On GLFW's clock.
+    std::atomic<bool> woken_{false};
+#if defined(_WIN32)
+    void* waitTimer_ = nullptr; ///< WaitForEvents' HANDLE.
+#endif
     /// Dear ImGui's window layout, kept in the settings file: none for a
     /// hidden run; for a shown one read on the first frame, fitted to the
     /// display once it has room, then saved whenever ImGui would have written

@@ -87,9 +87,10 @@ bool DrawMcpIndicator(ViewerApp& app) {
     const bool busy = host->Busy();
     const ImU32 colour = ui::ChromeInk(busy ? IM_COL32(242, 191, 64, 255) : IM_COL32(89, 204, 115, 255));
     const f32 line = ImGui::GetTextLineHeight();
-    const ImVec2 at = ImGui::GetCursorScreenPos();
-    const ImVec2 size(line + ImGui::CalcTextSize("MCP").x, line);
+    ImVec2 at = ImGui::GetCursorScreenPos();
+    const ImVec2 size(line + ImGui::CalcTextSize("MCP").x, ImGui::GetFrameHeight());
     const bool clicked = ImGui::InvisibleButton("##mcp.indicator", size);
+    at.y += ImGui::GetStyle().FramePadding.y; // the menus' own line
     ImDrawList* draw = ImGui::GetWindowDrawList();
     draw->AddCircleFilled(ImVec2(at.x + line * 0.4f, at.y + line * 0.5f), line * 0.26f, colour);
     draw->AddText(ImVec2(at.x + line, at.y), ImGui::GetColorU32(ImGuiCol_Text), "MCP");

@@ -46,6 +46,8 @@ public:
     /// A shown panel is still loading its storage: what a scripted run waits
     /// for. The panel itself is in use meanwhile.
     bool Loading() const;
+    /// A model or an effect plays in a cell on screen.
+    bool CellsPlay() const;
     /// Showing re-syncs the panel with what the host knows every time, not only
     /// the first: a listfile adopted beside a model opened after the panel was
     /// built would otherwise never reach it. Sync reopens only when something

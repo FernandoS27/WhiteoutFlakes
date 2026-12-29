@@ -332,6 +332,107 @@ TEST_CASE("an icon lands on whole pixels wherever its button is", "[icons]") {
     }
 }
 
+namespace {
+
+/// What a list draws: its vertices, and the surface its triangles cover, found
+/// through each command's own range of vertices.
+struct Drawing {
+    std::vector<ImDrawVert> vertices;
+    usize corners = 0;
+    f64 area = 0.0; ///< Weighted by how opaque each triangle is.
+
+    void Add(const ImDrawList& list) {
+        vertices.insert(vertices.end(), list.VtxBuffer.begin(), list.VtxBuffer.end());
+        for (const ImDrawCmd& cmd : list.CmdBuffer)
+            for (u32 i = 0; i + 2 < cmd.ElemCount; i += 3) {
+                const auto at = [&](u32 k) -> const ImDrawVert& {
+                    return list.VtxBuffer[static_cast<i32>(
+                        cmd.VtxOffset + list.IdxBuffer[static_cast<i32>(cmd.IdxOffset + i + k)])];
+                };
+                const ImVec2 a = at(0).pos, b = at(1).pos, c = at(2).pos;
+                const f64 opaque = ((at(0).col >> 24) + (at(1).col >> 24) + (at(2).col >> 24)) / 765.0;
+                area += std::abs((b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y)) * 0.5 * opaque;
+                corners += 3;
+            }
+    }
+};
+
+/// To a hundredth of a pixel, and not triangle by triangle: the icon's place
+/// rounds its points, and Dear ImGui may then cut a concave fill another way.
+bool Alike(const Drawing& a, const Drawing& b) {
+    const auto same = [](const ImDrawVert& v, const ImDrawVert& w) {
+        return std::abs(v.pos.x - w.pos.x) < 0.01f && std::abs(v.pos.y - w.pos.y) < 0.01f && v.col == w.col &&
+               v.uv.x == w.uv.x && v.uv.y == w.uv.y;
+    };
+    return a.corners == b.corners && std::abs(a.area - b.area) < 1.0e-3 * a.area &&
+           std::equal(a.vertices.begin(), a.vertices.end(), b.vertices.begin(), b.vertices.end(), same);
+}
+
+/// @p icon drawn by the pen itself, with nothing kept.
+void AddPen(Drawing& to, Icon icon, ImVec2 centre, i32 size, const IconPaint& paint) {
+    Sheet sheet;
+    icons::Pen pen(&sheet.list, centre, static_cast<f32>(size), paint, IconRoleOf(icon));
+    icons::DrawingOf(icon)(pen);
+    to.Add(sheet.list);
+}
+
+} // namespace
+
+TEST_CASE("an icon kept is the one the pen draws", "[icons]") {
+    const ImVec2 centre(140.0f, 60.0f);
+    IconPaint paint = Tones();
+    paint.ink = IM_COL32(200, 210, 220, 180);
+    for (const Icon icon : Redrawn())
+        for (const i32 size : kSizes) {
+            CAPTURE(IconDebugName(icon), size);
+            Drawing pen;
+            AddPen(pen, icon, centre, size, paint);
+            // Worked out by the first and copied by the second.
+            for (i32 pass = 0; pass < 2; ++pass) {
+                Sheet sheet;
+                DrawIcon(&sheet.list, icon, centre, static_cast<f32>(size), paint);
+                Drawing kept;
+                kept.Add(sheet.list);
+                CHECK(Alike(kept, pen));
+            }
+        }
+}
+
+TEST_CASE("a fade works no icon out again", "[icons]") {
+    const auto all = [](f32 alpha) {
+        for (const Icon icon : Redrawn()) {
+            Sheet sheet;
+            DrawIcon(&sheet.list, icon, ImVec2(20.0f, 20.0f), 16.0f, Tones().Faded(alpha));
+        }
+    };
+    // Twice: the cases before this one may have filled the store, which then
+    // starts again part of the way through.
+    all(1.0f);
+    all(1.0f);
+    const usize kept = icons::KeptShapes();
+    for (i32 step = 0; step < 20; ++step)
+        all(static_cast<f32>(step) / 20.0f);
+    CHECK(icons::KeptShapes() == kept);
+}
+
+TEST_CASE("an icon is right where a list's vertices run past 65,536", "[icons]") {
+    static_assert(sizeof(ImDrawIdx) == 2, "with wider indices there is no such place");
+    Sheet sheet;
+    sheet.list.Flags |= ImDrawListFlags_AllowVtxOffset;
+    Drawing pen;
+    const std::vector<Icon> icons = Redrawn();
+    for (usize i = 0; sheet.list.VtxBuffer.Size < 150'000; ++i) {
+        const Icon icon = icons[i % icons.size()];
+        const ImVec2 centre(static_cast<f32>(i), 20.0f);
+        DrawIcon(&sheet.list, icon, centre, 16.0f, Tones());
+        AddPen(pen, icon, centre, 16, Tones());
+    }
+    CHECK(sheet.list.CmdBuffer.Size >= 3);
+    Drawing kept;
+    kept.Add(sheet.list);
+    CHECK(Alike(kept, pen));
+}
+
 TEST_CASE("the ground a button has picks an icon's marks", "[icons]") {
     IconMarks marks{};
     for (usize r = 1; r < static_cast<usize>(IconRole::Count); ++r) {

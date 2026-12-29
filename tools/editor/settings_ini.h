@@ -203,6 +203,11 @@ void SaveCameraSpeeds(const CameraSpeeds& speeds);
 bool LoadOrbitSelection();
 void SaveOrbitSelection(bool on);
 
+// `[Viewer] FrameRate=`: Settings ▸ General ▸ Frame rate, by its key
+// (app/frame_pace.h). Empty when unset, which is Automatic.
+std::string LoadFrameRateKey();
+void SaveFrameRateKey(const std::string& key);
+
 // `[Edit] NoMaterialColor=r,g,b`: what the editor draws a mesh that wears no
 // material in, in place of the file's white. The viewer's, never the model's.
 Vector3f LoadNoMaterialColor();

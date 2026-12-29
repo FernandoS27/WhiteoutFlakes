@@ -1,5 +1,6 @@
 #include "mcp/mcp_host.h"
 
+#include "app/platform_window.h"
 #include "app/viewer_app.h"
 #include "documents/document_manager.h"
 #include "edit/checkpoint_restore.h"
@@ -211,6 +212,7 @@ std::string Shorten(std::string text, usize limit) {
 } // namespace
 
 McpHost::McpHost(ViewerApp& app) : app_(app) {
+    queue_.SetOnQueued([&window = app.Window()] { window.Wake(); });
     runs_ = {
         {"editor_status", RunEditorStatus},
         {"scene_query", RunSceneQuery},

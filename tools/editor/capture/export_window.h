@@ -56,6 +56,10 @@ public:
     /// Advance the live preview, if one is running. Called once a frame from
     /// the viewer's tick, outside the ImGui frame.
     void Tick(f32 dtSec);
+    /// The live preview runs: the model on screen moves by itself.
+    bool Previewing() const {
+        return previewing_ && open_;
+    }
 
 private:
     // ---- sections ----

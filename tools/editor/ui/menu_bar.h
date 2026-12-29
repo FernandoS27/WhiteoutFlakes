@@ -54,6 +54,9 @@ public:
     }
 
 private:
+    /// That the processor draws, for as long as it does.
+    void BuildSoftwareSign();
+
     UiContext& ctx_;
     OpenDialog& openDialog_;
     ExportDialogs& exportDialogs_;

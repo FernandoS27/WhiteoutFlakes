@@ -304,6 +304,10 @@ target_include_directories(wheel_geometry_test PRIVATE "${WhiteoutFlakes_SOURCE_
 # The icons the pen draws, held to the rules they are drawn by, on the CPU.
 wdx_add_test(icon_rules_test icon_rules_test.cpp ${WDX_RIBBON_SOURCES})
 target_include_directories(icon_rules_test PRIVATE "${WhiteoutFlakes_SOURCE_DIR}/tools/common")
+# When the viewer draws its next frame, on a clock of the test's own.
+wdx_add_test(frame_pace_test frame_pace_test.cpp "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/app/frame_pace.cpp")
+target_include_directories(frame_pace_test PRIVATE "${WhiteoutFlakes_SOURCE_DIR}/tools/editor")
+wdx_add_test(stream_vertex_buffer_test stream_vertex_buffer_test.cpp)
 # G3 — §7's picking rules, over points somebody else projected.
 wdx_add_test(node_pick_test node_pick_test.cpp
              "${WhiteoutFlakes_SOURCE_DIR}/tools/editor/edit/node_pick.cpp"

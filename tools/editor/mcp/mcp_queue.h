@@ -18,10 +18,12 @@
 #include <chrono>
 #include <condition_variable>
 #include <deque>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace whiteout::flakes::mcp {
@@ -80,6 +82,13 @@ enum class Approval : u8 { Unknown, Allowed, Denied };
 
 class McpQueue {
 public:
+    /// Run on the transport's thread after a call or an ask is queued, so that
+    /// a main thread asleep between two frames comes for it. Set before the
+    /// transports start.
+    void SetOnQueued(std::function<void()> queued) {
+        onQueued_ = std::move(queued);
+    }
+
     /// Transport side.
     void Push(std::shared_ptr<CallSlot> slot);
     /// Waits until @p slot is done or has events, at most @p timeout; moves the
@@ -119,6 +128,7 @@ private:
     std::deque<std::shared_ptr<CallSlot>> queued_;
     std::vector<std::weak_ptr<CallSlot>> inflight_;
     bool woken_ = false;
+    std::function<void()> onQueued_;
 
     struct Decision {
         std::string client;

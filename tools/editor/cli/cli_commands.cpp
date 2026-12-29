@@ -676,6 +676,7 @@ i32 RunViewer(renderer::RenderService& renderer, renderer::SceneManager& scene,
 
     auto last = std::chrono::steady_clock::now();
     while (!app.ShouldClose()) {
+        app.WaitForNextFrame();
         const auto now = std::chrono::steady_clock::now();
         const f32 dt = std::chrono::duration<f32>(now - last).count();
         last = now;

@@ -2,6 +2,7 @@
 
 #include "ui/settings_window.h"
 
+#include "app/frame_pace.h"
 #include "app/orbit_camera_input.h"
 #include "app/platform_window.h"
 #include "app/viewer_app.h"
@@ -454,6 +455,8 @@ void SettingsWindow::BuildGeneralPage() {
         }
     }
 
+    BuildFrameRateRow();
+
 #if defined(__APPLE__)
     // ---- Trackpad navigation ----
     {
@@ -541,6 +544,21 @@ void SettingsWindow::BuildGeneralPage() {
     // A download on Windows, a notice elsewhere (platform/app_update.h).
     ImGui::Separator();
     ui::BuildUpdateSettingRows();
+}
+
+void SettingsWindow::BuildFrameRateRow() {
+    // In kFrameRates' order.
+    static constexpr std::array<const char*, std::size(kFrameRates)> kKeys = {
+        "settings.general.frame_rate.auto", "settings.general.frame_rate.screen", "settings.general.frame_rate.60",
+        "settings.general.frame_rate.30"};
+    FramePacer& pacer = ctx_.app.Pacer();
+    i32 index = static_cast<i32>(std::find(std::begin(kFrameRates), std::end(kFrameRates), pacer.Rate()) -
+                                 std::begin(kFrameRates));
+    if (ui::KeyCombo(i18n::tr("settings.general.frame_rate"), index, kKeys)) {
+        pacer.SetRate(kFrameRates[index]);
+        SaveFrameRateKey(FrameRateKey(pacer.Rate()));
+    }
+    ui::HelpMarker(i18n::tr("settings.general.frame_rate.tip"));
 }
 
 // Written on change: the next conversion reads it, and nothing already

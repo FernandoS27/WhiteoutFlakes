@@ -78,6 +78,8 @@ public:
 
     // Whether a cell on screen still waits for its model.
     bool Loading() const;
+    // Whether any cell is on screen: each one plays.
+    bool AnyShown() const;
 
     // Advance + render every cell marked visible this frame into its target.
     // The models not read yet follow over the next frames, one at least in

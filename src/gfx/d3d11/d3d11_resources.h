@@ -111,6 +111,9 @@ struct SwapChainEntry {
     u64 backBufferTexHandle = 0;
     u64 backBufferTexHandleLinear = 0;
 
+    /// What the last Present answered: DXGI_STATUS_OCCLUDED.
+    bool occluded = false;
+
     void ReleaseBackBuffer() {
         SafeRelease(backBuffer);
     }
