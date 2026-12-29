@@ -43,6 +43,17 @@ void SetLanguagesDirOverride(const std::filesystem::path& dir);
 // accepts non-code data), mirroring the engine's asset lookup.
 std::filesystem::path AssetDir();
 
+// What the viewer starts with where it differs from the engine, whose defaults
+// are the game's own: Warcraft III with its post-processing on and all three
+// shadow cascades. Before LoadSettingsIni, so that the user's choices win.
+void SetViewerDefaults(renderer::RenderService& service);
+
+// Puts the graphics and export choices a file holds back to their defaults,
+// once for each time a release asks it to; true when it did. Language, sound,
+// looping, the backend and its device stay: a backend is picked where another
+// does not start. For the user's own launch, before anything reads the file.
+bool ResetChoicesOnce();
+
 // `loopNonLoopingPolicy` is a tool-side default: when true, freshly-loaded
 // actors should have actor->ignoreNonLooping = true (callers apply this on
 // load). `forceHd` is the "Reforged Graphics" tool toggle (force HD for every

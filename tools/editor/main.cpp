@@ -84,6 +84,8 @@ int main(int argc, char* argv[]) {
     // whatever the parsed template prefers.
     renderer.Settings().SetFollowModelRenderMode(false);
 
+    if (mode == wf::cli::RunMode::Interactive)
+        wf::ResetChoicesOnce();
     // Startup-only settings (validation layer, default backend, preferred
     // device) must land before gfx::CreateDevice runs.
     wf::LoadStartupSettingsFromIni(renderer);

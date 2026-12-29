@@ -22,7 +22,7 @@
   "look.p3": "Modelle aus Reforged und der Definitive Edition haben vier weitere Einstellungen. Die erste steht unter {{UI:settings.general.ao}}, in den {{UI:menu.settings}} und im Menü {{UI:toolbar.lighting}} der Ansichtsleiste. Die anderen drei stehen in den {{UI:menu.settings}} auf der Seite von Warcraft III.",
   "look.ao": "Wie der Schatten in Ecken und Falten berechnet wird. {{UI:aomethod.gtao}} ist das eigene Verfahren des Programms. {{UI:aomethod.assao}} ist das, was Warcraft III zeichnet. Aus der Nähe ist es schwach, und {{UI:settings.general.ao_full}} macht es dort so stark wie aus der Ferne.",
   "look.tone": "Aus, wie im Spiel, wird Licht jenseits von Weiß abgeschnitten. Ein, werden die hellsten Stellen stattdessen abgemildert, und das Bild wird etwas dunkler und flacher.",
-  "look.aa": "Das spieleigene Verfahren, das die Stufen an Kanten glättet. Es ist wie im Spiel standardmäßig aus.",
+  "look.aa": "Das spieleigene Verfahren, das die Stufen an Kanten glättet. Es ist standardmäßig an, obwohl es im Spiel zunächst aus ist.",
   "look.ss": "Zeichnet das Bild größer als das Fenster, bis zu 200 %, und mittelt es herunter. Das glättet alles und kostet am meisten: 200 % sind viermal so viele Pixel.",
 
   "edit.p2": "Ein Modell kann für jede Edition einen eigenen Satz Materialien enthalten. <a href=\"profiles.html\">Profile</a> fügt sie hinzu, ändert sie und entfernt sie.",

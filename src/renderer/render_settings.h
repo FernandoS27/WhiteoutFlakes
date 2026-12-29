@@ -641,6 +641,15 @@ public:
         bloomSaturation_.store(bits);
     }
 
+    // Warcraft III's own switch. Unset, it is the shared one.
+    bool Wc3BloomEnabled() const {
+        const i32 own = wc3BloomEnabled_.load();
+        return own < 0 ? BloomEnabled() : own != 0;
+    }
+    void SetWc3BloomEnabled(bool on) {
+        wc3BloomEnabled_.store(on ? 1 : 0);
+    }
+
     // Warcraft III's own three. Unset, below zero, is what the game's file says
     // (profiles/wc3/wc3_post_config.h).
     static constexpr f32 kWc3BloomFromGame = -1.0f;
@@ -1210,6 +1219,7 @@ private:
     std::atomic<u32> bloomThreshold_{0x3F800000u}; // 1.0f
     std::atomic<u32> bloomIntensity_{0x3FA00000u}; // 1.25f
     std::atomic<u32> bloomSaturation_{0x3F800000u}; // 1.0f
+    std::atomic<i32> wc3BloomEnabled_{-1};
     std::atomic<u32> wc3BloomThreshold_{std::bit_cast<u32>(kWc3BloomFromGame)};
     std::atomic<u32> wc3BloomIntensity_{std::bit_cast<u32>(kWc3BloomFromGame)};
     std::atomic<u32> wc3BloomSaturation_{std::bit_cast<u32>(kWc3BloomFromGame)};

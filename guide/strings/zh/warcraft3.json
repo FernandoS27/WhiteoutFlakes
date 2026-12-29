@@ -22,7 +22,7 @@
   "look.p3": "Reforged 和 Definitive Edition 的模型还有四项设置。第一项在{{UI:settings.general.ao}}下面，位于{{UI:menu.settings}}以及视图栏的{{UI:toolbar.lighting}}菜单中。其余三项在{{UI:menu.settings}}的 Warcraft III 页面上。",
   "look.ao": "角落和褶皱处的阴影如何计算。{{UI:aomethod.gtao}}是本程序自己的方法。{{UI:aomethod.assao}}是 Warcraft III 的画法，近看时很淡，{{UI:settings.general.ao_full}}让它在近处也和远处一样强。",
   "look.tone": "关闭时与游戏相同，超过白色的光会被截断。打开时，最亮的部分会变得柔和，画面也会稍暗、稍平。",
-  "look.aa": "游戏自带的边缘锯齿平滑方法。与游戏一样，默认关闭。",
+  "look.aa": "游戏自带的边缘锯齿平滑方法。游戏默认关闭，这里则默认打开。",
   "look.ss": "以大于窗口的尺寸绘制画面，最高 200 %，再取平均缩小。它能让一切都更平滑，开销也最大：200 % 是四倍的像素。",
 
   "edit.p2": "一个模型可以为每个版本各带一套材质。<a href=\"profiles.html\">配置</a>可以添加、更改和移除它们。",

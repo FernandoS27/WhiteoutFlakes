@@ -139,6 +139,7 @@ TEST_CASE("An unset listfile falls back to the conventional names", "[storage]")
     // The install root is the more specific drop spot, so it is probed first;
     // the exe-dir leg is deliberately not asserted here — what sits beside the
     // test binary belongs to the build tree, not to this test.
+    // The release's own copy is asserted where the tree has none.
     const fs::path root = fs::temp_directory_path() / "wf_wow_listfile_probe";
     std::error_code ec;
     fs::remove_all(root, ec);
@@ -157,6 +158,17 @@ TEST_CASE("An unset listfile falls back to the conventional names", "[storage]")
     touch("listfile.csv");
     CHECK(DiscoverWowListfile(install) ==
           whiteout::flakes::PathToUtf8(root / "install" / "listfile.csv"));
+
+    const fs::path shipped = whiteout::flakes::io::ExecutableDirectory() / "listfiles";
+    if (DiscoverWowListfile({}).empty() && !fs::exists(shipped)) {
+        fs::create_directories(shipped, ec);
+        std::ofstream(shipped / "community-listfile.csv") << "1;interface/icons/temp.blp\n";
+        CHECK(DiscoverWowListfile({}) ==
+              whiteout::flakes::PathToUtf8(shipped / "community-listfile.csv"));
+        CHECK(DiscoverWowListfile(install) ==
+              whiteout::flakes::PathToUtf8(root / "install" / "listfile.csv"));
+        fs::remove_all(shipped, ec);
+    }
 
     fs::remove_all(root, ec);
 }

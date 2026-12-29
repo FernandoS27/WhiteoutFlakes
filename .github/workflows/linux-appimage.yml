@@ -99,6 +99,10 @@ jobs:
           "${SDK_ROOT}/bin/slangc" -v 2>&1 | head -3 || true
           echo "Vulkan SDK ${VULKAN_SDK_VERSION} OK (vulkan.hpp + VMA + slangc present)"
 
+      # The names of World of Warcraft's files, the newest the community has.
+      - name: Fetch the World of Warcraft listfile
+        run: bash scripts/fetch-wow-listfile.sh
+
       # ---- Configure + build -------------------------------------------
       # WDX_USE_PREBUILT_SHADERS auto-enables when prebuilt/shaders/ exists,
       # but pin it explicitly so a missing/stale prebuilt fails loud instead

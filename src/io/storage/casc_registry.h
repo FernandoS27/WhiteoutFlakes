@@ -115,7 +115,8 @@ std::string WowInstallRoot(const std::string& root);
 
 /// Where a World of Warcraft listfile lands when no host ever picked one:
 /// `listfile.csv` or `community-listfile.csv` (that order) in the install
-/// root, then beside the executable. Returns the first that exists, or empty.
+/// root, then beside the executable, then in the `listfiles` folder there, where
+/// a release ships its own. Returns the first that exists, or empty.
 ///
 /// Hosts do not call this. AcquireSharedCasc resolves an empty
 /// CascOpenKey::listfilePath through it for World of Warcraft roots BEFORE the

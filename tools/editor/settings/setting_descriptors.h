@@ -173,7 +173,10 @@ inline constexpr FloatSetting kBloomSaturation = {"BloomSaturation", "settings.b
 inline constexpr std::array<const FloatSetting*, 3> kBloomLevels = {&kBloomThreshold, &kBloomIntensity,
                                                                    &kBloomSaturation};
 
-/// Warcraft III's three, under the same names. Reset, each is the game's value.
+/// Warcraft III's own, under the same names. Reset, each level is the game's value.
+inline constexpr BoolSetting kWc3BloomEnabled = {"Wc3BloomEnabled", "settings.bloom.enabled", nullptr,
+                                                 &RenderSettings::Wc3BloomEnabled,
+                                                 &RenderSettings::SetWc3BloomEnabled};
 inline constexpr FloatSetting kWc3BloomThreshold = {
     "Wc3BloomThreshold", "settings.bloom.threshold", 0.0f, 4.0f, RenderSettings::kWc3BloomFromGame, "%.2f", true, false,
     &RenderSettings::Wc3BloomThreshold, &RenderSettings::SetWc3BloomThreshold};

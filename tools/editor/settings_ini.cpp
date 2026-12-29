@@ -59,6 +59,20 @@ void LoadStartupSettingsFromIni(RenderService& service) {
     }
 }
 
+void SetViewerDefaults(RenderService& service) {
+    RenderSettings& render = service.Settings();
+    render.SetAoEnabled(true);
+    render.SetWc3BloomEnabled(true);
+    render.SetWc3ToneCurve(true);
+    render.SetWc3Antialiasing(true);
+    if (auto* shadow = service.GetShadowService()) {
+        shadow::ShadowParams p = shadow->Params();
+        p.enabled = true;
+        p.cascadeCount = shadow::kMaxCascades;
+        shadow->SetParams(p);
+    }
+}
+
 void LoadSettingsIni(RenderService& service, bool& loopNonLoopingPolicy, bool& forceHd,
                      std::string& languageCode, ViewKeys view) {
     IniMap ini;
@@ -267,6 +281,7 @@ void LoadSettingsIni(RenderService& service, bool& loopNonLoopingPolicy, bool& f
     settings::Load(service.Settings(), ini, settings::kAoBentBoost);
     settings::Load(service.Settings(), ini, settings::kBloomEnabled);
     settings::Load(service.Settings(), ini, settings::kBloomLevels);
+    settings::Load(service.Settings(), ini, settings::kWc3BloomEnabled);
     settings::LoadWc3Bloom(service.Settings(), ini);
     settings::Load(service.Settings(), ini, settings::kWc3ToneMapping);
     settings::Load(service.Settings(), ini, settings::kWc3Antialiasing);
@@ -419,6 +434,7 @@ void SaveSettingsIni(const RenderService& service, bool loopNonLoopingPolicy, bo
     settings::Save(service.Settings(), ini, settings::kAoBentBoost);
     settings::Save(service.Settings(), ini, settings::kBloomEnabled);
     settings::Save(service.Settings(), ini, settings::kBloomLevels);
+    settings::Save(service.Settings(), ini, settings::kWc3BloomEnabled);
     settings::Save(service.Settings(), ini, settings::kWc3BloomLevels);
     settings::Save(service.Settings(), ini, settings::kWc3ToneMapping);
     settings::Save(service.Settings(), ini, settings::kWc3Antialiasing);

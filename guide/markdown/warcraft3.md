@@ -49,7 +49,7 @@ Reforged and Definitive Edition models have four more settings. The first is und
 |---|---|
 | *Method (Warcraft III HD)* | How the shade in corners and folds is worked out. *GTAO* is the viewer's own. *ASSAO (the game's)* is what Warcraft III draws. It is faint up close, and *Full strength up close* makes it as strong there as from far away. |
 | *Tone mapping (HD)* | Off, as in the game, light past white is cut off. On, the bright end is softened instead, and the picture is a little darker and flatter. |
-| *Anti-aliasing (HD)* | The game's own way of smoothing the steps along edges. It is off by default, as in the game. |
+| *Anti-aliasing (HD)* | The game's own way of smoothing the steps along edges. It is on by default, although the game ships with it off. |
 | *Supersampling (HD)* | Draws the picture larger than the window, up to 200 %, and averages it down. This smooths everything and costs the most: 200 % is four times the pixels. |
 
 <a id="animations"></a>

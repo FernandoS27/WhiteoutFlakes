@@ -172,6 +172,21 @@ TEST_CASE("Warcraft III's bloom keeps the game's values until it is moved", "[vi
     CHECK(s.Wc3BloomIntensity() == kUnset);
 }
 
+TEST_CASE("Warcraft III's bloom switch follows the shared one until it is set", "[viewer][settings]") {
+    RenderSettings s;
+    CHECK_FALSE(s.Wc3BloomEnabled());
+    s.SetBloomEnabled(true);
+    CHECK(s.Wc3BloomEnabled());
+    s.SetBloomEnabled(false);
+    s.SetWc3BloomEnabled(true);
+    CHECK(s.Wc3BloomEnabled());
+    CHECK_FALSE(s.BloomEnabled());
+
+    ini::IniMap map;
+    Save(s, map, kWc3BloomEnabled);
+    CHECK(*map.Get("Display.Wc3BloomEnabled") == "1");
+}
+
 TEST_CASE("World of Warcraft's shadow CVars round-trip one key each", "[viewer][settings]") {
     RenderSettings s;
     const RenderSettings::WowShadows odd{1, 512, false, true, 2, false};

@@ -22,7 +22,7 @@
   "look.p3": "Reforged와 Definitive Edition 모델에는 설정이 네 가지 더 있습니다. 첫째는 {{UI:settings.general.ao}} 아래에 있으며, {{UI:menu.settings}}과 뷰 바의 {{UI:toolbar.lighting}} 메뉴에서 바꿀 수 있습니다. 나머지 셋은 {{UI:menu.settings}}의 Warcraft III 페이지에 있습니다.",
   "look.ao": "구석과 주름의 그늘을 계산하는 방법입니다. {{UI:aomethod.gtao}}는 이 프로그램의 방법입니다. {{UI:aomethod.assao}} 쪽은 Warcraft III가 그리는 방법입니다. 가까이에서는 옅으며, {{UI:settings.general.ao_full}}를 켜면 가까이에서도 멀리서와 같은 강도가 됩니다.",
   "look.tone": "끄면 게임처럼 흰색을 넘는 빛이 잘립니다. 켜면 가장 밝은 부분이 부드러워지고, 화면이 조금 더 어둡고 평평해집니다.",
-  "look.aa": "가장자리의 계단을 부드럽게 하는 게임 자체의 방법입니다. 게임과 같이 기본으로 꺼져 있습니다.",
+  "look.aa": "가장자리의 계단을 부드럽게 하는 게임 자체의 방법입니다. 게임에서는 기본으로 꺼져 있지만, 여기서는 기본으로 켜져 있습니다.",
   "look.ss": "화면을 창보다 크게, 최대 200 %로 그린 다음 평균을 내어 줄입니다. 모든 것이 부드러워지지만 가장 무겁습니다. 200 %는 픽셀이 네 배입니다.",
 
   "edit.p2": "모델 하나에 에디션마다 머티리얼 한 벌씩을 담을 수 있습니다. <a href=\"profiles.html\">프로필</a>에서 추가하고 바꾸고 없앱니다.",

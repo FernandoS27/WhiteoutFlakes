@@ -50,6 +50,11 @@ CI-equivalent viewer build flags (used by the workflows):
   `slangc`, which compiles the small engine shaders (line/blit/gtao/…) to
   DXBC + SPIR-V at build time — this is *separate* from the prebuilt WC3 model
   shaders and is not covered by `WDX_USE_PREBUILT_SHADERS`.
+- **World of Warcraft's listfile is fetched, never committed**: each of the three
+  runs `scripts/fetch-wow-listfile.sh` before Configure, which puts the
+  community's newest release into `resources/listfiles/`, staged beside the
+  viewer. A failed download fails the job, for a release without it lists no
+  WoW file by name.
 - Pin the same SDK version across all three jobs so `slangc` emits identical
   shader bytes.
 - **The AppImage builds on `ubuntu-22.04`, and that is its glibc floor** (2.35):

@@ -173,7 +173,7 @@ public:
         // of field blurs the bloomed image. The distortion is PopcornFX's, and
         // the game draws it in HD alone (`GBuffer::ApplyDistortion`).
         passes_.push_back({PassSlot::Bloom,
-                           [this] { return settings_.BloomEnabled(); },
+                           [this] { return settings_.Wc3BloomEnabled(); },
                            TargetBit(TargetSlot::SceneColor),
                            0,
                            TargetBits({TargetSlot::Bloom, TargetSlot::SceneColor})});

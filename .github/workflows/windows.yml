@@ -87,6 +87,11 @@ jobs:
           "$sdk\Bin"        | Out-File $env:GITHUB_PATH -Append -Encoding utf8
           & "$sdk\Bin\slangc.exe" -v 2>&1 | Select-Object -First 1
 
+      # The names of World of Warcraft's files, the newest the community has.
+      - name: Fetch the World of Warcraft listfile
+        shell: bash
+        run: bash scripts/fetch-wow-listfile.sh
+
       # WC3 model shaders ship prebuilt under prebuilt/shaders
       # (WDX_USE_PREBUILT_SHADERS), so no BLS/Slang model-shader build runs.
       #
@@ -142,8 +147,9 @@ jobs:
           Copy-Item "$rt/samples"   "$stage/samples"   -Recurse
           Copy-Item "$rt/templates" "$stage/templates" -Recurse
 
-          # The names of Overwatch's files (WDX_ENABLE_OVERWATCH).
+          # The names of Overwatch's and World of Warcraft's files.
           Copy-Item "$rt/listfiles" "$stage/listfiles" -Recurse
+          if (-not (Test-Path "$stage/listfiles/community-listfile.csv")) { throw "the World of Warcraft listfile is missing" }
 
           # The MCP server's instructions, manual and Lua prelude (WDX_ENABLE_MCP).
           Copy-Item "$rt/mcp" "$stage/mcp" -Recurse

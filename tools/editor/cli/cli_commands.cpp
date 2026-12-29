@@ -127,6 +127,7 @@ void ApplySettings(ViewerApp& app, renderer::RenderService& renderer, const CliO
     bool loopPolicy = app.Playback().LoopNonLooping();
     bool forceHdPolicy = app.Loader().ForceHd();
     std::string languageCode;
+    SetViewerDefaults(renderer);
     LoadSettingsIni(renderer, loopPolicy, forceHdPolicy, languageCode, ViewKeys::Callers);
     {
         // What each workspace's view shows, which the app tells the renderer

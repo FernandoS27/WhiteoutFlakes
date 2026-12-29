@@ -791,3 +791,36 @@ TEST_CASE("An export dialog's rows come back as they were run", "[settings]") {
     whiteout::flakes::LoadExportRows(events);
     CHECK(events[0].value == 1.0);
 }
+
+TEST_CASE("Graphics and export choices go back to their defaults once", "[viewer][settings]") {
+    const ScopedIni scoped("settings_reset_test.ini");
+    using whiteout::flakes::ini::IniMap;
+    {
+        IniMap old;
+        old.Set("Display.Language", "de");
+        old.Set("Display.DefaultBackend", "vulkan");
+        old.Set("Display.Wc3Antialiasing", "0");
+        old.Set("Export.MdxParticles", "0");
+        old.Set("Export.Clip0.Name", "Stand");
+        old.Set("IO.Install", "C:/Games");
+        REQUIRE(old.Save(scoped.path));
+    }
+    CHECK(whiteout::flakes::ResetChoicesOnce());
+    IniMap now;
+    now.Load(scoped.path);
+    CHECK(now.Get("Display.Wc3Antialiasing") == nullptr);
+    CHECK(now.Get("Export.MdxParticles") == nullptr);
+    CHECK(now.Get("Export.Clip0.Name") == nullptr);
+    REQUIRE(now.Get("Display.Language") != nullptr);
+    CHECK(*now.Get("Display.Language") == "de");
+    REQUIRE(now.Get("Display.DefaultBackend") != nullptr);
+    REQUIRE(now.Get("IO.Install") != nullptr);
+
+    // What is chosen from then on stays.
+    now.Set("Export.MdxParticles", "0");
+    REQUIRE(now.Save(scoped.path));
+    CHECK_FALSE(whiteout::flakes::ResetChoicesOnce());
+    IniMap later;
+    later.Load(scoped.path);
+    CHECK(later.Get("Export.MdxParticles") != nullptr);
+}

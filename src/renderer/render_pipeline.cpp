@@ -4922,7 +4922,7 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
                 const profiles::wc3::Wc3PostConfig& post = rs_.Wc3Post();
                 const profiles::wc3::Wc3BloomValues& game = post.BloomFor(rs_.Scene().Portrait());
                 const auto chosen = [](f32 own, f32 gameValue) { return own < 0.0f ? gameValue : own; };
-                bp.enabled |= post.bloomEnabled;
+                bp.enabled = settings.Wc3BloomEnabled() || post.bloomEnabled;
                 bp.threshold = chosen(settings.Wc3BloomThreshold(), game.threshold);
                 bp.intensity = chosen(settings.Wc3BloomIntensity(), game.intensity);
                 bp.saturation = chosen(settings.Wc3BloomSaturation(), game.saturation);
@@ -4938,6 +4938,22 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
                 pp->RunBloom(cmd, target);
             }
         }
+    };
+
+    // The host's UI in a pass of its own over a finished picture, where a pass
+    // that reads the scene would otherwise take the UI for part of it.
+    [[maybe_unused]] const auto drawUiOver = [&](gfx::TextureHandle dst, gfx::Format format) {
+#if WDX_ENABLE_IMGUI
+        auto* im = rs_.ImGui();
+        if (!im)
+            return;
+        im->SetRtvFormat(format);
+        WDX_GPU_ZONE(cmd, "ImGui");
+        cmd->BeginRenderPassLoad(dst, gfx::TextureHandle::Invalid, 1.0f, 0);
+        cmd->SetViewport({0, 0, (f32)target.outputWidth, (f32)target.outputHeight, 0, 1});
+        im->Render(*cmd, target.outputWidth, target.outputHeight);
+        cmd->EndRenderPass();
+#endif
     };
 
     auto runTonemapPass = [&] {
@@ -4968,6 +4984,8 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
                 const gfx::Format format = DisplayFormat(target, finalColor);
                 impl_->sc2Fxaa_->Run(cmd, finalColor, format, impl_->depthStencilFormat_,
                                      StripSrgb(format) != format);
+                if (impl_->frameDrawImGui_)
+                    drawUiOver(finalColor, format);
                 return;
             }
         }
@@ -4999,15 +5017,7 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
                 : impl_->distortionMirrorFmt_;
         if (sceneOffscreen || !impl_->frameDrawImGui_ || mirrorDst == gfx::TextureHandle::Invalid)
             return;
-        auto* im = rs_.ImGui();
-        if (!im)
-            return;
-        im->SetRtvFormat(mirrorFmt);
-        WDX_GPU_ZONE(cmd, "ImGui");
-        cmd->BeginRenderPassLoad(mirrorDst, gfx::TextureHandle::Invalid, 1.0f, 0);
-        cmd->SetViewport({0, 0, (f32)target.outputWidth, (f32)target.outputHeight, 0, 1});
-        im->Render(*cmd, target.outputWidth, target.outputHeight);
-        cmd->EndRenderPass();
+        drawUiOver(mirrorDst, mirrorFmt);
 #endif
     };
 
@@ -5257,16 +5267,8 @@ void RenderPipeline::RenderViewport(const Viewport& vp) {
         if (!mirror)
             impl_->capture_.EndFrame(target);
     }
-#if WDX_ENABLE_IMGUI
-    if (auto* im = uiAside ? rs_.ImGui() : nullptr) {
-        im->SetRtvFormat(impl_->gfx_->GetSwapChainFormat(target.swap));
-        WDX_GPU_ZONE(cmd, "ImGui");
-        cmd->BeginRenderPassLoad(target.color, gfx::TextureHandle::Invalid, 1.0f, 0);
-        cmd->SetViewport({0, 0, (f32)target.outputWidth, (f32)target.outputHeight, 0, 1});
-        im->Render(*cmd, target.outputWidth, target.outputHeight);
-        cmd->EndRenderPass();
-    }
-#endif
+    if (uiAside)
+        drawUiOver(target.color, impl_->gfx_->GetSwapChainFormat(target.swap));
 
     // A mirror's view is part of the frame it is rendered for.
     if (!mirror)
@@ -5600,9 +5602,10 @@ void RenderPipeline::RunTonemapPass(const RenderTarget& target, gfx::TextureHand
     // second pass with loadOp=Load. The RTV is the swap chain backbuffer
     // (sRGB), which the imgui PSO was built against. No-op if the host
     // hasn't created an ImGui context or there are no draw lists this
-    // frame. Compiled out when WDX_ENABLE_IMGUI=0.
+    // frame. Compiled out when WDX_ENABLE_IMGUI=0. Not over a picture set
+    // aside: the pass that reads it would smooth the UI with it.
 #if WDX_ENABLE_IMGUI
-    if (impl_->frameDrawImGui_) if (auto* im = rs_.ImGui()) {
+    if (auto* im = impl_->frameDrawImGui_ && aside == gfx::Format::Unknown ? rs_.ImGui() : nullptr) {
         // Sync ImGui's PSO format with whatever the swapchain landed on.
         // No-op when the format hasn't changed; rebuilds the PSO when it
         // has (Metal-backed swapchains return BGRA8 even when the rest of

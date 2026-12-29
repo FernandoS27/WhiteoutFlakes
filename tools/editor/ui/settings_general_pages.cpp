@@ -510,7 +510,7 @@ void SettingsWindow::BuildGeneralPage() {
         const auto& game = svc.Wc3Post().BloomFor(svc.Scene().Portrait());
         const f32 gameLevels[] = {game.threshold, game.intensity, game.saturation};
         const auto& levels = wc3 ? settings::kWc3BloomLevels : settings::kBloomLevels;
-        if (ui::SettingCheckbox(render, settings::kBloomEnabled))
+        if (ui::SettingCheckbox(render, wc3 ? settings::kWc3BloomEnabled : settings::kBloomEnabled))
             ctx_.MarkSettingsDirty();
         ImGui::SameLine();
         if (ImGui::SmallButton(i18n::tr("settings.bloom.reset"))) {

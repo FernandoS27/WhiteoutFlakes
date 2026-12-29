@@ -26,6 +26,8 @@
 #include <fstream>
 #include <iterator>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 namespace whiteout::flakes {
@@ -161,6 +163,33 @@ fs::path AssetDir() {
     // bundle, which is where the bundled read-only data ships.
     fs::path dir = io::ExecutableDirectory();
     return dir.empty() ? fs::current_path() : dir;
+}
+
+bool ResetChoicesOnce() {
+    // Raised by a release that wants everyone back on its defaults. A file
+    // that is new gets the mark as well, so the next launch leaves it alone.
+    constexpr i32 kRound = 1;
+    constexpr const char* kKey = "Viewer.ResetRound";
+    constexpr std::string_view kKept[] = {"Display.Language", "Display.SoundVolume", "Display.LoopNonLooping",
+                                          "Display.DefaultBackend", "Display.PreferredDevice"};
+    const fs::path file = SettingsIniPath();
+    IniMap ini;
+    ini.Load(file);
+    i32 round = 0;
+    if (const std::string* s = ini.Get(kKey))
+        ini::ParseInt(*s, round);
+    if (round >= kRound)
+        return false;
+    std::vector<std::pair<std::string, std::string>> kept;
+    for (const std::string_view key : kKept)
+        if (const std::string* s = ini.Get(std::string(key)))
+            kept.emplace_back(key, *s);
+    ini.RemovePrefix("Display.");
+    ini.RemovePrefix("Export.");
+    for (auto& [key, value] : kept)
+        ini.Set(key, std::move(value));
+    ini.Set(kKey, ini::ToString(kRound));
+    return ini.Save(file);
 }
 
 IoPathOverrides LoadIoPathOverrides() {

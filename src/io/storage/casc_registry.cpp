@@ -163,16 +163,18 @@ std::string WowInstallRoot(const std::string& root) {
 // they do not open a settings panel to point at it. The install root is
 // checked first because it is the more specific choice — one listfile per
 // install — and the executable's directory second, for the one that serves
-// every install. Nothing else is probed: a match found by walking somewhere
+// every install. The release's own copy, in `listfiles/` there, comes last: an
+// update replaces it, so a file the user put down must win. Nothing else is probed: a match found by walking somewhere
 // broader (the working directory of whoever launched a test) would adopt
 // stale CSVs by accident, and a stale listfile reads as white textures with
 // nothing to say why.
 std::string DiscoverWowListfile(const std::string& installPath) {
     const char* const kNames[] = {"listfile.csv", "community-listfile.csv"};
-    fs::path dirs[2];
+    fs::path dirs[3];
     if (!installPath.empty())
         dirs[0] = FsPathFromUtf8(installPath);
     dirs[1] = ExecutableDirectory();
+    dirs[2] = dirs[1] / "listfiles";
     std::error_code ec;
     for (const fs::path& dir : dirs) {
         if (dir.empty())

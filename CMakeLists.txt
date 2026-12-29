@@ -4420,8 +4420,9 @@ add_custom_command(TARGET WhiteoutFlakesStandalone POST_BUILD
         "${CMAKE_CURRENT_SOURCE_DIR}/resources/templates"
         "${WDX_ASSET_STAGE_DIR}/templates"
     VERBATIM)
-# The names of Overwatch's files (io/ow/ow_names.h), which the game has none for.
-if(WDX_ENABLE_OVERWATCH)
+# The names of Overwatch's files (io/ow/ow_names.h), which the game has none for,
+# and in a release World of Warcraft's (scripts/fetch-wow-listfile.sh).
+if(WDX_ENABLE_OVERWATCH OR WDX_ENABLE_M2)
     add_custom_command(TARGET WhiteoutFlakesStandalone POST_BUILD
         COMMAND ${CMAKE_COMMAND} -E copy_directory
             "${CMAKE_CURRENT_SOURCE_DIR}/resources/listfiles"
@@ -4756,7 +4757,7 @@ if(UNIX AND NOT APPLE AND NOT EMSCRIPTEN)
             DESTINATION ${CMAKE_INSTALL_BINDIR}/samples)
     install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/resources/templates/"
             DESTINATION ${CMAKE_INSTALL_BINDIR}/templates)
-    if(WDX_ENABLE_OVERWATCH)
+    if(WDX_ENABLE_OVERWATCH OR WDX_ENABLE_M2)
         install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/resources/listfiles/"
                 DESTINATION ${CMAKE_INSTALL_BINDIR}/listfiles)
     endif()
@@ -4866,7 +4867,7 @@ if(APPLE)
             DESTINATION WhiteoutFlakes.app/Contents/Resources/samples)
     install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/resources/templates/"
             DESTINATION WhiteoutFlakes.app/Contents/Resources/templates)
-    if(WDX_ENABLE_OVERWATCH)
+    if(WDX_ENABLE_OVERWATCH OR WDX_ENABLE_M2)
         install(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/resources/listfiles/"
                 DESTINATION WhiteoutFlakes.app/Contents/Resources/listfiles)
     endif()

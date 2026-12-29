@@ -1,0 +1,2 @@
+# bash cannot run a script a Windows checkout has given CRLF.
+*.sh text eol=lf

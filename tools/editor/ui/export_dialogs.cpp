@@ -331,10 +331,17 @@ void ExportDialogs::KeptRows(Choices& o, Row&& row) {
         row("MdxEffectCards", o.effectCards, 0, 2);
         row("MdxFlipbookRate", o.flipbookRate, 0, 2);
         row("MdxBakeQuality", o.bakeQuality, 0, 1);
-        row("MdxParticles", o.particles, 0, 1);
-        row("MdxKeepEffectSources", o.keepEffectSources, 0, 1);
-        row("MdxOneEffectFile", o.oneEffectFile, 0, 1);
-        row(o.addsFace ? "MdxAddFace" : "MdxFace", o.writeFace, 0, 1);
+        // A game's own keys: the games start from different defaults, and an
+        // export of one, or of a model without the rows, says nothing of another.
+        if (o.wow || o.d3 || o.sc2) {
+            row(o.wow ? "WowMdxParticles" : o.d3 ? "D3MdxParticles" : "Sc2MdxParticles", o.particles, 0, 1);
+            row(o.wow ? "WowMdxOneEffectFile" : o.d3 ? "D3MdxOneEffectFile" : "Sc2MdxOneEffectFile", o.oneEffectFile,
+                0, 1);
+            row("MdxKeepEffectSources", o.keepEffectSources, 0, 1);
+        }
+        // No face says nothing of the row either.
+        if (!o.faceFile.empty())
+            row(!o.addsFace ? "MdxFace" : o.sc2 ? "Sc2MdxAddFace" : "MdxAddFace", o.writeFace, 0, 1);
         reduceKeys(o);
     } else if constexpr (std::is_same_v<C, M3Choices>) {
         row("M3Textures", o.textures, 0, 1);
@@ -855,7 +862,9 @@ void ExportDialogs::PrepareMdxChoices(MdxChoices& o, bool mdl) {
     o.profile = o.held && shown == wem::ProfileId::Wc3Classic ? 0 : 1;
     o.texturePrefix = LoadMdxTexturePrefix();
     o.addsFace = face_ != nullptr && face_->nodePath.empty();
-    o.writeFace = !o.addsFace;
+    o.writeFace = !o.addsFace || o.sc2;
+    o.particles = o.wow || o.sc2 ? 1 : 0;
+    o.oneEffectFile = o.wow || o.sc2;
     RecallRows([&](auto&& row) { KeptRows(o, row); });
     o.profileTriangles = ctx_.app.Exports().SkinProfileTriangles();
     o.skinProfile = 0;

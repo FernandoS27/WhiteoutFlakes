@@ -176,6 +176,8 @@ private:
         bool sc2 = false;     // the StarCraft II particles row is offered (ModelCapabilities::exportMdxSc2)
         bool mdl = false;     // the target is .mdl: offer the dialect
         i32 dialect = 0;     // 0 = Warcraft III, 1 = Hiveworkshop
+        // PopcornFX and one file for a World of Warcraft or StarCraft II model
+        // (`PrepareMdxChoices`), each game's kept apart.
         i32 particles = 0;    // MdxParticles: 0 PRE2, 1 PopcornFX (Reforged)
         bool keepEffectSources = false;
         bool oneEffectFile = false;
@@ -207,7 +209,8 @@ private:
         std::string faceFile;
         bool writeFace = false;
         /// The model has no FaceFX node, so the face would be another game's
-        /// converted: off unless asked for, and kept apart.
+        /// converted: on for StarCraft II's, else off unless asked for, and
+        /// each kept apart.
         bool addsFace = false;
         ClipChoices animations;
     };

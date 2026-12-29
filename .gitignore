@@ -33,3 +33,6 @@ tools/wmo_detail_oracle
 .claude
 d3_render_audit/
 specs/
+
+# Fetched by scripts/fetch-wow-listfile.sh for a release build.
+resources/listfiles/community-listfile.csv*

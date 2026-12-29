@@ -22,7 +22,7 @@
   "look.p3": "Les modèles de Reforged et de la Definitive Edition ont quatre réglages de plus. Le premier est sous {{UI:settings.general.ao}}, dans {{UI:menu.settings}} et dans le menu {{UI:toolbar.lighting}} de la barre de vue. Les trois autres sont sur la page Warcraft III de {{UI:menu.settings}}.",
   "look.ao": "La façon de calculer l'ombre des coins et des plis. {{UI:aomethod.gtao}} est la méthode propre au programme. {{UI:aomethod.assao}} est ce que dessine Warcraft III. De près elle est faible, et {{UI:settings.general.ao_full}} lui donne alors la même force que de loin.",
   "look.tone": "Désactivé, comme dans le jeu, la lumière au-delà du blanc est coupée. Activé, les parties les plus claires sont adoucies, et l'image est un peu plus sombre et plus plate.",
-  "look.aa": "La méthode du jeu pour lisser les marches le long des bords. Elle est désactivée par défaut, comme dans le jeu.",
+  "look.aa": "La méthode du jeu pour lisser les marches le long des bords. Elle est activée par défaut, alors que le jeu la laisse désactivée.",
   "look.ss": "Dessine l'image plus grande que la fenêtre, jusqu'à 200 %, puis en fait la moyenne. Cela lisse tout et coûte le plus : 200 %, c'est quatre fois plus de pixels.",
 
   "edit.p2": "Un même modèle peut porter un jeu de matériaux par édition. <a href=\"profiles.html\">Profils</a> les ajoute, les change et les retire.",
