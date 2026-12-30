@@ -181,9 +181,14 @@ jobs:
           # AppImage and the .app).
           Copy-Item LICENSE,LICENSE-AI.md,THIRD-PARTY.md,README.md $stage/
 
-          $sha = $env:GITHUB_SHA.Substring(0, 8)
-          $zip = "WhiteoutFlakes-$sha-windows-x64.zip"
-          Compress-Archive -Path "$stage/*" -DestinationPath $zip -Force
+          # Deflate, though the updater reads BZip2 and LZMA too: a viewer of
+          # 4.0.0 or older updates from this zip and reads nothing else. Packed
+          # from inside the folder, so that the exe is at the zip's root.
+          $zip = "$stage.zip"
+          Push-Location $stage
+          7z a -tzip -mm=Deflate -mx=5 -bso0 -bsp0 "../$zip" .
+          if ($LASTEXITCODE -ne 0) { throw "7-Zip exited $LASTEXITCODE" }
+          Pop-Location
           "ARTIFACT=$zip" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
       - name: Upload zip

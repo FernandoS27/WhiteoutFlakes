@@ -32,7 +32,9 @@ CI-equivalent viewer build flags (used by the workflows):
   ends `-windows-x64.zip`, checks it against GitHub's SHA-256 digest, and
   needs `WhiteoutFlakes.exe` at the zip's root; a `v*` tag is compared by its
   number, `nightly` by its commit (`--target`). Keep those, or the viewers out
-  there stop updating. An old viewer starts the new exe with
+  there stop updating. The zip stays Deflate for as long as viewers of 4.0.0 or
+  older are to update from it; later ones read BZip2 and LZMA entries too
+  (`whiteout/zip.h`). An old viewer starts the new exe with
   `--apply-update <pid> [--relaunch [files]]`, and leaves it the `.update/`
   folder `platform/update_package.h` describes, so both stay as they are.
 - **Every job checks out the full history** (`fetch-depth: 0`): the version
