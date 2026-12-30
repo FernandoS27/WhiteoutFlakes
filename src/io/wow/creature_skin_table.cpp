@@ -45,7 +45,6 @@ constexpr u32 kDisplayInfoFileId = 1108759;
 // with the texture-variation array. Verified against WOWSTATIC_12_1_0_68914.
 constexpr u32 kModelDataGeoBox = 0;     // float[6]
 constexpr u32 kModelDataFileDataId = 2; // the `.m2` this row describes
-constexpr u32 kModelDataGeosets = 18;   // not 0: the display picks its geosets
 constexpr u32 kDisplayInfoModelId = 1;  // → CreatureModelData::ID
 // → ParticleColor::ID. The index the 11.x client itself reads (its
 // ReplaceMonsterSkin falls back to field 9 of this table), and the only column
@@ -101,6 +100,12 @@ bool ReadDisplayGeosets(IContentProvider& provider,
     return table.has_value();
 }
 
+u32 ModelDataGeosetsField(const db::Table& models) {
+    // Classic lacks the two speeds before it.
+    constexpr usize kWithSpeeds = 34;
+    return models.fields().size() < kWithSpeeds ? 16 : 18;
+}
+
 void CreatureSkinTable::Clear() {
     loaded_ = false;
     skins_.clear();
@@ -149,7 +154,8 @@ bool CreatureSkinTable::Load(IContentProvider& provider, ProgressMonitor* progre
         u32 fileId = 0;
         bool picksGeosets = false;
     };
-    const bool knowsGeosets = modelFields.size() > kModelDataGeosets;
+    const u32 geosetsField = ModelDataGeosetsField(*models);
+    const bool knowsGeosets = modelFields.size() > geosetsField;
     std::unordered_map<u32, ModelRow> fileByModelRow;
     fileByModelRow.reserve(models->rowCount());
     for (usize i = 0; i < models->rowCount(); ++i) {
@@ -159,7 +165,7 @@ bool CreatureSkinTable::Load(IContentProvider& provider, ProgressMonitor* progre
         const u32 fileId = static_cast<u32>(row.getUInt(kModelDataFileDataId));
         if (fileId != 0)
             fileByModelRow.emplace(
-                row.id(), ModelRow{fileId, knowsGeosets && row.getUInt(kModelDataGeosets) != 0});
+                row.id(), ModelRow{fileId, knowsGeosets && row.getUInt(geosetsField) != 0});
     }
     std::unordered_map<u32, std::vector<u16>> geosetsByDisplay;
     const bool hasGeosets =

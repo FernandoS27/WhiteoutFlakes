@@ -21,17 +21,24 @@ constexpr ClientTableRef kLookTable{"dbfilesclient/itemappearance.db2", 982462, 
 constexpr ClientTableRef kWearerTable{"dbfilesclient/itemmodifiedappearance.db2", 982457, 6};
 constexpr ClientTableRef kExtraTable{"dbfilesclient/itemmodifiedappearanceextra.db2", 1278399, 4};
 constexpr ClientTableRef kItemTable{"dbfilesclient/item.db2", 841626, 6};
-constexpr u32 kItemFields = 16; ///< Since 12.1.7, which put one before the icon.
+struct ItemFields {
+    u32 sheathe = 4, icon = 7;
+};
 constexpr ClientTableRef kSparseTable{"dbfilesclient/itemsparse.db2", 1572924, 66};
-constexpr u32 kIsName = 4, kIsExpansion = 5, kIsDescription = 35, kIsClasses = 51, kIsQuality = 66;
+struct SparseFields {
+    u32 name = 4, expansion = 5, description = 35, classes = 51, quality = 66;
+};
 constexpr ClientTableRef kDescriptionTable{"dbfilesclient/itemnamedescription.db2", 1332559, 1};
 constexpr ClientTableRef kSubclassTable{"dbfilesclient/itemsubclass.db2", 1261604, 4};
 constexpr ClientTableRef kSetTable{"dbfilesclient/transmogset.db2", 1376213, 11};
 constexpr ClientTableRef kSetGroupTable{"dbfilesclient/transmogsetgroup.db2", 1576116, 0};
 constexpr ClientTableRef kSetItemTable{"dbfilesclient/transmogsetitem.db2", 1376212, 2};
+constexpr ClientTableRef kItemSetTable{"dbfilesclient/itemset.db2", 1343609, 4};
 constexpr ClientTableRef kIllusionTable{"dbfilesclient/transmogillusion.db2", 3580450, 4};
 constexpr ClientTableRef kEnchantmentTable{"dbfilesclient/spellitemenchantment.db2", 1362771, 12};
-constexpr u32 kEnchantmentFields = 24; ///< Since 12.1.7, in another order.
+struct EnchantmentFields {
+    u32 icon = 16, visual = 22; ///< No icon at 0, where the name is.
+};
 constexpr ClientTableRef kDropTable{"dbfilesclient/journalencounteritem.db2", 1344467, 2};
 constexpr ClientTableRef kEncounterTable{"dbfilesclient/journalencounter.db2", 1240336, 4};
 constexpr ClientTableRef kInstanceTable{"dbfilesclient/journalinstance.db2", 1237438, 0};
@@ -46,6 +53,32 @@ u32 U(const db::Row& row, u32 field, u32 index = 0) {
 }
 i32 I(const db::Row& row, u32 field, u32 index = 0) {
     return static_cast<i32>(row.getInt(field, index));
+}
+
+ItemFields FieldsOfItem(const db::Table& table) {
+    const auto& fields = table.fields();
+    // Classic's ends with the damage it does, five of each.
+    if (fields.back().arrayCount == 5) {
+        return {.sheathe = 5, .icon = 10};
+    }
+    return fields.size() < 16 ? ItemFields{.icon = 6}
+                              : ItemFields{}; // 12.1.7 put one before the icon.
+}
+
+SparseFields FieldsOfSparse(const db::Table& table) {
+    // Classic's has its lists of ten before what retail has them after.
+    return table.fields()[11].arrayCount == 10
+               ? SparseFields{.expansion = 56, .description = 31, .classes = 48, .quality = 71}
+               : SparseFields{};
+}
+
+EnchantmentFields FieldsOfEnchantment(const db::Table& table) {
+    const usize count = table.fields().size();
+    if (count == 22) { // Classic
+        return {.icon = 0, .visual = 21};
+    }
+    return count == 23 ? EnchantmentFields{.icon = 6, .visual = 12}
+                       : EnchantmentFields{}; // 23 before 12.1.7
 }
 
 template <class Fn>
@@ -181,7 +214,7 @@ bool ItemCatalogue::Load(IContentProvider& provider, ProgressMonitor* progress) 
         wearers.push_back(w);
     });
     std::vector<u32> itemIcon(items.size());
-    const u32 iconField = itemRows->fields().size() >= kItemFields ? 7 : 6;
+    const ItemFields ofItem = FieldsOfItem(*itemRows);
     EachRow(*itemRows, [&](const db::Row& row) {
         const auto it = itemAt.find(row.id());
         if (it == itemAt.end())
@@ -190,8 +223,8 @@ bool ItemCatalogue::Load(IContentProvider& provider, ProgressMonitor* progress) 
         item.kind = static_cast<u8>(U(row, 0));
         item.subclass = static_cast<u8>(U(row, 1));
         item.inventoryType = static_cast<u8>(U(row, 3));
-        item.sheathe = static_cast<u8>(U(row, 4));
-        itemIcon[it->second] = U(row, iconField);
+        item.sheathe = static_cast<u8>(U(row, ofItem.sheathe));
+        itemIcon[it->second] = U(row, ofItem.icon);
     });
     // A look without an icon of its own has its item's.
     for (const LookWearer& w : wearers)
@@ -224,18 +257,19 @@ bool ItemCatalogue::Load(IContentProvider& provider, ProgressMonitor* progress) 
         // Its records carry their text between their fields; without this the
         // fields after a text are read from the wrong place.
         table->setTextFields({0, 1, 2, 3, 4});
+        const SparseFields at = FieldsOfSparse(*table);
         text.reserve(6u << 20);
         EachRow(*table, [&](const db::Row& row) {
-            const auto it = itemAt.find(row.id());
-            if (it == itemAt.end())
+            const auto found = itemAt.find(row.id());
+            if (found == itemAt.end())
                 return;
-            CatalogueItem& item = items[it->second];
-            item.name = Pool(row.getString(kIsName));
-            if (const i32 expansion = I(row, kIsExpansion); expansion >= 0)
+            CatalogueItem& item = items[found->second];
+            item.name = Pool(row.getString(at.name));
+            if (const i32 expansion = I(row, at.expansion); expansion >= 0)
                 item.expansion = static_cast<u8>(expansion);
-            item.description = static_cast<u16>(U(row, kIsDescription));
-            item.classMask = I(row, kIsClasses);
-            item.quality = static_cast<u8>(U(row, kIsQuality));
+            item.description = static_cast<u16>(U(row, at.description));
+            item.classMask = I(row, at.classes);
+            item.quality = static_cast<u8>(U(row, at.quality));
             item.named = item.name.size != 0;
         });
         text.shrink_to_fit();
@@ -277,14 +311,46 @@ bool ItemCatalogue::Load(IContentProvider& provider, ProgressMonitor* progress) 
         std::unordered_map<u32, u32> at;
         for (usize i = 0; i < sets.size(); ++i)
             at.emplace(sets[i].id, static_cast<u32>(i));
-        EachRow(*table, [&](const db::Row& row) {
-            const auto it = at.find(U(row, 0));
+        EachRow(*table, [&, field = FieldsBesideId(*table)](const db::Row& row) {
+            const auto it = at.find(U(row, field(0)));
             if (it == at.end())
                 return;
             std::vector<u32>& pieces = sets[it->second].pieces;
             // Flag 1 marks the piece of a slot that has several.
-            pieces.insert((U(row, 2) & 1) ? pieces.begin() : pieces.end(), U(row, 1));
+            pieces.insert((U(row, field(2)) & 1) ? pieces.begin() : pieces.end(), U(row, field(1)));
         });
+    }
+
+    // A client without any, as Classic Era is, still has sets of items.
+    if (sets.empty() && !m.Cancelled()) {
+        if (const auto table = ReadClientTable(provider, kItemSetTable)) {
+            std::unordered_map<u32, const LookWearer*> first; // By item, of its lowest version.
+            for (const LookWearer& w : wearers) {
+                const auto [it, added] = first.try_emplace(w.item, &w);
+                if (!added && w.modifier < it->second->modifier) {
+                    it->second = &w;
+                }
+            }
+            EachRow(*table, [&](const db::Row& row) {
+                ItemSet s;
+                s.id = row.id();
+                s.name = std::string(row.getString(0));
+                s.classMask = -1;
+                s.order = static_cast<i32>(row.id());
+                for (u32 i = 0; i < table->fields()[4].arrayCount; i++) {
+                    const auto item = itemAt.find(U(row, 4, i));
+                    const auto worn = item != itemAt.end() ? first.find(item->second) : first.end();
+                    if (worn == first.end()) {
+                        continue;
+                    }
+                    const CatalogueItem& of = items[item->second];
+                    s.classMask &= of.classMask;
+                    s.expansion = std::max<u32>(s.expansion, of.expansion);
+                    s.pieces.push_back(worn->second->id);
+                }
+                sets.push_back(std::move(s));
+            });
+        }
     }
 
     // ---- Enchant looks ---------------------------------------------------------
@@ -297,12 +363,12 @@ bool ItemCatalogue::Load(IContentProvider& provider, ProgressMonitor* progress) 
             enchants.push_back(std::move(e));
         });
     if (const auto table = read(kEnchantmentTable)) {
-        const bool moved = table->fields().size() >= kEnchantmentFields;
+        const EnchantmentFields at = FieldsOfEnchantment(*table);
         for (EnchantLook& e : enchants)
             if (const auto row = table->findById(e.enchantment); row && !row->isEncrypted()) {
                 e.name = std::string(row->getString(0));
-                e.icon = U(*row, moved ? 16 : 6);
-                e.visual = U(*row, moved ? 22 : 12);
+                e.icon = at.icon != 0 ? U(*row, at.icon) : 0;
+                e.visual = U(*row, at.visual);
             }
     }
 

@@ -33,7 +33,7 @@ using form_kit::T;
 
 /// While the window is being judged it opens at every launch. False before a
 /// release, and it opens after an update alone.
-constexpr bool kEveryLaunch = true;
+constexpr bool kEveryLaunch = false;
 
 constexpr const char* kPopup = "###whats_new";
 

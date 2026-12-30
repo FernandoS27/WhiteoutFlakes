@@ -24,7 +24,9 @@ namespace {
 // Read by index, never through a bound Schema — see the header. Each table
 // below carries a shape check next to it; a build that moves a column fails the
 // check and the feature turns itself off rather than compositing garbage.
-// Verified against the corpus dump of a 11.x install.
+// Verified against the corpus dump of a 11.x install. Those read through a
+// FieldsBesideId leave the row's id out of the count, as Classic has it among
+// their fields.
 
 // ChrRaceXChrModel
 constexpr u32 kRxmRace = 0, kRxmModel = 1, kRxmSex = 2, kRxmSlots = 3;
@@ -33,7 +35,7 @@ constexpr u32 kCmSex = 3, kCmDisplay = 4, kCmLayout = 5, kCmFlags = 6, kCmSkelet
 // CreatureDisplayInfo / CreatureModelData — the same two joins CreatureSkinTable
 // makes, and for the same reason: ChrModel names a display, not a file.
 constexpr u32 kCdiModel = 1, kCdiParticleColor = 9;
-constexpr u32 kCmdGeoBox = 0, kCmdFile = 2, kCmdGeosets = 18;
+constexpr u32 kCmdGeoBox = 0, kCmdFile = 2;
 // CharComponentTextureSections
 constexpr u32 kSecLayout = 0, kSecType = 1, kSecX = 2, kSecY = 3, kSecW = 4, kSecH = 5, kSecParts = 6;
 // ChrModelMaterial
@@ -89,23 +91,28 @@ bool Wide(const db::Table& t, u32 minFields, const char* name) {
     return false;
 }
 
-u64 RaceMaskOf(const db::Row& row) {
-    return row.getUInt(kReqRaces, 0) & 0xFFFFFFFFu | (row.getUInt(kReqRaces, 1) & 0xFFFFFFFFu) << 32;
+u64 RaceMaskOf(const db::Row& row, u32 field) {
+    return row.getUInt(field, 0) & 0xFFFFFFFFu | (row.getUInt(field, 1) & 0xFFFFFFFFu) << 32;
 }
 
 /// ChrCustomizationReq by id, less its choices.
 std::unordered_map<u32, ChoiceRequirement> ReadRequirements(IContentProvider& provider) {
     std::unordered_map<u32, ChoiceRequirement> out;
     const auto table = ReadClientTable(provider, kReqTable);
-    const bool races = table && table->fields()[kReqRaces].arrayCount == 2;
-    for (usize i = 0; table && i < table->rowCount(); ++i)
+    if (!table) {
+        return out;
+    }
+    const FieldsBesideId at(*table);
+    const u32 races = at(kReqRaces);
+    const bool hasRaces = races < table->fields().size() && table->fields()[races].arrayCount == 2;
+    for (usize i = 0; i < table->rowCount(); ++i)
         if (const db::Row row = table->row(i); !row.isEncrypted()) {
             ChoiceRequirement& r = out[row.id()];
-            r.forPlayers = (row.getUInt(kReqType) & 1) != 0;
+            r.forPlayers = (row.getUInt(at(kReqType)) & 1) != 0;
             for (const u32 by : {kReqAchievement, kReqQuest, kReqAppearance})
-                r.earned = r.earned || row.getInt(by) > 0;
-            r.classMask = static_cast<i32>(row.getInt(kReqClasses));
-            r.raceMask = races ? RaceMaskOf(row) : 0;
+                r.earned = r.earned || row.getInt(at(by)) > 0;
+            r.classMask = static_cast<i32>(row.getInt(at(kReqClasses)));
+            r.raceMask = hasRaces ? RaceMaskOf(row, races) : 0;
         }
     return out;
 }
@@ -357,6 +364,7 @@ bool ChrCustomizationTable::Load(IContentProvider& provider, ProgressMonitor* pr
             compositesByLayout[static_cast<u32>(row.getUInt(kMatLayout))].push_back(c);
     }
     std::unordered_map<u32, std::vector<CompositeLayer>> layersByLayout;
+    const FieldsBesideId ofLayer(*layers);
     for (usize i = 0; i < layers->rowCount(); ++i) {
         const db::Row row = layers->row(i);
         if (row.isEncrypted())
@@ -365,12 +373,12 @@ bool ChrCustomizationTable::Load(IContentProvider& provider, ProgressMonitor* pr
         if (!layout)
             continue;
         CompositeLayer l;
-        l.textureType = static_cast<u32>(row.getUInt(kLayTexType));
-        l.layer = static_cast<u32>(row.getUInt(kLayLayer));
-        l.mode = static_cast<PasteMode>(row.getUInt(kLayBlend));
-        l.sectionMask = row.getInt(kLaySectionMask);
-        l.target = static_cast<u32>(row.getUInt(kLayTarget, 0));
-        if (const i64 slots = row.getInt(kLayItemSlots); slots != -1)
+        l.textureType = static_cast<u32>(row.getUInt(ofLayer(kLayTexType)));
+        l.layer = static_cast<u32>(row.getUInt(ofLayer(kLayLayer)));
+        l.mode = static_cast<PasteMode>(row.getUInt(ofLayer(kLayBlend)));
+        l.sectionMask = row.getInt(ofLayer(kLaySectionMask));
+        l.target = static_cast<u32>(row.getUInt(ofLayer(kLayTarget), 0));
+        if (const i64 slots = row.getInt(ofLayer(kLayItemSlots)); slots != -1)
             l.itemSlots = WornSlotBits(static_cast<u32>(slots));
         layersByLayout[*layout].push_back(l);
     }
@@ -567,13 +575,15 @@ bool ChrCustomizationTable::Load(IContentProvider& provider, ProgressMonitor* pr
                                                         static_cast<u8>(row.getUInt(kModTo))});
 
     std::unordered_map<u32, std::pair<u32, u32>> materialByRow; // → (target, resources)
+    const FieldsBesideId ofMaterial(*cmaterials);
     materialByRow.reserve(cmaterials->rowCount());
     for (usize i = 0; i < cmaterials->rowCount(); ++i) {
         const db::Row row = cmaterials->row(i);
         if (row.isEncrypted())
             continue;
-        materialByRow.emplace(row.id(), std::pair{static_cast<u32>(row.getUInt(kCmatTarget)),
-                                                  static_cast<u32>(row.getUInt(kCmatResources))});
+        materialByRow.emplace(row.id(),
+                              std::pair{static_cast<u32>(row.getUInt(ofMaterial(kCmatTarget))),
+                                        static_cast<u32>(row.getUInt(ofMaterial(kCmatResources)))});
     }
 
     struct DisplayRow {
@@ -581,12 +591,16 @@ bool ChrCustomizationTable::Load(IContentProvider& provider, ProgressMonitor* pr
         u32 creature = 0;
     };
     std::unordered_map<u32, DisplayRow> displayByRow;
-    if (const auto table = ReadClientTable(provider, kDisplayTable))
+    if (const auto table = ReadClientTable(provider, kDisplayTable)) {
+        const FieldsBesideId at(*table);
         for (usize i = 0; i < table->rowCount(); ++i)
             // One of no form is a warlock's demon.
-            if (const db::Row row = table->row(i); !row.isEncrypted() && row.getUInt(kDisForm) != 0)
-                displayByRow.emplace(row.id(), DisplayRow{static_cast<u32>(row.getUInt(kDisForm)),
-                                                          static_cast<u32>(row.getUInt(kDisCreature))});
+            if (const db::Row row = table->row(i);
+                !row.isEncrypted() && row.getUInt(at(kDisForm)) != 0)
+                displayByRow.emplace(row.id(),
+                                     DisplayRow{static_cast<u32>(row.getUInt(at(kDisForm))),
+                                                static_cast<u32>(row.getUInt(at(kDisCreature)))});
+    }
 
     std::unordered_map<u32, u32> bodyByRow; // ChrCustomizationCondModel → the `.m2`
     if (const auto table = ReadClientTable(provider, kCondModelTable))
@@ -598,20 +612,21 @@ bool ChrCustomizationTable::Load(IContentProvider& provider, ProgressMonitor* pr
 
     std::vector<std::pair<u32, ChoiceElement>> pairs;
     pairs.reserve(elements->rowCount());
+    const FieldsBesideId ofElement(*elements);
     for (usize i = 0; i < elements->rowCount(); ++i) {
         const db::Row row = elements->row(i);
         if (row.isEncrypted())
             continue;
         ChoiceElement e;
-        e.relatedChoiceId = static_cast<u32>(row.getUInt(kElemRelated));
-        if (const u32 g = static_cast<u32>(row.getUInt(kElemGeoset)); g != 0) {
+        e.relatedChoiceId = static_cast<u32>(row.getUInt(ofElement(kElemRelated)));
+        if (const u32 g = static_cast<u32>(row.getUInt(ofElement(kElemGeoset))); g != 0) {
             if (const auto it = geosetByRow.find(g); it != geosetByRow.end()) {
                 e.row = g;
                 e.geoset = it->second.geoset;
                 e.geosetWhenOff = it->second.whenOff;
             }
         }
-        if (const u32 s = static_cast<u32>(row.getUInt(kElemSkinned)); s != 0) {
+        if (const u32 s = static_cast<u32>(row.getUInt(ofElement(kElemSkinned))); s != 0) {
             if (const auto it = skinnedByRow.find(s); it != skinnedByRow.end()) {
                 e.row = s;
                 e.skinnedModelFileId = it->second.fileId;
@@ -619,34 +634,37 @@ bool ChrCustomizationTable::Load(IContentProvider& provider, ProgressMonitor* pr
                 e.skinnedWhenOff = it->second.whenOff;
             }
         }
-        if (const u32 g = static_cast<u32>(row.getUInt(kElemGeoModify)); g != 0) {
+        if (const u32 g = static_cast<u32>(row.getUInt(ofElement(kElemGeoModify))); g != 0) {
             if (const auto it = modifyByRow.find(g); it != modifyByRow.end()) {
                 e.modifyGroup = it->second.group;
                 e.modifyFrom = it->second.from;
                 e.modifyTo = it->second.to;
             }
         }
-        if (const u32 m = static_cast<u32>(row.getUInt(kElemMaterial)); m != 0) {
+        if (const u32 m = static_cast<u32>(row.getUInt(ofElement(kElemMaterial))); m != 0) {
             if (const auto it = materialByRow.find(m); it != materialByRow.end()) {
                 e.row = m;
                 e.materialTarget = it->second.first;
                 e.materialResourcesId = it->second.second;
             }
         }
-        if (const auto it = displayByRow.find(static_cast<u32>(row.getUInt(kElemDisplay)));
+        if (const auto it =
+                displayByRow.find(static_cast<u32>(row.getUInt(ofElement(kElemDisplay))));
             it != displayByRow.end() && fileByDisplay.contains(it->second.creature)) {
             e.form = it->second.form;
             e.displayId = it->second.creature;
             creatures_[e.displayId].modelFileId = fileByDisplay[e.displayId];
         }
-        if (const auto it = bodyByRow.find(static_cast<u32>(row.getUInt(kElemCondModel))); it != bodyByRow.end())
+        if (const auto it =
+                bodyByRow.find(static_cast<u32>(row.getUInt(ofElement(kElemCondModel))));
+            it != bodyByRow.end())
             e.bodyFileId = it->second;
         // An element that resolved none of the six is one this renderer does
         // not act on — a bone set, a voice, an anim kit. Dropping it keeps the
         // runs below to the elements that matter.
         if (e.geoset >= 0 || e.materialResourcesId != 0 || e.skinnedModelFileId != 0 ||
             e.modifyGroup >= 0 || e.displayId != 0 || e.bodyFileId != 0)
-            pairs.emplace_back(static_cast<u32>(row.getUInt(kElemChoice)), e);
+            pairs.emplace_back(static_cast<u32>(row.getUInt(ofElement(kElemChoice))), e);
     }
     using ElementsByChoice = std::vector<std::pair<u32, ChoiceElement>>;
     const auto sortByChoice = [](ElementsByChoice& of) {
@@ -754,12 +772,13 @@ void ChrCustomizationTable::ReadCreatures(IContentProvider& provider, const db::
         }
         byModel[static_cast<u32>(row.getUInt(kCdiModel))].push_back(row.id());
     }
-    for (usize i = 0; models.fields().size() > kCmdGeosets && i < models.rowCount(); ++i) {
+    const u32 geosets = ModelDataGeosetsField(models);
+    for (usize i = 0; models.fields().size() > geosets && i < models.rowCount(); ++i) {
         const db::Row row = models.row(i);
         const auto it = row.isEncrypted() ? byModel.end() : byModel.find(row.id());
         if (it != byModel.end())
             for (const u32 display : it->second)
-                creatures_[display].picksGeosets = row.getUInt(kCmdGeosets) != 0;
+                creatures_[display].picksGeosets = row.getUInt(geosets) != 0;
     }
     if (!creatures_.empty() && !ReadDisplayGeosets(provider, [&](u32 display) {
             const auto it = creatures_.find(display);

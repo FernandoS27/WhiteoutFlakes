@@ -1,5 +1,6 @@
 #include "io/wow/helmet_anim_scaling_table.h"
 
+#include "io/wow/client_table.h"
 #include "whiteout/flakes/content_provider.h"
 
 #include <whiteout/database/parser.h>
@@ -18,10 +19,6 @@ namespace {
 
 constexpr const char* kHelmetPath = "dbfilesclient/helmetanimscaling.db2";
 constexpr u32 kHelmetFileId = 1348283;
-constexpr const char* kRacesPath = "dbfilesclient/chrraces.db2";
-constexpr u32 kRacesFileId = 1305311;
-/// `ChrRaces` field 49, `HelmetAnimScalingRaceID` (in-memory `+0xBF`).
-constexpr u32 kHelmetRaceField = 49;
 
 std::optional<db::Table> ReadTable(IContentProvider& provider, const char* path, u32 fileId) {
     auto bytes = provider.ReadFile(path);
@@ -57,13 +54,14 @@ bool HelmetAnimScalingTable::Load(IContentProvider& provider) {
 
     // The stand-in race is optional: without ChrRaces every race is its own.
     raceStandIn_.clear();
-    if (std::optional<db::Table> races = ReadTable(provider, kRacesPath, kRacesFileId);
-        races && races->fields().size() > kHelmetRaceField) {
+    if (const std::optional<db::Table> races = ReadClientTable(provider, kChrRacesTable)) {
+        // `HelmetAnimScalingRaceID` (in-memory `+0xBF`).
+        const u32 helmetRace = ChrRacesFields(*races).helmet;
         for (usize i = 0; i < races->rowCount(); ++i) {
             const db::Row row = races->row(i);
             if (row.isEncrypted())
                 continue;
-            const auto standIn = static_cast<i8>(row.getInt(kHelmetRaceField));
+            const auto standIn = static_cast<i8>(row.getInt(helmetRace));
             if (standIn != 0)
                 raceStandIn_.emplace(row.id(), static_cast<u32>(standIn));
         }

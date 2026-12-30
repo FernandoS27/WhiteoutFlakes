@@ -224,7 +224,7 @@ void Catalog::Finish() {
         keep(group.iconChosen);
     }
     for (const std::string_view slot : kWowGlyphs)
-        keep(roster_.Piece("transmog-gearslot-unassigned-" + std::string(slot) + "-2x"));
+        keep(roster_.PlaceSign(slot));
     keep(roster_.Piece("transmog-icon-hidden-2x"));
     for (const char* form : {"bear", "cat", "moonkin", "travel", "aquatic", "flight", "treant"})
         keep(roster_.Piece(std::string("charactercreate-druidform-") + form));
@@ -538,7 +538,8 @@ std::string Catalog::ExpansionName(i32 expansion) const {
 // ---- Pictures --------------------------------------------------------------------
 
 u32 Catalog::GlyphOf(std::string_view slot) const {
-    return PieceHandle(roster_.Piece("transmog-gearslot-unassigned-" + std::string(slot) + "-2x"));
+    const u32 sign = PieceHandle(roster_.PlaceSign(slot));
+    return sign != 0 ? sign : roster_.PlacePicture(slot);
 }
 
 u32 Catalog::HiddenGlyph() const {

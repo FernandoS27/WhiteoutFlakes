@@ -10,6 +10,8 @@
 //   ChrCustomizationCategory    "Face", "Hair", with an icon and an order
 //   UiTextureAtlasMember, UiTextureAtlas
 //                               a named rect of a `.blp`
+//   PaperDollItemFrame          what an empty place of the character's window
+//                               shows, for a client without the wardrobe's signs
 //
 // Names are in the install's language, the only one its tables carry.
 // ============================================================================
@@ -82,6 +84,11 @@ public:
     AtlasPiece Portrait(std::string_view raceFile, u32 sex) const;
     /// The sign the character creator has for a body, @p chosen or not.
     AtlasPiece BodySign(u32 sex, bool chosen) const;
+    /// The wardrobe's sign for an empty place, by its word there: "head", "mainhand".
+    AtlasPiece PlaceSign(std::string_view place) const;
+    /// The `.blp` of a place without such a sign, as Classic's are; 0 for none.
+    u32 PlacePicture(std::string_view place) const;
+    bool IsPlacePicture(u32 file) const;
 
     std::vector<RosterRace> races; ///< All of them, in the game's order.
     std::vector<RosterClass> classes; ///< The 13 a player has, by id.
@@ -89,6 +96,7 @@ public:
 
 private:
     std::unordered_map<std::string, AtlasPiece> pieces_;
+    std::unordered_map<std::string, u32> places_; ///< By PaperDollItemFrame's name.
 };
 
 } // namespace whiteout::flakes::io::wow

@@ -38,8 +38,6 @@ constexpr ClientTableRef kComponentModelTable{"dbfilesclient/componentmodelfiled
 constexpr ClientTableRef kComponentTextureTable{"dbfilesclient/componenttexturefiledata.db2",
                                                 1278239, 2};
 constexpr ClientTableRef kHelmetTable{"dbfilesclient/helmetgeosetdata.db2", 2821752, 3};
-constexpr ClientTableRef kRaceTable{"dbfilesclient/chrraces.db2", 1305311, 48};
-constexpr u32 kRaAlliance = 36, kRaModels = 41, kRaTextures = 45;
 constexpr ClientTableRef kGlowTable{"dbfilesclient/itemvisualsxeffect.db2", 3043873, 4};
 constexpr ClientTableRef kPoseTable{"dbfilesclient/transformmatrix.db2", 1338702, 4};
 
@@ -354,16 +352,16 @@ bool EquipmentTables::Load(IContentProvider& provider, ProgressMonitor* progress
                                         static_cast<i8>(I(row, 3))});
         });
     }
-    if (const auto table = read(kRaceTable))
-        EachRow(*table, [&](const db::Row& row) {
+    if (const auto table = read(kChrRacesTable))
+        EachRow(*table, [&, at = ChrRacesFields(*table)](const db::Row& row) {
             RaceFallback r;
             r.raceId = row.id();
-            r.alliance = static_cast<u8>(U(row, kRaAlliance));
+            r.alliance = static_cast<u8>(U(row, at.side));
             for (u32 body = 0; body < 2; ++body) {
-                r.models[body] = {static_cast<u16>(U(row, kRaModels + body * 2)),
-                                  static_cast<u8>(U(row, kRaModels + body * 2 + 1))};
-                r.textures[body] = {static_cast<u16>(U(row, kRaTextures + body * 2)),
-                                    static_cast<u8>(U(row, kRaTextures + body * 2 + 1))};
+                r.models[body] = {static_cast<u16>(U(row, at.models + body * 2)),
+                                  static_cast<u8>(U(row, at.models + body * 2 + 1))};
+                r.textures[body] = {static_cast<u16>(U(row, at.textures + body * 2)),
+                                    static_cast<u8>(U(row, at.textures + body * 2 + 1))};
             }
             rows.races.push_back(r);
         });

@@ -29,6 +29,19 @@ Picture ReadPicture(const WowReadFn& read, u32 file) {
     return out;
 }
 
+/// An empty place's picture is a dark relief in a frame, and a sign is drawn faded:
+/// without the frame, and lighter by what the fading takes.
+void CutPlacePicture(IconImage& icon, const Picture& picture, i32 maxEdge) {
+    const i32 frame = picture.width / 12;
+    CutIcon(icon, picture.rgba, picture.width, frame, frame, picture.width - 2 * frame,
+            picture.height - 2 * frame, maxEdge);
+    for (usize i = 0; i < icon.pixels.size(); i++) {
+        if (i % 4 != 3) {
+            icon.pixels[i] = static_cast<u8>(std::min(icon.pixels[i] * 3, 255));
+        }
+    }
+}
+
 /// A strip of the look's colours, three bands with nothing between them.
 void DrawPalette(IconImage& icon, const Catalog& catalog, const WowReadFn& read) {
     constexpr i32 kSample = 64, kWidth = 48, kHeight = 12;
@@ -123,6 +136,10 @@ std::unique_ptr<IconReader> MakeWowIconReader(std::shared_ptr<const Catalog> cat
                 }
                 if (sheet.width == 0)
                     sheet = ReadPicture(read, piece ? piece->file : handle);
+                if (!piece && sheet.width > 0 && catalog->Roster().IsPlacePicture(handle)) {
+                    CutPlacePicture(icon, sheet, maxEdge);
+                    continue;
+                }
                 const i32 x = piece ? piece->x : 0, y = piece ? piece->y : 0;
                 const i32 w = piece ? piece->width : sheet.width, h = piece ? piece->height : sheet.height;
                 if (sheet.width > 0 && x + w <= sheet.width && y + h <= sheet.height)

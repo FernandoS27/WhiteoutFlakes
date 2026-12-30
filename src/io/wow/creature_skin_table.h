@@ -40,6 +40,9 @@
 #include <unordered_map>
 #include <vector>
 
+namespace whiteout::database {
+class Table;
+}
 namespace whiteout::flakes::io {
 class IContentProvider;
 class ProgressMonitor;
@@ -84,6 +87,9 @@ struct MonsterSkin {
 /// for its display, null for one nobody asks about. False without the table.
 bool ReadDisplayGeosets(IContentProvider& provider,
                         const std::function<std::vector<u16>*(u32 displayId)>& of);
+
+/// The field of CreatureModelData that is not 0 where a display picks its geosets.
+u32 ModelDataGeosetsField(const ::whiteout::database::Table& models);
 
 /// The two client tables, parsed and joined.
 ///

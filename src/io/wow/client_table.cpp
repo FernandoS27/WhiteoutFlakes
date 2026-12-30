@@ -6,6 +6,7 @@
 #include <whiteout/database/parser.h>
 
 #include <cstdio>
+#include <limits>
 #include <utility>
 
 namespace whiteout::flakes::io::wow {
@@ -41,6 +42,24 @@ std::optional<db::Table> ParseClientTable(std::optional<std::vector<u8>> bytes, 
         return std::nullopt;
     }
     return table;
+}
+
+FieldsBesideId::FieldsBesideId(const db::Table& table)
+    : id_(table.info().hasNonInlineIds ? std::numeric_limits<u32>::max() : table.info().idIndex) {}
+
+ChrRacesFields::ChrRacesFields(const db::Table& races) {
+    // Classic has two fields more before its two lists of three, which is what
+    // tells it apart, and four more between them and the side.
+    constexpr u32 kSecondList = 24;
+    if (races.fields().size() <= kSecondList || races.fields()[kSecondList].arrayCount == 3) {
+        return;
+    }
+    for (u32* field : {&order, &bit}) {
+        *field += 2;
+    }
+    for (u32* field : {&side, &otherForm, &defaultClass, &models, &textures, &helmet}) {
+        *field += 6;
+    }
 }
 
 } // namespace whiteout::flakes::io::wow

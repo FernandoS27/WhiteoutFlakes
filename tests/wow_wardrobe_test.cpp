@@ -10,6 +10,7 @@
 #include "features/wow_rows.h"
 #include "features/wow_wardrobe_catalog.h"
 #include "io/file_content_provider.h"
+#include "io/storage/install_builds.h"
 #include "io/wow/character_appearance.h"
 #include "io/wow/chr_customization_table.h"
 #include "localization.h"
@@ -255,6 +256,72 @@ TEST_CASE("the install's lists hold what they should", "[wow][wardrobe][install]
         empty += !set.pieces.empty() && std::all_of(pieces.begin(), pieces.end(), [](u32 p) { return p == 0; });
     }
     CHECK(empty * 50 < catalog.All().sets.size());
+}
+
+// Its tables have the names and the numbers of today's and some other fields.
+TEST_CASE("a Classic install's characters and items", "[wow][wardrobe][install]") {
+    io::FileContentProvider provider;
+    const std::string root = provider.GamePath(ProductId::Wow);
+    const auto builds = root.empty() ? std::vector<io::InstallBuild>() : io::OpenableBuilds(root);
+    const auto classic =
+        std::find_if(builds.begin(), builds.end(), [](const io::InstallBuild& build) {
+            return build.product.starts_with("wow_classic");
+        });
+    if (classic == builds.end()) {
+        SKIP("no World of Warcraft Classic install");
+    }
+    provider.SetGame(ProductId::Wow);
+    provider.SetInstallPath(root);
+    provider.SetCascProductCode(classic->product);
+
+    wow::ChrCustomizationTable bodies;
+    REQUIRE(bodies.Load(provider));
+    for (u32 race = 1; race <= 8; race++) {
+        for (u32 sex = 0; sex < 2; sex++) {
+            INFO("race " << race << ", body " << sex + 1);
+            const wow::ChrModelInfo* body = bodies.ModelForRace(race, sex);
+            REQUIRE(body);
+            CHECK(body->options.size() >= 5);
+            usize pictures = 0, missing = 0;
+            for (const auto& option : body->options) {
+                CHECK_FALSE(option.name.empty());
+                CHECK(option.choices.size() > 1);
+                REQUIRE(!option.choices.empty());
+                for (const auto& element : bodies.Elements(option.choices.front().id)) {
+                    if (const u32 file = bodies.TextureFileFor(element.materialResourcesId);
+                        file != 0) {
+                        pictures++;
+                        missing += !provider.ReadFile(io::ContentRef::FromFileId(file));
+                    }
+                }
+            }
+            CHECK(pictures > 0);
+            CHECK(missing == 0);
+        }
+    }
+
+    const auto catalog = Catalog::Read(provider, nullptr);
+    REQUIRE(catalog);
+    const wow::CharacterRoster& roster = catalog->Roster();
+    CHECK(roster.classes.size() >= 9);
+    CHECK(roster.races.size() >= 8);
+    for (const wow::RosterRace& race : roster.races) {
+        if (race.id > 8) {
+            continue;
+        }
+        INFO(race.name << ' ' << race.file);
+        CHECK_FALSE(race.name.empty());
+        CHECK(roster.Portrait(race.file, 0).file != 0);
+    }
+    for (i32 place = 0; place <= kWowOffHand; place++) {
+        CHECK(catalog->GlyphOf(kWowGlyphs[static_cast<usize>(place)]) != 0);
+    }
+    for (const i32 place : {0, kShoulders, kChest}) {
+        CHECK(catalog->Shapes({.place = place, .classId = kWarrior}).size() > 50);
+    }
+    CHECK(catalog->Sets(0, -1, true, "").size() > 100);
+    const auto noFile = [](const auto& row) { return row.icon != 0 && row.icon < 100000; };
+    CHECK(std::none_of(catalog->All().looks.begin(), catalog->All().looks.end(), noFile));
 }
 
 TEST_CASE("an outfit comes back from its words and from the game's text", "[wow][wardrobe][install]") {

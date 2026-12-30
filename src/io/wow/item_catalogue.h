@@ -12,7 +12,8 @@
 //                               outfit is written down with, in the game too
 //   Item, ItemSparse            the item: kind, name, quality, classes
 //   ItemNameDescription         "Mythic", "Season 4 Elite"
-//   TransmogSet and two more    sets, their versions and their pieces
+//   TransmogSet and two more    sets, their versions and their pieces; ItemSet for
+//                               a client without those, Classic Era
 //   TransmogIllusion, SpellItemEnchantment
 //                               enchant looks
 //   JournalEncounterItem, JournalEncounter, JournalInstance
