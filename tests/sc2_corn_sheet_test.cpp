@@ -16,9 +16,11 @@
 #include "export/sc2_corn_reads.h"
 #include "export/sc2_corn_sheet.h"
 #include "export/texture_bakes.h"
+#include "export/texture_codec.h"
 
 #include <whiteout/models/wem/document.h>
 #include <whiteout/models/wem/native/m3_native.h>
+#include <whiteout/textures/dds/parser.h>
 #include <whiteout/textures/texture.h>
 
 #include <algorithm>
@@ -52,6 +54,15 @@ constexpr u32 kVertexColour = 0x4;
 constexpr u32 kVertexAlpha = 0x8;
 /// A byte's step, and the gain it may be read back through.
 constexpr f64 kByte = 0.012;
+
+/// A generated lookup as the game has it: out of the file the export writes.
+tx::Texture Lookup(CornGeneratedTexture which) {
+    const EncodedTexture file = EncodeCornLookup(which);
+    REQUIRE(file);
+    auto read = tx::dds::Parser().parse(file.bytes);
+    REQUIRE(read);
+    return read->copyAsFormat(tx::PixelFormat::RGBA8);
+}
 
 /// The textures a case's layers name.
 struct Images {
@@ -813,8 +824,8 @@ TEST_CASE("SC2 sheet: a mask past one outlasts the fade", "[corn][sc2corn][sheet
     // and the test, with no bias at the faint end, which layers of smoke add up.
     for (const u32 steps : {0u, 1u, 3u}) {
         const f32 g = std::exp2(static_cast<f32>(steps));
-        const tx::Texture plain = CornGeneratedPixels(Sc2AlphaLutFor(steps, false));
-        const tx::Texture tested = CornGeneratedPixels(Sc2AlphaLutFor(steps, true));
+        const tx::Texture plain = Lookup(Sc2AlphaLutFor(steps, false));
+        const tx::Texture tested = Lookup(Sc2AlphaLutFor(steps, true));
         const auto read = [](const tx::Texture& lut, f32 alpha, f32 test) {
             return SampleBilinear(lut, {alpha, Sc2AlphaLutCursor(test)}, false, false)[0];
         };
@@ -827,10 +838,46 @@ TEST_CASE("SC2 sheet: a mask past one outlasts the fade", "[corn][sc2corn][sheet
         CHECK(std::fabs(off / count) < 0.0004);
         for (f32 u = 0.01f; u < 0.9f / g; u += 0.0007f) {
             CHECK_THAT(read(plain, u, 0.0f), WithinAbs(g * u, 0.003));
-            CHECK_THAT(read(tested, u, 0.0f), WithinAbs(g * u, 0.003));
+            // A block fits its texels to a level.
+            CHECK_THAT(read(tested, u, 0.0f), WithinAbs(g * u, 0.007));
         }
         CHECK(read(tested, 0.45f / g, 0.5f) == 0.0f);
-        CHECK_THAT(read(tested, 0.55f / g, 0.5f), WithinAbs(0.55, 0.004));
+        CHECK_THAT(read(tested, 0.55f / g, 0.5f), WithinAbs(0.55, 0.007));
+    }
+}
+
+// Warcraft III's reader (`CDdsFile::ValidateHeaders`) takes DXT1, DXT3, DXT5 and
+// ATI2, and a file of exactly its levels' size. A lookup it refuses is not bound,
+// and the renderer draws its whole quad; a level the file lacks reads as noise.
+TEST_CASE("SC2 sheet: the game's reader takes every generated lookup", "[corn][sc2corn][sheet]") {
+    for (u32 i = 0; i <= static_cast<u32>(CornGeneratedTexture::Sc2MultiplyLut2x); ++i) {
+        const auto which = static_cast<CornGeneratedTexture>(i);
+        INFO(CornGeneratedName(which));
+        const tx::Texture made = CornGeneratedPixels(which);
+        const EncodedTexture file = EncodeCornLookup(which);
+        REQUIRE(file);
+        std::size_t size = 128;
+        for (u32 at = std::max(made.width(), made.height()), level = 0; at > 0; at /= 2, ++level)
+            size += static_cast<std::size_t>(std::max(made.width() >> level, 1u) + 3) / 4 *
+                    ((std::max(made.height() >> level, 1u) + 3) / 4) * 16;
+        CHECK(file.bytes.size() == size);
+        CHECK(std::memcmp(file.bytes.data() + 84, "ATI2", 4) == 0);
+        const tx::Texture read = Lookup(which);
+        CHECK(read.mipCount() == tx::computeMaxMipCount(made.width(), made.height()));
+        REQUIRE(read.data().size() == made.data().size());
+        // Diablo III's tail bends inside a block, 13 off at the nearest a BC4 one
+        // comes: alphas under 4 of 255 with next to no tail. A block of a smaller
+        // level spans more of any map, half of one of its eight steps at worst.
+        const bool tail = D3AlphaLutGain(which) > 0.0f;
+        for (u32 level = 0; level < made.mipCount(); ++level) {
+            INFO("level " << level);
+            const std::span<const u8> want = made.mipData(level);
+            const std::span<const u8> have = read.mipData(level);
+            i32 worst = 0;
+            for (std::size_t at = 0; at < want.size(); at += 4)
+                worst = std::max(worst, std::abs(want[at] - have[at]));
+            CHECK(worst <= (level > 0 ? 19 : tail ? 17 : 4));
+        }
     }
 }
 
@@ -899,7 +946,7 @@ TEST_CASE("SC2 sheet: an added sheet's masks are in its colour", "[corn][sc2corn
 // much of it on the display: read through the alpha map its renderer names.
 TEST_CASE("SC2 sheet: what multiplies the scene is black over it", "[corn][sc2corn][sheet]") {
     const auto covers = [](const Sc2CornSheetBake& bake) {
-        const tx::Texture map = CornGeneratedPixels(cfx::Sc2AlphaMap(bake.sheet));
+        const tx::Texture map = Lookup(cfx::Sc2AlphaMap(bake.sheet));
         return SampleBilinear(map, {bake.sheet.gain * Texel(bake.pixels)[3], 0.5f}, false, false)[0];
     };
     for (const u32 blend : {4u, 5u, 6u}) {

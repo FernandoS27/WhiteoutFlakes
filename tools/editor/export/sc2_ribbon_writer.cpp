@@ -1,6 +1,7 @@
 #include "sc2_ribbon_writer.h"
 
 #include "cfx_program.h"
+#include "corn_root.h"
 #include "m2_corn_writer.h"
 #include "sc2_corn_reads.h"
 
@@ -27,7 +28,6 @@ using cfx::Lines;
 using cfx::Payload;
 using cfx::Program;
 using cfx::Sc2AlphaMap;
-using cfx::Sc2DistortionMaterial;
 using cfx::Sc2Leaves;
 using cfx::Sc2Remaps;
 using cfx::Sc2MapOf;
@@ -114,12 +114,16 @@ public:
         waves_ = !spline_ && std::any_of(std::begin(d_.waveTypes), std::end(d_.waveTypes),
                                          [](u32 type) { return type != 0; });
         inherit_ = !spline_ && d_.InheritsParentVelocity();
-        const auto moves = [&](R property) {
-            const Sc2CornRead* read = r_.lanes.find(Sub(property));
-            return read != nullptr && read->animated;
-        };
-        bends_ = !spline_ && length_ && (waves_ || world_ || inherit_ || moves(R::InitialYaw) || moves(R::InitialPitch) ||
-                                         moves(R::InitialSpeed));
+        const bool flies = Moves(R::InitialSpeed) || Still(R::InitialSpeed) != 0.0f ||
+                           d_.waveTypes[rib::WaveChannel::Speed] != 0;
+        const bool turns = !spline_ && length_ &&
+                           (waves_ || inherit_ || (world_ && flies) || Moves(R::InitialYaw) ||
+                            Moves(R::InitialPitch) || Moves(R::InitialSpeed));
+        const bool random = std::any_of(std::begin(kLaunchWaves), std::end(kLaunchWaves),
+                                        [&](i32 channel) { return d_.waveTypes[channel] == 5; });
+        if (turns && !random)
+            SpaceMarks();
+        bends_ = turns && (random || ByAge());
         gated_ = !spline_ && (length_ || (legacy_ && world_));
         if (x == RibbonType::Cylinder || x == RibbonType::Star)
             Note("its tube is drawn as a strip facing the camera, as wide as the tube and textured as its faces seen "
@@ -182,6 +186,16 @@ private:
         return "w_scale";
     }
 
+    /// Whether a property is animated, and its value where it is not.
+    bool Moves(R r) const {
+        const Sc2CornRead* read = r_.lanes.find(Sub(r));
+        return read != nullptr && read->animated;
+    }
+    f32 Still(R r) const {
+        const Sc2CornRead* read = r_.lanes.find(Sub(r));
+        return read != nullptr ? read->value[0] : 0.0f;
+    }
+
     // --- the waves ---------------------------------------------------------
 
     /// Head wave @p channel (or the spline's, @p splineGroup) at @p clock, or
@@ -241,12 +255,51 @@ private:
         return "sc2.drift(" + v + ", " + F(g.x) + ", " + F(g.y) + ", " + F(g.z) + ", " + F(Damping()) + ", " + age + ")";
     }
 
+    /// Its velocity then.
+    std::string DriftVelocity(const std::string& v, const std::string& age) const {
+        const Vector3f g = Gravity();
+        return "sc2.drift_vel(" + v + ", " + F(g.x) + ", " + F(g.y) + ", " + F(g.z) + ", " + F(Damping()) + ", " + age + ")";
+    }
+
     /// Whether V runs by age down to the cut (`rpVScale`), not by the arc.
     bool ByAge() const {
         return length_ && !legacy_ && !spline_;
     }
 
+    /// How often a mark is laid and how many a node keeps (`WriteMarks`): eight
+    /// to the trail's life and to each wave of its launch, and none closer than
+    /// the time an inherited speed is taken over.
+    void SpaceMarks() {
+        constexpr f32 kEach = 8.0f, kLongest = 3.0f;
+        const bool known = !Moves(R::MaxLength) && !Moves(R::InitialSpeed);
+        const f32 life =
+            known ? std::min(Still(R::MaxLength) / std::max(std::abs(Still(R::InitialSpeed)), 0.001f), kLongest) : kLongest;
+        f32 beat = life;
+        for (const i32 channel : kLaunchWaves) {
+            const u32 type = d_.waveTypes[channel];
+            if (type == 0 || type > 6)
+                continue;
+            // A turn of its phase: radians, noise's two lattice steps, or one.
+            const f32 turn = type <= 2 ? 6.2831853f : type == 6 ? 2.0f : 1.0f;
+            beat = std::min(beat, turn / std::max(std::abs(Still(kWaves[channel].frequency)), 0.001f));
+        }
+        markStep_ = std::clamp(beat / kEach, inherit_ ? kRingTime + 0.022f : 1.0f / 30.0f, 0.25f);
+        marks_ = std::clamp(static_cast<int>(std::ceil(life / markStep_)) + 1, 4, 16);
+    }
+
     // --- the trail's Emitter ----------------------------------------------
+
+    /// Which way a segment launched at @p clock goes, `w_hd`, and its velocity
+    /// `w_hvl`, both in the emitter's frame.
+    void WriteHeading(Layer& L, Program& p, const std::string& clock) {
+        const std::string yaw = Plus(Comp(L, p, R::InitialYaw), Wave(L, p, rib::WaveChannel::Yaw, clock));
+        const std::string pitch = Plus(Comp(L, p, R::InitialPitch), Wave(L, p, rib::WaveChannel::Pitch, clock));
+        const std::string speed = Plus(Comp(L, p, R::InitialSpeed), Wave(L, p, rib::WaveChannel::Speed, clock));
+        const auto [a2, a3] = Operands(yaw, pitch);
+        p.Let("w_hd", "f32x3", "sc2.rib_dir(" + a2 + ", " + a3 + ")");
+        p.Let("w_hsp", "f32", speed);
+        p.Let("w_hvl", "f32x3", "w_hd * w_hsp.xxx");
+    }
 
     /// `WriteHead` at the clock `w_vt`, into `w_hp` (where), `w_hv` (its
     /// launch), `w_hu` (its up), `w_hs` (its half-width keys), `w_hr` (its
@@ -254,15 +307,9 @@ private:
     /// emitter runs it for its newest segment; under a launch that waves each
     /// node runs it again, at the clock it was laid at.
     void WriteLaunch(Layer& L, Program& ev) {
-        const std::string yaw = Plus(Comp(L, ev, R::InitialYaw), Wave(L, ev, rib::WaveChannel::Yaw, "w_vt"));
-        const std::string pitch = Plus(Comp(L, ev, R::InitialPitch), Wave(L, ev, rib::WaveChannel::Pitch, "w_vt"));
-        const std::string speed = Plus(Comp(L, ev, R::InitialSpeed), Wave(L, ev, rib::WaveChannel::Speed, "w_vt"));
+        WriteHeading(L, ev, "w_vt");
         const std::string sizeWave = Wave(L, ev, rib::WaveChannel::Size, "w_vt");
         const std::string alphaWave = Wave(L, ev, rib::WaveChannel::Alpha, "w_vt");
-        const auto [a2, a3] = Operands(yaw, pitch);
-        ev.Let("w_hd", "f32x3", "sc2.rib_dir(" + a2 + ", " + a3 + ")");
-        ev.Let("w_hsp", "f32", speed);
-        ev.Let("w_hvl", "f32x3", "w_hd * w_hsp.xxx");
         // Up: the basis's column 1 for techniques 0 and 1, -column 0 for the rest.
         const bool column1 = d_.simTechnique == rib::SimTechnique::GpuOnly ||
                              d_.simTechnique == rib::SimTechnique::Spline;
@@ -394,10 +441,8 @@ private:
         ev.Let("w_g", "f32", reads_.Gated(L, ev, Comp(L, ev, R::Active), r_.lanes.gates));
         ev.Let("w_ok", "bool", "w_g > 1.5");
 
-        if (inherit_) {
+        if (inherit_)
             Ring(ev, last);
-            Note(cfx::kSc2RingNote);
-        }
         WriteLaunch(L, ev);
 
         // The period (`EmitGate`): the lifetime, or maxLength read as
@@ -499,6 +544,8 @@ private:
             carry("w_hs", "w_hs");
             if (d_.ribbonType != RibbonType::Billboard)
                 carry("w_hr", "w_hr");
+            if (marks_ > 0 && inherit_ && !(ByAge() && world_))
+                carry("w_pvel", "w_pvel");
             for (int n = 0; n < 3; ++n) {
                 const std::string c = "w_hc" + std::to_string(n);
                 add("w_pc" + std::to_string(n), "f32x4", c, c, 0);
@@ -515,9 +562,10 @@ private:
             for (int n = 0; n < kBends; ++n)
                 carry("w_ib" + std::to_string(n), bent[n]);
         }
-        if (ByAge() && world_) {
-            // How fast the emitter goes as it lays them.
-            carry("w_igo", "(w_now - " + last + ") * (1.0 / max(w_dt, 0.0001)).xxx");
+        if (world_) {
+            // How fast the emitter goes as it lays them; it lays its pre-roll still.
+            const std::string going = "(w_now - " + last + ") * (1.0 / max(w_dt, 0.0001)).xxx";
+            carry("w_igo", preRoll ? "select(w_first, w_now - w_now, " + going + ")" : going);
         }
         for (const std::string& packed : Packed(vectors.size(), "w_cv"))
             add("w_pv" + std::to_string(elements.size()), "f32x4", packed, packed, 0);
@@ -630,7 +678,8 @@ private:
             in.Let("w_now", "f32x3", "w_ip");
             WriteLaunch(L, in);
         }
-        in.Let("w_p0", "f32x3", "select(w_tail, w_itp, w_ip)");
+        // Born on the way the emitter came this frame, as SC2's steps march it.
+        in.Let("w_p0", "f32x3", world_ ? "select(w_tail, w_itp, w_ip - w_igo * w_a0.xxx)" : "select(w_tail, w_itp, w_ip)");
         in.Let("w_v0", "f32x3", "select(w_tail, w_itv, w_hv)");
         in.Store("w_qp0", "f32x3", "w_p0");
         in.Store("w_qv0", "f32x3", "w_v0");
@@ -649,8 +698,11 @@ private:
         in.Store("w_qev", "f32", "0.0");
         if (noise_ && legacy_)
             in.Store("w_qbirth", "f32", "select(w_tail, w_itt.x, w_ia.x - w_a0)");
+        // Where it has flown to by the age it is laid at, and how fast it goes.
         if (length_ || legacy_)
-            in.Let("w_pb", "f32x3", "w_p0 + w_v0 * w_a0.xxx");
+            in.Let("w_pb", "f32x3", "w_p0 + " + Drift("w_v0", "w_a0"));
+        if (marks_ > 0 || legacy_)
+            in.Let("w_vb", "f32x3", DriftVelocity("w_v0", "w_a0"));
         if (length_) {
             // Where it is from the head: a segment is born there and launched
             // through its age; the old tail's copy brings the arc it had.
@@ -660,6 +712,8 @@ private:
             in.Store("w_qcut", "f32x3", "w_rel0");
             in.Store("w_qper", "f32", "w_ia.w");
             in.Store("w_qend", "f32", "0.0");
+            if (marks_ > 0)
+                WriteFirstMarks(in);
             if (bends_) {
                 std::string squares;
                 for (int n = 0; n < kBends; ++n) {
@@ -675,12 +729,15 @@ private:
         }
         if (legacy_) {
             in.Store("w_qp", "f32x3", "w_pb");
-            in.Store("w_qv", "f32x3", "w_v0");
+            in.Store("w_qv", "f32x3", "w_vb");
         }
         in.Line("self.invLife = 0.0;");
 
         // --- evolve: where it is, how far along, how it looks --------------
-        ev.Let("w_dt", "f32", "scene.dt");
+        // In the frame it is born in it stays as old as it was laid, whatever
+        // share of that frame a newborn is given: every node keeps the
+        // emitter's clock.
+        ev.Let("w_dt", "f32", "select(" + ev.Read("w_qev", "f32") + " < 0.5, 0.0, scene.dt)");
         ev.Let("w_age", "f32", ev.Read("w_qage", "f32") + " + w_dt");
         ev.Store("w_qage", "f32", "w_age");
         const std::string s = Scale(L, ev);
@@ -727,7 +784,9 @@ private:
             const std::string rel0 = ev.Read("w_qrel", "f32x3");
             const std::string arc0 = ev.Read("w_qarc", "f32");
             ev.Let("w_rstep", "f32x3", "w_rel - " + rel0);
-            if (bends_) {
+            if (marks_ > 0) {
+                WriteMarks(L, ev);
+            } else if (bends_) {
                 ev.Let("w_bs", "f32", "sc2.drift_s1(" + damping + ", w_age) * w_dt");
                 std::string chords;
                 for (int n = 0; n < kBends; ++n)
@@ -739,7 +798,8 @@ private:
             ev.Store("w_qarc", "f32", "w_arc");
             ev.Store("w_qrel", "f32x3", "w_rel");
             ev.Let("w_ml", "f32", "max(" + maxLength + (world_ ? " * " + s : std::string()) + ", 0.000001)");
-            Note("its length is what each segment sees of the strip from its own flight, not the strip's arc");
+            if (marks_ == 0)
+                Note("its length is what each segment sees of the strip from its own flight, not the strip's arc");
             // Past the cut it holds the point it crossed at, as StarCraft II
             // moves the segment the cut falls on onto it, and goes a period on,
             // when the next has come to the cut.
@@ -839,6 +899,120 @@ private:
         ev.Store("Position", "f32x3", position);
         // Its bone hidden, a trail stops laying and what it laid lives out.
         ev.Store("Enabled", "bool", "true");
+    }
+
+    // --- the marks: how far down the strip a node is (§5.4) ----------------
+
+    // A node sees none of its neighbours. But every node can watch the emitter,
+    // so at the same ticks of the emitter's clock they all lay the same mark: a
+    // segment of their own, launched there and then, which flies as the strip
+    // does. The strip is measured from mark to mark, and as the marks are
+    // shared, no node comes to the cut before its elders.
+
+    std::string Mark(const char* what, int n) const {
+        return std::string("w_mk") + what + std::to_string(n);
+    }
+
+    /// Before its first tick a node's marks are all itself.
+    void WriteFirstMarks(Program& in) {
+        for (int n = 0; n < marks_; ++n) {
+            in.Store(Mark("p", n), "f32x3", "w_pb");
+            in.Store(Mark("v", n), "f32x3", "w_vb");
+        }
+        in.Let("w_mkn", "f32x3", "sc2.origin_now()");
+        in.Store("w_mko", "f32x3", "w_mkn");
+        in.Store("w_mkr", "f32x3", "w_rel0");
+        in.Let("w_mkd", "f32", "sqrt(dot(w_rel0, w_rel0))");
+        in.Store("w_mkl", "f32", "w_mkd");
+        in.Store("w_mkx", "f32", "select(w_tail, max(w_itt.z - w_mkd, 0.0), 0.0)");
+        in.Store("w_mkb", "f32", "select(w_tail, w_itt.x, w_ia.x - w_a0)");
+        in.Store("w_mkt", "f32", "w_ia.x");
+        if (inherit_) {
+            in.Store("w_mks", "f32x4", "#f32x4(w_mkn.x, w_mkn.y, w_mkn.z, w_ia.x)");
+            in.Store("w_mki", "f32x3", !waves_ && ByAge() && world_ ? "w_igo" : "w_pvel");
+        }
+    }
+
+    /// The strip's arc from the head to the node, into `w_arc`.
+    void WriteMarks(Layer& L, Program& ev) {
+        // A frame's flight, as the node's own.
+        const std::string damping = F(Damping());
+        if (legacy_) {
+            const Vector3f a = Gravity();
+            ev.Let("w_mg", "f32x3", V3(a));
+            ev.Let("w_ma", "f32", "w_dt");
+            ev.Let("w_mb", "f32", "w_damp");
+            ev.Let("w_mfp", "f32x3", "w_mg * (w_dt * w_dt * 0.5).xxx");
+            ev.Let("w_mfv", "f32x3", "w_mg * (w_dt * w_damp).xxx");
+        } else {
+            ev.Let("w_ma", "f32", "sc2.drift_s1(" + damping + ", w_dt)");
+            ev.Let("w_mb", "f32", "exp(0.0 - " + damping + " * w_dt)");
+            ev.Let("w_mfp", "f32x3", "#f32x3(0.0, 0.0, w_gz * sc2.drift_s2(" + damping + ", w_dt))");
+            ev.Let("w_mfv", "f32x3", "#f32x3(0.0, 0.0, w_gz * w_ma)");
+        }
+        const auto place = [](int n) { return "w_mp" + std::to_string(n); };
+        const auto velocity = [](int n) { return "w_mv" + std::to_string(n); };
+        for (int n = 0; n < marks_; ++n) {
+            const std::string p = ev.Read(Mark("p", n), "f32x3"), v = ev.Read(Mark("v", n), "f32x3");
+            ev.Let(place(n), "f32x3", p + " + " + v + " * w_ma.xxx + w_mfp");
+            ev.Let(velocity(n), "f32x3", v + " * w_mb.xxx + w_mfv");
+        }
+        const std::string kept = ev.Read("w_mkx", "f32"), was = ev.Read("w_mko", "f32x3");
+        const std::string open = ev.Read("w_mkl", "f32"), rel = ev.Read("w_mkr", "f32x3");
+        const std::string last = ev.Read("w_mkt", "f32");
+        ev.Let("w_mn", "f32x3", "sc2.origin_now()");
+        ev.Let("w_mh", "f32x3", world_ ? "w_mn" : "w_mn - w_mn");
+        // From the newest mark to the head the strip is still being laid: its
+        // arc is what the mark has seen of it since.
+        ev.Let("w_mr", "f32x3", "w_mp0 - w_mh");
+        ev.Let("w_ml0", "f32", open + " + sc2.rib_span(" + rel + ", w_mr)");
+        const std::string oldest = place(marks_ - 1), next = place(marks_ - 2);
+        std::string arc = kept + " + w_ml0 + sc2.rib_span(w_p, " + oldest + ")";
+        for (int n = marks_ - 1; n > 0; --n)
+            arc += " + sc2.rib_span(" + place(n) + ", " + place(n - 1) + ")";
+        ev.Let("w_arc", "f32", arc);
+
+        // The tick: the emitter where it was at that clock, and the launch then.
+        ev.Let("w_mc", "f32", ev.Read("w_mkb", "f32") + " + w_age");
+        ev.Let("w_mt", "f32", "floor(w_mc * " + F(1.0f / markStep_) + ") * " + F(markStep_));
+        ev.Let("w_tick", "bool", "w_mt > " + last);
+        const auto then = [&](const std::string& clock) {
+            return "(w_mn - (w_mn - " + was + ") * saturate((w_mc - " + clock + ") / max(w_dt, 0.0001)).xxx)";
+        };
+        WriteHeading(L, ev, "w_mt");
+        std::string launch = world_ ? "sc2.dir_now(w_hvl) * " + Scale(L, ev) + ".xxx" : std::string("w_hvl");
+        if (inherit_) {
+            // Its speed over the ring's time: from a place noted that long
+            // before the tick, or from its birth and what it inherited then.
+            const std::string noted = ev.Read("w_mks", "f32x4"), before = ev.Read("w_mki", "f32x3");
+            const std::string time = F(kRingTime);
+            ev.Let("w_me", "f32", "w_mt - " + noted + ".w");
+            ev.Let("w_mi", "f32x3", "(" + then("w_mt") + " - " + noted + ".xyz) * (1.0 / max(w_me, " + time + ")).xxx + " +
+                                        before + " * max(1.0 - w_me / " + time + ", 0.0).xxx");
+            launch += " + w_mi * (" + Comp(L, ev, R::ParticleVelocity) + ").xxx";
+            ev.Let("w_mj", "f32", "floor((w_mc + " + time + ") * " + F(1.0f / markStep_) + ") * " + F(markStep_) + " - " + time);
+            ev.Let("w_mjp", "f32x3", then("w_mj"));
+            ev.Store("w_mks", "f32x4", "select(w_mj > " + noted + ".w, #f32x4(w_mjp.x, w_mjp.y, w_mjp.z, w_mj), " + noted + ")");
+        }
+        ev.Let("w_ml1", "f32x3", launch);
+        ev.Let("w_mo", "f32", "max(w_mc - w_mt, 0.0)");
+        ev.Let("w_mvn", "f32x3", DriftVelocity("w_ml1", "w_mo"));
+        ev.Let("w_mpn", "f32x3", (world_ ? then("w_mt") + " + " : std::string()) + Drift("w_ml1", "w_mo"));
+        // What the strip bent between two marks, and at the one it lets go.
+        ev.Let("w_mx", "f32", "max(w_ml0 - sqrt(dot(w_mr, w_mr)), 0.0) + max(sc2.rib_span(w_p, " + oldest +
+                                  ") + sc2.rib_span(" + oldest + ", " + next + ") - sc2.rib_span(w_p, " + next + "), 0.0)");
+        const auto store = [&](const std::string& name, const char* type, const std::string& ticked, const std::string& same) {
+            ev.Store(name, type, "select(w_tick, " + ticked + ", " + same + ")");
+        };
+        for (int n = 0; n < marks_; ++n) {
+            store(Mark("p", n), "f32x3", n == 0 ? std::string("w_mpn") : place(n - 1), place(n));
+            store(Mark("v", n), "f32x3", n == 0 ? std::string("w_mvn") : velocity(n - 1), velocity(n));
+        }
+        store("w_mkx", "f32", kept + " + w_mx", kept);
+        store("w_mkl", "f32", "sc2.rib_span(w_mpn, w_mh)", "w_ml0");
+        store("w_mkr", "f32x3", "w_mpn - w_mh", "w_mr");
+        store("w_mkt", "f32", "w_mt", last);
+        ev.Store("w_mko", "f32x3", "w_mn");
     }
 
     // --- the spline -------------------------------------------------------
@@ -1301,10 +1475,7 @@ private:
             Note(texture.empty() ? "it bends the scene by a map, and the export writes no textures"
                                  : "what it bends keeps to the screen, as if the strip ran across it");
         renderers_.Open("renderer " + name + " : Ribbon");
-        if (s.distorts)
-            renderers_.Line(Sc2DistortionMaterial("Ribbon"));
-        renderers_.Line("Transparent = true;");
-        renderers_.Line(s.distorts ? "Distortion = true;" : "Diffuse = true;");
+        CfxOpenLook(renderers_, "Ribbon", s.distorts);
         renderers_.Line("EnableRendering = true;");
         renderers_.Line("CustomTextureU = true;");
         const bool steps = s.phases > 1;
@@ -1319,8 +1490,7 @@ private:
         if (remap)
             renderers_.Line("AlphaRemap = true;");
         renderers_.Line(std::string("BillboardingMode = ") + (side_ ? "SideAxisAligned" : "ViewPos") + ";");
-        if (!blend.empty())
-            renderers_.Line("Transparent.Type = " + blend + ";");
+        CfxBlend(renderers_, blend, false, s.distorts);
         if (!texture.empty())
             renderers_.Line(Sc2MapOf(s) + " = \"" + texture + "\";");
         if (steps) {
@@ -1381,6 +1551,7 @@ private:
         w.Open("attributes");
         std::set<std::string> attributes = emit_.attributes;
         attributes.insert(node_.attributes.begin(), node_.attributes.end());
+        attributes.emplace(kCornToldAttribute);
         const auto rest = [&](CornLane lane) { return r_.lanes.rest[static_cast<std::size_t>(lane)]; };
         for (const std::string& a : attributes) {
             std::string type = "f32";
@@ -1398,6 +1569,8 @@ private:
             } else if (a == "Game.TeamColor") {
                 type = "f32x4";
                 value = kSc2CornTeamDefault;
+            } else if (a == kCornToldAttribute) {
+                value = kCornToldDefault;
             } else {
                 value = "(1, 0, 0, 0)";
             }
@@ -1459,11 +1632,20 @@ private:
     bool noise_ = false;
     bool kinked_ = false;
     bool inherit_ = false;
+    /// The head waves that turn a launch.
+    static constexpr i32 kLaunchWaves[] = {rib::WaveChannel::Yaw, rib::WaveChannel::Pitch, rib::WaveChannel::Speed};
+    /// The time an inherited speed is taken over (`cfx::Ring`).
+    static constexpr f32 kRingTime = 0.016f * cfx::kSc2RingSteps;
+    /// A length-mode trail whose launch may turn: how many marks a node keeps
+    /// and the seconds between them, or none.
+    int marks_ = 0;
+    f32 markStep_ = 0.0f;
     /// How many turns of the launch a length-mode node remembers.
     static constexpr int kBends = 4;
-    /// A length-mode trail whose launch may turn, and one that waits for its
-    /// segments to leave the head.
+    /// It remembers them: under a random wave, which no two nodes draw alike,
+    /// or to foresee when it comes to the cut.
     bool bends_ = false;
+    /// It waits for its segments to leave the head.
     bool gated_ = false;
     /// The launch waves with the clock, so a node works out its own.
     bool waves_ = false;

@@ -1200,9 +1200,9 @@ TEST_CASE("G1: a squirting emitter bursts as its rate rises, its birth in, and n
     CHECK(frames(7.9f, 1) == 47u);
 }
 
-TEST_CASE("G1: what the first update emits reaches an emitter born on the second", "[corn][g1]") {
-    // The first update runs the root alone, so a rate that is up on it and gone
-    // by the next would emit nothing: an impact's one-particle flash.
+TEST_CASE("G1: what the client emits on the update the game runs on defaults is made up", "[corn][g1]") {
+    // The first update knows none of the node's values, so the root pays its
+    // share on the second, at that one's rate: a short flash keeps its count.
     const auto pulse = [](u32 flags, f32 rate, u32 ticks, f32 dt) {
         wem::M2ParticleEmitterPayload e = G1Emitter();
         e.flags = flags;
@@ -1210,6 +1210,7 @@ TEST_CASE("G1: what the first update emits reaches an emitter born on the second
         wem::Document doc = EmitterDoc(e);
         const std::string lane = AnimateRate(doc, 0.0f, rate);
         auto effect = BuildDoc(doc);
+        effect->StartOnDefaults();
         effect->SetAttribute(lane, {rate, 0.0f, 0.0f, 0.0f});
         effect->Run(ticks, dt);
         effect->SetAttribute(lane, {0.0f, 0.0f, 0.0f, 0.0f});
@@ -1219,14 +1220,14 @@ TEST_CASE("G1: what the first update emits reaches an emitter born on the second
     };
     const auto near = [](u64 got, u64 want) { return got + 1u >= want && got <= want + 1u; };
     constexpr f32 k30 = 1.0f / 30.0f;
-    CHECK(near(pulse(0, 600.0f, 1, k30), 20u));
     CHECK(near(pulse(0, 600.0f, 2, k30), 40u));
+    CHECK(near(pulse(0, 600.0f, 3, k30), 60u));
     CHECK(near(pulse(0, 600.0f, 10, k30), 200u));
     // 1.27 particles over two frames: neither frame holds one alone.
     CHECK(pulse(0, 38.0f, 2, 1.0f / 60.0f) == 1u);
     // A squirt's burst is one burst, however long its key stays up.
     const u32 squirt = static_cast<u32>(PF::Squirt);
-    CHECK(pulse(squirt, 20.0f, 1, k30) == 20u);
+    CHECK(pulse(squirt, 20.0f, 2, k30) == 20u);
     CHECK(pulse(squirt, 20.0f, 5, k30) == 20u);
 }
 
@@ -2046,10 +2047,9 @@ TEST_CASE("G1: a distortion's strength is the client's at its distance", "[corn]
                 const f32 z = eye - pos[k][2];
                 const f32 fade = 1.0f - z / 100.0f;
                 const f32 strength = kGain * z / 0.2f * (blend == 4 ? 0.5f * fade * fade : fade);
-                const f32 alpha = std::clamp(strength, 0.0f, 1.0f);
-                const f32 red = std::clamp(strength, 1.0f, 4.0f) * std::sqrt(z / 10.0f) / alpha;
+                const f32 red = std::clamp(strength, 0.0f, 4.0f) * std::sqrt(z / 10.0f);
                 INFO("blend " << blend << " eye " << eye << " particle " << k << " strength " << strength);
-                CHECK(std::fabs(colour[k][3] - alpha) <= 1e-3f);
+                CHECK(colour[k][3] == 1.0f);
                 CHECK(std::fabs(colour[k][0] - red) <= 1e-2f * red);
                 CHECK(colour[k][1] == colour[k][0]);
             }

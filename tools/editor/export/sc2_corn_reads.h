@@ -39,13 +39,6 @@ inline std::string Sc2MapOf(const Sc2CornSheet& s) {
     return s.distorts ? "Distortion.DistortionMap" : "Diffuse.DiffuseMap";
 }
 
-/// The material line of a @p geometry that bends the scene, "Billboard" or
-/// "Ribbon". A geometry's default material always names a colour map, and the
-/// game draws the renderer by that one.
-inline std::string Sc2DistortionMaterial(const std::string& geometry) {
-    return "material = \"Popcorn/Library/PopcornFXCore/Materials/Distortion_" + geometry + ".pkma\";";
-}
-
 /// How much of the scene a blend that multiplies it leaves under @p rgb.
 inline std::string Sc2Leaves(const std::string& rgb) {
     const auto& w = kSc2MultiplyWeights;

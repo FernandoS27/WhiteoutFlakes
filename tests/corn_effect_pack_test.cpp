@@ -21,10 +21,13 @@
 #include <whiteout/models/wem/anim/channel.h>
 #include <whiteout/models/wem/anim/clip.h>
 #include <whiteout/models/wem/document.h>
+#include <whiteout/models/wem/nodes/emitters.h>
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -392,6 +395,100 @@ TEST_CASE("a pack starts the effect a node names and no other", "[corn][pack]") 
 
     // One table is a file already.
     CHECK_FALSE(PackCornEffects(TableCornEffects({bundles.data(), 3}, lane), lane, "unit").has_value());
+}
+
+TEST_CASE("a node starts its own effect though the first update knows none of its values", "[corn][pack]") {
+    const std::vector<CfxBundle> bundles = Bundles();
+    const CornLane lane = PickCornRowLane(bundles);
+    const CornTables tables = TableCornEffects(bundles, lane);
+    const std::optional<CornPack> pack = PackCornEffects(tables, lane, "unit");
+    REQUIRE(pack.has_value());
+    const fs::path packed = Build(pack->bundle);
+    for (std::size_t b = 0; b < bundles.size(); ++b) {
+        INFO(bundles[b].name);
+        // The layers that lived name the effect: they are those of a start that
+        // knew the row at once.
+        std::vector<bool> lived[2];
+        for (const bool late : {false, true}) {
+            const auto effect = Load(packed);
+            if (late)
+                effect->StartOnDefaults();
+            for (u32 step = 0; step < 90; ++step)
+                Step(*effect, tables.rows[b], step);
+            CHECK(effect->Issues().empty());
+            for (std::size_t l = 0; l < effect->LayerCount(); ++l)
+                lived[late].push_back(effect->Spawned(l) != 0);
+        }
+        CHECK(lived[0] == lived[1]);
+        CHECK(std::count(lived[1].begin(), lived[1].end(), true) == 2); // the root and the particles
+    }
+}
+
+TEST_CASE("a colour a node's lanes hold still is keyed twice in every sequence", "[corn][pack]") {
+    // The game writes a unit's tint over the static, and over a lone key.
+    wem::Document doc;
+    doc.models.emplace_back();
+    for (const Vector3f colour : {Vector3f{5.0f, 1.0f, 1.0f}, Vector3f{1.0f, 1.0f, 1.0f}, Vector3f{2.0f, 1.0f, 1.0f}}) {
+        wem::Node node;
+        node.kind = wem::NodeKind::Wc3CornEmitter;
+        wem::Wc3CornEmitterPayload corn;
+        corn.color = colour;
+        node.payload = corn;
+        doc.models[0].nodes.add(std::move(node));
+    }
+    for (const f32 duration : {1.0f, 2.5f}) {
+        wem::Clip clip;
+        clip.model = 0;
+        clip.duration = duration;
+        clip.containers.emplace_back();
+        doc.clips.push_back(std::move(clip));
+    }
+    // The third is keyed already: once in the first sequence, twice in the other.
+    wem::AnimChannel channel;
+    channel.id = doc.models[0].animChannels.nextFreeId();
+    channel.target = CornLaneTarget(2, CornLane::ColorX);
+    channel.valueType = wem::geom::AttrType::F32x3;
+    doc.models[0].animChannels.add(channel);
+    const std::vector<f32> a = {3.0f, 1.0f, 1.0f}, b = {4.0f, 1.0f, 1.0f};
+    doc.clips[0].containers[0].subTracks.push_back(CornSubTrack(channel.id, wem::Interpolation::Step, {0.0f}, {a}));
+    doc.clips[1].containers[0].subTracks.push_back(
+        CornSubTrack(channel.id, wem::Interpolation::Step, {0.0f, 1.0f}, {a, b}));
+
+    for (u32 node = 0; node < 3; ++node)
+        HoldCornColour(doc, 0, node, CornLane::Speed);
+
+    const auto& channels = doc.models[0].animChannels.channels;
+    REQUIRE(channels.size() == 2u); // none for the white one
+    const auto keysOf = [&](u32 id, std::size_t clip) -> const wem::SubTrack& {
+        for (const wem::SubTrack& sub : doc.clips[clip].containers[0].subTracks)
+            if (sub.channel == id)
+                return sub;
+        FAIL("the sequence has no key");
+        return doc.clips[clip].containers[0].subTracks.front();
+    };
+    const auto valueOf = [](const wem::SubTrack& sub, std::size_t key) {
+        std::array<f32, 3> v{};
+        REQUIRE(sub.values.size() >= (key + 1) * sizeof(v));
+        std::memcpy(v.data(), sub.values.data() + key * sizeof(v), sizeof(v));
+        return v;
+    };
+    CHECK(channels[1].target.node == 0u);
+    for (std::size_t c = 0; c < doc.clips.size(); ++c) {
+        const wem::SubTrack& sub = keysOf(channels[1].id, c);
+        CHECK(sub.times == std::vector<f32>{0.0f, doc.clips[c].duration});
+        CHECK(valueOf(sub, 0) == std::array<f32, 3>{5.0f, 1.0f, 1.0f});
+        CHECK(valueOf(sub, 1) == valueOf(sub, 0));
+    }
+    CHECK(keysOf(channel.id, 0).times == std::vector<f32>{0.0f, 1.0f});
+    CHECK(valueOf(keysOf(channel.id, 0), 1) == std::array<f32, 3>{3.0f, 1.0f, 1.0f});
+    CHECK(keysOf(channel.id, 1).times == std::vector<f32>{0.0f, 1.0f}); // as it was
+    CHECK(valueOf(keysOf(channel.id, 1), 1) == std::array<f32, 3>{4.0f, 1.0f, 1.0f});
+
+    // Row 1 looks white, and is keyed: a tint would make it another row.
+    HoldCornColour(doc, 0, 1, CornLane::ColorX);
+    REQUIRE(channels.size() == 3u);
+    CHECK(channels[2].target.node == 1u);
+    CHECK(keysOf(channels[2].id, 1).times == std::vector<f32>{0.0f, 2.5f});
 }
 
 TEST_CASE("a model's effects are written as one file, or each as its own", "[corn][pack]") {

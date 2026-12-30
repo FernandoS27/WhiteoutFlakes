@@ -2,6 +2,7 @@
 
 #include <whiteout/models/wem/anim/channel.h>
 #include <whiteout/models/wem/anim/clip.h>
+#include <whiteout/models/wem/anim/track_read.h>
 #include <whiteout/models/wem/nodes/emitters.h>
 
 #include <algorithm>
@@ -109,6 +110,57 @@ wem::SubTrack CornSubTrack(u32 channel, wem::Interpolation interp, const std::ve
         sub.values.insert(sub.values.end(), bytes, bytes + v.size() * sizeof(f32));
     }
     return sub;
+}
+
+void HoldCornColour(wem::Document& doc, u32 model, u32 node, CornLane row) {
+    wem::Model& m = doc.models[model];
+    const auto& corn = std::get<wem::Wc3CornEmitterPayload>(m.nodes.nodes[node].payload);
+    const std::vector<f32> still = {corn.color.x, corn.color.y, corn.color.z};
+    const wem::TrackTarget target = CornLaneTarget(node, CornLane::ColorX);
+    const auto& channels = m.animChannels.channels;
+    const auto keyed = std::find_if(channels.begin(), channels.end(), [&](const wem::AnimChannel& c) {
+        return c.target.kind == target.kind && c.target.node == node && c.target.channel == target.channel;
+    });
+    if (keyed == channels.end()) {
+        // White says nothing, but as a row, which a tinted unit would turn into another.
+        if (!CornLaneIsColour(row) && still == std::vector<f32>{1.0f, 1.0f, 1.0f}) {
+            return;
+        }
+        wem::AnimChannel channel;
+        channel.id = m.animChannels.nextFreeId();
+        channel.target = target;
+        channel.valueType = wem::geom::AttrType::F32x3;
+        for (wem::Clip& clip : doc.clips) {
+            if (clip.model != model || wem::IsGlobalLoop(clip)) {
+                continue;
+            }
+            if (clip.containers.empty()) {
+                clip.containers.emplace_back();
+            }
+            clip.containers[0].subTracks.push_back(
+                CornSubTrack(channel.id, wem::Interpolation::Linear, {0.0f, clip.duration}, {still, still}));
+        }
+        m.animChannels.add(channel);
+        return;
+    }
+    const u32 id = keyed->id;
+    for (wem::Clip& clip : doc.clips) {
+        if (clip.model != model) {
+            continue;
+        }
+        for (wem::SubTrackContainer& container : clip.containers) {
+            for (wem::SubTrack& sub : container.subTracks) {
+                if (sub.channel != id || sub.times.size() != 1) {
+                    continue;
+                }
+                // The same key at whichever end it is not on.
+                const bool late = sub.times[0] > 0.0f;
+                sub.times.insert(late ? sub.times.begin() : sub.times.end(), late ? 0.0f : clip.duration);
+                const auto value = sub.values;
+                sub.values.insert(sub.values.end(), value.begin(), value.end());
+            }
+        }
+    }
 }
 
 void RemoveCornChannel(wem::Document& doc, u32 model, u32 id) {

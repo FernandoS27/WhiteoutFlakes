@@ -1,5 +1,6 @@
 #include "m2_corn_writer.h"
 
+#include "corn_root.h"
 #include "linear_light.h"
 #include "multitex_particle_bake.h"
 #include "refraction_particle_bake.h"
@@ -599,18 +600,24 @@ private:
         };
         keyedRoot_ = Track(M2CornTrack::EmissionRate).animated || Track(M2CornTrack::Enabled).animated;
         if (keyedRoot_) {
-            // Update 1's share, which only the root sees (`wow.RootKeyed`): a
-            // stream's rate, a squirt's whole burst.
-            Program& first = root_.init;
-            first.Need("w_first", "f32");
+            // The share of the update before, which ran on the defaults, at the
+            // rate of this one (`wow.RootKeyed`): a stream's rate, a squirt's
+            // whole burst.
+            Program& first = root_.evolve;
             const std::string key = Read(root_, first, M2CornTrack::EmissionRate);
             const std::string on = Read(root_, first, M2CornTrack::Enabled);
             first.Let("w_frate", "f32", rateOf(key));
             if (squirt) {
                 first.Let("w_fkey", "f32", squirtKey(on, key));
-                first.Store("w_first", "wow.squirt_amount(w_frate, w_fkey, 0.0)");
+                first.Let("w_first", "f32", "wow.squirt_amount(w_frate, w_fkey, 0.0)");
             } else {
-                first.Store("w_first", "select(" + on + " > 0.5, w_frate, 0.0)");
+                first.Let("w_first", "f32", "select(" + on + " > 0.5, w_frate, 0.0)");
+            }
+            for (const std::string& need : CornRootNeeds()) {
+                first.needs.push_back(need);
+            }
+            for (const std::string& line : CornRootLines(std::array{CornRootSignal{"Signal", "", "", {"w_first"}}})) {
+                first.lines.push_back(line);
             }
             in.Need("w_owed", "f32");
             in.Let("w_sig", "f32", "extractPayloadElementF1(0)");
@@ -1964,6 +1971,7 @@ private:
         std::set<std::string> attributes = emitter_.attributes;
         attributes.insert(root_.attributes.begin(), root_.attributes.end());
         attributes.insert(particles_.attributes.begin(), particles_.attributes.end());
+        attributes.emplace(kCornToldAttribute);
         for (const auto& trail : trails_) {
             attributes.insert(trail->particles_.attributes.begin(), trail->particles_.attributes.end());
         }
@@ -1981,6 +1989,8 @@ private:
                 value = "(" + CfxFloat(rest(CornLane::EmissionRate)) + ", 0, 0, 0)";
             } else if (a == "Game.SpeedMultiplier") {
                 value = "(" + CfxFloat(rest(CornLane::Speed)) + ", 0, 0, 0)";
+            } else if (a == kCornToldAttribute) {
+                value = kCornToldDefault;
             } else {
                 value = "(1, 0, 0, 0)";
             }
@@ -2015,7 +2025,7 @@ private:
 
     std::string BlendType() {
         if (distorts_) {
-            return "AlphaBlend"; // Its record's blend is baked.
+            return {}; // Its record's blend is baked, and it blends nothing.
         }
         switch (e_.blend) {
         case 4:
@@ -2092,11 +2102,7 @@ private:
                 continue;
             }
             w.Open("renderer " + prefix_ + r.name + " : Billboard");
-            if (distorts_) {
-                w.Line(cfx::Sc2DistortionMaterial("Billboard"));
-            }
-            w.Line("Transparent = true;");
-            w.Line(distorts_ ? "Distortion = true;" : "Diffuse = true;");
+            CfxOpenLook(w, "Billboard", distorts_);
             w.Line("EnableRendering = true;");
             if (atlas_) {
                 w.Line("Atlas = true;");
@@ -2114,9 +2120,7 @@ private:
                 w.Line("AlphaRemap = true;");
             }
             w.Line("BillboardingMode = " + r.mode + ";");
-            if (!blend.empty()) {
-                w.Line("Transparent.Type = " + blend + ";");
-            }
+            CfxBlend(w, blend, false, distorts_);
             if (!path.empty()) {
                 w.Line((distorts_ ? "Distortion.DistortionMap = \"" : "Diffuse.DiffuseMap = \"") + path + "\";");
             }
@@ -2230,7 +2234,7 @@ private:
             w.Open("properties");
             WriteBindings(w, root_);
             w.Close();
-            root_.init.Write(w, "init");
+            root_.evolve.Write(w, "evolve");
         }
         w.Close();
         w.Blank();
@@ -2269,7 +2273,7 @@ private:
     /// The node's natives; none for a trail.
     const wem::NodeNative* native_ = nullptr;
 
-    /// What the root layer reads beside its template: only its `init`, only
+    /// What the root layer has beside its template: only its `evolve`, only
     /// under `keyedRoot_`.
     Layer root_;
     Layer emitter_;

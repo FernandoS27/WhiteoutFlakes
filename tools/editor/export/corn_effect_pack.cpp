@@ -2,6 +2,7 @@
 
 #include "cfx_text.h"
 #include "cfx_tree.h"
+#include "corn_root.h"
 
 #include <algorithm>
 #include <functional>
@@ -19,9 +20,6 @@ namespace {
 constexpr std::string_view kRoot = "w_root";
 constexpr std::string_view kSignal = "Signal";
 constexpr std::string_view kStream = "w_sd0";
-
-/// How far off, in seconds, an effect that is not named looks for its signal.
-constexpr std::string_view kAway = "1000.0";
 
 CfxNode Line(std::string text) {
     return {std::move(text), false, {}};
@@ -43,7 +41,7 @@ struct Part {
     std::vector<std::string> attributes;
     CfxTree declared; ///< Its `attributes`.
     /// What its root hands on, in order, and the root's own statements that
-    /// work it out: an emitter whose first update is owed to it (`RootKeyed`).
+    /// work it out: an emitter owed the update it starts on (`RootKeyed`).
     std::vector<std::string> payload;
     std::vector<std::string> statements;
     std::vector<std::string> needs;
@@ -91,15 +89,21 @@ bool TakeRoot(Part& part) {
                 else
                     return false;
             }
-        } else if (keyed && kid.block && kid.text == "init") {
+        } else if (keyed && kid.block && kid.text == "evolve") {
+            // Its own lines, up to those every root ends in.
+            const std::vector<std::string> shared = CornRootNeeds();
             for (const CfxNode& line : kid.kids) {
-                if (line.block && line.text == "needs")
+                if (line.block && line.text == "needs") {
                     for (const CfxNode& need : line.kids)
-                        part.needs.push_back(need.text);
-                else if (line.block)
+                        if (std::find(shared.begin(), shared.end(), need.text) == shared.end())
+                            part.needs.push_back(need.text);
+                } else if (line.block) {
                     return false;
-                else
+                } else if (CornRootLinesStart(line.text)) {
+                    break;
+                } else {
                     part.statements.push_back(line.text);
+                }
             }
         } else {
             return false;
@@ -242,18 +246,13 @@ CfxNode Root(const std::vector<Part>& parts, CornLane lane) {
     const auto named = [](const Part& p) {
         return "(w_n > " + CfxFloat(p.first - 0.5f) + ") & (w_n < " + CfxFloat(p.last + 0.5f) + ")";
     };
-    // The most any effect is handed: each field holds the named effect's.
-    std::vector<std::string> fields;
-    for (const Part& p : parts)
-        for (const std::string& field : p.payload)
-            if (std::find(fields.begin(), fields.end(), field) == fields.end())
-                fields.push_back(field);
 
     CfxNode root = Head("layer " + std::string(kRoot));
     CfxNode properties = Head("properties");
     properties.kids = {Line("Events = [];"), Line("NeedsEvolveOnDeath;"),
                        Line("sampler \"EventStream\" : EventStream = &" + std::string(kStream) + ";")};
-    std::set<std::string> attributes = {"attrib \"__a_" + CornLaneAttribute(lane) + "\";"};
+    std::set<std::string> attributes = {"attrib \"__a_" + CornLaneAttribute(lane) + "\";",
+                                        "attrib \"__a_" + std::string(kCornToldAttribute) + "\";"};
     for (const Part& p : parts)
         attributes.insert(p.attributes.begin(), p.attributes.end());
     for (const std::string& a : attributes)
@@ -276,91 +275,34 @@ CfxNode Root(const std::vector<Part>& parts, CornLane lane) {
     root.kids.push_back(Line("event " + std::string(kSignal) + ";"));
     root.kids.push_back(Line("root;"));
 
-    const std::string row = "let w_n : f32 = " + CornLaneRead(lane) + ";";
     CfxNode init = Head("init");
     CfxNode initNeeds = Head("needs");
     initNeeds.kids = {Line("\"w_seen\" : f32;"), Line("\"w_acc\" : i32x2;")};
-    CfxTree body = {Line("self.invLife = 0.0;"), Line("w_seen = 0.0;"), Line("w_acc = #i32x2(0, 0);")};
-    if (!fields.empty())
-        body.push_back(Line(row));
-    std::map<std::string, std::string> held;
-    for (const std::string& field : fields) {
-        initNeeds.kids.push_back(Line("\"" + field + "\" : f32;"));
-        held[field] = "0.0";
-    }
-    for (const Part& p : parts) {
-        if (p.payload.empty())
-            continue;
-        std::set<std::string> set;
-        for (const std::string& need : p.needs)
-            if (std::none_of(p.payload.begin(), p.payload.end(),
-                             [&](const std::string& f) { return FieldName(need) == f + p.suffix; }))
-                initNeeds.kids.push_back(Line(need));
-        for (const std::string& line : p.statements) {
-            const auto field = std::find_if(p.payload.begin(), p.payload.end(), [&](const std::string& f) {
-                return line.starts_with(f + p.suffix + " = ");
-            });
-            if (field == p.payload.end()) {
-                body.push_back(Line(line));
-                continue;
-            }
-            const std::string name = *field + p.suffix;
-            body.push_back(Line("let " + name + " : f32 = " + line.substr(name.size() + 3)));
-            set.insert(*field);
-        }
-        body.push_back(Line("let w_on" + p.suffix + " : bool = " + named(p) + ";"));
-        for (const std::string& field : p.payload) {
-            const std::string next = "w_h" + p.suffix + field;
-            body.push_back(Line("let " + next + " : f32 = select(w_on" + p.suffix + ", " +
-                                (set.contains(field) ? field + p.suffix : std::string("0.0")) + ", " + held[field] +
-                                ");"));
-            held[field] = next;
-        }
-    }
-    for (const std::string& field : fields)
-        body.push_back(Line(field + " = " + held[field] + ";"));
-    init.kids.push_back(std::move(initNeeds));
-    init.kids.insert(init.kids.end(), body.begin(), body.end());
+    init.kids = {std::move(initNeeds), Line("self.invLife = 0.0;"), Line("w_seen = 0.0;"),
+                 Line("w_acc = #i32x2(0, 0);")};
     root.kids.push_back(std::move(init));
 
+    // Every lane is read here: `init` runs before the node's values are sent.
     CfxNode evolve = Head("evolve");
     CfxNode needs = Head("needs");
-    needs.kids = {Line("\"EventStream\" : samplerEventStreamC;"), Line("\"w_seen\" : f32;"),
-                  Line("\"w_acc\" : i32x2;")};
-    for (const std::string& field : fields)
-        needs.kids.push_back(Line("\"" + field + "\" : f32;"));
-    evolve.kids = {std::move(needs), Line(row), Line("let w_a : f32 = w_seen;"),
-                   Line("let w_b : f32 = effect.age();"), Line("let w_c : i32x2 = w_acc;")};
-    for (const std::string& field : fields)
-        evolve.kids.push_back(Line("let l" + field + " : f32 = " + field + ";"));
-    // A `generate` an effect, those not named looking where no signal is.
-    // Never one shared by choosing its key: the game works a page of many
-    // nodes' roots at once and reads the first one's key for them all
-    // (0x141D45030), so every node would start the first one's effect.
-    for (std::size_t k = 0; k < parts.size(); ++k) {
-        const Part& p = parts[k];
-        const std::string away = "w_o" + p.suffix, generated = "w_g" + p.suffix;
-        evolve.kids.push_back(Line("let " + away + " : f32 = select(" + named(p) + ", 0.0, " + std::string(kAway) + ");"));
-        evolve.kids.push_back(Line("let " + generated + " : i32x3 = EventStream.generate(w_c, w_a + " + away +
-                                   ", w_b + " + away + ", 0.0, scene.dt);"));
-        std::string key = "w_k" + p.suffix;
-        evolve.kids.push_back(Line("let " + key + " : i32 = " + event(p) + ".initPayload(" + std::to_string(k) + ", " +
-                                   generated + ");"));
-        for (std::size_t f = 0; f < p.payload.size(); ++f) {
-            const std::string n = p.suffix + "_" + std::to_string(f);
-            const std::string value = "l" + p.payload[f];
-            evolve.kids.push_back(Line("let w_e" + n + " : i32 = buildPayloadElement(" + generated + ", " + value +
-                                       ", " + value + ", 0);"));
-            evolve.kids.push_back(Line("let w_p" + n + " : i32 = " + event(p) + ".appendPayload(" + key + ", " +
-                                       std::to_string(f) + ", w_e" + n + ");"));
-            key = "w_p" + n;
-        }
-        evolve.kids.push_back(Line(event(p) + ".kick(" + key + ");"));
+    for (const std::string& need : CornRootNeeds())
+        needs.kids.push_back(Line(need));
+    CfxTree body = {Line("let w_n : f32 = " + CornLaneRead(lane) + ";")};
+    std::vector<CornRootSignal> signals;
+    for (const Part& p : parts) {
+        for (const std::string& need : p.needs)
+            needs.kids.push_back(Line(need));
+        for (const std::string& line : p.statements)
+            body.push_back(Line(line));
+        CornRootSignal signal{event(p), p.suffix, named(p), {}};
+        for (const std::string& field : p.payload)
+            signal.fields.push_back(field + p.suffix);
+        signals.push_back(std::move(signal));
     }
-    for (const char* line : {"w_seen = w_b;", "let w_lr : f32 = self.lifeRatio;",
-                             "let w_run : bool = effect.isRunning();", "let w_d : f32 = EventStream.duration();",
-                             "self.lifeRatio = select(w_run & w_b <= w_d, w_lr, 1.0);"})
-        evolve.kids.push_back(Line(line));
+    for (const std::string& line : CornRootLines(signals))
+        body.push_back(Line(line));
+    evolve.kids.push_back(std::move(needs));
+    evolve.kids.insert(evolve.kids.end(), body.begin(), body.end());
     root.kids.push_back(std::move(evolve));
     return root;
 }

@@ -2809,6 +2809,7 @@ add_library(WhiteoutFlakesConvert STATIC
     tools/editor/export/cfx_tree.cpp
     tools/editor/export/cfx_text.cpp
     tools/editor/export/corn_lanes.cpp
+    tools/editor/export/corn_root.cpp
     tools/editor/export/m2_corn_lanes.cpp
     tools/editor/export/m2_corn_writer.cpp
     tools/editor/export/m2_corn_emitters.cpp

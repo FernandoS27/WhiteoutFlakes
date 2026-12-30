@@ -334,6 +334,15 @@ bool HasDrawnParticles(const ::whiteout::cornflakes::EffectRuntime& rt) {
     return false;
 }
 
+// What an instance reads before its node has sent it anything: a replayed one
+// still holds what it was sent last.
+void SendDefaults(::whiteout::cornflakes::EffectRuntime& rt) {
+    if (const auto* plan = rt.plan())
+        for (const auto& layer : plan->layers)
+            for (const auto& attr : layer.attributeDefaults)
+                rt.setAttribute(attr.name, attr.defaultValue);
+}
+
 // Any particle in any layer, spawners included: an instance with none has
 // finished on its own.
 bool HasAnyParticles(const ::whiteout::cornflakes::EffectRuntime& rt) {
@@ -394,6 +403,7 @@ void CornEffectsEmitter::ResetRuntime() {
         return;
     live_.runtime->reset();
     live_.effectAge = 0.0f;
+    live_.started = false;
     live_.emptyTicks = 0;
 }
 
@@ -500,7 +510,14 @@ void CornEffectsEmitter::RunStep(std::size_t i, f32 dt, const ::whiteout::cornfl
     inputs.renderUnitsPerSimUnit = s > 0.0f ? (1.0f / s) : 1.0f;
 
     bundle.runtime->setSpawnerEnabled(step.running);
-    PushAttributes(*bundle.runtime);
+    // `ForEachInstance` passes over an instance that is not alive, and one is
+    // only from `pkInstance::Update`'s Start on, after it in `InternalUpdate`:
+    // Warcraft III's first update runs on the defaults the effect declares.
+    if (bundle.started || simFrame_)
+        PushAttributes(*bundle.runtime);
+    else
+        SendDefaults(*bundle.runtime);
+    bundle.started = true;
     bundle.runtime->tick(inputs, step.issues, spread);
     if (step.running)
         bundle.effectAge += dt;

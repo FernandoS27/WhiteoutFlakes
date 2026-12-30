@@ -154,3 +154,19 @@ TEST_CASE("A channel a loop shares runs on the clock of the higher layer", "[exp
         CHECK(f.track(stand, grows) != nullptr);
     }
 }
+
+TEST_CASE("Of two equal loops that key a channel the last plays it", "[export][sc2]") {
+    // The Tempest's lightning: one loop moves the strands and holds them hidden,
+    // the next one of the file shows them in turn.
+    Fixture f;
+    const u32 shown = f.channel(0, Channel::Translation);
+    const u32 moves = f.clip("GLstand B", 6.0f, true, 0);
+    const u32 blinks = f.clip("GLstand C", 8.0f, true, 0);
+    const u32 stand = f.clip("Stand", 2.0f, false, 0);
+    f.key(moves, shown, 0.0f);
+    f.key(blinks, shown, 1.0f);
+    f.key(stand, f.channel(1, Channel::Translation), 1.0f);
+    f.state();
+    CHECK(f.track(moves, shown) == nullptr);
+    CHECK(f.track(blinks, shown) != nullptr);
+}

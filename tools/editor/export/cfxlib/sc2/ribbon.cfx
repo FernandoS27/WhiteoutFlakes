@@ -82,6 +82,12 @@ namespace sc2 {
         rib_turn(p_up, p_t, p_twist)
     }
 
+    /// The way from one point to another.
+    fn rib_span(p_a: f32x3, p_b: f32x3) -> f32 {
+        let w_d : f32x3 = p_b - p_a;
+        sqrt(dot(w_d, w_d))
+    }
+
     /// What a frame adds to the strip's arc at a node that moved by @p p_step:
     /// the mean over the last four turns of the launch, each drawing the node
     /// and its elders apart by @p p_s, its flight's share, more. One turn alone

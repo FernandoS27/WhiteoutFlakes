@@ -25,12 +25,18 @@
 
 namespace whiteout::flakes {
 
+struct EncodedTexture;
+
 /// `cornsyrup <version>`: which CornSyrup a build's report says it ran.
 std::string CornSyrupName();
 
-/// A generated texture's pixels: one level, uncompressed, so nothing filters or
-/// quantises what the shader reads.
+/// A generated texture's pixels, every level of them.
 ::whiteout::textures::Texture CornGeneratedPixels(CornGeneratedTexture which);
+
+/// The `.dds` the export writes of it: BC5, the closest of the formats the
+/// game's reader takes (DXT1, DXT3, DXT5 and ATI2). Any other, uncompressed too,
+/// it refuses, and the effect draws as if nothing was named.
+EncodedTexture EncodeCornLookup(CornGeneratedTexture which);
 
 /// Builds the bundle folder @p bundle into @p pkb; empty when it built,
 /// otherwise why not. Its imports resolve as cornsyrup.exe's do, from the

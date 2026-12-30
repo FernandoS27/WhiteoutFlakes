@@ -1628,6 +1628,7 @@ void CrossSc2EmittersToCorn(wem::Document& staged, const wem::Document& source, 
         // system out (profile_edits.h).
         node.profiles |= wem::ProfileBit(wem::ProfileId::Wc3Reforged) | wem::ProfileBit(wem::ProfileId::Wc3Definitive);
         ApplySc2CornLanes(staged, p.model, index, p.lanes);
+        HoldCornColour(staged, p.model, index, built.uses[p.bundle]->lane);
         ++placed;
     }
     diagnostics.info(wem::DiagCode::LossyKindConversion,

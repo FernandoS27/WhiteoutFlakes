@@ -15,6 +15,7 @@
 #include <cstring>
 #include <fstream>
 #include <system_error>
+#include <utility>
 
 #ifdef _WIN32
 #include <process.h>
@@ -84,6 +85,20 @@ struct Effect::Impl {
     cf::EffectFrameInputs inputs;
     std::optional<cf::PlaneSceneQuery> ground;
     f32 age = 0.0f;
+    /// Until its first tick is over, what was sent waits here (@ref StartOnDefaults).
+    bool onDefaults = false;
+    std::vector<std::pair<std::string, Lanes>> waiting;
+
+    /// Whether the file waits for its node's values.
+    bool Waits() const {
+        for (const auto& layer : runtime->plan()->layers)
+            for (const auto& attribute : layer.attributeDefaults)
+                if (attribute.name == kScale)
+                    return attribute.defaultValue[0] == 0.0f;
+        return false;
+    }
+
+    static constexpr std::string_view kScale = "__a_Game.Scale";
 };
 
 Effect::Effect() : impl_(std::make_unique<Impl>()) {}
@@ -133,6 +148,8 @@ std::unique_ptr<Effect> Effect::LoadBytes(std::span<const std::byte> bytes, cons
     // must not divide by zero.
     im.inputs.renderUnitsPerSimUnit = 100.0f;
     effect->SetEye(0.0f, 0.0f, 10.0f);
+    if (im.Waits())
+        im.runtime->setAttribute(Impl::kScale, {1.0f, 0.0f, 0.0f, 0.0f});
     return effect;
 }
 
@@ -185,7 +202,18 @@ void Effect::SetGround(f32 z) {
 }
 
 void Effect::SetAttribute(std::string_view name, const Lanes& value) {
-    impl_->runtime->setAttribute("__a_" + std::string(name), value);
+    if (impl_->onDefaults)
+        impl_->waiting.emplace_back("__a_" + std::string(name), value);
+    else
+        impl_->runtime->setAttribute("__a_" + std::string(name), value);
+}
+
+void Effect::StartOnDefaults() {
+    impl_->onDefaults = true;
+    for (const auto& layer : impl_->runtime->plan()->layers)
+        for (const auto& attribute : layer.attributeDefaults)
+            impl_->runtime->setAttribute(attribute.name, attribute.defaultValue);
+    impl_->waiting = {{std::string(Impl::kScale), {1.0f, 0.0f, 0.0f, 0.0f}}};
 }
 
 void Effect::Tick(f32 dt) {
@@ -202,6 +230,9 @@ void Effect::Tick(f32 dt) {
             issues_.emplace_back(issue.message);
     if (running_)
         im.age += dt;
+    im.onDefaults = false;
+    for (const auto& [name, value] : std::exchange(im.waiting, {}))
+        im.runtime->setAttribute(name, value);
 }
 
 void Effect::SetSeed(u32 seed) {
@@ -276,7 +307,8 @@ std::vector<Effect::Renderer> Effect::Renderers(std::size_t layer) const {
     for (const cf::LayerRenderer& r : plan->layers[layer].renderers)
         out.push_back({r.billboardingMode, r.textureRotateTexture, r.hasEnableSize2D, r.cls == cf::RendererClass::Ribbon,
                        r.isLit, std::string(r.diffuseTexturePath), r.drawOrder,
-                       r.isDistortion ? std::string(r.distortionMapPath) : std::string()});
+                       r.isDistortion ? std::string(r.distortionMapPath) : std::string(),
+                       r.blendMode == static_cast<u8>(cf::BlendMode::Opaque)});
     return out;
 }
 

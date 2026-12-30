@@ -29,6 +29,28 @@ void CfxWriter::Blank() {
     text_ += '\n';
 }
 
+void CfxOpenLook(CfxWriter& w, std::string_view geometry, bool distorts) {
+    if (distorts) {
+        w.Line("material = \"Popcorn/Library/PopcornFXCore/Materials/Distortion_" + std::string(geometry) + ".pkma\";");
+        w.Line("Distortion = true;");
+        return;
+    }
+    w.Line("Transparent = true;");
+    w.Line("Diffuse = true;");
+}
+
+void CfxBlend(CfxWriter& w, std::string_view type, bool sorted, bool distorts) {
+    if (distorts) {
+        return;
+    }
+    if (!type.empty()) {
+        w.Line("Transparent.Type = " + std::string(type) + ";");
+    }
+    if (sorted) {
+        w.Line("Transparent.SortMode = 1;");
+    }
+}
+
 std::string CfxFloat(f32 value) {
     if (std::isnan(value)) {
         return "0.0";

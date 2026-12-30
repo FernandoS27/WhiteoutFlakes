@@ -36,6 +36,19 @@ private:
     u32 depth_ = 0;
 };
 
+/// The first lines of a @p geometry renderer ("Billboard" or "Ribbon"): what it
+/// is, and whether its map colours it or, where it @p distorts, bends the scene.
+/// The game bends by a renderer that names no colour map, as a geometry's
+/// default material does, and that is opaque: a transparent one draws in the
+/// translucent pass as well (`pkSystem::FilterTranslucent` 0x1402ffcb0), where
+/// it turns the target to the distortion buffer (`GBuffer::BeginDistortionDraws`
+/// 0x1401ab770) and every effect after it, of any model, is drawn into that.
+void CfxOpenLook(CfxWriter& w, std::string_view geometry, bool distorts);
+
+/// How a renderer blends: @p type, nothing for the default, and by its `SortKey`
+/// where it is @p sorted. Nothing for one that @p distorts, which is opaque.
+void CfxBlend(CfxWriter& w, std::string_view type, bool sorted, bool distorts);
+
 /// A float as CFX reads it back bit-exact: the shortest decimal that
 /// round-trips (cornsyrup parses those exactly, §15 P0.1), always with a
 /// decimal point or exponent so it reads as a float; `inf` / `-inf` spelled so.

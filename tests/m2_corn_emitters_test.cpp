@@ -909,7 +909,9 @@ TEST_CASE("a distortion particle draws with the game's distortion, once its bend
     const std::string renderers = FileOf(OnlyBundle(plan), "renderers.cfx");
     CHECK(renderers.find("Distortion = true;") != std::string::npos);
     CHECK(renderers.find("Distortion.DistortionMap = \"test_fx/texture0.dds\";") != std::string::npos);
-    CHECK(renderers.find("Transparent.Type = AlphaBlend;") != std::string::npos);
+    // Transparent, the game would draw it in the translucent pass too, and what
+    // draws after it into the distortion buffer.
+    CHECK(renderers.find("Transparent") == std::string::npos);
     CHECK(renderers.find("Diffuse") == std::string::npos);
     CHECK(FileOf(OnlyBundle(plan), "code.cfx").find("Color = wow.bend(w_bs, w_bz, 1.0);") != std::string::npos);
 }

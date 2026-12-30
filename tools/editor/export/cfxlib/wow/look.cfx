@@ -194,13 +194,11 @@ namespace wow {
 
     /// The colour that draws a bend map at @p p_strength of itself, its down
     /// @p p_tall times as much again. Warcraft III multiplies the map by the
-    /// colour, the alpha and `sqrt(10 / depth)`, then blends it by the alpha
-    /// into eight bits: with the strength in the alpha the map keeps those, and
-    /// weak bends that overlap mix instead of replacing each other.
+    /// colour, the alpha and `sqrt(10 / depth)`. Its bends are opaque: where two
+    /// overlap, the later one is what bends.
     fn bend(p_strength: f32, p_depth: f32, p_tall: f32) -> f32x4 {
-        let w_a : f32 = clamp(p_strength, 0.0, 1.0);
-        let w_k : f32 = clamp(p_strength, 1.0, 4.0) * sqrt(max(p_depth, 0.1) * 0.1) / max(w_a, 0.001);
-        #f32x4(w_k, w_k * p_tall, 0.0, w_a)
+        let w_k : f32 = clamp(p_strength, 0.0, 4.0) * sqrt(max(p_depth, 0.1) * 0.1);
+        #f32x4(w_k, w_k * p_tall, 0.0, 1.0)
     }
 
     /// The angle of a quad whose up is @p p_up, against the right and the up of

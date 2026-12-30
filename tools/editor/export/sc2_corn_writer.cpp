@@ -1,6 +1,7 @@
 #include "sc2_corn_writer.h"
 
 #include "cfx_program.h"
+#include "corn_root.h"
 #include "m2_corn_writer.h"
 #include "sc2_corn_reads.h"
 
@@ -43,7 +44,6 @@ using cfx::Lines;
 using cfx::Payload;
 using cfx::Program;
 using cfx::Sc2AlphaMap;
-using cfx::Sc2DistortionMaterial;
 using cfx::Sc2Leaves;
 using cfx::Sc2Remaps;
 using cfx::Sc2MapOf;
@@ -159,6 +159,7 @@ private:
         attributes_ = part_.attributes;
         attributes_.insert(emit_.attributes.begin(), emit_.attributes.end());
         attributes_.insert(root_.attributes.begin(), root_.attributes.end());
+        attributes_.emplace(kCornToldAttribute);
         for (const auto& child : children_) {
             if (!child)
                 continue;
@@ -273,12 +274,17 @@ private:
             return reads_.Gated(layer, p, Comp(layer, p, P::EmissionRate), e_.lanes.gates);
         };
         if (keyedRoot_) {
-            // What update 1 owes, which only the root sees (`sc2.RootKeyed`):
-            // the rate itself, for the root is born with no time left in its
-            // frame. Under a pre-roll the frame's own share is the blocks'.
-            Program& first = root_.init;
-            first.Store("w_first", "f32", preRoll ? std::string("0.0") : rateOf(root_, first));
-            first.Store("w_squirt", "f32", squirt ? Comp(root_, first, P::SquirtAmount) : std::string("0.0"));
+            // What the update before owes, which ran on the defaults (`sc2.RootKeyed`):
+            // the rate itself, for the frame's length is the `Emitter`'s to
+            // read. Under a pre-roll that share is the blocks'.
+            Program& first = root_.evolve;
+            first.Let("w_first", "f32", preRoll ? std::string("0.0") : rateOf(root_, first));
+            first.Let("w_squirt", "f32", squirt ? Comp(root_, first, P::SquirtAmount) : std::string("0.0"));
+            for (const std::string& need : CornRootNeeds())
+                first.needs.push_back(need);
+            for (const std::string& line :
+                 CornRootLines(std::array{CornRootSignal{"Signal", "", "", {"w_first", "w_squirt"}}}))
+                first.Line(line);
         }
 
         in.Line("self.invLife = 0.0;");
@@ -1920,10 +1926,7 @@ private:
             Note(mode_ == "AxisAligned" ? "what it bends keeps to the screen while its quads turn"
                                         : "what it bends keeps to the screen, so its quads do not turn");
         renderers_.Open("renderer " + name + " : Billboard");
-        if (s.distorts)
-            renderers_.Line(Sc2DistortionMaterial("Billboard"));
-        renderers_.Line("Transparent = true;");
-        renderers_.Line(s.distorts ? "Distortion = true;" : "Diffuse = true;");
+        CfxOpenLook(renderers_, "Billboard", s.distorts);
         renderers_.Line("EnableRendering = true;");
         if (atlas)
             renderers_.Line("Atlas = true;");
@@ -1935,10 +1938,8 @@ private:
         if (remap)
             renderers_.Line("AlphaRemap = true;");
         renderers_.Line("BillboardingMode = " + mode_ + ";");
-        if (!blend.empty())
-            renderers_.Line("Transparent.Type = " + blend + ";");
-        if (ordered_)
-            renderers_.Line("Transparent.SortMode = 1;");
+        const bool sorted = ordered_ && !s.distorts;
+        CfxBlend(renderers_, blend, sorted, s.distorts);
         if (!texture.empty())
             renderers_.Line(Sc2MapOf(s) + " = \"" + texture + "\";");
         if (atlas) {
@@ -1975,7 +1976,7 @@ private:
             bind += "    \"w_cell" + tail + "\" -> TextureID;\n";
         if (remap)
             bind += "    \"w_cursor" + tail + "\" -> Cursor;\n";
-        if (ordered_)
+        if (sorted)
             bind += "    \"w_sort\" -> SortKey;\n";
         bind += "    \"Enabled\" -> Enabled;\n";
         L.bind += bind + "}\n";
@@ -2017,6 +2018,8 @@ private:
             } else if (a == "Game.TeamColor") {
                 type = "f32x4";
                 value = kSc2CornTeamDefault;
+            } else if (a == kCornToldAttribute) {
+                value = kCornToldDefault;
             } else {
                 value = "(1, 0, 0, 0)";
             }
@@ -2076,7 +2079,7 @@ private:
             w.Open("properties");
             cfx::WriteBindings(w, root_);
             w.Close();
-            root_.init.Write(w, "init");
+            root_.evolve.Write(w, "evolve");
         }
         w.Close();
         w.Blank();
@@ -2114,7 +2117,7 @@ private:
     /// Its particles are drawn by a key of their own (@ref WriteOrder).
     bool ordered_ = false;
     std::set<std::string> attributes_;
-    /// What a keyed root's `init` adds to `sc2.RootKeyed`.
+    /// What a keyed root's `evolve` adds to `sc2.RootKeyed`.
     bool keyedRoot_ = false;
     Layer root_;
     Layer emit_;

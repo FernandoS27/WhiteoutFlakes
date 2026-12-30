@@ -57,6 +57,13 @@ void PlayCornEffect(::whiteout::models::wem::Wc3CornEmitterPayload& corn, const 
                                                const std::vector<f32>& times,
                                                const std::vector<std::vector<f32>>& values);
 
+/// Keys the colour CORN node @p node of @p model holds still, where its lanes or
+/// @p row, the lane its row is on, say anything with it. The game writes a unit's tint, white mostly, over the
+/// colour of every emitter of its model (`ModelSetVertexColor`, 0x1402D7420), and
+/// writes a track back each frame only from two keys on (`SetPopcornValues`,
+/// 0x1403A11E0): a static, or a lone key, is lost. Called last, on a node of ours.
+void HoldCornColour(::whiteout::models::wem::Document& doc, u32 model, u32 node, CornLane row);
+
 /// Drops channel @p id of @p model, its sub-tracks in every clip with it.
 void RemoveCornChannel(::whiteout::models::wem::Document& doc, u32 model, u32 id);
 

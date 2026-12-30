@@ -1,6 +1,7 @@
 #include "d3_corn_writer.h"
 
 #include "cfx_program.h"
+#include "corn_root.h"
 #include "m2_corn_writer.h"
 
 #include "d3_frame_cfx.h"
@@ -1914,9 +1915,11 @@ private:
             attributes.insert(L.attributes.begin(), L.attributes.end());
         for (const Layer& L : part_)
             attributes.insert(L.attributes.begin(), L.attributes.end());
+        attributes.emplace(kCornToldAttribute);
         for (const std::string& a : attributes) {
             w.Open("\"" + a + "\" : f32");
-            w.Line("default = (1, 0, 0, 0);");
+            w.Line(a == kCornToldAttribute ? "default = " + std::string(kCornToldDefault) + ";"
+                                           : std::string("default = (1, 0, 0, 0);"));
             w.Close();
         }
         w.Close();

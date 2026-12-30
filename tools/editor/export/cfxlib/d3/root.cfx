@@ -9,7 +9,12 @@
 
 namespace d3 {
 
-    /// The effect's root: one `Signal` at t = 0.
+    /// The effect's root: one `Signal`, once the game has sent the node's values.
+    ///
+    /// The game's first update runs on the file's defaults, and sends the values
+    /// from the second on. `Game.Scale`, 0 in the file and more in the game,
+    /// says they are here; until then the signal is looked for far off, where
+    /// none is (an empty span at 0 would find it).
     template layer Root {
         takes {
             "_sd_eventStream" : samplerEventStreamC;
@@ -18,6 +23,7 @@ namespace d3 {
             Events = [];
             NeedsEvolveOnDeath;
             sampler "EventStream" : EventStream = &_sd_eventStream;
+            attrib "__a_Game.Scale";
         }
         event Signal;
         root;
@@ -36,10 +42,12 @@ namespace d3 {
                 "EventAccum" : i32x2;
                 "EventStream" : samplerEventStreamC;
             }
+            let v9 : bool = Wc3.Attributes.Scale > 0.0;
+            let v10 : f32 = select(v9, 0.0, 1000.0);
             let v1 : f32 = PrevAge;
-            let v2 : f32 = effect.age();
+            let v2 : f32 = select(v9, effect.age(), 0.0);
             let v3 : i32x2 = EventAccum;
-            let v4 : i32x3 = EventStream.generate(v3, v1, v2, 0.0, scene.dt);
+            let v4 : i32x3 = EventStream.generate(v3, v1 + v10, v2 + v10, 0.0, scene.dt);
             PrevAge = v2;
             EventAccum = v4.xy;
             let v5 : i32 = Signal.initPayload(0, v4);

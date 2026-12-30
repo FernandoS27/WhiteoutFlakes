@@ -54,6 +54,7 @@
 #include <fstream>
 #include <map>
 #include <memory>
+#include <numeric>
 #include <random>
 #include <set>
 #include <string>
@@ -293,18 +294,20 @@ TEST_CASE("SC2 CORN: a squirt fires once, and only what the effect was there for
     }
 }
 
-// The first update runs the root alone: a rate up on it alone still emits.
+// The game's first update runs on the file's defaults: what a rate emits on it
+// is made up on the second, at that one's rate.
 TEST_CASE("SC2 CORN: a rate's first update is not lost", "[corn][sc2corn]") {
     Made made;
     made.Set(P::Lifetime, {10.0f});
     Laned(made, P::EmissionRate, CornLane::EmissionRate, 0.0f);
     auto effect = Build(made.Emitter(), "flash");
+    effect->StartOnDefaults();
     SetLane(*effect, CornLane::EmissionRate, 600.0f);
-    effect->Tick(kFrame);
+    effect->Run(2, kFrame);
     SetLane(*effect, CornLane::EmissionRate, 0.0f);
     effect->Run(5, kFrame);
     RequireClean(*effect);
-    CHECK(effect->Spawned(kPart) == 10);
+    CHECK(effect->Spawned(kPart) == 20);
 }
 
 // `PushParentVelocity`'s ring of eight: a particle born after the emitter
@@ -2119,6 +2122,7 @@ TEST_CASE("SC2 CORN: a distortion's renderer", "[corn][sc2corn][distortion]") {
             REQUIRE(renderers.size() == 1);
             CHECK(renderers[0].diffuse.empty());
             CHECK(renderers[0].distortion == "bend.dds");
+            CHECK(renderers[0].opaque);
             const auto colour = effect->Field(kPart, "Color");
             REQUIRE(!colour.empty());
             for (const auto& c : colour) {
@@ -2360,14 +2364,187 @@ TEST_CASE("SC2 ribbon: a length-mode trail is as long as StarCraft II's", "[corn
     for (const Way& w : kWays) {
         const auto [many, far] = beside(w, {});
         INFO(w.name << ": " << many << " times the segments, V off by " << far);
-        CHECK(many > 0.88f);
-        CHECK(many < 1.15f);
-        CHECK(far < 0.07f);
+        CHECK(many > 0.93f);
+        CHECK(many < 1.1f);
+        CHECK(far < 0.04f);
     }
     // By its own travel alone, a swinging trail runs on past the cut.
-    CHECK(beside(kWays[1], {"sc2.rib_chord(w_rstep, w_bs", "sc2.rib_chord(w_rstep, 0.0 * w_bs"}).first > 1.25f);
+    CHECK(beside(kWays[1], {"w_mt > lw_mkt", "w_mt > lw_mkt + 1000.0"}).first > 1.25f);
     // By the arc, what a stopped trail draws never comes to its end's look.
     CHECK(beside(kWays[7], {"min(w_age / max(w_ca, 0.0001), 1.0)", "min(w_arc / w_ml, 1.0)"}).second > 0.12f);
+}
+
+// The high templar's cape: laid before its first frame and falling, it is cut at
+// its length from the start, not once the segments of the pre-roll are gone.
+TEST_CASE("SC2 ribbon: a falling trail is cut from its first frame", "[corn][sc2corn][ribbon]") {
+    constexpr f32 kDt = 1.0f / 60.0f, kLength = 0.65f, kSpeed = 0.75f;
+    // How many live here for each of StarCraft II's, and the longest way down.
+    const auto start = [&](bool legacy, const Broken& broken) {
+        MadeRibbon made;
+        made.config.cullMethod = 1;
+        made.config.divisions = 30.0f;
+        made.config.gravity3 = {0.0f, 0.0f, -3.0f};
+        made.config.waveTypes[rib::WaveChannel::Yaw] = 1;
+        made.config.flags = static_cast<u32>(::whiteout::m3::RibbonFlag::SimulateInit);
+        if (legacy)
+            made.config.flags |= static_cast<u32>(::whiteout::m3::RibbonFlag::ForceCPUSim);
+        made.lanes.reads.erase(RSub(RR::Lifetime));
+        made.Set(RR::MaxLength, {kLength});
+        made.Set(RR::InitialSpeed, {kSpeed});
+        made.Set(RR::YawAmplitude, {21.0f});
+        made.Set(RR::YawFrequency, {14.0f});
+        Sc2RibbonCorn ribbon = made.Ribbon();
+        ribbon.preRoll = kLength / kSpeed;
+        rib::RibbonDesc desc = *ribbon.desc;
+        desc.sc2.maxLengthBound = kLength;
+        rib::RibbonEmitter theirs(desc);
+        auto ours = BuildRibbon(ribbon, "falling", broken);
+        f32 mine = 0.0f, want = 0.0f, down = 0.0f;
+        for (u32 f = 1; f <= 40; ++f) {
+            rib::RibbonState state;
+            state.sc2.sequence = 0;
+            state.sc2.speed = kSpeed;
+            state.sc2.yawDeg = 90.0f;
+            state.sc2.maxLength = kLength;
+            state.sc2.waveAmp[rib::WaveChannel::Yaw] = 21.0f;
+            state.sc2.waveFreq[rib::WaveChannel::Yaw] = 14.0f;
+            theirs.SetState(state);
+            theirs.Update(kDt);
+            ours->Tick(kDt);
+            if (f < 3)
+                continue;
+            std::vector<rib::Sc2Node> nodes;
+            theirs.Sc2Nodes(nodes);
+            want += static_cast<f32>(nodes.size());
+            const auto relative = ours->Field(kNode, "w_qrel");
+            const auto arc = ours->Field(kNode, "w_qarc");
+            mine += static_cast<f32>(arc.size());
+            for (std::size_t i = 0; i < arc.size(); ++i)
+                if (arc[i][0] < kLength)
+                    down = std::max(down, Vector3f{relative[i][0], relative[i][1], relative[i][2]}.length());
+        }
+        RequireRibbonClean(*ours);
+        return std::pair{mine / want, down};
+    };
+    for (const bool legacy : {false, true}) {
+        const auto [many, down] = start(legacy, {});
+        INFO((legacy ? "stepped: " : "closed form: ") << many << " times the segments, " << down << " down");
+        CHECK(many > 0.85f);
+        CHECK(many < 1.15f);
+        CHECK(down <= kLength);
+    }
+    // Without the fall of the pre-roll in its arc, it hangs far past the cut.
+    CHECK(start(false, {"let w_mkd : f32 = sqrt(dot(w_rel0, w_rel0));", "let w_mkd : f32 = sqrt(dot(w_v0, w_v0)) * w_a0;"})
+              .second > 1.5f * kLength);
+}
+
+// The hybrid's trails: launched with half of the emitter's speed in a slow wave,
+// as the emitter swings. Each node works out alone how far down the strip it
+// is, so one could come to the cut ahead of its elders and leave a hole.
+TEST_CASE("SC2 ribbon: a swinging emitter's trail has no holes", "[corn][sc2corn][ribbon]") {
+    constexpr f32 kLength = 2.0f;
+    struct Swung {
+        u32 holes = 0;      ///< Nodes that lie past one.
+        f32 off = 0.0f;     ///< How far off the strip as it lies each reads V.
+        f32 apart = 0.0f;   ///< How far each is from StarCraft II's strip.
+    };
+    const auto swung = [&](bool legacy, f32 swings, f32 dt, const Broken& broken) {
+        MadeRibbon made;
+        made.config.cullMethod = 1;
+        made.config.divisions = 40.0f;
+        made.config.gravity3 = {0.0f, 0.0f, -0.33f};
+        made.config.flags = static_cast<u32>(::whiteout::m3::RibbonFlag::InheritParentVelocity) |
+                            (legacy ? static_cast<u32>(::whiteout::m3::RibbonFlag::ForceCPUSim) : 0u);
+        made.config.waveTypes[rib::WaveChannel::Yaw] = made.config.waveTypes[rib::WaveChannel::Pitch] = 2;
+        made.lanes.reads.erase(RSub(RR::Lifetime));
+        made.Set(RR::MaxLength, {kLength});
+        made.Set(RR::InitialSpeed, {0.9f});
+        made.Set(RR::ParticleVelocity, {0.5f});
+        made.Set(RR::YawAmplitude, {5.0f});
+        made.Set(RR::YawFrequency, {3.0f});
+        made.Set(RR::PitchAmplitude, {7.4f});
+        made.Set(RR::PitchFrequency, {5.2f});
+        const Sc2RibbonCorn ribbon = made.Ribbon();
+        rib::RibbonEmitter theirs(*ribbon.desc);
+        auto effect = BuildRibbon(ribbon, "swung", broken);
+        Swung out;
+        f32 seen = 0.0f, beside = 0.0f;
+        const u32 every = std::max(static_cast<u32>(0.08f / dt), 1u);
+        for (u32 f = 1; static_cast<f32>(f) * dt <= 7.0f; ++f) {
+            const f32 a = 0.5f * std::sin(6.2831853f * swings * static_cast<f32>(f) * dt);
+            const Vector3f head{1.5f * std::cos(a), 0.0f, 1.5f * std::sin(a)};
+            rib::RibbonState state;
+            state.transform.data[3][0] = head.x;
+            state.transform.data[3][2] = head.z;
+            state.sc2.speed = 0.9f;
+            state.sc2.yawDeg = 90.0f;
+            state.sc2.maxLength = kLength;
+            state.sc2.parentVelocityScale = 0.5f;
+            state.sc2.waveAmp[rib::WaveChannel::Yaw] = 5.0f;
+            state.sc2.waveFreq[rib::WaveChannel::Yaw] = 3.0f;
+            state.sc2.waveAmp[rib::WaveChannel::Pitch] = 7.4f;
+            state.sc2.waveFreq[rib::WaveChannel::Pitch] = 5.2f;
+            theirs.SetState(state);
+            theirs.Update(dt);
+            effect->SetEmitterPosition(head.x, head.y, head.z);
+            effect->Tick(dt);
+            if (static_cast<f32>(f) * dt < 3.0f || f % every != 0)
+                continue;
+            const auto age = effect->Field(kNode, "w_qage");
+            const auto at = effect->Field(kNode, "w_qrel");
+            const auto arc = effect->Field(kNode, "w_qarc");
+            REQUIRE(age.size() > 8);
+            std::vector<std::size_t> order(age.size());
+            std::iota(order.begin(), order.end(), std::size_t{0});
+            std::sort(order.begin(), order.end(), [&](std::size_t l, std::size_t r) { return age[l][0] < age[r][0]; });
+            std::vector<rib::Sc2Node> nodes; // oldest first
+            theirs.Sc2Nodes(nodes);
+            const f32 now = theirs.Sc2State()->headU;
+            // The strip as it lies, from the head down.
+            f32 lies = 0.0f;
+            Vector3f last{0.0f, 0.0f, 0.0f};
+            bool cut = false;
+            for (const std::size_t n : order) {
+                const Vector3f p{at[n][0], at[n][1], at[n][2]};
+                lies += (p - last).length();
+                last = p;
+                out.off += std::abs(std::min(arc[n][0], kLength) - std::min(lies, kLength)) / kLength;
+                out.holes += cut && arc[n][0] < kLength ? 1 : 0;
+                seen += 1.0f;
+                // Against theirs, as far down as it shows.
+                if (cut || age[n][0] > now - nodes.front().birthU)
+                    continue;
+                f32 nearest = 1e9f;
+                for (std::size_t k = 0; k + 1 < nodes.size(); ++k) {
+                    const Vector3f from = nodes[k].pos - head, way = nodes[k + 1].pos - nodes[k].pos;
+                    const f32 w = std::clamp((p - from).dot(way) / std::max(way.dot(way), 1e-9f), 0.0f, 1.0f);
+                    nearest = std::min(nearest, (from + way * w - p).length());
+                }
+                out.apart += nearest;
+                beside += 1.0f;
+            }
+        }
+        RequireRibbonClean(*effect);
+        REQUIRE(beside > 100.0f);
+        out.off /= seen;
+        out.apart /= beside;
+        return out;
+    };
+    for (const bool legacy : {true, false}) {
+        for (const f32 swings : {0.0f, 0.5f, 0.7f}) {
+            for (const f32 dt : {1.0f / 60.0f, 1.0f / 12.0f}) {
+                const Swung got = swung(legacy, swings, dt, {});
+                INFO((legacy ? "stepped, " : "closed form, ") << swings << " swings a second, " << 1.0f / dt
+                                                              << " frames: V off by " << got.off << ", " << got.apart
+                                                              << " apart, " << got.holes << " nodes past a hole");
+                CHECK(got.holes == 0);
+                CHECK(got.off < (dt < 0.05f ? 0.005f : 0.03f));
+                CHECK(got.apart < 0.03f);
+            }
+        }
+    }
+    // With no marks each sees its own flight alone.
+    CHECK(swung(true, 0.5f, 1.0f / 60.0f, {"w_mt > lw_mkt", "w_mt > lw_mkt + 1000.0"}).off > 0.03f);
 }
 
 // In the world a trail falls and wobbles by the world's units: its bone's scale
@@ -2743,6 +2920,7 @@ TEST_CASE("SC2 ribbon: a strip that bends the scene", "[corn][sc2corn][ribbon][d
     REQUIRE(renderers.size() == 1);
     CHECK(renderers[0].diffuse.empty());
     CHECK(renderers[0].distortion == "bend.dds");
+    CHECK(renderers[0].opaque);
     const auto colour = effect->Field(kNode, "Color");
     REQUIRE(!colour.empty());
     for (const auto& c : colour) {

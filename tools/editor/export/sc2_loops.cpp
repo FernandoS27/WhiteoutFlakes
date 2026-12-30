@@ -185,13 +185,15 @@ void StateSc2Loops(wem::Document& document, wem::Diagnostics& out) {
         std::map<u32, u32> looped; // a channel a loop alone plays to the loop
         for (const auto& [channel, by] : keyedIn(loops)) {
             // The unit's birth and death start their loops; the one it stands
-            // in is what it shows otherwise.
+            // in is what it shows otherwise. The game starts them in the file's
+            // order and the newest wins a tie (`M3Anim_InsertPlayer`), so of
+            // equals it is the last.
             const auto rank = [&](const KeyedBy& loop) {
                 return std::pair(StartsWith(document.clips[loop.clip].name, "glstand"),
                                  loop.priority);
             };
             const KeyedBy loop =
-                *std::max_element(by.begin(), by.end(), [&](const KeyedBy& a, const KeyedBy& b) {
+                *std::max_element(by.rbegin(), by.rend(), [&](const KeyedBy& a, const KeyedBy& b) {
                     return rank(a) < rank(b);
                 });
             for (const KeyedBy& other : by)

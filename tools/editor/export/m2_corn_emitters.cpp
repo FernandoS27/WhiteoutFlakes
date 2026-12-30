@@ -153,6 +153,7 @@ void ApplyM2CornEmitters(wem::Document& staged, const M2CornPlan& plan,
         node.kind = wem::NodeKind::Wc3CornEmitter;
         node.payload = corn;
         ApplyM2CornLanes(staged, np.model, np.node, np.lanes);
+        HoldCornColour(staged, np.model, np.node, effects[np.bundle]->lane);
     }
 }
 

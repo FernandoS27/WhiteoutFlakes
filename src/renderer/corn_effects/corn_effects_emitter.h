@@ -297,6 +297,9 @@ private:
         // moves with ASLR and made playback differ from launch to launch.
         u32 rngSeed = 0;
         f32 effectAge = 0.0f;
+        // Ticked since its start, so the node's values go to it: the first tick
+        // runs on the defaults the effect declares.
+        bool started = false;
         // Consecutive ticks with nothing alive (in a drawing layer, once
         // dying): how an instance is seen to finish.
         u8 emptyTicks = 0;

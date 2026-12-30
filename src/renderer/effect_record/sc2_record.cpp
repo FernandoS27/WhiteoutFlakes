@@ -282,7 +282,8 @@ std::optional<Recording> RecordSc2(std::span<const u8> m3, const Sc2RecordOption
             g.global = true;
             return g;
         };
-        for (std::size_t s = 0; s < sequences.size(); ++s)
+        // The last of the file's loops is the newest, which wins a tie.
+        for (std::size_t s = sequences.size(); s-- > 0;)
             if (sequences[s].alwaysPlays && sequences[s].concurrent)
                 clips.push_back(globalLoop(s));
         // The clip, or the one it changes to, from that one's start.

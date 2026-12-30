@@ -896,6 +896,7 @@ void CrossD3EffectsToCorn(wem::Document& staged, const CornBuildContext& context
             else
                 AddTriggerLane(staged, e.model, index, e.clip, e.time);
         }
+        HoldCornColour(staged, e.model, index, use->lane);
         ++placed;
     }
     diagnostics.info(wem::DiagCode::LossyKindConversion,

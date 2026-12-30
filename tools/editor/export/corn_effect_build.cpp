@@ -150,80 +150,88 @@ std::vector<std::optional<std::string>> DeliverBundles(const BuiltTree& tree, st
                                                        const CornBuildContext& context,
                                                        const CornFallback& fallback, wem::Diagnostics& diagnostics);
 
+/// A lookup of @p value, given each texel's column, row and level size, down to
+/// 1x1: Warcraft III makes the texture with every level and leaves those a file
+/// lacks unfilled, and a small quad reads them. Each level holds the lookup at
+/// its own texels, so none is a blur of the one above.
+template <typename Value>
+::whiteout::textures::Texture LookupTexture(u32 width, u32 height, Value&& value) {
+    namespace tx = ::whiteout::textures;
+    tx::Texture t = tx::Texture::create2D(tx::PixelFormat::RGBA8, width, height,
+                                          tx::computeMaxMipCount(width, height));
+    for (u32 level = 0; level < t.mipCount(); ++level) {
+        const u32 w = std::max(width >> level, 1u);
+        const u32 h = std::max(height >> level, 1u);
+        u8* p = t.mipData(level).data();
+        for (u32 y = 0; y < h; ++y)
+            for (u32 x = 0; x < w; ++x, p += 4) {
+                p[0] = p[1] = p[2] = static_cast<u8>(std::lround(value(x, y, w, h) * 255.0f));
+                p[3] = 255;
+            }
+    }
+    t.setSrgb(false);
+    return t;
+}
+
+/// A texel's centre along an axis of @p size of them.
+f32 TexelCentre(u32 at, u32 size) {
+    return (static_cast<f32>(at) + 0.5f) / static_cast<f32>(size);
+}
+
+/// The byte a texel stands for where texel n of 256 stands for n.
+f32 TexelByte(u32 at, u32 size) {
+    return TexelCentre(at, size) * 256.0f - 0.5f;
+}
+
+/// The byte a row's cursor stands for, the first one's always 0: the particles
+/// with no test and no tail read that row, at every level.
+f32 RowByte(u32 y, u32 height) {
+    return y == 0 ? 0.0f : TexelByte(y, height);
+}
+
 } // namespace
 
 ::whiteout::textures::Texture CornGeneratedPixels(CornGeneratedTexture which) {
-    namespace tx = ::whiteout::textures;
     if (which == CornGeneratedTexture::CutoffLut) {
         // AlphaRemap reads (alpha, cursor) and takes R (`popcorn_ps_body`).
         // The cursor is the cutoff times the vertex alpha, the alpha the
         // texture's times the same, so `u >= v` is 12.1's `texA >= cutoff`.
         // At texel centres, which the bilinear lookup lands between.
-        constexpr u32 kSize = 256;
-        tx::Texture t = tx::Texture::create2D(tx::PixelFormat::RGBA8, kSize, kSize, 1);
-        const std::span<u8> px = t.data();
-        for (u32 y = 0; y < kSize; ++y) {
-            for (u32 x = 0; x < kSize; ++x) {
-                const f32 u = (static_cast<f32>(x) + 0.5f) / static_cast<f32>(kSize);
-                const f32 v = (static_cast<f32>(y) + 0.5f) / static_cast<f32>(kSize);
-                const u8 value = u >= v ? static_cast<u8>(std::lround(u * 255.0f)) : 0;
-                u8* p = px.data() + (static_cast<std::size_t>(y) * kSize + x) * 4;
-                p[0] = value;
-                p[1] = value;
-                p[2] = value;
-                p[3] = 255;
-            }
-        }
-        t.setSrgb(false);
-        return t;
+        return LookupTexture(256, 256, [](u32 x, u32 y, u32 w, u32 h) {
+            const f32 u = TexelCentre(x, w);
+            return u >= TexelCentre(y, h) ? u : 0.0f;
+        });
     }
+    // The ends of a full-size row read whole, so a clear texel is exactly 0 and
+    // a solid one exactly 1.
+    constexpr u32 kWide = 1024;
+    const auto whole = [](u32 x, u32 w, u32 full) {
+        return w == full && x == 0       ? 0.0f
+               : w == full && x + 1 == w ? 1.0f
+                                         : TexelCentre(x, w);
+    };
     if (const f32 gain = Sc2AlphaLutGain(which); gain > 0.0f) {
         // A texel holds what its centre maps to, which the bilinear lookup then
-        // reads straight; the ends read whole, so a clear texel is exactly 0.
-        // The first one's reach is lost to that, and dense smoke is dozens of
-        // layers of a few steps each: 1024 wide it is a quarter of a step. The
-        // test on texel row y is y/255, where `Sc2AlphaLutCursor` lands.
+        // reads straight. The first one's reach is lost to its whole end, and
+        // dense smoke is dozens of layers of a few steps each: 1024 wide it is a
+        // quarter of a step. The test on texel row y is y/255, where
+        // `Sc2AlphaLutCursor` lands.
         const bool tested = which >= CornGeneratedTexture::Sc2AlphaTestLut;
-        const u32 width = tested ? 256 : 1024;
-        const u32 height = tested ? 256 : 4;
-        tx::Texture t = tx::Texture::create2D(tx::PixelFormat::RGBA8, width, height, 1);
-        const std::span<u8> px = t.data();
-        for (u32 y = 0; y < height; ++y)
-            for (u32 x = 0; x < width; ++x) {
-                const f32 u = x == 0          ? 0.0f
-                              : x + 1 == width ? 1.0f
-                                               : (static_cast<f32>(x) + 0.5f) / static_cast<f32>(width);
-                const f32 a = gain * u;
-                const bool passes = !tested || a * 255.0f + 1e-3f >= static_cast<f32>(y);
-                u8* p = px.data() + (static_cast<std::size_t>(y) * width + x) * 4;
-                p[0] = p[1] = p[2] = passes ? static_cast<u8>(std::lround(std::min(a, 1.0f) * 255.0f)) : 0;
-                p[3] = 255;
-            }
-        t.setSrgb(false);
-        return t;
+        const u32 width = tested ? 256 : kWide;
+        return LookupTexture(width, tested ? 256 : 4, [&](u32 x, u32 y, u32 w, u32 h) {
+            const f32 a = gain * whole(x, w, width);
+            const bool passes = !tested || a * 255.0f + 1e-3f >= RowByte(y, h);
+            return passes ? std::min(a, 1.0f) : 0.0f;
+        });
     }
     if (which == CornGeneratedTexture::Sc2MultiplyLut || which == CornGeneratedTexture::Sc2MultiplyLut2x) {
         // The scene times `x` in StarCraft II shows as it does times `x^p` here
         // (`kSc2SheetPower`), and black over it at `a` leaves `1 − a`. The ends
         // read whole, so what multiplies by one covers nothing.
         const f32 scale = which == CornGeneratedTexture::Sc2MultiplyLut2x ? 2.0f : 1.0f;
-        constexpr u32 kWidth = 1024;
-        constexpr u32 kHeight = 4;
-        tx::Texture t = tx::Texture::create2D(tx::PixelFormat::RGBA8, kWidth, kHeight, 1);
-        const std::span<u8> px = t.data();
-        for (u32 x = 0; x < kWidth; ++x) {
-            const f32 u = x == 0            ? 0.0f
-                          : x + 1 == kWidth ? 1.0f
-                                            : (static_cast<f32>(x) + 0.5f) / static_cast<f32>(kWidth);
-            const f32 covers = 1.0f - std::pow(std::min(scale * u, 1.0f), kSc2SheetPower);
-            for (u32 y = 0; y < kHeight; ++y) {
-                u8* p = px.data() + (static_cast<std::size_t>(y) * kWidth + x) * 4;
-                p[0] = p[1] = p[2] = static_cast<u8>(std::lround(covers * 255.0f));
-                p[3] = 255;
-            }
-        }
-        t.setSrgb(false);
-        return t;
+        return LookupTexture(kWide, 4, [&](u32 x, u32, u32 w, u32) {
+            return 1.0f - std::pow(std::min(scale * whole(x, w, kWide), 1.0f), kSc2SheetPower);
+        });
     }
     // `min(1, pow(min(1, g·alpha), 10·ch6))` (`d3_particle.slang`): the
     // chain's gain clamped as the ROP clamps it, then the tail. The cursor
@@ -233,24 +241,15 @@ std::vector<std::optional<std::string>> DeliverBundles(const BuiltTree& tree, st
     // Texel x is alpha x/255, so a clear texel reads exactly 0 however
     // steep the gain.
     const f32 gain = D3AlphaLutGain(which);
-    constexpr u32 kSize = 256;
-    tx::Texture t = tx::Texture::create2D(tx::PixelFormat::RGBA8, kSize, kSize, 1);
-    const std::span<u8> px = t.data();
-    for (u32 y = 0; y < kSize; ++y) {
-        const f32 exponent = 10.0f * static_cast<f32>(y) / 255.0f;
-        for (u32 x = 0; x < kSize; ++x) {
-            const f32 u = std::min(1.0f, gain * static_cast<f32>(x) / static_cast<f32>(kSize - 1));
-            const f32 a = y == 0 ? u : std::min(1.0f, std::pow(u, exponent));
-            const u8 value = static_cast<u8>(std::lround(a * 255.0f));
-            u8* p = px.data() + (static_cast<std::size_t>(y) * kSize + x) * 4;
-            p[0] = value;
-            p[1] = value;
-            p[2] = value;
-            p[3] = 255;
-        }
-    }
-    t.setSrgb(false);
-    return t;
+    return LookupTexture(256, 256, [&](u32 x, u32 y, u32 w, u32 h) {
+        const f32 u = std::min(1.0f, gain * TexelByte(x, w) / 255.0f);
+        return y == 0 ? u : std::min(1.0f, std::pow(u, 10.0f * RowByte(y, h) / 255.0f));
+    });
+}
+
+EncodedTexture EncodeCornLookup(CornGeneratedTexture which) {
+    return EncodeBaked(
+        BakedTexture::WithAuthoredChain(CornGeneratedPixels(which), ::whiteout::textures::PixelFormat::BC5));
 }
 
 namespace {
@@ -305,7 +304,7 @@ std::vector<std::optional<std::string>> DeliverBundles(const BuiltTree& tree, st
     if (context.writeTexture) {
         for (const CornGeneratedTexture g : generated) {
             const fs::path file = folder / CornGeneratedName(g);
-            const EncodedTexture made = EncodeTextureAs(CornGeneratedPixels(g), ".dds");
+            const EncodedTexture made = EncodeCornLookup(g);
             std::error_code wec;
             fs::create_directories(file.parent_path(), wec);
             std::ofstream out(file, std::ios::binary);

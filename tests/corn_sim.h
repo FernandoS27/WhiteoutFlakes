@@ -60,8 +60,12 @@ public:
     void LookAt(const std::array<f32, 3>& eye, const std::array<f32, 3>& target);
     /// The ground `scene.intersect` hits, level at @p z sim units; none until set.
     void SetGround(f32 z);
-    /// A `Game.*` attribute, by its effect name (`Game.Scale`).
+    /// A `Game.*` attribute, by its effect name (`Game.Scale`). An effect that
+    /// waits for its node's values (corn_root.h) has a scale of one until set.
     void SetAttribute(std::string_view name, const Lanes& value);
+    /// Starts it as the game does: its first tick runs on the defaults the file
+    /// declares, and what is set before it arrives with the second.
+    void StartOnDefaults();
     /// `effect.isRunning()`: false once the game retires the instance.
     void SetRunning(bool running) {
         running_ = running;
@@ -124,6 +128,7 @@ public:
         i32 drawOrder = 0;
         /// The map it bends the scene by, where it does.
         std::string distortion;
+        bool opaque = false;
     };
     std::vector<Renderer> Renderers(std::size_t layer) const;
     /// What the runtime reported while ticking (the first 16): an effect whose
