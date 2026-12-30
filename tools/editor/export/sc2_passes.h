@@ -73,6 +73,16 @@ Sc2SlotPasses PlanSc2CompositePasses(::whiteout::models::wem::Document& document
                                      ::whiteout::models::wem::ProfileId target,
                                      ::whiteout::models::wem::Diagnostics& out);
 
+/// @brief Lay the maps StarCraft II spreads over the screen on the mesh, as its
+///        camera sees them from the front.
+///
+/// A Reforged layer reads a UV set, so a starfield seen through a portal was
+/// drawn by the mesh's own, whatever that held. Each goes on the first set no
+/// other map of those surfaces reads. Run before `SplitSc2Layers`, which then
+/// sees them lie on that set.
+void PlaceSc2Projections(::whiteout::models::wem::Document& document, const Sc2SlotPasses& passes,
+                         ::whiteout::models::wem::Diagnostics& out);
+
 /// @brief Give the glow and the decal of an opaque surface a pass of their own
 ///        where they do not lie as its diffuse does: another UV set, or a glow
 ///        that moves over a still skin.
@@ -109,6 +119,27 @@ void DressSc2Composites(::whiteout::models::wem::Document& document,
 /// material's index.
 using Sc2GlowShares = std::map<std::pair<u32, u32>, std::array<f32, 2>>;
 
+/// An additive emissive's fresnel as a Reforged layer's rim. StarCraft II adds
+/// the glow to the lit paint in gamma; the rim lerps the lit colour to one of
+/// its own, in linear light.
+struct Sc2RimGlow {
+    u32 emissive = 0;                 ///< Which of the two it is.
+    u32 feature = 0;                  ///< The Reforged material's `Fresnel` feature.
+    Vector3f glow{0.0f, 0.0f, 0.0f};  ///< At the silhouette and full strength, in gamma.
+    Vector3f paint{0.0f, 0.0f, 0.0f}; ///< What it is added to, in gamma.
+    f32 dark = 0.0f;                  ///< The least opacity, that of a black rim.
+
+    struct Rim {
+        Vector3f color{0.0f, 0.0f, 0.0f};
+        f32 opacity = 0.0f;
+    };
+    /// The rim with the glow at @p strength of its full.
+    Rim at(f32 strength) const;
+};
+
+/// By the model and the material's index.
+using Sc2RimGlows = std::map<std::pair<u32, u32>, Sc2RimGlow>;
+
 /// @brief The standard material @p material of @p set with each multiplier a
 ///        clip drives raised from its rest to the level `CrossSc2LayerFades`
 ///        writes its fade against, which is what a bake has to hold it at.
@@ -131,16 +162,16 @@ std::array<f32, 2> UsualSc2Glows(const ::whiteout::models::wem::Document& docume
 ///        multipliers and a composite's section weights, as the geoset colour
 ///        of the slot, its alpha under alpha blending, and the emissive gain of
 ///        a Reforged layer, which is what fades a glow over a surface that
-///        stays.
+///        stays; and of a glow that is the layer's rim, as the rim's.
 ///
 /// Run before the Warcraft III set is derived, the derive copies the tracks
 /// across, all on the geoset. Run after it, and after the bake, with @p into
 /// the derived set's profile, which the tracks are then made for, and @p glows
-/// the bake's.
+/// and @p rims the bake's.
 void CrossSc2LayerFades(
     ::whiteout::models::wem::Document& document, ::whiteout::models::wem::Diagnostics& out,
     ::whiteout::models::wem::ProfileId into = ::whiteout::models::wem::ProfileId::Count,
-    const Sc2GlowShares& glows = {});
+    const Sc2GlowShares& glows = {}, const Sc2RimGlows& rims = {});
 
 /// @brief Leave out of a Warcraft III file every section drawn with a
 ///        StarCraft II material that is no surface: a displacement, a volume,

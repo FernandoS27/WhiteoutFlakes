@@ -46,6 +46,7 @@
 #include <whiteout/models/cross/m2_wc3_emitters.h>
 #include <whiteout/models/cross/m2_wc3_lights.h>
 #include <whiteout/models/cross/m2_wc3_sequences.h>
+#include <whiteout/models/cross/sc2_wc3_lights.h>
 #include <whiteout/models/wem/anim/crossing.h>
 #include <whiteout/models/wem/anim/curve_bake.h>
 #include <whiteout/models/wem/anim/key_reduce.h>
@@ -1440,6 +1441,11 @@ MdxExportResult ConvertWemToMdx(const wem::Document& document, const MdxExportOp
     };
     if (carriesWowLights(*toWrite)) {
         result.diagnostics.append(::whiteout::models::cross::CrossM2Lights(writable()).diagnostics);
+    }
+    // Before 1600 a light has no falloff of its own, and the classic lighting
+    // reads its start and end in gamma, as StarCraft II does.
+    if (version >= 1600 && ::whiteout::models::cross::CarriesSc2Lights(*toWrite)) {
+        result.diagnostics.append(::whiteout::models::cross::CrossSc2Lights(writable()).diagnostics);
     }
     // After every crossing above, whose nodes hang from the bone it splits.
     if (::whiteout::models::cross::CarriesM2AxisLocks(*toWrite)) {

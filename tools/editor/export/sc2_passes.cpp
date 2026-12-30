@@ -452,6 +452,142 @@ void SetStandard(wem::Material& material, nat::M3Standard standard) {
     material.SetNativeAuthoritative(std::move(native));
 }
 
+// --- maps laid over the screen ---------------------------------------------
+
+/// Whether @p layer's map is spread over the screen.
+bool IsOnScreen(const std::optional<M3TextureLayer>& layer) {
+    return IsActive(layer) && !nat::hasFlag(layer->flags, nat::M3TextureLayerFlag::Color) &&
+           layer->uvMapping == nat::M3UVMappingMode::ScreenSpace;
+}
+
+/// The UV sets the maps of @p standard read.
+void AddUvSetsRead(const nat::M3Standard& standard, std::set<u32>& read) {
+    for (const std::optional<M3TextureLayer>* layer :
+         {&standard.diffuseLayer, &standard.decalLayer, &standard.specularLayer,
+          &standard.glossLayer, &standard.emissiveLayer1, &standard.emissiveLayer2,
+          &standard.environmentMaskLayer, &standard.alphaLayer1, &standard.alphaLayer2,
+          &standard.normalLayer, &standard.heightLayer, &standard.lightMapLayer,
+          &standard.ambientOcclusionLayer, &standard.normalBlend1MaskLayer,
+          &standard.normalBlend2MaskLayer, &standard.normalBlend1Layer,
+          &standard.normalBlend2Layer})
+        if (const std::optional<u32> uvSet = UvSetOf(*layer))
+            read.insert(*uvSet);
+}
+
+/// The screen of StarCraft II's game camera, 34 units off at a pitch of 56
+/// degrees and 27.8 degrees high, over a unit that is turned to one side of it.
+struct GameScreen {
+    Vector3f right, up, away;
+
+    explicit GameScreen(f32 turn) {
+        constexpr f32 kPitch = 56.0f * 3.14159265f / 180.0f;
+        const Vector3f ahead{-std::sin(turn), std::cos(turn), 0.0f};
+        const Vector3f above{0.0f, 0.0f, 1.0f};
+        right = {std::cos(turn), std::sin(turn), 0.0f};
+        up = ahead * std::sin(kPitch) + above * std::cos(kPitch);
+        away = ahead * std::cos(kPitch) - above * std::sin(kPitch);
+    }
+
+    Vector2f at(const Vector3f& point) const {
+        constexpr f32 kHeight = 16.83f, kWidth = kHeight * 16.0f / 9.0f;
+        return {0.5f + right.dot(point) / kWidth, 0.5f - up.dot(point) / kHeight};
+    }
+};
+
+/// Which of @p screens each of @p faces is laid on, of those it faces by
+/// @p facing: the first, which a unit facing the camera is seen on, but for a
+/// face that one sees edge on, whose map would run. A map breaks where two
+/// neighbours differ, so a face goes with its neighbours where it can.
+template <std::size_t N>
+std::vector<u32> ScreensOf(const std::vector<std::array<f32, N>>& facing,
+                           const std::vector<std::vector<u32>>& neighbours) {
+    constexpr f32 kEdgeOn = 0.35f;
+    constexpr f32 kRuns = 2.0f; // what a map that runs costs, a break on every side costing one
+    constexpr u32 kSweeps = 16;
+    std::vector<u32> on(facing.size(), 0);
+    for (std::size_t f = 0; f < facing.size(); ++f)
+        if (facing[f][0] < kEdgeOn)
+            on[f] = static_cast<u32>(std::max_element(facing[f].begin(), facing[f].end()) -
+                                     facing[f].begin());
+    for (u32 sweep = 0, moved = 1; sweep < kSweeps && moved != 0; ++sweep) {
+        moved = 0;
+        for (std::size_t f = 0; f < facing.size(); ++f) {
+            const auto cost = [&](u32 screen) {
+                const auto apart = std::count_if(neighbours[f].begin(), neighbours[f].end(),
+                                                 [&](u32 by) { return on[by] != screen; });
+                return kRuns * std::max(kEdgeOn - facing[f][screen], 0.0f) / kEdgeOn +
+                       static_cast<f32>(apart) /
+                           static_cast<f32>(std::max<std::size_t>(neighbours[f].size(), 1));
+            };
+            u32 best = on[f];
+            for (u32 screen = 0; screen < N; ++screen)
+                if (cost(screen) < cost(best) - 1e-4f)
+                    best = screen;
+            moved += best != on[f] ? 1 : 0;
+            on[f] = best;
+        }
+    }
+    return on;
+}
+
+/// Writes where the corners of the faces on @p slots lie on the screen to UV
+/// set @p uvSet of @p mesh.
+void ProjectOnScreen(wem::Mesh& mesh, const std::set<u32>& slots, u32 uvSet) {
+    namespace geom = wem::geom;
+    constexpr f32 kQuarter = 3.14159265f / 2.0f;
+    const std::array<GameScreen, 4> screens = {GameScreen(0.0f), GameScreen(kQuarter),
+                                               GameScreen(2.0f * kQuarter),
+                                               GameScreen(3.0f * kQuarter)};
+    if (std::none_of(mesh.sections.begin(), mesh.sections.end(),
+                     [&](const wem::MeshSection& section) {
+                         return slots.count(section.materialSlot) != 0;
+                     }) ||
+        !mesh.ensureConnectivity().ok())
+        return;
+    const geom::FaceSet& faces = mesh.faceSet();
+    const geom::Topology& topology = std::as_const(mesh).topology();
+    const std::span<const u32> sectionOf = std::as_const(mesh).faceSections();
+    mesh.attributes.create(geom::names::uv(uvSet), geom::Domain::Halfedge, geom::AttrType::F32x2);
+    const auto uv = mesh.attributes.edit<Vector2f>(geom::names::uv(uvSet), geom::Domain::Halfedge);
+    const std::span<const Vector3f> positions =
+        std::as_const(mesh.attributes).get<Vector3f>(geom::names::kPosition, geom::Domain::Vertex);
+    std::vector<u32> laid; // the faces, and each one's place among them
+    std::vector<u32> placeOf(faces.faceCount(), wem::kInvalidIndex);
+    for (u32 f = 0; f < faces.faceCount(); ++f) {
+        const u32 section = f < sectionOf.size() ? sectionOf[f] : 0;
+        if (section < mesh.sections.size() &&
+            slots.count(mesh.sections[section].materialSlot) != 0) {
+            placeOf[f] = static_cast<u32>(laid.size());
+            laid.push_back(f);
+        }
+    }
+    std::vector<std::vector<u32>> corners(laid.size()), neighbours(laid.size());
+    std::vector<std::array<f32, screens.size()>> facing(laid.size());
+    for (std::size_t p = 0; p < laid.size(); ++p) {
+        geom::HalfedgeId h = topology.halfedge(geom::FaceId(laid[p]));
+        for (u32 k = 0; k < faces.faceValence[laid[p]]; ++k, h = topology.next(h)) {
+            corners[p].push_back(h.index());
+            const geom::FaceId beside = topology.face(geom::Topology::opposite(h));
+            if (beside.valid() && placeOf[beside.index()] != wem::kInvalidIndex)
+                neighbours[p].push_back(placeOf[beside.index()]);
+        }
+        const auto at = [&](std::size_t k) {
+            return positions[topology.from(geom::HalfedgeId(corners[p][k])).index()];
+        };
+        Vector3f normal{0.0f, 0.0f, 0.0f};
+        for (std::size_t k = 2; k < corners[p].size(); ++k)
+            normal += cross(at(k - 1) - at(0), at(k) - at(0));
+        normal = normal.length() > 0.0f ? normal.normalized() : normal;
+        for (std::size_t s = 0; s < screens.size(); ++s)
+            facing[p][s] = std::abs(screens[s].away.dot(normal));
+    }
+    const std::vector<u32> on = ScreensOf(facing, neighbours);
+    for (std::size_t p = 0; p < laid.size(); ++p)
+        for (const u32 corner : corners[p])
+            uv[corner] =
+                screens[on[p]].at(positions[topology.from(geom::HalfedgeId(corner)).index()]);
+}
+
 /// Every map of @p standard but its emissive layers and its diffuse.
 void ClearSurface(nat::M3Standard& standard) {
     for (std::optional<M3TextureLayer>* layer :
@@ -912,15 +1048,19 @@ bool Shines(const std::optional<M3TextureLayer>& layer, M3LayerBlendOp op) {
     return IsActive(layer) && (IsAdditiveOp(op) || op == M3LayerBlendOp::Lerp || IsTeamOp(op));
 }
 
+f32 Brightest(const Vector3f& color) {
+    return std::max({color.x, color.y, color.z});
+}
+
 /// One slot's fades as a Warcraft III material plays them.
 class SlotFades {
 public:
     /// @p gain is the emissive gain of the Reforged layer, 0 where the target
     /// has none and the glow fades with the surface.
     SlotFades(const wem::Document& document, u32 mi, const wem::ProfileMaterialSet& set, u32 slot,
-              f32 gain, const std::array<f32, 2>& glows)
+              f32 gain, const std::array<f32, 2>& glows, const Sc2RimGlow* rim = nullptr)
         : document_(document), model_(mi), standard_(*Sc2StandardOf(*MaterialOf(set, slot))),
-          fades_(FadesOf(document, mi, set, slot)), gain_(gain), glows_(glows),
+          fades_(FadesOf(document, mi, set, slot)), gain_(gain), glows_(glows), rim_(rim),
           additive_(IsAdditiveBlend(standard_)) {
         const auto levels = FadeLevelsOf(document, mi, set, MaterialIndexOf(set, slot));
         animated_ =
@@ -934,6 +1074,8 @@ public:
                                 (fade.of == LayerFade::Of::Cover && ShowsByMasks(standard_));
             paint_ |= fade.of == LayerFade::Of::Paint;
             glow_ |= fade.of == LayerFade::Of::Glow;
+            rimFades_ |= rim_ != nullptr && fade.of == LayerFade::Of::Glow &&
+                         EmissiveOf(fade) == rim_->emissive;
             cover_ |= covers;
             const wem::Clip* loop = LoopOf(*fade.channel);
             loops_.push_back(loop);
@@ -953,6 +1095,9 @@ public:
     bool gains() const {
         return gain_ > 0.0f && (glow_ || paint_);
     }
+    bool rims() const {
+        return rimFades_;
+    }
 
     /// Whether @p clip is one the tracks are written in: the loop that drives
     /// all of them, or each animation.
@@ -964,6 +1109,7 @@ public:
         f32 colour = 1.0f; ///< Linear, as StarCraft II multiplies.
         f32 alpha = 1.0f;
         f32 gain = 1.0f;
+        Sc2RimGlow::Rim rim;
     };
 
     /// How strong each emissive is, of what it is at the levels the fades are
@@ -983,7 +1129,7 @@ public:
             const LayerFade& fade = fades_[f];
             if (fade.of != LayerFade::Of::Glow)
                 continue;
-            const std::size_t e = fade.layer == &nat::M3Standard::emissiveLayer1 ? 0 : 1;
+            const std::size_t e = EmissiveOf(fade);
             const bool factor = fade.channel->target.channel == wem::Channel::Alpha;
             (factor ? alpha : multiply)[e] = std::max(valueAt(clip, f, t), 0.0f);
             (factor ? alphaLevel : multiplyLevel)[e] = levels_[f];
@@ -1042,6 +1188,8 @@ public:
         if (additive_)
             value.colour *= cover;
         value.alpha = cover;
+        if (rimFades_)
+            value.rim = rim_->at(glows[rim_->emissive]);
         return value;
     }
 
@@ -1099,6 +1247,10 @@ public:
     }
 
 private:
+    static u32 EmissiveOf(const LayerFade& glow) {
+        return glow.layer == &nat::M3Standard::emissiveLayer1 ? 0 : 1;
+    }
+
     /// The world-clocked loop that alone drives @p channel, if one does.
     const wem::Clip* LoopOf(const wem::AnimChannel& channel) const {
         const wem::Clip* loop = nullptr;
@@ -1149,6 +1301,8 @@ private:
         };
         if (!bends(Encoded(a.colour), Encoded(b.colour), Encoded(is.colour), 1.0f) &&
             !bends(a.alpha, b.alpha, is.alpha, 1.0f) &&
+            !bends(a.rim.opacity, b.rim.opacity, is.rim.opacity, 1.0f) &&
+            !bends(Brightest(a.rim.color), Brightest(b.rim.color), Brightest(is.rim.color), 1.0f) &&
             !bends(a.gain, b.gain, is.gain, std::max(gain_, 1.0f)))
             return;
         straighten(clip, from, middle, depth - 1, times);
@@ -1164,7 +1318,9 @@ private:
     std::vector<const wem::Clip*> loops_; ///< by fade, the one that alone drives it
     const f32 gain_;
     const std::array<f32, 2> glows_;
+    const Sc2RimGlow* const rim_;
     const bool additive_;
+    bool rimFades_ = false;
     bool paint_ = false;
     bool glow_ = false;
     bool cover_ = false;
@@ -1575,6 +1731,70 @@ Sc2SlotPasses PlanSc2CompositePasses(wem::Document& document, wem::ProfileId tar
     return passes;
 }
 
+void PlaceSc2Projections(wem::Document& document, const Sc2SlotPasses& passes,
+                         wem::Diagnostics& out) {
+    const wem::ProfileId source =
+        document.models.empty() ? wem::ProfileId::Count : SourceOf(document.models.front());
+    if (source == wem::ProfileId::Count || document.carries(wem::ProfileId::Wc3Reforged) ||
+        document.carries(wem::ProfileId::Wc3Definitive))
+        return;
+    wem::Model& model = document.models.front();
+    wem::ProfileMaterialSet& set = *model.setFor(source);
+    std::set<u32> drawn, projected, read, materials;
+    for (const wem::Mesh& mesh : model.meshes)
+        for (const wem::MeshSection& section : mesh.sections)
+            if ((section.profiles & wem::ProfileBit(source)) != 0)
+                drawn.insert(section.materialSlot);
+    for (const u32 slot : drawn) {
+        const auto held = passes.find(slot);
+        std::set<u32> sets;
+        for (const u32 pass : held != passes.end() ? held->second : std::vector<u32>{slot}) {
+            const wem::Material* material = MaterialOf(set, pass);
+            const nat::M3Standard* standard =
+                material != nullptr ? Sc2StandardOf(*material) : nullptr;
+            const wem::CompositeBody* body =
+                material != nullptr ? material->Common().composite() : nullptr;
+            if (standard == nullptr)
+                continue;
+            AddUvSetsRead(*standard, sets);
+            const std::vector<PlacedLayer> layers =
+                body != nullptr ? PlacedLayersOf(*standard, *body) : std::vector<PlacedLayer>{};
+            if (std::any_of(layers.begin(), layers.end(), [&](const PlacedLayer& layer) {
+                    return IsOnScreen(standard->*layer.layer);
+                })) {
+                projected.insert(slot);
+                materials.insert(MaterialIndexOf(set, pass));
+            }
+        }
+        if (projected.count(slot) != 0)
+            read.insert(sets.begin(), sets.end());
+    }
+    // The file's geosets hold two sets.
+    const u32 uvSet = read.count(0) == 0 ? 0 : 1;
+    if (projected.empty() || read.count(uvSet) != 0)
+        return;
+    for (wem::Mesh& mesh : model.meshes)
+        ProjectOnScreen(mesh, projected, uvSet);
+    for (const u32 index : materials) {
+        wem::Material& material = set.materials[index];
+        nat::M3Standard placed = EditableStandard(material);
+        wem::CompositeBody& body = *material.InitCommon().composite();
+        for (const PlacedLayer& layer : PlacedLayersOf(placed, body)) {
+            if (!IsOnScreen(placed.*layer.layer))
+                continue;
+            (placed.*layer.layer)->uvMapping = uvSet == 0 ? nat::M3UVMappingMode::ExplicitUV0
+                                                          : nat::M3UVMappingMode::ExplicitUV1;
+            body.layers[layer.ordinal].input.uvSet = uvSet;
+        }
+        SetStandard(material, std::move(placed));
+    }
+    out.info(wem::DiagCode::LossyKindConversion,
+             std::to_string(materials.size()) +
+                 " StarCraft II surface(s) wear maps laid over the screen, which are laid over the "
+                 "mesh as the game's camera sees it",
+             wem::ElementRef(wem::ElementKind::Document, 0), wem::ProfileId::Wc3Reforged);
+}
+
 void SplitSc2Layers(wem::Document& document, Sc2SlotPasses& passes, wem::Diagnostics& out) {
     const wem::ProfileId source =
         document.models.empty() ? wem::ProfileId::Count : SourceOf(document.models.front());
@@ -1859,10 +2079,26 @@ nat::M3Standard AtSc2FadeLevels(const wem::Document& document, u32 mi,
     return held;
 }
 
+Sc2RimGlow::Rim Sc2RimGlow::at(f32 strength) const {
+    const auto added = [strength](f32 light, f32 under) {
+        const f32 held = std::clamp(under, 0.0f, 1.0f);
+        return std::max(color::SrgbToLinear(held + light * strength) - color::SrgbToLinear(held),
+                        0.0f);
+    };
+    const Vector3f light{added(glow.x, paint.x), added(glow.y, paint.y), added(glow.z, paint.z)};
+    const f32 peak = Brightest(light);
+    Rim rim;
+    rim.opacity = std::clamp(peak, dark, 1.0f);
+    // A dim glow is a bright one laid on thinly: at full strength it would
+    // darken what it is added to. Past 1 its hue is kept, for it would bleach.
+    const f32 scale = 1.0f / std::max({peak, rim.opacity, 1e-6f});
+    rim.color = {light.x * scale, light.y * scale, light.z * scale};
+    return rim;
+}
+
 std::array<f32, 2> UsualSc2Glows(const wem::Document& document, u32 mi,
                                  const wem::ProfileMaterialSet& set, u32 material) {
-    constexpr u32 kSamples = 16;         // of a clip
-    constexpr f32 kLeast = 1.0f / 16.0f; // what a glow that is mostly out is held at
+    constexpr u32 kSamples = 16; // of a clip
     std::array<f32, 2> usual = {1.0f, 1.0f};
     u32 slot = 0;
     while (slot < set.slotBindings.size() && MaterialIndexOf(set, slot) != material)
@@ -1890,7 +2126,7 @@ std::array<f32, 2> UsualSc2Glows(const wem::Document& document, u32 mi,
         for (const auto& [strength, time] : seen[e]) {
             passed += time;
             if (passed >= 0.5f * whole) {
-                usual[e] = std::max(strength, kLeast);
+                usual[e] = strength;
                 break;
             }
         }
@@ -1899,7 +2135,7 @@ std::array<f32, 2> UsualSc2Glows(const wem::Document& document, u32 mi,
 }
 
 void CrossSc2LayerFades(wem::Document& document, wem::Diagnostics& out, wem::ProfileId into,
-                        const Sc2GlowShares& glows) {
+                        const Sc2GlowShares& glows, const Sc2RimGlows& rims) {
     for (u32 mi = 0; mi < document.models.size(); ++mi) {
         wem::Model& model = document.models[mi];
         const wem::ProfileId source = SourceOf(model);
@@ -1933,16 +2169,26 @@ void CrossSc2LayerFades(wem::Document& document, wem::Diagnostics& out, wem::Pro
                     gain = std::max(
                         {body->emissiveFactor.x, body->emissiveFactor.y, body->emissiveFactor.z});
             const auto shares = glows.find({mi, MaterialIndexOf(set, slot)});
+            const auto rimmed = rims.find({mi, MaterialIndexOf(set, slot)});
+            const Sc2RimGlow* rim = rimmed != rims.end() ? &rimmed->second : nullptr;
+            if (rim != nullptr)
+                DropSc2Tracks(document, mi, [&](const wem::TrackTarget& target) {
+                    return target.kind == wem::TrackTarget::Kind::MaterialFeature &&
+                           target.material.profile == into && target.material.slot == slot &&
+                           target.sub == rim->feature;
+                });
             const nat::M3Standard& standard = *Sc2StandardOf(*MaterialOf(set, slot));
             const std::array<f32, 2> alone = {IsTeamOp(standard.emissiveBlendMode1) ? 0.0f : 1.0f,
                                               IsTeamOp(standard.emissiveBlendMode2) ? 0.0f : 1.0f};
             const SlotFades fades(document, mi, set, slot, gain,
-                                  shares != glows.end() ? shares->second : alone);
+                                  shares != glows.end() ? shares->second : alone, rim);
 
-            const auto channelFor = [&](wem::Channel channel, u32 sub, wem::geom::AttrType type) {
+            const auto channelFor = [&](wem::Channel channel, u32 sub, wem::geom::AttrType type,
+                                        wem::TrackTarget::Kind kind =
+                                            wem::TrackTarget::Kind::MaterialLayer) {
                 wem::AnimChannel& added = made.emplace_back();
                 added.id = nextId++;
-                added.target.kind = wem::TrackTarget::Kind::MaterialLayer;
+                added.target.kind = kind;
                 added.target.material.profile = into != wem::ProfileId::Count ? into : source;
                 added.target.material.slot = slot;
                 added.target.sub = sub;
@@ -1961,18 +2207,29 @@ void CrossSc2LayerFades(wem::Document& document, wem::Diagnostics& out, wem::Pro
             const u32 emissive =
                 fades.gains() ? channelFor(wem::Channel::Emissive, 0, wem::geom::AttrType::F32)
                               : kNone;
-            if (colour == kNone && alpha == kNone && emissive == kNone)
+            constexpr auto kFeature = wem::TrackTarget::Kind::MaterialFeature;
+            const u32 rimColour = fades.rims()
+                                      ? channelFor(wem::Channel::Color, rim->feature,
+                                                   wem::geom::AttrType::F32x3, kFeature)
+                                      : kNone;
+            const u32 rimAlpha = fades.rims() ? channelFor(wem::Channel::Alpha, rim->feature,
+                                                           wem::geom::AttrType::F32, kFeature)
+                                              : kNone;
+            if (colour == kNone && alpha == kNone && emissive == kNone && rimAlpha == kNone)
                 continue;
             for (wem::Clip& clip : document.clips) {
                 if (clip.model != mi || !fades.playsIn(clip))
                     continue;
                 const std::vector<f32> times = fades.timesIn(clip);
-                std::vector<f32> colours, alphas, gains;
+                std::vector<f32> colours, alphas, gains, rimColours, rimAlphas;
                 for (const f32 time : times) {
                     const SlotFades::Value value = fades.at(clip, time);
                     colours.insert(colours.end(), 3, SlotFades::Encoded(value.colour));
                     alphas.push_back(value.alpha);
                     gains.push_back(value.gain);
+                    const Vector3f& edge = value.rim.color;
+                    rimColours.insert(rimColours.end(), {edge.x, edge.y, edge.z});
+                    rimAlphas.push_back(value.rim.opacity);
                 }
                 const std::size_t container = fades.containerIn(clip);
                 if (clip.containers.empty())
@@ -1991,6 +2248,8 @@ void CrossSc2LayerFades(wem::Document& document, wem::Diagnostics& out, wem::Pro
                 track(colour, colours);
                 track(alpha, alphas);
                 track(emissive, gains);
+                track(rimColour, rimColours);
+                track(rimAlpha, rimAlphas);
             }
         }
         DropPassWeights(document, mi);
@@ -2001,7 +2260,7 @@ void CrossSc2LayerFades(wem::Document& document, wem::Diagnostics& out, wem::Pro
             out.info(wem::DiagCode::LossyKindConversion,
                      std::to_string(crossed) +
                          " StarCraft II layer fade(s) cross as geoset colour or alpha, or as the "
-                         "layer's emissive gain",
+                         "layer's emissive gain or rim",
                      wem::ElementRef(wem::ElementKind::Document, 0), wem::ProfileId::Wc3Reforged);
     }
 }

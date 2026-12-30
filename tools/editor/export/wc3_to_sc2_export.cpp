@@ -2026,6 +2026,7 @@ Wc3SetCrossing CrossMaterialsToWc3(wem::Document& document, wem::ProfileId profi
     }
     // In the export's order, each pass on the new set alone.
     Sc2GlowShares glows;
+    Sc2RimGlows rims;
     if (hd && !textures) {
         diagnostics.warn(wem::DiagCode::LossyKindConversion,
                          "the StarCraft II surface conversion needs to write textures; with them turned off the "
@@ -2040,13 +2041,14 @@ Wc3SetCrossing CrossMaterialsToWc3(wem::Document& document, wem::ProfileId profi
         Sc2PbrBakeResult pbr = BakeSc2AsReforgedPbr(document, provider, kNormal, diagnostics,
                                                     {.fadesCross = true, .matchLook = true});
         glows = std::move(pbr.glows);
+        rims = std::move(pbr.rims);
         if (definitive) {
             wem::RenameProfile(document, wem::ProfileId::Wc3Reforged, wem::ProfileId::Wc3Definitive);
         }
         crossing.written = WriteBakedBeside(
             document, SeparateFromSource(document, profile, provider, shared, std::move(pbr.baked), "_hd"), folder, diagnostics);
     }
-    CrossSc2LayerFades(document, diagnostics, profile, glows);
+    CrossSc2LayerFades(document, diagnostics, profile, glows, rims);
     DressSc2Composites(document, profile);
     LeaveOutSc2Effects(document, diagnostics, profile);
     crossing.ok = true;

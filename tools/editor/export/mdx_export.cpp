@@ -704,6 +704,7 @@ MdxExportReport ExportModelAsMdx(const MdxExportRequest& request) {
         PlaceSc2Flipbooks(document, report.diagnostics);
         passes = PlanSc2CompositePasses(document, options.profile, report.diagnostics);
         if (wem::IsWc3Hd(options.profile) && options.textures) {
+            PlaceSc2Projections(document, passes, report.diagnostics);
             SplitSc2Layers(document, passes, report.diagnostics);
             BandSc2Masks(document, passes, subject.provider, report.diagnostics);
         }
@@ -738,7 +739,8 @@ MdxExportReport ExportModelAsMdx(const MdxExportRequest& request) {
         const bool baked = wem::IsWc3Hd(options.profile) && options.textures &&
                            document.carries(wem::ProfileId::Wc3Reforged);
         CrossSc2LayerFades(document, report.diagnostics,
-                           baked ? wem::ProfileId::Wc3Reforged : wem::ProfileId::Count, pbr.glows);
+                           baked ? wem::ProfileId::Wc3Reforged : wem::ProfileId::Count, pbr.glows,
+                           pbr.rims);
         LeaveOutSc2Effects(document, report.diagnostics);
     }
 

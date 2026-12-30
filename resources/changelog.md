@@ -33,6 +33,8 @@
 - **Effects.** Particles and trails turned into PopcornFX play much closer to the original. They stop at the ground, start other effects, carry small models, bend the picture as heat haze does, and follow noise and force fields. Beams no longer scatter, and stray streaks are gone.
 - **Cinematic models.** Models from the cinematics and the story keep their layered materials, their moving pictures, and the parts that fade with the angle you see them from.
 - **Faces.** A face keeps its shape when it speaks in Warcraft III. Neither an export nor *Reduce Bones* takes away a bone that a face needs.
+- **Lights.** A model's lights reach as far as they do in StarCraft II. Before, they lit far too much around them.
+- **Layered and moving textures.** Skins are no longer stretched or striped by a reflection or a glow that moves, and glowing edges are as strong as the original's. Portals, energy rings and star fields keep their pattern, where many came out as grey sheets.
 - **Loops that never stop.** What StarCraft II plays all the time beside a model's animations now does so in Warcraft III too.
 - **New defaults.** The export now starts with the face animation, PopcornFX effects and one file for all effects.
 - **Export again.** Models you converted with an earlier version keep the old faults.

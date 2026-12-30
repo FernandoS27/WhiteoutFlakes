@@ -91,6 +91,9 @@ struct Sc2PbrBakeResult {
     /// What each of two emissives summed into one map is of it, for
     /// `CrossSc2LayerFades`.
     Sc2GlowShares glows;
+
+    /// The emissives that crossed as a layer's rim, for the same.
+    Sc2RimGlows rims;
 };
 
 /// What the maps are baked for.
