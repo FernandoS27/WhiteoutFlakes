@@ -101,8 +101,8 @@ public:
     ///        are in the skin that is @p worn; null for none.
     static std::shared_ptr<OwAnimation> Load(std::span<const OwCatalog::Use> uses,
                                              const models::ow::Skeleton& skeleton,
-                                             OwAssetCache& cache, const OwWorn& worn = {},
-                                             const HeroClips& hero = {});
+                                             OwAssetCache& cache, const OwWorn& worn,
+                                             const HeroClips& hero);
     /// @brief Those of @p files that can be read, by group and then name, the nameless
     ///        last and by GUID.
     OwAnimation(std::vector<File> files, const models::ow::Skeleton& skeleton,
