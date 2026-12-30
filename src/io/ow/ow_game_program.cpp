@@ -46,7 +46,7 @@ bool OwGameProgram::lit() const {
     constexpr u32 kProbes = 43, kAround = 5;
     using Shape = ow::ShaderReflection::Shape;
     return (flags & ow::ShaderGroup::kLitItself) != 0 ||
-           std::ranges::any_of(pixel.reads.textures, [](const auto& t) {
+           std::ranges::any_of(pixel.reads.textures, [&](const auto& t) {
                return t.reg == kProbes || (t.reg == kAround && t.shape == Shape::Cube);
            });
 }

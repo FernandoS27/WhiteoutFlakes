@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <charconv>
 #include <cmath>
+#include <cstdlib>
 #include <limits>
 #include <map>
 #include <set>
@@ -120,8 +121,10 @@ std::optional<FreeCurve> ReadCurve(const CfxNode& sampler) {
         if (line.block || equals == std::string::npos)
             return std::nullopt;
         Key key;
-        const auto [end, error] = std::from_chars(line.text.data(), line.text.data() + equals, key.time);
-        if (error != std::errc{} || end != line.text.data() + equals || !std::isfinite(key.time) || key.time < 0.0f ||
+        // strtof, not from_chars: floating-point from_chars needs macOS 26's libc++.
+        char* end = nullptr;
+        key.time = std::strtof(line.text.c_str(), &end);
+        if (equals == 0 || end != line.text.c_str() + equals || !std::isfinite(key.time) || key.time < 0.0f ||
             (!curve.keys.empty() && key.time < curve.keys.back().time))
             return std::nullopt;
         key.value = line.text.substr(equals + 3);
