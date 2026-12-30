@@ -88,6 +88,10 @@ public:
     /// exactly what the bake holds -- its colours, or one of its channels as the
     /// bake's alpha -- `EncodeBaked` writes that block's bytes as they are.
     std::shared_ptr<const ::whiteout::textures::Texture> blocksFrom;
+    /// Of a picture laid over the scene that adds light too (World of
+    /// Warcraft's blend 7): how bright it is for what its alpha says, 0 to 1.
+    /// What fades it over time goes by that (`RestateAddedLight`).
+    f32 glow = 0.0f;
 
 private:
     BakedTexture(::whiteout::textures::Texture texture, ::whiteout::textures::PixelFormat format,

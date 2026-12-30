@@ -9,6 +9,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include "export/cfx_text.h"
+#include "export/linear_light.h"
 #include "export/m2_corn_emitters.h"
 #include "export/m2_corn_lanes.h"
 #include "export/m2_corn_writer.h"
@@ -594,6 +595,33 @@ TEST_CASE("an alpha cutoff is drawn by AlphaRemap over a cursor bound per partic
     CHECK(code.find("\"w_cursor\" -> Cursor;") != std::string::npos);
     CHECK(std::find(bundle.generated.begin(), bundle.generated.end(), CornGeneratedTexture::CutoffLut) !=
           bundle.generated.end());
+}
+
+TEST_CASE("a restated particle's colour goes out as light", "[corn][writer]") {
+    // What fades a colour comes before the power, and only an add's alpha is light.
+    const auto codeOf = [](u32 blend, i64 light, bool cuts) {
+        wem::M2ParticleEmitterPayload e = PlaneEmitter();
+        e.blend = blend;
+        if (cuts) {
+            e.alphaCutoffTimes = {0.0f, 1.0f};
+            e.alphaCutoffs = {0.0f, 0.5f};
+        }
+        Doc doc;
+        const u32 node = doc.AddEmitter("glow", e);
+        doc.document.models[0].nodes.nodes[node].native.set(kM2CornLightNative, light);
+        return FileOf(OnlyBundle(PlanM2CornEmitters(doc.document, Options())), "code.cfx");
+    };
+    const std::string cover = codeOf(2, 2200, true);
+    CHECK(cover.find("let w_rgbl : f32x3 = wow.light(w_rgb, 2.2);") != std::string::npos);
+    CHECK(cover.find("Color = #f32x4(w_rgbl.x, w_rgbl.y, w_rgbl.z, w_alf);") != std::string::npos);
+    CHECK(cover.find("w_cursor = w_cut * w_alf;") != std::string::npos);
+    const std::string add = codeOf(4, 1400, true);
+    CHECK(add.find("let w_all : f32 = wow.light_alpha(w_alf, 1.4);") != std::string::npos);
+    CHECK(add.find("Color = #f32x4(w_rgbl.x, w_rgbl.y, w_rgbl.z, w_all);") != std::string::npos);
+    CHECK(add.find("w_cursor = wow.light_alpha(w_cut, 1.4) * w_all;") != std::string::npos);
+    const std::string both = codeOf(7, 1800, false);
+    CHECK(both.find("let w_rgbl : f32x3 = wow.light(w_rgbf, 1.8);") != std::string::npos);
+    CHECK(both.find("Color = #f32x4(w_rgbl.x, w_rgbl.y, w_rgbl.z, w_alf);") != std::string::npos);
 }
 
 TEST_CASE("a model-space XY quad takes its plane from the emitter's frame", "[corn][writer]") {

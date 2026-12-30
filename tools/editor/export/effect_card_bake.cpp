@@ -394,6 +394,8 @@ struct Chain {
     /// What the texels take of the draw's own tint (`FoldTint`).
     Rgba tint{1, 1, 1, 1};
     Drawn drawn = Drawn::Straight;
+    /// The scene the cards are laid over is linear light (`OverLinear`).
+    bool linear = false;
 
     /// Whether a texel is written as light: a colour at full strength, and its
     /// strength in the alpha.
@@ -421,6 +423,9 @@ struct Chain {
     Rgba encode(const Rgba& v) const {
         if (drawn == Drawn::Straight) {
             return v;
+        }
+        if (drawn == Drawn::Over && linear) {
+            return OverLinear(v);
         }
         const f32 strength = StraightAlpha(v, adds());
         if (strength <= 0.0f) {
@@ -1206,9 +1211,9 @@ tx::Texture BakeSheet(const card_atlas::Layout& layout, const Chain& chain, f32 
     return sheet;
 }
 
-/// Whether blend 7's cards add more than they hide, over the texels of
-/// @p layout at a few times through @p cycle (`BlendVote`).
-bool MostlyGlow(const card_atlas::Layout& layout, const Chain& chain, f32 cycle) {
+/// What blend 7's cards add and hide, over the texels of @p layout at a few
+/// times through @p cycle.
+BlendVote VoteOf(const card_atlas::Layout& layout, const Chain& chain, f32 cycle) {
     constexpr std::size_t kSamples = 4096;
     const std::size_t stride = std::max<std::size_t>(layout.covered.size() / kSamples, 1);
     BlendVote vote;
@@ -1220,30 +1225,7 @@ bool MostlyGlow(const card_atlas::Layout& layout, const Chain& chain, f32 cycle)
             }
         }
     }
-    return vote.adds();
-}
-
-/// The look the `.mdx` draws @p slot in: the default, the one the derive keeps
-/// along with the tracks that name it.
-u32 DrawnLook(const wem::ProfileMaterialSet& set, u32 slot) {
-    return slot < set.slotBindings.size() && set.defaultLook < set.slotBindings[slot].byLook.size()
-               ? set.defaultLook
-               : 0;
-}
-
-/// The material @p slot draws in the `.mdx`: its default look's. An MDX has no
-/// look table and the derive keeps that look alone, so the new unwrap breaks
-/// no other look's UVs in the file (Diablo III binds a variant per look).
-std::optional<u32> SoleMaterial(const wem::ProfileMaterialSet& set, u32 slot) {
-    if (slot >= set.slotBindings.size()) {
-        return std::nullopt;
-    }
-    const std::vector<u32>& byLook = set.slotBindings[slot].byLook;
-    const u32 look = DrawnLook(set, slot);
-    if (look >= byLook.size() || byLook[look] >= set.materials.size()) {
-        return std::nullopt;
-    }
-    return byLook[look];
+    return vote;
 }
 
 /// What @p chain shows, for the smooth flipbook to be planned on.
@@ -1317,6 +1299,7 @@ void BakeEffectCards(wem::Document& document, io::IContentProvider* provider,
     const u32 minFrames = static_cast<u32>(static_cast<f32>(kMinFrames) * rate);
     const u32 maxFrames = static_cast<u32>(static_cast<f32>(kMaxFrames) * rate);
     const bool halve = options.bakeQuality == BakeQuality::Low;
+    const bool linear = wem::IsWc3Hd(options.profile);
     const wem::ProfileId profile = document.defaultProfile;
     const std::string stem = document.name.empty() ? std::string("effect") : document.name;
 
@@ -1325,7 +1308,7 @@ void BakeEffectCards(wem::Document& document, io::IContentProvider* provider,
     for (const wem::Model& model : document.models) {
         const wem::ProfileMaterialSet* set = model.setFor(profile);
         for (u32 slot = 0; set != nullptr && slot < model.materialSlots.size(); ++slot) {
-            const std::optional<u32> material = SoleMaterial(*set, slot);
+            const std::optional<u32> material = DrawnMaterial(*set, slot);
             const wem::CombinersBody* body =
                 material ? set->materials[*material].Common().combiners() : nullptr;
             effects += body != nullptr && NeedsBake(set->materials[*material].Common(), *body);
@@ -1350,7 +1333,7 @@ void BakeEffectCards(wem::Document& document, io::IContentProvider* provider,
             continue;
         }
         for (u32 slot = 0; slot < model.materialSlots.size(); ++slot) {
-            const std::optional<u32> materialIndex = SoleMaterial(*set, slot);
+            const std::optional<u32> materialIndex = DrawnMaterial(*set, slot);
             if (!materialIndex) {
                 continue;
             }
@@ -1534,8 +1517,15 @@ void BakeEffectCards(wem::Document& document, io::IContentProvider* provider,
                 continue;
             }
 
-            if (chain.drawn == Drawn::Over && MostlyGlow(*layout, chain, cycle)) {
-                chain.drawn = Drawn::Added;
+            f32 glow = 0.0f;
+            if (chain.drawn == Drawn::Over) {
+                const BlendVote vote = VoteOf(*layout, chain, cycle);
+                chain.linear = linear;
+                if (vote.adds()) {
+                    chain.drawn = Drawn::Added;
+                } else if (chain.linear) {
+                    glow = vote.glow();
+                }
             }
 
             // Two passes that fade between fewer, smaller frames, as few and as
@@ -1622,6 +1612,7 @@ void BakeEffectCards(wem::Document& document, io::IContentProvider* provider,
                 sheets.push_back(AddBakedTexture(document, baked, stem + "_fx" + std::to_string(slot) + suffix,
                                                  sheet,
                                                  {tx::TextureKind::Diffuse, tx::TextureKind::TransparencyMask, true}));
+                baked.at(sheets.back()).glow = glow;
             }
             const u32 texture = sheets.front();
             if (!folded) {

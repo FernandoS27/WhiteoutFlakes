@@ -22,6 +22,12 @@ inline f32 LinearToSrgb(f32 v) {
     return v <= 0.0031308f ? v * 12.92f : 1.055f * std::pow(v, 1.0f / 2.4f) - 0.055f;
 }
 
+/// How steeply the linear light an effect has to add rises with the value its
+/// own game adds to the screen, for both to show alike over the scenes an
+/// effect is seen on: fitted for StarCraft II's (SC2_CORN_EXPORT_DESIGN.md
+/// §7.3), and World of Warcraft adds the same way.
+inline constexpr f32 kAddedLightPower = 1.4f;
+
 inline f32 Rec709Luminance(f32 r, f32 g, f32 b) {
     return 0.2126f * r + 0.7152f * g + 0.0722f * b;
 }

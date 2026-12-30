@@ -79,8 +79,10 @@ Vector3f QuantColor(const Vector3f& rgb) {
 
 } // namespace
 
-std::shared_ptr<const EmitterDesc> DescFromWc3Config(const ParticleEmitterConfig& cfg) {
+std::shared_ptr<const EmitterDesc> DescFromWc3Config(const ParticleEmitterConfig& cfg,
+                                                     bool linearScene) {
     auto desc = std::make_shared<EmitterDesc>();
+    desc->decodesColor = linearScene;
 
     desc->sheet.Set(static_cast<u32>(cfg.rows > 0 ? cfg.rows : 1),
                     static_cast<u32>(cfg.cols > 0 ? cfg.cols : 1));

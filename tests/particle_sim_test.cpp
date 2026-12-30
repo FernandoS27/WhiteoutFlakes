@@ -9,6 +9,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include "renderer/core/tonemap_math.h"
 #include "renderer/effects/splat_service.h"
 #include "renderer/particle/base/child_model_emitter.h"
 #include "renderer/particle/base/model_particle_emitter.h"
@@ -272,6 +273,29 @@ TEST_CASE("Geometry is one quad per alive particle per enabled end") {
     REQUIRE(draws[0].vertexOffset == 0);
     REQUIRE(draws[0].vertexCount == 6 * alive); // head only: two triangles
     REQUIRE(verts.size() == static_cast<usize>(6 * alive));
+}
+
+TEST_CASE("Warcraft III's colours go into a linear scene decoded, their alpha as it is") {
+    std::vector<Vertex> verts[2];
+    for (const bool linear : {false, true}) {
+        auto desc = MakeDesc();
+        desc->decodesColor = linear;
+        ParticleService svc;
+        auto* e = AddBillboard(svc, 1, 0, 808u, desc);
+        Step(svc, {e}, 120);
+        std::vector<EmitterDrawList> draws;
+        svc.BuildGeometry(TraceView(), {verts[linear], draws});
+    }
+    REQUIRE(!verts[0].empty());
+    REQUIRE(verts[0].size() == verts[1].size());
+    for (usize v = 0; v < verts[0].size(); v += 6) {
+        const auto& shown = verts[0][v].color;
+        const auto& light = verts[1][v].color;
+        CHECK(light.x == Catch::Approx(whiteout::flakes::renderer::core::SrgbToLinear(shown.x)));
+        CHECK(light.y == Catch::Approx(whiteout::flakes::renderer::core::SrgbToLinear(shown.y)));
+        CHECK(light.z == Catch::Approx(whiteout::flakes::renderer::core::SrgbToLinear(shown.z)));
+        CHECK(light.w == shown.w);
+    }
 }
 
 TEST_CASE("A tailed emitter builds a second quad per particle") {

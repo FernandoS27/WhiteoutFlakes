@@ -115,6 +115,26 @@ u32 AddBakedTexture(wem::Document& document, std::map<u32, BakedTexture>& baked,
     return index;
 }
 
+BakedTexture OrmBake(tx::Texture orm) {
+    orm.setKind(tx::TextureKind::Multikind);
+    orm.setChannelKind(tx::Channel::R, tx::TextureKind::AmbientOcclusion);
+    orm.setChannelKind(tx::Channel::G, tx::TextureKind::Roughness);
+    orm.setChannelKind(tx::Channel::B, tx::TextureKind::Metalness);
+    orm.setChannelKind(tx::Channel::A, tx::TextureKind::AlphaMask); // the team mask
+    orm.setSrgb(false);
+    return BakedTexture::Declared(std::move(orm), tx::PixelFormat::BC3);
+}
+
+BakedTexture MatteOrm() {
+    tx::Texture out = tx::Texture::create2D(tx::PixelFormat::RGBA8, 4, 4);
+    const std::span<u8> dst = out.mipData(0);
+    for (usize p = 0; p < dst.size(); p += 4) {
+        dst[p] = dst[p + 1] = 255;
+        dst[p + 2] = dst[p + 3] = 0;
+    }
+    return OrmBake(std::move(out));
+}
+
 int WriteBakedBeside(wem::Document& document, const std::map<u32, BakedTexture>& baked,
                      const std::filesystem::path& folder, wem::Diagnostics& diagnostics) {
     int written = 0;

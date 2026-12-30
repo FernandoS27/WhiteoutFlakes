@@ -57,4 +57,20 @@ u32 AddSlotLike(wem::Model& model, u32 like, const char* what) {
     return made;
 }
 
+u32 DrawnLook(const wem::ProfileMaterialSet& set, u32 slot) {
+    return slot < set.slotBindings.size() && set.defaultLook < set.slotBindings[slot].byLook.size()
+               ? set.defaultLook
+               : 0;
+}
+
+std::optional<u32> DrawnMaterial(const wem::ProfileMaterialSet& set, u32 slot) {
+    if (slot >= set.slotBindings.size())
+        return std::nullopt;
+    const std::vector<u32>& byLook = set.slotBindings[slot].byLook;
+    const u32 look = DrawnLook(set, slot);
+    if (look >= byLook.size() || byLook[look] >= set.materials.size())
+        return std::nullopt;
+    return byLook[look];
+}
+
 } // namespace whiteout::flakes

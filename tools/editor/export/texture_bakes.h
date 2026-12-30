@@ -84,6 +84,14 @@ u32 AddBakedTexture(::whiteout::models::wem::Document& document, std::map<u32, B
 u32 AddBakedTexture(::whiteout::models::wem::Document& document, std::map<u32, BakedTexture>& baked,
                     std::string path, BakedTexture bake);
 
+/// An ORM map as a bake, its channels declared so the mip chain filters each
+/// its own way.
+BakedTexture OrmBake(::whiteout::textures::Texture orm);
+
+/// The ORM of a surface that reflects nothing: rough, bare, no team colour.
+/// The game's own neutral one mirrors the sky.
+BakedTexture MatteOrm();
+
 /// Each of @p baked written under @p folder at its document texture's path,
 /// made `.dds` first: a bake is written as a DDS whatever the texture it
 /// stands for was called (the tileset probe stands for a `.blp` replaceable).

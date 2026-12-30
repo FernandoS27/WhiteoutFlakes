@@ -1,5 +1,6 @@
 #include "m2_corn_writer.h"
 
+#include "linear_light.h"
 #include "multitex_particle_bake.h"
 #include "refraction_particle_bake.h"
 #include "restated_particle_bake.h"
@@ -40,10 +41,6 @@ constexpr f32 kTailMinPlane = 1.0f / 36.0f;
 
 bool Has(u32 flags, PF bit) {
     return (flags & static_cast<u32>(bit)) != 0;
-}
-
-f32 Degamma(f32 c) {
-    return c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f);
 }
 
 /// The model's 12.1 header flags (`m2::GlobalFlag`), kept on its WoW set.
@@ -381,10 +378,13 @@ public:
     /// A trail emitter of @p parent's (M2_TRAIL_EMITTER_DESIGN.md): its own
     /// Particles layer `w_trail<index>`, its samplers and renderers named apart
     /// and written into the parent's files.
-    Writer(Writer& parent, const M2CornForeign::Trail& trail, const M2CornLanePlan& lanes, u32 index)
+    Writer(Writer& parent, const M2CornForeign::Trail& trail, const M2CornLanePlan& lanes,
+           u32 index)
         : doc_(parent.doc_), model_(parent.model_), node_(parent.node_), lanes_(lanes),
-          options_(parent.options_), e_(trail.emitter), native_(nullptr), samplers_(parent.samplers_),
-          drawOrder_(parent.drawOrder_), prefix_("w_t" + std::to_string(index) + "_"), trail_(true), trailTexture_(trail.texturePath) {}
+          options_(parent.options_), e_(trail.emitter), native_(nullptr),
+          samplers_(parent.samplers_), drawOrder_(parent.drawOrder_),
+          prefix_("w_t" + std::to_string(index) + "_"), trail_(true),
+          trailTexture_(trail.texturePath), trailLight_(trail.light) {}
 
     M2CornBundleText Write() {
         const u32 cells = std::max<u32>(e_.rows, 1) * std::max<u32>(e_.columns, 1);
@@ -1665,10 +1665,22 @@ private:
             ev.Let("w_rgbs", "f32x3", "w_rgb * (1.0 / max(w_al, 0.01)).xxx");
             rgb = "w_rgbs";
         }
+        std::string cut = "w_cut";
+        if (const f32 power = LightPower(); power > 0.0f) {
+            const std::string by = ", " + CfxFloat(power) + ")";
+            ev.Let("w_rgbl", "f32x3", "wow.light(" + rgb + by);
+            rgb = "w_rgbl";
+            if (e_.blend == 4) {
+                // Its alpha is how much light it adds, and so is what the cutoff tests.
+                ev.Let("w_all", "f32", "wow.light_alpha(" + alpha + by);
+                alpha = "w_all";
+                cut = "wow.light_alpha(w_cut" + by;
+            }
+        }
         ev.Store("Color", "#f32x4(" + rgb + ".x, " + rgb + ".y, " + rgb + ".z, " + alpha + ")");
         if (cutoff_) {
             ev.Need("w_cursor", "f32");
-            ev.Store("w_cursor", keyedOpaque_ ? std::string("w_cut") : "w_cut * " + alpha);
+            ev.Store("w_cursor", keyedOpaque_ ? cut : cut + " * " + alpha);
             if (Premultiplied()) {
                 notes_.push_back("its alpha cutoff clears only the alpha of its premultiplied quads, whose "
                                  "colour still adds where the client cuts it");
@@ -1887,13 +1899,16 @@ private:
     std::vector<std::vector<f32>> ColourValues() const {
         std::vector<std::vector<f32>> out;
         for (const Vector3f& c : e_.colors) {
-            if (options_.colourSpace == CornColourSpace::Linear && !distorts_) {
-                out.push_back({Degamma(c.x), Degamma(c.y), Degamma(c.z)});
-            } else {
-                out.push_back({c.x, c.y, c.z});
-            }
+            out.push_back({c.x, c.y, c.z});
         }
         return out;
+    }
+
+    /// The power that turns this particle's colour into the light `Color`
+    /// holds (`RestateParticleLight`); 0 where it goes as authored.
+    f32 LightPower() const {
+        const i64 light = trail_ ? trailLight_ : Native(kM2CornLightNative, 0);
+        return static_cast<f32>(light) / 1000.0f;
     }
 
     /// A lifetime track at `w_tc`: a constant when it has one key (or none),
@@ -2308,6 +2323,7 @@ private:
     std::string prefix_;
     bool trail_ = false;
     std::string trailTexture_;
+    i64 trailLight_ = 0;
     std::vector<std::unique_ptr<M2CornLanePlan>> trailPlans_;
     std::vector<std::unique_ptr<Writer>> trails_;
 };

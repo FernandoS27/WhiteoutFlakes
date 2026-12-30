@@ -148,6 +148,14 @@ TEST_CASE("a premultiplied ribbon is blended or added, whichever it is more", "[
     CHECK(blended->blend == 2u);
     CHECK(At(*blended, 0.5f)[0] == Catch::Approx(127).margin(1)); // 64 over 128
     CHECK(At(*blended, 0.5f)[3] == 128);
+    CHECK(blended->glow == 0.0f);
+    // Over linear light it shows the same with less of its colour, and says how
+    // much of it is light.
+    const auto linear = BakeWowRibbon(Ribbon(7), {&body, nullptr, nullptr}, {1, 1, 1, 1}, true);
+    REQUIRE(linear);
+    CHECK(At(*linear, 0.5f)[0] < At(*blended, 0.5f)[0]);
+    CHECK(At(*linear, 0.5f)[3] == 128);
+    CHECK(linear->glow == Catch::Approx(0.5f).margin(0.01));
     // All glow: it hides nothing.
     const tx::Texture glow = Solid({128, 64, 0, 0});
     const auto added = BakeWowRibbon(Ribbon(7), {&glow, nullptr, nullptr});

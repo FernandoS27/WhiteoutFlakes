@@ -163,6 +163,17 @@ namespace wow {
         select(w_near > 0.0, w_far * exp2(0.6 * w_lg), 0.0)
     }
 
+    // World of Warcraft blends what the screen shows, and Reforged light: a
+    // colour is taken as the light that shows the same (linear_light.h).
+
+    fn light(p_shown: f32x3, p_power: f32) -> f32x3 {
+        exp2(p_power.xxx * log2(max(p_shown, 0.000001.xxx)))
+    }
+
+    fn light_alpha(p_shown: f32, p_power: f32) -> f32 {
+        exp2(p_power * log2(max(p_shown, 0.000001)))
+    }
+
     // A distortion's map says how far each texel bends the scene, for the
     // particle it was baked for (refraction_particle_bake.h).
 

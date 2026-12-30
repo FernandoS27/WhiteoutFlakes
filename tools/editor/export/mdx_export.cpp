@@ -12,6 +12,7 @@
 #include "export_text.h"
 #include "export_texture_set.h"
 #include "ground_decal.h"
+#include "linear_light.h"
 #include "lod_simplify.h"
 #include "multitex_particle_bake.h"
 #include "pbr_encode.h"
@@ -267,9 +268,10 @@ public:
         }
     }
 
-    /// Writes a texture of another model (a trail emitter's) beside this one,
-    /// each file once; its path as an effect names it, or empty.
-    std::string WriteForeign(const wem::TextureRef& ref) {
+    /// Writes a texture of another model (a trail emitter's), or the @p bake
+    /// that stands for it, beside this one, each file once; its path as an
+    /// effect names it, or empty.
+    std::string WriteForeign(const wem::TextureRef& ref, const BakedTexture* bake) {
         const std::string key = ref.path.empty() ? TextureIdKey(ref) : ref.path;
         if (key.empty())
             return {};
@@ -279,7 +281,10 @@ public:
         const fs::path relative = key[0] == '#'
                                       ? OutputRelPath({}, stem_ + "_fdid", id, extension_, prefix_, folder_)
                                       : OutputRelPath(key, stem_, 0, extension_, prefix_, folder_);
-        if (!Write(kForeignTexture, key, relative))
+        foreignBake_ = bake;
+        const bool written = Write(kForeignTexture, key, relative);
+        foreignBake_ = nullptr;
+        if (!written)
             return {};
         return export_text::ForwardSlashes(io::PathToUtf8(relative));
     }
@@ -314,11 +319,14 @@ private:
         // the resolve and goes straight to the encoder, over any file already
         // there: that file is an earlier export's bake, and keeping it hides
         // every fix to the bake.
-        if (const auto wasBaked = baked_.find(index); wasBaked != baked_.end()) {
+        const auto wasBaked = baked_.find(index);
+        if (const BakedTexture* bake = index == kForeignTexture   ? foreignBake_
+                                       : wasBaked != baked_.end() ? &wasBaked->second
+                                                                  : nullptr) {
             // `EncodeBaked` writes a `.dds`; classic reads BLP1.
             const EncodedTexture made = request_.options.profile == wem::ProfileId::Wc3Classic
-                                            ? EncodeClassicBlp(wasBaked->second)
-                                            : EncodeBaked(wasBaked->second);
+                                            ? EncodeClassicBlp(*bake)
+                                            : EncodeBaked(*bake);
             if (!made.note.empty()) {
                 report_.diagnostics.warn(wem::DiagCode::Unspecified,
                                          "the baked texture '" + named + "' " + made.note);
@@ -402,6 +410,8 @@ private:
     std::map<std::string, bool> written_;
     /// Per model texture: bound as a packed occlusion/roughness/metalness map.
     std::vector<bool> packedMaps_;
+    /// What `WriteForeign` was given of the texture it writes.
+    const BakedTexture* foreignBake_ = nullptr;
 };
 
 /// A World of Warcraft model an emitter names (GPID / RPID), parsed through
@@ -420,6 +430,11 @@ std::shared_ptr<renderer::model::IModelSource> LoadWowModel(io::IContentProvider
     (void)key;
     return nullptr;
 #endif
+}
+
+/// Whether an export that writes PopcornFX effects makes one of @p emitter.
+bool HasM2CornEffect(const wem::M2ParticleEmitterPayload& emitter) {
+    return M2CornRefusal(emitter).empty();
 }
 
 /// `#<id>` or the path, for a diagnostic and a file name.
@@ -478,6 +493,11 @@ M2CornForeign ResolveCornForeign(const wem::M2ParticleEmitterPayload& emitter, c
         }
         wem::Document& trails = *converted.document;
         wem::RescaleDocument(trails, wem::RescaleFactorBetween(trails.defaultProfile, request.options.profile));
+        std::map<u32, BakedTexture> baked;
+        if (request.options.textures && request.options.effectCards != EffectCardBake::Off) {
+            wem::Diagnostics said;
+            RestateParticleLight(trails, provider, &HasM2CornEffect, baked, said);
+        }
         for (const wem::Model& model : trails.models) {
             for (const wem::Node& node : model.nodes.nodes) {
                 if (node.kind != wem::NodeKind::M2ParticleEmitter || node.removed)
@@ -485,7 +505,11 @@ M2CornForeign ResolveCornForeign(const wem::M2ParticleEmitterPayload& emitter, c
                 M2CornForeign::Trail trail;
                 trail.emitter = std::get<wem::M2ParticleEmitterPayload>(node.payload);
                 if (trail.emitter.texture < trails.textures.size())
-                    trail.texturePath = textures.WriteForeign(trails.textures[trail.emitter.texture]);
+                    trail.texturePath = textures.WriteForeign(
+                        trails.textures[trail.emitter.texture],
+                        baked.contains(trail.emitter.texture) ? &baked.at(trail.emitter.texture)
+                                                              : nullptr);
+                trail.light = node.native.value(kM2CornLightNative, 0);
                 out.trails.push_back(std::move(trail));
             }
         }
@@ -633,6 +657,8 @@ MdxExportReport ExportModelAsMdx(const MdxExportRequest& request) {
         // PopcornFX has the blend, and an effect's particles keep it.
         BakePremultiplied(document, subject.provider, options, !corn, wowBakes, report.diagnostics);
         BakeWowRibbons(document, subject.provider, options, wowBakes, report.diagnostics);
+        if (wem::IsWc3Hd(options.profile) && options.effectCards != EffectCardBake::Off)
+            RestateAddedLight(document, subject.provider, blended, wowBakes, report.diagnostics);
         // The dyes before the glow, which multiplies what they coloured.
         BakeD3Dyes(document, subject.provider, wowBakes, report.diagnostics);
         BakeD3Glow(document, subject.provider, wowBakes, report.diagnostics);
@@ -649,7 +675,13 @@ MdxExportReport ExportModelAsMdx(const MdxExportRequest& request) {
             BakeAlphaKeyParticles(document, subject.provider, wowBakes, report.diagnostics);
             BakeRestatedParticles(document, subject.provider, wowBakes, report.diagnostics);
         }
+        if (wem::IsWc3Hd(options.profile) && options.effectCards != EffectCardBake::Off)
+            RestateParticleLight(document, subject.provider, corn ? &HasM2CornEffect : nullptr,
+                                 wowBakes, report.diagnostics);
     }
+
+    CrossEdgeFades(document, subject.provider, wowBakes, wem::IsWc3Hd(options.profile),
+                   report.diagnostics);
 
     // A classic stack has no masked environment, so Diablo III's sheen folds
     // into the glow -- or, with no textures to fold it into, goes.

@@ -1700,11 +1700,14 @@ void ModelLoader::StageActor(Actor* mi, std::shared_ptr<ModelTemplate> tmpl) {
     // Build the immutable descriptions once per template; every actor spawned
     // from it shares them rather than carrying its own copy of every key,
     // material and sprite-sheet constant.
-    if (tmpl->pe2Descs.size() != tmpl->pe2Configs.size()) {
+    // A template outlives a switch of the graphics mode, which these follow.
+    const bool linearScene = rs_.Pipeline().LoadTimeProfile().LinearShading();
+    if (tmpl->pe2Descs.size() != tmpl->pe2Configs.size() ||
+        (!tmpl->pe2Descs.empty() && tmpl->pe2Descs.front()->decodesColor != linearScene)) {
         tmpl->pe2Descs.clear();
         tmpl->pe2Descs.reserve(tmpl->pe2Configs.size());
         for (const auto& pcfg : tmpl->pe2Configs)
-            tmpl->pe2Descs.push_back(particle::DescFromWc3Config(pcfg));
+            tmpl->pe2Descs.push_back(particle::DescFromWc3Config(pcfg, linearScene));
     }
     // The dialect is a load-time decision the emitter caches, so it reads the
     // live mode's profile rather than the frame latch — same rule the texture
@@ -1736,7 +1739,7 @@ void ModelLoader::StageActor(Actor* mi, std::shared_ptr<ModelTemplate> tmpl) {
     // registration takes one argument and cannot disagree with the family.
     const ribbon::RibbonBehavior ribbonBehavior = rs_.Pipeline().LoadTimeProfile().Ribbons();
     for (i32 i = 0; i < (i32)tmpl->ribbonConfigs.size(); i++) {
-        ribbon::RibbonDesc desc = ribbon::DescFromWc3Config(tmpl->ribbonConfigs[i]);
+        ribbon::RibbonDesc desc = ribbon::DescFromWc3Config(tmpl->ribbonConfigs[i], linearScene);
         desc.behavior = ribbonBehavior;
         rs_.Ribbons().AddEmitter(mi->handle, i, desc);
     }
@@ -2005,10 +2008,11 @@ u32 ModelLoader::AddModel(const std::vector<MeshData>& meshes,
 
     const particle::ParticleBehavior particleBehavior =
         rs_.Pipeline().LoadTimeProfile().Particles();
+    const bool linear = rs_.Pipeline().LoadTimeProfile().LinearShading();
     KeptEffects* kept = respawn_.handle == handle ? respawn_.kept : nullptr;
     for (usize i = 0; i < particleConfigs.size(); i++) {
         const auto& pcfg = particleConfigs[i];
-        auto desc = particle::DescFromWc3Config(pcfg);
+        auto desc = particle::DescFromWc3Config(pcfg, linear);
         std::unique_ptr<particle::ParticleEmitter> emitter;
         if (kept) {
             for (auto& [key, held] : kept->particles) {
@@ -2032,7 +2036,7 @@ u32 ModelLoader::AddModel(const std::vector<MeshData>& meshes,
 
     const ribbon::RibbonBehavior ribbonBehavior = rs_.Pipeline().LoadTimeProfile().Ribbons();
     for (usize i = 0; i < ribbonConfigs.size(); i++) {
-        ribbon::RibbonDesc desc = ribbon::DescFromWc3Config(ribbonConfigs[i]);
+        ribbon::RibbonDesc desc = ribbon::DescFromWc3Config(ribbonConfigs[i], linear);
         desc.behavior = ribbonBehavior;
         if (kept)
             for (auto& held : kept->ribbons)

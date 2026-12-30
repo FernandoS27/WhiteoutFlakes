@@ -25,12 +25,6 @@
 
 namespace whiteout::flakes {
 
-/// What a CORN colour key is written as (§15, P0.7).
-enum class CornColourSpace : unsigned char {
-    AsAuthored, ///< The record's keys as they are: what the PRE2 export writes.
-    Linear,     ///< De-gammed.
-};
-
 /// The textures an effect names that no source holds: made by the export,
 /// once, in the effects' folder.
 enum class CornGeneratedTexture : unsigned char {
@@ -93,6 +87,8 @@ struct M2CornForeign {
     struct Trail {
         ::whiteout::models::wem::M2ParticleEmitterPayload emitter;
         std::string texturePath;
+        /// Its node's `kM2CornLightNative`; 0 leaves its colour as authored.
+        i64 light = 0;
     };
     std::vector<Trail> trails;
     /// What could not be carried, one line each.
@@ -100,7 +96,6 @@ struct M2CornForeign {
 };
 
 struct M2CornOptions {
-    CornColourSpace colourSpace = CornColourSpace::AsAuthored;
     /// A document texture's archive-relative path as the `.pkb` names it
     /// (forward slashes, §15 P0.10). Unset: `textures/<n>.dds`.
     std::function<std::string(u32 texture)> texturePath;

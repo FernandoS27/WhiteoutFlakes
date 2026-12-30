@@ -9,6 +9,7 @@
 #include "renderer/ribbon/ribbon_emitter.h"
 
 #include "constants.h"
+#include "renderer/core/tonemap_math.h"
 #include "renderer/sc2/sc2_element.h"
 #include "renderer/sc2/sc2_element_math.h"
 
@@ -487,7 +488,11 @@ i32 RibbonEmitter::BuildStrip(std::vector<Vertex>& out) const {
 
     const f32 ooLife = 1.0f / SimLifespan();
 
-    const Vector4f vertColor = {state_.color.x, state_.color.y, state_.color.z, state_.alpha};
+    const Vector3f own = desc_.decodesColor ? Vector3f{core::SrgbToLinear(state_.color.x),
+                                                       core::SrgbToLinear(state_.color.y),
+                                                       core::SrgbToLinear(state_.color.z)}
+                                            : state_.color;
+    const Vector4f vertColor = {own.x, own.y, own.z, state_.alpha};
     const Vector3f normal = {1, 0, 0};
 
     const i32 before = (i32)out.size();

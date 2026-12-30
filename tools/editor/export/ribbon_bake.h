@@ -33,6 +33,7 @@ struct RibbonPicture {
     /// RGBA8 with its chain: u along the strip from its head, v across it.
     ::whiteout::textures::Texture pixels;
     u32 blend = 2; ///< The M2 blend the picture is made for.
+    f32 glow = 0;  ///< `BakedTexture::glow`.
     f32 lifetime = 0;
 };
 
@@ -43,10 +44,12 @@ bool RibbonNeedsPicture(const ::whiteout::models::wem::M2RibbonEmitterPayload& r
 /// `texture2` and `texture3`, the last two null where it draws the first
 /// alone). The client starts the second and third at random offsets; the
 /// picture takes the pair whose light is nearest the mean of all. @p tint is
-/// what it holds of the ribbon's own colour and alpha (`FoldTint`).
-std::optional<RibbonPicture> BakeWowRibbon(const ::whiteout::models::wem::M2RibbonEmitterPayload& ribbon,
-                                           const std::array<const ::whiteout::textures::Texture*, 3>& maps,
-                                           const std::array<f32, 4>& tint = {1, 1, 1, 1});
+/// what it holds of the ribbon's own colour and alpha (`FoldTint`). A blend 7
+/// one laid over a scene of @p linear light is `OverLinear`'s.
+std::optional<RibbonPicture> BakeWowRibbon(
+    const ::whiteout::models::wem::M2RibbonEmitterPayload& ribbon,
+    const std::array<const ::whiteout::textures::Texture*, 3>& maps,
+    const std::array<f32, 4>& tint = {1, 1, 1, 1}, bool linear = false);
 
 /// Every `M2RibbonEmitter` of @p document that needs a picture, given one.
 /// Runs before the MDX conversion; nothing without a provider or with

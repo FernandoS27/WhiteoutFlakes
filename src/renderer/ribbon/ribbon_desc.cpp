@@ -10,7 +10,7 @@
 
 namespace whiteout::flakes::renderer::ribbon {
 
-RibbonDesc DescFromWc3Config(const RibbonEmitterConfig& cfg) {
+RibbonDesc DescFromWc3Config(const RibbonEmitterConfig& cfg, bool linearScene) {
     RibbonDesc d;
     d.edgesPerSecond = cfg.emission;
     d.edgeLifespan = cfg.life;
@@ -23,6 +23,7 @@ RibbonDesc DescFromWc3Config(const RibbonEmitterConfig& cfg) {
     d.unshaded = cfg.unshaded;
     d.twoSided = cfg.twoSided;
     d.wow = cfg.wow;
+    d.decodesColor = linearScene && !cfg.wow.used;
     return d;
 }
 

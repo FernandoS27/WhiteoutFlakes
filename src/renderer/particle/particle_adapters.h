@@ -16,7 +16,9 @@
 namespace whiteout::flakes::renderer::particle {
 
 // WC3 PE2 (`ParticleEmitterConfig`, as produced by IModelSource) — billboards.
-std::shared_ptr<const EmitterDesc> DescFromWc3Config(const ParticleEmitterConfig& cfg);
+// `linearScene`: what they draw into is linear light (`EmitterDesc::decodesColor`).
+std::shared_ptr<const EmitterDesc> DescFromWc3Config(const ParticleEmitterConfig& cfg,
+                                                     bool linearScene = false);
 
 // WC3 PE1 (`PE1EmitterConfig`) — particles that are child models. Same emitter,
 // different output; no lifetime curves because nothing about a child model's

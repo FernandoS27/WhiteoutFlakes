@@ -1,5 +1,6 @@
 #include "premultiplied_bake.h"
 
+#include "color_math.h"
 #include "texture_bakes.h"
 
 #include <whiteout/models/m2/structures/base.h>
@@ -10,6 +11,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <tuple>
 #include <utility>
 
 namespace whiteout::flakes {
@@ -21,21 +23,28 @@ namespace wem = ::whiteout::models::wem;
 
 constexpr u32 kPremultiplied = 7;
 
-void Encode(const std::vector<TexelLight>& lights, bool adds, std::span<u8> texels) {
-    const auto byte = [](f32 v) { return static_cast<u8>(std::clamp(v, 0.0f, 1.0f) * 255.0f + 0.5f); };
+void Encode(const std::vector<TexelLight>& lights, bool adds, bool linear, std::span<u8> texels) {
+    const auto straight = [&](const TexelLight& light) -> TexelLight {
+        if (linear && !adds)
+            return OverLinear(light);
+        const f32 alpha = StraightAlpha(light, adds);
+        const f32 over = std::max(alpha, 1e-6f);
+        return {light[0] / over, light[1] / over, light[2] / over, alpha};
+    };
     TexelLight sum{};
     for (const TexelLight& light : lights) {
+        const TexelLight texel = straight(light);
         for (usize c = 0; c < 3; ++c)
-            sum[c] += light[c];
-        sum[3] += StraightAlpha(light, adds);
+            sum[c] += texel[c] * texel[3];
+        sum[3] += texel[3];
     }
     for (usize p = 0; p < lights.size() && p * 4 + 3 < texels.size(); ++p) {
-        const f32 alpha = StraightAlpha(lights[p], adds);
-        const TexelLight& hue = alpha * 255.0f < 0.5f ? sum : lights[p];
-        const f32 over = std::max(alpha * 255.0f < 0.5f ? sum[3] : alpha, 1e-6f);
+        const TexelLight texel = straight(lights[p]);
+        const bool clear = texel[3] * 255.0f < 0.5f;
         for (usize c = 0; c < 3; ++c)
-            texels[p * 4 + c] = byte(hue[c] / over);
-        texels[p * 4 + 3] = byte(alpha);
+            texels[p * 4 + c] =
+                color::UnitToByte(clear ? sum[c] / std::max(sum[3], 1e-6f) : texel[c]);
+        texels[p * 4 + 3] = color::UnitToByte(texel[3]);
     }
 }
 
@@ -77,12 +86,30 @@ f32 StraightAlpha(const TexelLight& light, bool adds) {
     return std::clamp(adds ? Brightest(light) : std::max(light[3], Brightest(light)), 0.0f, 1.0f);
 }
 
+f32 OverLinearPower(f32 hides) {
+    return color::kAddedLightPower +
+           (kCoverPower - color::kAddedLightPower) * std::clamp(hides, 0.0f, 1.0f);
+}
+
+TexelLight OverLinear(const TexelLight& light) {
+    const f32 hides = std::clamp(light[3], 0.0f, 1.0f);
+    const f32 power = OverLinearPower(hides);
+    TexelLight out{};
+    for (usize c = 0; c < 3; ++c)
+        out[c] = std::pow(std::clamp(light[c], 0.0f, 1.0f), power);
+    out[3] = std::max(hides, Brightest(out));
+    for (usize c = 0; c < 3 && out[3] > 0.0f; ++c)
+        out[c] = color::LinearToSrgb(out[c] / out[3]);
+    return out;
+}
+
 void BlendVote::count(const TexelLight& light) {
+    this->light += std::min(Brightest(light), 1.0f);
     hidden += light[3];
     hiddenByGlow += std::max(std::min(Brightest(light), 1.0f) - light[3], 0.0f);
 }
 
-tx::Texture LightPicture(std::vector<TexelLight> level, u32 w, u32 h, bool adds) {
+tx::Texture LightPicture(std::vector<TexelLight> level, u32 w, u32 h, bool adds, bool linear) {
     tx::Texture out = tx::Texture::create2D(tx::PixelFormat::RGBA8, w, h);
     for (u32 l = 0; l < out.mipCount(); ++l) {
         if (l > 0) {
@@ -101,7 +128,7 @@ tx::Texture LightPicture(std::vector<TexelLight> level, u32 w, u32 h, bool adds)
             w = nw;
             h = nh;
         }
-        Encode(level, adds, out.mipData(l));
+        Encode(level, adds, linear, out.mipData(l));
     }
     return out;
 }
@@ -155,14 +182,16 @@ void BakePremultiplied(wem::Document& document, io::IContentProvider* provider, 
                 light[c] *= tint[c];
             out.count(light);
         }
-        return out.adds();
+        return out;
     };
     const auto suffixed = [&](u32 texture, bool adds) {
         return BakeStem(document, texture) + (adds ? "_add" : "_over");
     };
-    std::map<std::pair<Reading, bool>, u32> made;
-    const auto restated = [&](u32 texture, const tx::Texture& image, f32 alphaGain, bool adds) {
-        const auto [it, fresh] = made.try_emplace({Reading{texture, alphaGain}, adds}, wem::kInvalidIndex);
+    std::map<std::tuple<Reading, bool, bool>, u32> made;
+    const auto restated = [&](u32 texture, const tx::Texture& image, f32 alphaGain, bool adds,
+                              bool linear) {
+        const auto [it, fresh] =
+            made.try_emplace({Reading{texture, alphaGain}, adds, linear}, wem::kInvalidIndex);
         if (fresh) {
             const std::span<const u8> px = image.mipData(0);
             std::vector<TexelLight> level(px.size() / 4);
@@ -170,12 +199,15 @@ void BakePremultiplied(wem::Document& document, io::IContentProvider* provider, 
                 level[p] = lightAt(px, p, alphaGain);
             it->second = AddBakedTexture(
                 document, baked, suffixed(texture, adds),
-                BakedTexture::WithAuthoredChain(LightPicture(std::move(level), image.width(), image.height(), adds),
-                                                tx::PixelFormat::BC3));
+                BakedTexture::WithAuthoredChain(
+                    LightPicture(std::move(level), image.width(), image.height(), adds, linear),
+                    tx::PixelFormat::BC3));
         }
         return it->second;
     };
 
+    // What a Reforged file draws is laid over linear light.
+    const bool linear = wem::IsWc3Hd(options.profile);
     u32 materials[2] = {0, 0};
     u32 emitters[2] = {0, 0};
     u32 unread = 0;
@@ -198,8 +230,11 @@ void BakePremultiplied(wem::Document& document, io::IContentProvider* provider, 
                 const f32 gain = stage->alpha == wem::CombinerOp::Pass    ? 0.0f
                                  : stage->alpha == wem::CombinerOp::Mod2x ? 2.0f
                                                                           : 1.0f;
-                const bool adds = vote(*image, gain, {1, 1, 1, 1});
-                const u32 to = restated(texture, *image, gain, adds);
+                const BlendVote votes = vote(*image, gain, {1, 1, 1, 1});
+                const bool adds = votes.adds();
+                const u32 to = restated(texture, *image, gain, adds, linear);
+                if (linear && !adds)
+                    baked.at(to).glow = votes.glow();
                 wem::CommonMaterial& common = material.MutableCommon();
                 wem::CombinerStage& written = *SoleTexture(*common.combiners());
                 written.input.texture = to;
@@ -220,8 +255,11 @@ void BakePremultiplied(wem::Document& document, io::IContentProvider* provider, 
                 ++unread;
                 continue;
             }
-            const bool adds = vote(*image, 1.0f, MeanVertexColour(emitter));
-            emitter.texture = restated(emitter.texture, *image, 1.0f, adds);
+            const bool adds = vote(*image, 1.0f, MeanVertexColour(emitter)).adds();
+            const BlendVote votes = vote(*image, 1.0f, {1, 1, 1, 1});
+            emitter.texture = restated(emitter.texture, *image, 1.0f, adds, linear);
+            if (linear && !adds)
+                baked.at(emitter.texture).glow = votes.glow();
             DrawStraight(emitter, adds);
             ++emitters[adds];
         }

@@ -128,26 +128,6 @@ tx::Texture BakeGlossOrm(const tx::Texture& gloss) {
     return out;
 }
 
-/// An ORM as one, its channels declared so the mip chain filters each its own way.
-BakedTexture OrmBake(tx::Texture orm) {
-    orm.setKind(tx::TextureKind::Multikind);
-    orm.setChannelKind(tx::Channel::R, tx::TextureKind::AmbientOcclusion);
-    orm.setChannelKind(tx::Channel::G, tx::TextureKind::Roughness);
-    orm.setChannelKind(tx::Channel::B, tx::TextureKind::Metalness);
-    orm.setChannelKind(tx::Channel::A, tx::TextureKind::AlphaMask); // the team mask, zero
-    orm.setSrgb(false);
-    return BakedTexture::Declared(std::move(orm), tx::PixelFormat::BC3);
-}
-
-tx::Texture FlatOrm() {
-    tx::Texture out = tx::Texture::create2D(tx::PixelFormat::RGBA8, 4, 4);
-    const std::span<u8> dst = out.mipData(0);
-    const std::array<u8, 4> orm = OrmOfGloss(0.0f);
-    for (std::size_t p = 0; p < 16; ++p)
-        std::copy(orm.begin(), orm.end(), dst.begin() + static_cast<std::ptrdiff_t>(p * 4));
-    return out;
-}
-
 /// `TAG_VS_EDGEALPHA`: 1 and 4 fade to nothing at the silhouette, 2 and 5 from it.
 constexpr u32 kTagEdgeAlpha = 0xA0005u;
 /// The sub-object's own scale on `edgealphaParams.x`, a float, 1 when absent.
@@ -734,7 +714,7 @@ void BakeD3AsReforgedPbr(wem::Document& document, io::IContentProvider* provider
             }
             if (!index) {
                 if (!flat)
-                    flat = AddBakedTexture(document, baked, document.name + "_d3_orm", OrmBake(FlatOrm()));
+                    flat = AddBakedTexture(document, baked, document.name + "_d3_orm", MatteOrm());
                 index = flat;
             }
             wem::TextureInput input;

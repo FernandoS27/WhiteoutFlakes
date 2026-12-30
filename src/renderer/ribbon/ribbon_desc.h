@@ -49,6 +49,9 @@ struct RibbonDesc {
     i32 filterMode = 0;
     bool unshaded = false;
     bool twoSided = true;
+    /// The colour is a display value the strip takes as linear light, as
+    /// `EmitterDesc::decodesColor` says.
+    bool decodesColor = false;
     effects::WowRibbonMaterial wow;
     i32 priorityPlane = 0;
 
@@ -238,7 +241,8 @@ inline u32 MaxSegmentsSc2(const Sc2Section& sec) {
 }
 
 /// @brief Convert the public MDX-shaped config into the neutral desc.
-RibbonDesc DescFromWc3Config(const RibbonEmitterConfig& cfg);
+/// @param linearScene What it draws into is linear light (`decodesColor`).
+RibbonDesc DescFromWc3Config(const RibbonEmitterConfig& cfg, bool linearScene = false);
 
 /// @brief `Ribbon_SelectSimTechnique`, verbatim from the truth table oracle
 ///        O1 pins (`tools/sc2_ribbon_oracle/golden/o1_simtech.json`):

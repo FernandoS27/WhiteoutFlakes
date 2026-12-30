@@ -1,5 +1,6 @@
 #include "renderer/particle/output/particle_geometry.h"
 
+#include "renderer/core/tonemap_math.h"
 #include "renderer/particle/base/particle_constants.h"
 #include "whiteout/flakes/util/coordinate_system.h"
 
@@ -228,6 +229,9 @@ i32 BuildWc3Geometry(const Emitter2& emitter, const BuildGeometryInput& in,
         const i32 tailCell = curves.tailCells.Evaluate(u, hint);
 
         Vector4f vcol = ImVector::FromUnitFloat(rgb.x, rgb.y, rgb.z, alpha).ToVec4();
+        if (emitter.Desc().decodesColor)
+            vcol = {core::SrgbToLinear(vcol.x), core::SrgbToLinear(vcol.y),
+                    core::SrgbToLinear(vcol.z), vcol.w};
 
         // WC3 quads are square; the curve carries 2D size for M2/M3, so the
         // head uses x and the tail half-width uses y.

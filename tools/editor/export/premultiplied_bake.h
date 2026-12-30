@@ -43,12 +43,33 @@ f32 StraightAlpha(const TexelLight& light, bool adds);
 struct BlendVote {
     f64 hidden = 0.0;
     f64 hiddenByGlow = 0.0;
+    f64 light = 0.0;
 
     void count(const TexelLight& light);
     bool adds() const {
         return hidden < hiddenByGlow;
     }
+    /// `BakedTexture::glow` of the picture, blended.
+    f32 glow() const {
+        const f64 drawn = hidden + hiddenByGlow;
+        return drawn > 0.0 ? static_cast<f32>(light / drawn) : 0.0f;
+    }
 };
+
+/// What a colour that shows on the screen as it is, covering it, is decoded by,
+/// as a power.
+inline constexpr f32 kCoverPower = 2.2f;
+
+/// The power that turns the colour of a texel that hides @p hides of the scene
+/// into the light it is there: an added one's (`color::kAddedLightPower`) to a
+/// cover's.
+f32 OverLinearPower(f32 hides);
+
+/// @p light laid over a scene of linear light, as a straight texel: its colour
+/// (sRGB) and alpha. Where it hides nothing it adds the light that shows the
+/// same (`color::kAddedLightPower`), where it hides all it shows its own
+/// colour, and its alpha is what it hides, or its light where that is more.
+TexelLight OverLinear(const TexelLight& light);
 
 /// The M2 blend a vote comes to: 4 (SRC_ALPHA, ONE) or 2 (SRC_ALPHA, INV_SRC_ALPHA).
 inline u32 StraightBlend(bool adds) {
@@ -57,8 +78,10 @@ inline u32 StraightBlend(bool adds) {
 
 /// @p level, @p width x @p height texels, as a straight-alpha RGBA8 picture
 /// with its chain, each level the mean of the light above it. A clear texel
-/// takes the level's mean colour, which a filter blends in.
-::whiteout::textures::Texture LightPicture(std::vector<TexelLight> level, u32 width, u32 height, bool adds);
+/// takes the level's mean colour, which a filter blends in. One that is laid
+/// over is `OverLinear`'s where the scene is @p linear.
+::whiteout::textures::Texture LightPicture(std::vector<TexelLight> level, u32 width, u32 height,
+                                           bool adds, bool linear = false);
 
 /// Restate every blend 7 material of @p document's source set that draws one
 /// texture, and with @p particles every blend 7 particle emitter that does:

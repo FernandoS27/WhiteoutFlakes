@@ -74,6 +74,13 @@ struct MultiTexParticleBakeSettings {
     /// The two layers come to one colour (`FlatMultiTexLayers`): a frame takes
     /// its detail from the first map alone.
     bool flatLayers = false;
+    /// The colour curve goes into the frames, each at its own time, where the
+    /// client's clamp follows it: for a product the clamp cuts (`SheetClampMiss`).
+    /// A curve that changes takes frames of its own, whatever @ref flipbook says.
+    bool tinted = false;
+    /// A blend 7 restated for a scene of linear light (`OverLinear`), as
+    /// Reforged's is.
+    bool linear = false;
 };
 
 /// A particle's baked sheet and how its emitter plays it.
@@ -105,7 +112,19 @@ struct MultiTexParticleSheet {
     /// itself, so an orange curve's green has room its red has not.
     Vector3f colorScale{1.0f, 1.0f, 1.0f};
     f32 alphaScale = 1.0f;
+    /// The frames hold the colour curve, which plays white over them.
+    bool tinted = false;
+    /// `BakedTexture::glow` of a picture laid over linear light.
+    f32 glow = 0.0f;
 };
+
+/// How far a sheet that holds the product alone is from what the client draws,
+/// a share of its light: it multiplies the maps by 2 or 4 and clamps after its
+/// colour curve, where a texel clamps before it. A flame of three maps past one
+/// under an orange that darkens came out flat.
+f32 SheetClampMiss(const ::whiteout::models::wem::M2ParticleEmitterPayload& emitter,
+                   const std::array<const ::whiteout::textures::Texture*, 3>& maps,
+                   const MultiTexParticleBakeSettings& settings);
 
 /// Bake @p emitter from its three maps (RGBA8; `maps` are its `texture`,
 /// `texture2` and `texture3`). Nothing, with @p whyNot, when a map is missing.

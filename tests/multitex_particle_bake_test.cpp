@@ -280,6 +280,53 @@ TEST_CASE("a multi-texture particle's gains ride its vertex colour where the cur
     CHECK(played.headCells == std::vector<u32>{0, 0});
 }
 
+TEST_CASE("a multi-texture particle the clamp cuts holds its colour curve in the frames",
+          "[convert][particle]") {
+    // The grey is 2 before the curve, which falls from orange to a dark red:
+    // the client clamps what comes after it, so the flame stays bright in red
+    // and the texel that clamped before it did not.
+    const tx::Texture grey = Solid(16, {128, 128, 128, 255});
+    const tx::Texture white = Solid(16, kWhite);
+    wem::M2ParticleEmitterPayload m = Emitter();
+    m.rows = 1;
+    m.columns = 1;
+    m.colorTimes = {0.0f, 1.0f};
+    m.colors = {Vector3f{1.0f, 0.5f, 0.1f}, Vector3f{0.5f, 0.1f, 0.0f}};
+    for (const bool corn : {false, true}) {
+        INFO("corn " << corn);
+        MultiTexParticleBakeSettings settings;
+        settings.floatCurves = settings.ownBlends = corn;
+        CHECK(SheetClampMiss(m, {&grey, &white, &white}, settings) > 0.05f);
+        settings.tinted = true;
+        std::string whyNot;
+        const std::optional<MultiTexParticleSheet> baked =
+            BakeMultiTexParticle(m, {&grey, &white, &white}, settings, whyNot);
+        REQUIRE(baked);
+        REQUIRE(baked->frames > 4u); // the curve alone asks for them
+        CHECK(baked->colorScale.x == 1.0f);
+        const f32 gain = 4.0f * 128.0f / 255.0f;
+        for (u32 f = 0; f < baked->frames; ++f) {
+            const f32 end = f + 1 < baked->frames ? baked->frameStarts[f + 1] : 1.0f;
+            const f32 t = 0.5f * (baked->frameStarts[f] + end);
+            const Rgba8 texel = FrameCentre(*baked, f);
+            INFO("frame " << f);
+            CHECK(texel[0] ==
+                  Catch::Approx(255 * std::min(gain * (1.0f - 0.5f * t), 1.0f)).margin(2));
+            CHECK(texel[1] ==
+                  Catch::Approx(255 * std::min(gain * (0.5f - 0.4f * t), 1.0f)).margin(2));
+            CHECK(texel[2] == Catch::Approx(255 * gain * 0.1f * (1.0f - t)).margin(2));
+        }
+        wem::M2ParticleEmitterPayload played = m;
+        PlayMultiTexSheet(played, *baked, 7);
+        CHECK(played.colors.size() == 2u);
+        for (const Vector3f& c : played.colors)
+            CHECK((c.x == 1.0f && c.y == 1.0f && c.z == 1.0f));
+    }
+    // A product inside one is exact with its curve beside it.
+    const tx::Texture dark = Solid(16, {60, 60, 60, 255});
+    CHECK(SheetClampMiss(m, {&dark, &white, &white}, {}) == Catch::Approx(0.0f).margin(1e-4));
+}
+
 TEST_CASE("a multi-texture particle baked for PopcornFX holds variants of its layers",
           "[convert][particle]") {
     // The scrolling stripe, its rate drawn over a range: variant 0 is the PRE2

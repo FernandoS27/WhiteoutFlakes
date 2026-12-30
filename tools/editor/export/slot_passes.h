@@ -15,6 +15,7 @@
 
 #include <functional>
 #include <map>
+#include <optional>
 #include <vector>
 
 namespace whiteout::flakes {
@@ -29,5 +30,14 @@ void CloneSlotChannels(::whiteout::models::wem::Document& document, u32 mi, u32 
 
 /// A new slot of @p model wearing what @p like does in every set.
 u32 AddSlotLike(::whiteout::models::wem::Model& model, u32 like, const char* what);
+
+/// The look the `.mdx` draws @p slot in: the default, the one the derive keeps
+/// along with the tracks that name it.
+u32 DrawnLook(const ::whiteout::models::wem::ProfileMaterialSet& set, u32 slot);
+
+/// The material @p slot draws in the `.mdx`: its default look's. An MDX has no
+/// look table and the derive keeps that look alone, so a change to it breaks
+/// no other look's in the file (Diablo III binds a variant per look).
+std::optional<u32> DrawnMaterial(const ::whiteout::models::wem::ProfileMaterialSet& set, u32 slot);
 
 } // namespace whiteout::flakes

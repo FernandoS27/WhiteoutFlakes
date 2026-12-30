@@ -20,6 +20,8 @@
 // Pure: textures in, a sheet out.
 // ============================================================================
 
+#include "color_math.h"
+
 #include "whiteout/flakes/types.h"
 
 #include <whiteout/models/wem/native/m3_native.h>
@@ -39,7 +41,7 @@ namespace whiteout::flakes {
 /// both games display. A sheet keeps each shade to this over the sRGB step's
 /// 2.2; the colour it is multiplied by goes through the curve itself, at the
 /// sheet's @ref Sc2CornSheet::level.
-inline constexpr f32 kSc2SheetPower = 1.4f;
+inline constexpr f32 kSc2SheetPower = color::kAddedLightPower;
 
 /// The `PAR_`'s flip-book grid, which the layers on its UV mapping walk.
 struct Sc2CornFlipbook {

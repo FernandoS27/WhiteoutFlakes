@@ -128,7 +128,7 @@ bool RibbonNeedsPicture(const wem::M2RibbonEmitterPayload& ribbon) {
 
 std::optional<RibbonPicture> BakeWowRibbon(const wem::M2RibbonEmitterPayload& ribbon,
                                            const std::array<const tx::Texture*, 3>& maps,
-                                           const std::array<f32, 4>& own) {
+                                           const std::array<f32, 4>& own, bool linear) {
     const std::array<Vector2f, 3> scales = {ribbon.textureScale, ribbon.texture2Scale, ribbon.texture3Scale};
     std::vector<Layer> layers;
     for (usize k = 0; k < maps.size(); ++k)
@@ -173,9 +173,12 @@ std::optional<RibbonPicture> BakeWowRibbon(const wem::M2RibbonEmitterPayload& ri
     RibbonPicture out;
     out.lifetime = lived < 1.0f ? kWc3RibbonLife : ribbon.lifetime;
     out.blend = ribbon.blend;
+    const bool over = Premultiplied(ribbon.blend) && !vote.adds();
     if (Premultiplied(ribbon.blend))
         out.blend = StraightBlend(vote.adds());
-    out.pixels = LightPicture(std::move(level), w, h, out.blend == 4);
+    if (over && linear)
+        out.glow = vote.glow();
+    out.pixels = LightPicture(std::move(level), w, h, out.blend == 4, over && linear);
     return out;
 }
 
@@ -235,7 +238,7 @@ void BakeWowRibbons(wem::Document& document, io::IContentProvider* provider, con
                                                                 three ? map(ribbon.texture2) : nullptr,
                                                                 three ? map(ribbon.texture3) : nullptr};
                 if (!three || (maps[1] != nullptr && maps[2] != nullptr))
-                    picture = BakeWowRibbon(ribbon, maps, fold.tint);
+                    picture = BakeWowRibbon(ribbon, maps, fold.tint, wem::IsWc3Hd(options.profile));
                 if (!picture) {
                     diagnostics.info(wem::DiagCode::LossyKindConversion,
                                      "ribbon emitter '" + node.name + "' was not baked: a texture did not decode");
@@ -247,6 +250,7 @@ void BakeWowRibbons(wem::Document& document, io::IContentProvider* provider, con
                 entry.texture = AddBakedTexture(
                     document, baked, stem + "_" + node.name,
                     BakedTexture::WithAuthoredChain(std::move(picture->pixels), tx::PixelFormat::BC3));
+                baked.at(entry.texture).glow = picture->glow;
                 hit = made.emplace(key, entry).first;
             }
             ApplyFold(document, m, fold);

@@ -264,6 +264,10 @@ struct EmitterDesc {
     Vector2f multiTexScrollRange[2] = {{0, 0}, {0, 0}};
 
     i32 priorityPlane = 0;
+    /// @brief The curves' colour is a display value the vertex takes as linear
+    ///        light: Warcraft III's, in Reforged's scene, whose `SD_on_HD`
+    ///        shader decodes the vertex colour (its alpha stays).
+    bool decodesColor = false;
     ParticleMaterialDesc material;
     CoordSpace coordSpace = kDefaultCoordSpace;
 };
