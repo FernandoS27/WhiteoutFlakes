@@ -2,6 +2,7 @@
 
 #include "color_math.h"
 #include "multitex_layers.h"
+#include "particle_crowd.h"
 #include "premultiplied_bake.h"
 #include "refraction_particle_bake.h"
 #include "texture_bakes.h"
@@ -17,6 +18,7 @@
 #include <cstdio>
 #include <cstring>
 #include <limits>
+#include <numbers>
 #include <optional>
 #include <set>
 #include <span>
@@ -207,6 +209,210 @@ f32 HidingShare(const tx::Texture& image) {
         hides += bright * px[p + 3] / 255.0;
     }
     return light > 0.0 ? static_cast<f32>(hides / light) : 1.0f;
+}
+
+/// How @p image (RGBA8), a sheet of @p columns by @p rows, shows the light it
+/// adds: @p weighed, by its alpha.
+PictureLight PictureLightOf(const tx::Texture& image, u32 columns, u32 rows, bool weighed) {
+    const u32 w = image.width();
+    const u32 h = image.height();
+    const f32 across = 2.0f * static_cast<f32>(std::max(columns, 1u)) / static_cast<f32>(w);
+    const f32 down = 2.0f * static_cast<f32>(std::max(rows, 1u)) / static_cast<f32>(h);
+    const std::span<const u8> px = image.mipData(0);
+    f64 light = 0.0;
+    std::array<f64, 3> sum{};
+    std::array<f64, 3> level{};
+    f64 off = 0.0;
+    for (u32 y = 0; y < h; ++y)
+        for (u32 x = 0; x < w; ++x) {
+            const u8* const t = px.data() + (static_cast<usize>(y) * w + x) * 4;
+            const f32 weight = (weighed ? t[3] / 255.0f : 1.0f) / 255.0f;
+            const f32 shows = std::max({t[0], t[1], t[2]}) * weight;
+            const f32 u = std::fmod((static_cast<f32>(x) + 0.5f) * across, 2.0f) - 1.0f;
+            const f32 v = std::fmod((static_cast<f32>(y) + 0.5f) * down, 2.0f) - 1.0f;
+            light += shows;
+            for (usize c = 0; c < 3; ++c) {
+                sum[c] += static_cast<f64>(t[c]) * weight;
+                level[c] += static_cast<f64>(shows) * t[c] * weight;
+            }
+            off += static_cast<f64>(shows) * (u * u + v * v) * 0.5;
+        }
+    if (!(light > 0.0))
+        return {};
+    constexpr f64 kLeast = 0.04; // A channel next to nothing shows takes no gain of its own.
+    const auto at = [&](usize c) { return static_cast<f32>(std::max(level[c] / light, kLeast)); };
+    // A quad is 4 half quads across its area; a soft spot holds 2 pi * peak * spread^2.
+    const f64 wide = std::max(off / light, 1e-3);
+    const auto peak = [&](usize c) {
+        return static_cast<f32>(sum[c] / (static_cast<f64>(w) * h) * 4.0 /
+                                (2.0 * std::numbers::pi * wide));
+    };
+    return {{at(0), at(1), at(2)}, {peak(0), peak(1), peak(2)}, static_cast<f32>(std::sqrt(wide))};
+}
+
+/// The light of each of a pile of particles that shows on a screen what the
+/// client's pile does. Each shows @p shown and hides @p hides of what is under
+/// it; at the places it is seen the others show @p others. A sum of lights grows
+/// otherwise than the light of a sum does, so one light fits one depth of the
+/// pile: this one is least off over all of them, past white being white.
+f32 PileLight(f32 shown, std::span<const f32> others, f32 hides) {
+    constexpr f32 kScene = 0.18f; // What a game shows behind an effect.
+    constexpr f32 kWhite = 1.0f;
+    constexpr u32 kTries = 48;
+    struct Place {
+        f32 seen;   ///< How many of the pile's particles show.
+        f32 behind; ///< The scene's light that is left.
+        f32 shows;  ///< What the client's pile comes to.
+        f32 area;   ///< The places have as much of the light each, not of the screen.
+    };
+    const auto light = [](f32 v) { return std::pow(v, kCoverPower); };
+    shown = std::max(shown, 1e-3f);
+    const f32 kept = 1.0f - std::clamp(hides, 0.0f, 0.999f);
+    std::vector<Place> places;
+    places.reserve(others.size());
+    f32 least = std::numeric_limits<f32>::max();
+    f32 most = 0.0f;
+    for (const f32 other : others) {
+        const f32 layers = 1.0f + std::max(other, 0.0f) / shown;
+        const f32 leaves = std::pow(kept, layers);
+        const f32 seen = kept < 0.999f ? (1.0f - leaves) / (1.0f - kept) : layers;
+        const f32 shows = std::min(shown * seen + kScene * leaves, kWhite);
+        const f32 behind = light(kScene) * leaves;
+        const f32 needs = std::max(light(shows) - behind, 0.0f) / seen;
+        least = std::min(least, needs);
+        most = std::max(most, needs);
+        places.push_back({seen, behind, shows, 1.0f / layers});
+    }
+    least = std::max(least, most * 1e-3f);
+    f32 best = most;
+    f32 error = std::numeric_limits<f32>::max();
+    for (u32 i = 0; i < kTries && most > 0.0f; ++i) {
+        const f32 each = least * std::pow(most / least, static_cast<f32>(i) / (kTries - 1));
+        f32 sum = 0.0f;
+        for (const Place& place : places) {
+            const f32 comes = std::pow(each * place.seen + place.behind, 1.0f / kCoverPower);
+            const f32 off = std::min(comes, kWhite) - place.shows;
+            sum += off * off * place.area;
+        }
+        if (sum < error) {
+            error = sum;
+            best = each;
+        }
+    }
+    return best;
+}
+
+/// Of @p keys (a time and its value), those that straight lines between them
+/// need to stay within @p error.
+void KeepBends(const std::vector<std::pair<f32, Vector3f>>& keys, usize first, usize last,
+               f32 error, std::vector<bool>& kept) {
+    usize worst = first;
+    f32 most = error;
+    for (usize k = first + 1; k < last; ++k) {
+        const f32 f = (keys[k].first - keys[first].first) / (keys[last].first - keys[first].first);
+        const f32 off =
+            (keys[first].second + (keys[last].second - keys[first].second) * f - keys[k].second)
+                .length();
+        if (off > most) {
+            most = off;
+            worst = k;
+        }
+    }
+    if (worst == first)
+        return;
+    kept[worst] = true;
+    KeepBends(keys, first, worst, error, kept);
+    KeepBends(keys, worst, last, error, kept);
+}
+
+/// Restate the colours of @p e, whose light its effect takes by @p power, as
+/// the light each particle adds among @p crowd. They go past 1. @p fades: the
+/// alpha weighs them; what @p hides of the picture covers the scene, by the alpha.
+/// Returns the power that light takes a fade of them all by.
+f32 LightCrowded(wem::M2ParticleEmitterPayload& e, const ParticleCrowd& crowd,
+                 const Vector3f& level, f32 power, bool fades, f32 hides) {
+    constexpr f32 kLeastFade = 0.06f; // Under it a particle is as good as gone.
+    constexpr f32 kFaded = 0.3f;      // As a camera a few yards off does.
+    std::vector<std::vector<f32>> colours, alphas;
+    for (const Vector3f& c : e.colors)
+        colours.push_back({c.x, c.y, c.z});
+    for (const f32 a : e.alphas)
+        alphas.push_back({a});
+    const layers::LifetimeTrack colour(e.colorTimes, colours);
+    const layers::LifetimeTrack alpha(e.alphaTimes, alphas);
+    const std::array<f32, 3> levels{level.x, level.y, level.z};
+    const auto fadeAt = [&](f32 t) { return std::clamp(alpha.at(t, 0, 1.0f), kLeastFade, 1.0f); };
+    const auto shownAt = [&](f32 t, u32 c) {
+        return std::max(colour.at(t, c, 1.0f), 0.0f) * levels[c] * (fades ? fadeAt(t) : 1.0f);
+    };
+    const std::array<f32, 1> none{0.0f};
+
+    // How much more each step's particles give than they would alone.
+    std::vector<f32> steps;
+    std::vector<std::vector<f32>> gains;
+    f32 dims = 0.0f;
+    f32 all = 0.0f;
+    for (u32 a = 0; a < ParticleCrowd::kSteps; ++a) {
+        const f32 t = ParticleCrowd::Life(a);
+        const f32 covers = hides * fadeAt(t);
+        std::vector<f32>& gain = gains.emplace_back();
+        steps.push_back(t);
+        for (u32 c = 0; c < 3; ++c) {
+            std::array<f32, ParticleCrowd::kPlaces> others;
+            for (u32 k = 0; k < others.size(); ++k) {
+                const Vector3f& place = crowd.others[a][k];
+                others[k] = c == 0 ? place.x : c == 1 ? place.y : place.z;
+            }
+            const f32 shown = shownAt(t, c);
+            const f32 light = PileLight(shown, others, covers);
+            const f32 alone = PileLight(shown, none, covers);
+            gain.push_back(alone > 0.0f ? light / alone : 1.0f);
+            for (f32& other : others)
+                other *= kFaded;
+            if (!(light > 0.0f))
+                continue; // It hides more than it shows.
+            const f32 faded =
+                std::max(PileLight(shown * kFaded, others, covers * kFaded), light * 0.01f);
+            dims += shown * std::log(light / faded) / -std::log(kFaded);
+            all += shown;
+        }
+    }
+    const layers::LifetimeTrack more(steps, gains);
+
+    std::set<f32> times{0.0f, 1.0f};
+    for (u32 i = 0; i < ParticleCrowd::kSteps; ++i)
+        times.insert(ParticleCrowd::Life(i));
+    for (const std::vector<f32>* authored : {&e.colorTimes, &e.alphaTimes})
+        for (const f32 t : *authored)
+            if (t > 0.0f && t < 1.0f)
+                times.insert(t);
+    std::vector<std::pair<f32, Vector3f>> keys;
+    f32 peak = 0.0f;
+    for (const f32 t : times) {
+        const auto lit = [&](u32 c) {
+            const f32 shown = shownAt(t, c);
+            if (!(shown > 0.0f))
+                return 0.0f;
+            const f32 light = PileLight(shown, none, hides * fadeAt(t)) * more.at(t, c, 1.0f);
+            return std::pow(light, 1.0f / power) / (levels[c] * (fades ? fadeAt(t) : 1.0f));
+        };
+        keys.emplace_back(t, Vector3f{lit(0), lit(1), lit(2)});
+        peak = std::max(peak, keys.back().second.length());
+    }
+    std::vector<bool> kept(keys.size(), false);
+    kept.front() = kept.back() = true;
+    const f32 error = 0.02f * peak;
+    KeepBends(keys, 0, keys.size() - 1, error, kept);
+    const bool still = std::count(kept.begin(), kept.end(), true) == 2 &&
+                       (keys.front().second - keys.back().second).length() <= error;
+    e.colorTimes.clear();
+    e.colors.clear();
+    for (usize k = 0; k < (still ? 1u : keys.size()); ++k)
+        if (kept[k]) {
+            e.colorTimes.push_back(keys[k].first);
+            e.colors.push_back(keys[k].second);
+        }
+    return all > 0.0f ? dims / all : power;
 }
 
 /// The mean linear colour of @p image (RGBA8), a texel counted by its alpha.
@@ -700,42 +906,76 @@ void RestateParticleLight(wem::Document& document, io::IContentProvider* provide
         u32 texture = wem::kInvalidIndex;
         f32 hides = 0.0f;
     };
+    const auto withImage = [&](u32 texture, auto&& fn) {
+        const auto bake = baked.find(texture);
+        std::optional<tx::Texture> decoded;
+        if (bake == baked.end() && texture < document.textures.size())
+            decoded = DecodeRgba8(*provider, document.textures[texture]);
+        const tx::Texture* image = bake != baked.end() ? &bake->second.texture
+                                   : decoded           ? &*decoded
+                                                       : nullptr;
+        if (image != nullptr && image->format() == tx::PixelFormat::RGBA8)
+            fn(*image, bake != baked.end() && bake->second.mips == BakedTexture::Mips::Authored);
+    };
+    std::map<std::tuple<u32, u32, u32, bool>, PictureLight> pictures;
+    const auto pictureOf = [&](u32 texture, u32 columns, u32 rows, bool weighed) {
+        const auto [it, fresh] = pictures.try_emplace({texture, columns, rows, weighed});
+        if (fresh)
+            withImage(texture, [&](const tx::Texture& image, bool) {
+                it->second = PictureLightOf(image, columns, rows, weighed);
+            });
+        return it->second;
+    };
     // The gain in quarters of a doubling.
     std::map<std::tuple<u32, Added, i32>, Made> made;
     const auto restated = [&](u32 texture, Added added, f32 gain = 1.0f) -> const Made& {
         const i32 step = static_cast<i32>(std::lround(std::log2(std::max(gain, 1.0f)) * 4.0f));
         const auto [it, fresh] = made.try_emplace({texture, added, step});
-        if (!fresh || texture >= document.textures.size())
+        if (!fresh)
             return it->second;
-        const auto bake = baked.find(texture);
-        std::optional<tx::Texture> decoded;
-        if (bake == baked.end())
-            decoded = DecodeRgba8(*provider, document.textures[texture]);
-        const tx::Texture* image = bake != baked.end() ? &bake->second.texture
-                                   : decoded           ? &*decoded
-                                                       : nullptr;
-        if (image == nullptr || image->format() != tx::PixelFormat::RGBA8)
-            return it->second;
-        const bool chain = bake != baked.end() && bake->second.mips == BakedTexture::Mips::Authored;
-        it->second.hides = HidingShare(*image);
-        tx::Texture light =
-            LightOfLevels(*image, chain, added, std::exp2(static_cast<f32>(step) / 4.0f));
-        const char* const suffix = added == Added::Weighed  ? "_light"
-                                   : added == Added::Tested ? "_lightcut"
-                                   : added == Added::Whole  ? "_lightadd"
-                                                            : "_lightover";
-        it->second.texture = AddBakedTexture(
-            document, baked,
-            BakeStem(document, texture) + suffix +
-                (step > 0 ? std::to_string(step) : std::string()),
-            BakedTexture::WithAuthoredChain(std::move(light), tx::PixelFormat::BC3));
+        withImage(texture, [&](const tx::Texture& image, bool chain) {
+            const f32 hides = HidingShare(image);
+            tx::Texture light =
+                LightOfLevels(image, chain, added, std::exp2(static_cast<f32>(step) / 4.0f));
+            const char* const suffix = added == Added::Weighed  ? "_light"
+                                       : added == Added::Tested ? "_lightcut"
+                                       : added == Added::Whole  ? "_lightadd"
+                                                                : "_lightover";
+            const u32 to = AddBakedTexture(
+                document, baked,
+                BakeStem(document, texture) + suffix +
+                    (step > 0 ? std::to_string(step) : std::string()),
+                BakedTexture::WithAuthoredChain(std::move(light), tx::PixelFormat::BC3));
+            it->second = {to, hides};
+        });
         return it->second;
+    };
+
+    const auto restates = [](const wem::Node& node) {
+        if (node.removed || node.kind != wem::NodeKind::M2ParticleEmitter)
+            return false;
+        const auto& e = std::get<wem::M2ParticleEmitterPayload>(node.payload);
+        return node.native.find(kM2CornBendNative) == nullptr &&
+               (e.flags & static_cast<u32>(::whiteout::m2::ParticleFlag::Refraction)) == 0 &&
+               e.blend != 5 && e.blend != 6; // A multiply is the same in both lights.
     };
 
     u32 particles = 0;
     u32 ribbons = 0;
     u32 unread = 0;
     for (u32 m = 0; m < document.models.size(); ++m) {
+        // All of a model's piles, before any of them is restated.
+        std::vector<CrowdEmitter> adding;
+        for (u32 n = 0; n < document.models[m].nodes.nodes.size(); ++n) {
+            const wem::Node& node = document.models[m].nodes.nodes[n];
+            if (!restates(node))
+                continue;
+            const auto& e = std::get<wem::M2ParticleEmitterPayload>(node.payload);
+            if (e.blend > 2 && asEffect != nullptr && asEffect(e))
+                adding.push_back(
+                    {n, pictureOf(e.texture, e.columns, e.rows, e.blend == 4), e.blend == 4});
+        }
+        const std::vector<ParticleCrowd> crowds = CrowdsOf(document, m, adding);
         for (u32 n = 0; n < document.models[m].nodes.nodes.size(); ++n) {
             wem::Node& node = document.models[m].nodes.nodes[n];
             if (node.removed)
@@ -782,16 +1022,12 @@ void RestateParticleLight(wem::Document& document, io::IContentProvider* provide
                 ++ribbons;
                 continue;
             }
-            if (node.kind != wem::NodeKind::M2ParticleEmitter)
+            if (!restates(node))
                 continue;
             auto& e = std::get<wem::M2ParticleEmitterPayload>(node.payload);
-            if (node.native.find(kM2CornBendNative) != nullptr ||
-                (e.flags & static_cast<u32>(::whiteout::m2::ParticleFlag::Refraction)) != 0 ||
-                e.blend == 5 || e.blend == 6)
-                continue; // A multiply is the same in both lights.
             const bool effect = asEffect != nullptr && asEffect(e);
             const bool covers = e.blend <= 2;
-            const f32 crowd = OverlapGain(e);
+            const f32 crowd = effect ? 1.0f : OverlapGain(e);
             const f32 alphaPeak =
                 e.alphas.empty() ? 1.0f : *std::max_element(e.alphas.begin(), e.alphas.end());
             if (covers) {
@@ -818,23 +1054,22 @@ void RestateParticleLight(wem::Document& document, io::IContentProvider* provide
             // An effect's colour goes past 1. A PRE2's bytes do not: its alpha
             // takes what it has room for, and its picture the rest.
             const f32 room = std::clamp(1.0f / std::max(AddedLight(alphaPeak), 1e-3f), 1.0f, crowd);
-            const Made& light = restated(e.texture, added, effect ? 1.0f : crowd / room);
+            const Made& light = restated(e.texture, added, crowd / room);
             if (light.texture == wem::kInvalidIndex) {
                 ++unread;
                 continue;
             }
             e.texture = light.texture;
             if (effect) {
-                const bool hides = added == Added::Covers;
-                const f32 power = hides ? OverLinearPower(light.hides) : color::kAddedLightPower;
+                const bool fades = e.blend == 4;
+                const usize of = std::ranges::find(adding, n, &CrowdEmitter::node) - adding.begin();
+                const f32 hides = added == Added::Covers ? light.hides : 0.0f;
+                const f32 power =
+                    added == Added::Covers ? OverLinearPower(hides) : color::kAddedLightPower;
                 node.native.set(kM2CornLightNative, std::lround(power * 1000.0f));
-                const f32 by = std::pow(crowd, (hides ? 1.0f - light.hides : 1.0f) / power);
-                if (e.colors.empty()) {
-                    e.colorTimes = {0.0f};
-                    e.colors = {{1.0f, 1.0f, 1.0f}};
-                }
-                for (Vector3f& c : e.colors)
-                    c = c * by;
+                const f32 dims =
+                    LightCrowded(e, crowds[of], adding[of].picture.level, power, fades, hides);
+                node.native.set(kM2CornFadeNative, std::lround(dims / power * 1000.0f));
             } else {
                 for (Vector3f& c : e.colors)
                     c = {TintOver(c.x, 1.0f), TintOver(c.y, 1.0f), TintOver(c.z, 1.0f)};

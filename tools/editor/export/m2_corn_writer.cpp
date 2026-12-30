@@ -1653,10 +1653,17 @@ private:
         std::string rgb = "w_rgb";
         if (!keyedOpaque_) {
             ev.Let("w_cf", "f32", "wow.camera_fade(" + centre + ")");
-            ev.Let("w_alf", "f32", "w_al * w_cf");
+            // The light it adds dims by a power of its own (`RestateParticleLight`).
+            std::string dims = "w_cf";
+            if (const i64 power = trail_ ? 0 : Native(kM2CornFadeNative, 0); power > 0) {
+                ev.Let("w_cfl", "f32",
+                       "wow.light_alpha(w_cf, " + CfxFloat(static_cast<f32>(power) / 1000.0f) + ")");
+                dims = "w_cfl";
+            }
+            ev.Let("w_alf", "f32", "w_al * " + (e_.blend == 4 ? dims : "w_cf"));
             alpha = "w_alf";
             if (Premultiplied()) {
-                ev.Let("w_rgbf", "f32x3", "w_rgb * w_cf.xxx");
+                ev.Let("w_rgbf", "f32x3", "w_rgb * " + dims + ".xxx");
                 rgb = "w_rgbf";
             }
         }

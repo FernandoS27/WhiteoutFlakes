@@ -599,7 +599,7 @@ TEST_CASE("an alpha cutoff is drawn by AlphaRemap over a cursor bound per partic
 
 TEST_CASE("a restated particle's colour goes out as light", "[corn][writer]") {
     // What fades a colour comes before the power, and only an add's alpha is light.
-    const auto codeOf = [](u32 blend, i64 light, bool cuts) {
+    const auto codeOf = [](u32 blend, i64 light, bool cuts, i64 fade = 0) {
         wem::M2ParticleEmitterPayload e = PlaneEmitter();
         e.blend = blend;
         if (cuts) {
@@ -609,6 +609,8 @@ TEST_CASE("a restated particle's colour goes out as light", "[corn][writer]") {
         Doc doc;
         const u32 node = doc.AddEmitter("glow", e);
         doc.document.models[0].nodes.nodes[node].native.set(kM2CornLightNative, light);
+        if (fade > 0)
+            doc.document.models[0].nodes.nodes[node].native.set(kM2CornFadeNative, fade);
         return FileOf(OnlyBundle(PlanM2CornEmitters(doc.document, Options())), "code.cfx");
     };
     const std::string cover = codeOf(2, 2200, true);
@@ -622,6 +624,13 @@ TEST_CASE("a restated particle's colour goes out as light", "[corn][writer]") {
     const std::string both = codeOf(7, 1800, false);
     CHECK(both.find("let w_rgbl : f32x3 = wow.light(w_rgbf, 1.8);") != std::string::npos);
     CHECK(both.find("Color = #f32x4(w_rgbl.x, w_rgbl.y, w_rgbl.z, w_alf);") != std::string::npos);
+    // A pile's light takes the camera fade by a power of its own; what covers, as it is.
+    const std::string pile = codeOf(4, 1400, false, 1200);
+    CHECK(pile.find("let w_cfl : f32 = wow.light_alpha(w_cf, 1.2);") != std::string::npos);
+    CHECK(pile.find("let w_alf : f32 = w_al * w_cfl;") != std::string::npos);
+    const std::string cloud = codeOf(7, 1800, false, 1200);
+    CHECK(cloud.find("let w_rgbf : f32x3 = w_rgb * w_cfl.xxx;") != std::string::npos);
+    CHECK(cloud.find("let w_alf : f32 = w_al * w_cf;") != std::string::npos);
 }
 
 TEST_CASE("a model-space XY quad takes its plane from the emitter's frame", "[corn][writer]") {

@@ -2749,6 +2749,7 @@ add_library(WhiteoutFlakesConvert STATIC
     tools/editor/export/premultiplied_bake.cpp
     # World of Warcraft's added light and edge fades, as Reforged's linear light.
     tools/editor/export/linear_light.cpp
+    tools/editor/export/particle_crowd.cpp
     tools/editor/export/ground_decal.cpp
     tools/editor/export/ribbon_bake.cpp
     # "Export to MDX": a foreign model converted THROUGH WEM into Warcraft III.

@@ -734,10 +734,16 @@ TEST_CASE("a particle's light is restated for what plays it", "[convert][light]"
     const auto& out = std::get<wem::M2ParticleEmitterPayload>(made.payload);
     const i64 power = made.native.value(kM2CornLightNative, 0);
     if (corn) {
-        // The effect has its curves as they are, and the power beside them.
-        CHECK(out.colors[1].x == 0.2f);
+        // The effect keeps the alphas, and has the power beside them. What
+        // covers keeps its colours too; this one never emits, and what it adds
+        // is what one particle does.
         CHECK(out.alphas == e.alphas);
         CHECK(power == (blend == 2 ? 2200 : blend == 7 ? 1802 : 1400));
+        CHECK((made.native.value(kM2CornFadeNative, 0) != 0) == (blend != 2));
+        if (blend == 2)
+            CHECK(out.colors == e.colors);
+        else
+            CHECK(out.colors[0].x == Catch::Approx(1.0f).margin(0.35));
     } else {
         CHECK(power == 0);
         CHECK(color::SrgbToLinear(out.colors[0].y) ==
@@ -817,6 +823,45 @@ TEST_CASE("added particles that lie on each other are short of light", "[convert
     e.emissionRate = 2.0f; // four, far apart
     e.width = e.length = 50.0f;
     CHECK(OverlapGain(e) == Catch::Approx(1.0f));
+}
+
+TEST_CASE("an effect's colour is its share of what a pile shows", "[convert][light]") {
+    // Every particle shows a quarter of white, on one spot or over a wide plane.
+    const auto brightest = [](f32 rate, f32 width) {
+        Card card(wem::BlendMode::Opaque);
+        card.Solid({60, 60, 60, 255});
+        wem::M2ParticleEmitterPayload e;
+        e.emitterType = 1;
+        e.blend = 4;
+        e.texture = 0;
+        e.emissionRate = rate;
+        e.lifespan = 1.0f;
+        e.width = e.length = width;
+        e.twinkleScale = {1.0f, 1.0f};
+        e.scaleTimes = e.colorTimes = e.alphaTimes = {0.0f};
+        e.scales = {{1.0f, 1.0f}};
+        e.colors = {{1.0f, 1.0f, 0.0f}};
+        e.alphas = {1.0f};
+        wem::Node node;
+        node.kind = wem::NodeKind::M2ParticleEmitter;
+        node.payload = e;
+        card.document.models[0].nodes.nodes.push_back(node);
+        RestateParticleLight(
+            card.document, &card.provider,
+            [](const wem::M2ParticleEmitterPayload&) { return true; }, card.baked,
+            card.diagnostics);
+        const auto& out = std::get<wem::M2ParticleEmitterPayload>(
+            card.document.models[0].nodes.nodes.back().payload);
+        CHECK(out.colors.size() == 1); // nothing changes over the life
+        CHECK(out.colors[0].x == out.colors[0].y);
+        CHECK(out.colors[0].z == 0.0f);
+        return out.colors[0].x;
+    };
+    const f32 alone = brightest(1.0f, 0.0f);
+    CHECK(brightest(4.0f, 0.0f) > 1.0f); // short of white: more than the sum of their lights
+    CHECK(brightest(4.0f, 0.0f) > 1.2f * alone);
+    CHECK(brightest(60.0f, 0.0f) < 0.6f * alone); // far past it: no more than white takes
+    CHECK(brightest(20.0f, 200.0f) == Catch::Approx(alone).epsilon(0.1));
 }
 
 TEST_CASE("a fade by angle is the nearest rim", "[convert][light]") {

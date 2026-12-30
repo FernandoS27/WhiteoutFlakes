@@ -87,6 +87,7 @@
 - **Easier on your computer.** The program uses almost no processor time while it is minimised or hidden, and little while it is paused or behind another program. On a computer that draws without a graphics card, a playing model took 23 % of a four-core processor in our test, down from 94 %. The menu bar then says *Software drawing (slow)*. *Frame rate*, in *Settings*, sets a limit of your own.
 - **A narrower ribbon.** *Play* and *Restart* now sit under the *Animation* list, which leaves more room for the rest.
 - **Warcraft III exports** now start with *Bake physics* on. Levels of detail are made at 85, 70 and 55 % of the triangles when you turn them on, and the program remembers the sizes you pick.
+- **Critical fixes.** Fixed an issue where using the bone reducer could delete bones used by facefx.
 
 # 4.0.0
 

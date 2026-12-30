@@ -20,7 +20,10 @@
 //
 // A particle and a ribbon blend the same way, and what plays them reads their
 // colour otherwise: the game decodes a PRE2's and a RIBB's as it does a texture,
-// and a PopcornFX effect takes `Color` as light.
+// and a PopcornFX effect takes `Color` as light, past 1 too. The client adds up
+// what a pile of particles shows and cuts it at white. A few faint ones come to
+// far more light than the sum of theirs, and many to less, so an effect's colour
+// carries its share of what its pile shows (`CrowdsOf`).
 //
 // All of it changes the source's set and nodes, after the bakes that make their
 // textures and before the derive. The light is restated for a Reforged file
@@ -65,20 +68,24 @@ void CrossEdgeFades(::whiteout::models::wem::Document& document, io::IContentPro
 /// The node native entry of a particle whose effect restates its colour: the
 /// power that turns it into light, in thousandths (`M2CornLightPower`).
 inline constexpr const char* kM2CornLightNative = "m2CornLight";
+/// The one beside it: the power the client's camera fade takes before that one,
+/// in thousandths, for a pile of light to dim as the sum it shows does.
+inline constexpr const char* kM2CornFadeNative = "m2CornFade";
 
 /// Restate every World of Warcraft particle and ribbon of @p document. One that
 /// adds light gets its picture anew, as a material does; one that covers keeps
-/// it. The curves of a PRE2 and the colour and alpha of a ribbon are rewritten;
-/// a particle @p asEffect says PopcornFX draws (null: none) keeps its curves,
-/// and its node says by which power the effect takes them. Runs after every
-/// other bake of their textures.
+/// it. The curves of a PRE2 and the colour and alpha of a ribbon are rewritten.
+/// Of a particle @p asEffect says PopcornFX draws (null: none) the colours are,
+/// to what each adds among the emitter's others, past 1 where they pile up; its
+/// node says by which power the effect takes them. Runs after every other bake
+/// of their textures.
 using DrawnAsEffect = bool (*)(const ::whiteout::models::wem::M2ParticleEmitterPayload&);
 void RestateParticleLight(::whiteout::models::wem::Document& document,
                           io::IContentProvider* provider, DrawnAsEffect asEffect,
                           std::map<u32, BakedTexture>& baked,
                           ::whiteout::models::wem::Diagnostics& diagnostics);
 
-/// What the added particles of @p emitter, each restated alone, fall short of
+/// What the added PRE2 particles of @p emitter, each restated alone, fall short of
 /// the light their sum shows by: the client adds what `n` of them on one spot
 /// show, whose light is `(n * v) ^ 1.4` and not `n * v ^ 1.4`. 1 for particles
 /// that do not lie on each other.
